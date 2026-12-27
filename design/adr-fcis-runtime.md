@@ -4,9 +4,9 @@
 
 ## 背景
 
-現在の生成 Python には pywinauto を直接呼ぶ経路と、待機や探索を `pad_action_lib` に委ねる経路が混在している。実験経路の `ui_dispatch` は、単一の期限で候補の探索と操作を制御し、送信開始後に結果が分からなくなった場合に再送を抑止している。操作の前後をまたぐ判断を、実機試験に加えて記録から検証できるようにしたい。
+現在の生成 Python には pywinauto を直接呼ぶ経路と、待機や探索を `truestep_actions` に委ねる経路が混在している。実験経路の `ui_dispatch` は、単一の期限で候補の探索と操作を制御し、送信開始後に結果が分からなくなった場合に再送を抑止している。操作の前後をまたぐ判断を、実機試験に加えて記録から検証できるようにしたい。
 
-参照 — [現行の生成処理](../dump_daemon/pad_codegen/actions/ui_element.py) · [実験ディスパッチ](../dump_daemon/pad_action_lib/ui_dispatch.py) · [従来の generator 方式の検討](runtime_architecture_decision.md)
+参照 — [現行の生成処理](../src/truestep/codegen/pad/actions/ui_element.py) · [実験ディスパッチ](../packages/truestep-actions/src/truestep_actions/ui_dispatch.py) · [従来の generator 方式の検討](runtime_architecture_decision.md)
 
 ## 決定案
 
@@ -70,7 +70,7 @@ Robot Framework のキーワードや段階別ログ、RPA.Windows のロケー�
 
 ## スパイク結果
 
-[実験ランタイム](../dump_daemon/pad_action_lib/fcis_runtime.py) に、手書きの二段計画、純粋な遷移、同期 UIA アダプター、追記 JSONL、Strict replay を実装した。通常のコード生成に接続する前に、計画を組み立てる API と実行境界を検証した。
+[実験ランタイム](../packages/truestep-actions/src/truestep_actions/fcis_runtime.py) に、手書きの二段計画、純粋な遷移、同期 UIA アダプター、追記 JSONL、Strict replay を実装した。通常のコード生成に接続する前に、計画を組み立てる API と実行境界を検証した。
 
 Windows の対話セッションで、Gauntlet が独立して記録した保存件数と Invoke の開始回数を照合した。通常・遅延出現・再生成は各1回、重複候補・送信前の期限切れは各0回。実 Invoke の直後に応答喪失を注入した試行は、保存1件で結果不明のまま停止した。6件のジャーナルは Windows と Linux の両方で厳密再生できた。Linux の全テストは 3,137 成功、29 スキップ。[模擬 UI と現行実装との比較テスト](../tests/test_gauntlet_fcis_runtime.py)
 
@@ -106,16 +106,16 @@ Windows で生成物を実行した6条件の結果は、通常・遅延出現�
 
 ### 現状確認
 
-- [x] Designer 原本の4操作を二段の計画に変換し、手修正なしで実行した。FCIS の変換器は現在、この並びと静的な単一セレクターに限定している。[実験変換器](../dump_daemon/pad_codegen/actions/experimental_fcis.py)
-- [x] 状態機械はステップ位置、期限、結果を保持する。リクエストは時計・探索・待機・送信、結果の扱いは Live と Strict replay で共通。入力、フォーカス付きキー入力、UIA 押下を扱う。[実験ランタイム](../dump_daemon/pad_action_lib/fcis_runtime.py)
-- [x] 現行の変換器には、存在・不在・有効状態・テキストの待機と、ウィンドウの開閉やフォーカスに関する待機がある。条件分岐、ループ、エラー処理は Python の制御構文に変換されている。[待機の変換](../dump_daemon/pad_codegen/actions/wait.py) · [ブロックの変換](../dump_daemon/pad_codegen/__init__.py)
+- [x] Designer 原本の4操作を二段の計画に変換し、手修正なしで実行した。FCIS の変換器は現在、この並びと静的な単一セレクターに限定している。[実験変換器](../src/truestep/codegen/pad/actions/experimental_fcis.py)
+- [x] 状態機械はステップ位置、期限、結果を保持する。リクエストは時計・探索・待機・送信、結果の扱いは Live と Strict replay で共通。入力、フォーカス付きキー入力、UIA 押下を扱う。[実験ランタイム](../packages/truestep-actions/src/truestep_actions/fcis_runtime.py)
+- [x] 現行の変換器には、存在・不在・有効状態・テキストの待機と、ウィンドウの開閉やフォーカスに関する待機がある。条件分岐、ループ、エラー処理は Python の制御構文に変換されている。[待機の変換](../src/truestep/codegen/pad/actions/wait.py) · [ブロックの変換](../src/truestep/codegen/pad/__init__.py)
 
 ### 優先して広げる
 
 - [x] **別の Designer 原本を1本通す。** 今回と違うセレクターか操作順を持つ直列 UI フローを使う。現行出力と並べ、目的・対象・順番を追えるか、操作元の位置をログから引けるか、ロケーターを手修正せず保存値や件数が一致するかを確認する。
 - [x] **単独の存在待機と UIA 押下を表現する。** 単独の待機は期限なし・0秒・正の秒数を扱う。単独の押下は追加の待機なしで対象を確認して送信する。複数の独立した UI 操作や間に別の処理が入る並びは、必要な原本を確保してから追加する。
 - [ ] **よく使う UI 観測を追加する。** 不在、有効・無効、表示テキスト、ウィンドウの出現・消失から、次の実フローに必要なものを選ぶ。観測に成功して条件が偽だった場合と、観測自体に失敗した場合を記録で区別する。ウィンドウ取得が必要なら、実行時ハンドルと再生で使う論理参照の対応を検証する。
-- [ ] **副作用のある操作を個別に追加する。** UIA Invoke、物理クリック、フォーカスとキー入力はそれぞれの操作として検証する。ウィンドウが変わった場合や、入力途中に失敗した場合を含め、結果不明から再送しない。選択・チェック状態は、その操作を使う実フローが見つかった時点で、読み取りから操作までの競合と結果を独立観測できるかを確認する。[現行 UI 操作](../dump_daemon/pad_codegen/actions/ui_element.py)
+- [ ] **副作用のある操作を個別に追加する。** UIA Invoke、物理クリック、フォーカスとキー入力はそれぞれの操作として検証する。ウィンドウが変わった場合や、入力途中に失敗した場合を含め、結果不明から再送しない。選択・チェック状態は、その操作を使う実フローが見つかった時点で、読み取りから操作までの競合と結果を独立観測できるかを確認する。[現行 UI 操作](../src/truestep/codegen/pad/actions/ui_element.py)
 
 ### 実フローの要求が出てから広げる
 
@@ -145,4 +145,4 @@ Windows で生成物を実行した6条件の結果は、通常・遅延出現�
 | 分岐、候補が複数 | 0 | 観測失敗で停止 |
 | 分岐、実 Invoke 直後に応答喪失を注入 | 1 | 結果不明で停止、再送なし |
 
-現行の生成出力でも、候補ありと候補なしの分岐で保存値と件数が一致した。6条件は Windows と Linux で厳密再生した。[生成物・計測コード・9件の Windows ジャーナル](../experiments/gauntlet/evidence/pad2py-fcis-priorities-windows.zip)既定の変換経路はそのまま使える。今回の採用範囲は存在観測と静的な UIA 操作までとし、次の原本で必要になるまで観測の種類は増やさない。
+現行の生成出力でも、候補ありと候補なしの分岐で保存値と件数が一致した。6条件は Windows と Linux で厳密再生した。[生成物・計測コード・9件の Windows ジャーナル](../experiments/gauntlet/evidence/pad2py-fcis-priorities-windows.zip)は Git 履歴の `10aa904^` にも同じ内容で残っている。既定の変換経路はそのまま使える。今回の採用範囲は存在観測と静的な UIA 操作までとし、次の原本で必要になるまで観測の種類は増やさない。

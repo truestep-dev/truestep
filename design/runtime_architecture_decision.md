@@ -1,6 +1,6 @@
 # ランタイム設計: generator関数+リプレイジャーナル方式への移行判断
 
-> 状態：置き換え済み。後継は [design/adr-fcis-runtime.md](adr-fcis-runtime.md)（逐次 DSL と再生可能な UI ランタイム）。本書は判断の経緯として残す。
+> 後続の [逐次 DSL と再生可能な UI ランタイム](adr-fcis-runtime.md)（状態は提案）では、Gauntlet の実験経路の UI 操作に限り、データとして表した計画を `run` で実行する方式を選んでいる。本書の generator 方式は採用されていない。判断の経緯として本書を残す。
 
 `design/pad_todo.md` C節の項目。現状の`src/truestep/codegen/pad`が生成するPythonコードの**出力形状そのもの**を
 変えるかどうかの判断と、変えるとしたらいつ・どう移行するかを整理する。**本ドキュメントは判断・設計の

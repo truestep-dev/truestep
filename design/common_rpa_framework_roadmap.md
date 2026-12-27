@@ -9,7 +9,9 @@ truestep（truestep-dev/truestep）の変換処理は次の2系統に分かれ�
 | PAD | Power Automate Desktop(クリップボードDSL) | `src/truestep/pad/dsl`/`src/truestep/pad/expr`/`src/truestep/codegen/pad` |
 | UiPath | UiPath Studio(`.xaml`) | `src/truestep/uipath/dsl`/`src/truestep/uipath/expr`/`src/truestep/codegen/uipath`/`src/truestep/uipath/selector` |
 
-生成コードが使うアクションは `packages/truestep-actions`、pywinauto による UI 実行基盤は `packages/truestep-pywinauto` にある。
+生成された Python コードは `pywinauto` と `truestep_actions`（`packages/truestep-actions`）を直接使う。`packages/truestep-pywinauto` はフローの IR（`truestep.flow`）を実行する runner と、UI 操作の MCP サーバーを提供する。
+
+過去の記録では移行前の名前を残した。`dump_daemon/` 配下の `pad_dsl`・`uipath_dsl`、`pad_codegen`・`uipath_codegen` は上表の各 DSL とコード生成の場所に読み替える。`rpa_ir` は `src/truestep/pad/rpa_ir`、`codegen_coverage.py` は `src/truestep/codegen/pad_coverage.py` に移った。
 
 両者は設計思想(FCIS的なcore分割、「でっち上げない」方針、knowledge.mdへの実機確認ログ蓄積)を**独立に収束させて同じ結論に達した**——つまりこの設計思想自体はツール依存ではなく本質的に汎用であることが、2回の独立実装によって実証されている。しかし現状、この汎用性は**各トラックが同じパターンを別々に再実装している**という形でしか表れておらず、共有されたコード・共有された規約として結晶化していない。
 
@@ -287,14 +289,14 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
   テストを追加し、`MoveWindow`/`ResizeWindow`/`SetWindowState`/`SetWindowVisibility`/
   `CloseWindow`/`FocusWindow`/`GetWindow`の全系統で3セレクタ構造それぞれに最低1件の
   テストが揃ったことを確認した。
-  **2026-11-05追記(`src/truestep/codegen/pad_coverage.py`の自動フィクスチャ走査との食い違いを発見)**:
-  `src/truestep/codegen/pad_coverage.py`はフィクスチャを自動globして`[OK]`判定するため、
+  **2026-11-05追記(`codegen_coverage.py`の自動フィクスチャ走査との食い違いを発見)**:
+  `codegen_coverage.py`はフィクスチャを自動globして`[OK]`判定するため、
   `UIAutomation.WaitForWindow.ToBecomeFocused`/`ToLoseFocus`/`ToClose`は
   カバレッジレポート上は常に`[OK]`だったが、実際には`test_pad_codegen.py`側に
   リポジトリあり(実コード生成)経路のexec検証が一度も存在しなかった
   (`ToBecomeFocused`/`ToLoseFocus`はリポジトリ無しのTODOフォールバック経路しか
   テストされておらず、`ToClose`はテスト自体が0件だった)。3件とも新規にexec検証
-  テストを追加した——「`src/truestep/codegen/pad_coverage.py`が`[OK]`と言っている」ことと
+  テストを追加した——「`codegen_coverage.py`が`[OK]`と言っている」ことと
   「`test_pad_codegen.py`に対応する検証がある」ことは別の尺度だという教訓。
   同じ観点で`UIAutomation.GetWindow.GetUseTimeout`(実機キャプチャ、whole-subflow)も
   compile()のみだったためexec検証を追加した。`[OK]`扱いの`UIAutomation.*`全9ブランチ
@@ -303,7 +305,7 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
   **2026-11-05追記(`File.IfFile.Exists`/`Folder.IfFolderExists.Exists`の追加、
   および手書きDSL文字列の既知の落とし穴を発見)**: 両セレクタにexec+eval検証を
   新規追加する過程で、手書きのテスト用DSL文字列(`"IF (...) THEN\nSET X TO 1\nEND"`、
-  本体をインデントしない)だと`truestep.pad.dsl.block_tree`がIFの本体を空と解釈し、`SET X TO 1`
+  本体をインデントしない)だと`pad_dsl.block_tree`がIFの本体を空と解釈し、`SET X TO 1`
   がIFの外側(無条件)へ漏れることを発見した——`exec()`後に`namespace["X"] == 1`だけを
   見るテストは、真の分岐しかテストしていない場合にIFのゲートが壊れていても気づけない
   (本物のPAD DSLは本体を必ずインデントするため実害は無いが、テストの書き方としては
@@ -364,8 +366,8 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 
 ### Phase 2: 共通IRの抽出(UiPathトラックと調整必須)
 
-- [x] `truestep.pad.rpa_ir`パッケージを新設し、`Value`系(`Literal`/`VarRef`/`RawExpr`/`EnumRef`)を移行する(両トラックで構造が一致しており最もリスクが低い統合対象)。**2026-11-05実施**: `src/truestep/pad/rpa_ir/values.py`に`Literal`/`VarRef`/`RawExpr`/`EnumRef`(+`Value`union)を定義し、`truestep.pad.dsl.types`は同一クラスを再公開する形に移行済み(`isinstance`の対象が同一クラスオブジェクトになるよう再定義ではなく再公開)。既存の`src/truestep/pad/dsl`利用側・テストは無変更で動作(`uv run pytest -q`: 1009 passed, 28 skipped、移行前と同数+新規4件)。`truestep.uipath.dsl.types`側の移行(`VbExpr`→`RawExpr`統合含む)は、UiPathトラックを並行開発中の別セッションとの衝突を避けるため意図的に見送り中——次のステップは`SwitchNode`の共通化検討
-- [ ] `SwitchNode`の`truestep.pad.rpa_ir`移行は**当初の想定より難しい**(2026-11-05、`truestep.uipath.dsl.types.SwitchNode`を読み取り調査して判明): PAD側`arms: list[tuple[SwitchArmHeader, list[Node]]]`の`SwitchArmHeader`(`CaseRecord | CaseDefaultRecord`、`CaseRecord.operator: str | None`)は比較演算子付きの`CASE <op> <value>`(知見33)を表せるが、UiPath側`SwitchArm`は`key: str | None`という等価比較専用のディスパッチ(辞書キー相当)で、演算子という概念自体が無い——**見た目が同じ「アーム列」でも意味論が違う**。
+- [x] `rpa_ir`パッケージを新設し、`Value`系(`Literal`/`VarRef`/`RawExpr`/`EnumRef`)を移行する(両トラックで構造が一致しており最もリスクが低い統合対象)。**2026-11-05実施**: `dump_daemon/rpa_ir/values.py`に`Literal`/`VarRef`/`RawExpr`/`EnumRef`(+`Value`union)を定義し、`pad_dsl.types`は同一クラスを再公開する形に移行済み(`isinstance`の対象が同一クラスオブジェクトになるよう再定義ではなく再公開)。既存の`pad_dsl`利用側・テストは無変更で動作(`uv run pytest -q`: 1009 passed, 28 skipped、移行前と同数+新規4件)。`uipath_dsl.types`側の移行(`VbExpr`→`RawExpr`統合含む)は、UiPathトラックを並行開発中の別セッションとの衝突を避けるため意図的に見送り中——次のステップは`SwitchNode`の共通化検討
+- [ ] `SwitchNode`の`rpa_ir`移行は**当初の想定より難しい**(2026-11-05、`uipath_dsl.types.SwitchNode`を読み取り調査して判明): PAD側`arms: list[tuple[SwitchArmHeader, list[Node]]]`の`SwitchArmHeader`(`CaseRecord | CaseDefaultRecord`、`CaseRecord.operator: str | None`)は比較演算子付きの`CASE <op> <value>`(知見33)を表せるが、UiPath側`SwitchArm`は`key: str | None`という等価比較専用のディスパッチ(辞書キー相当)で、演算子という概念自体が無い——**見た目が同じ「アーム列」でも意味論が違う**。
   **設計案(2026-11-05、実装はまだしていない・UiPathトラックとの調整待ち)**: 共通`Arm`型を
   `key: Value | None`(`None`=`DEFAULT`/catch-all)・`operator: str | None`
   (`None`=等価比較、`CaseRecord.operator`と同じ値域の文字列)・`body: list[Node]`の3フィールドに
@@ -375,11 +377,11 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
   `Node`だけ共有する」という代替案より統合度が高く、かつUiPath側のコード変更ゼロで済む。
   `ConditionalNode`(N-ary)の統合方針と同じく、UiPathトラックとの調整・ユーザーへの実施タイミング
   確認が実装着手の前提(本項目は設計のみ、まだ着手していない)。
-- [ ] UiPath側の活動ごと専用dataclass(`MessageBoxNode`等)を、汎用`ActionCallNode`へ段階的に置き換える。**この変更はUiPath側の`src/truestep/codegen/uipath`のdispatchロジック(現在は型ごとのisinstanceチェーン)にも影響するため、UiPathトラックの作業と正面から衝突する**——着手前に両トラックの作業状況を確認し、ユーザーに実施タイミングを確認する
+- [ ] UiPath側の活動ごと専用dataclass(`MessageBoxNode`等)を、汎用`ActionCallNode`へ段階的に置き換える。**この変更はUiPath側の`uipath_codegen`のdispatchロジック(現在は型ごとのisinstanceチェーン)にも影響するため、UiPathトラックの作業と正面から衝突する**——着手前に両トラックの作業状況を確認し、ユーザーに実施タイミングを確認する
 - [x] `ConditionalNode`(N-ary)と`IfNode`(binary)の統合方針を決める。
   **決定(2026-11-05、「安全かつ投資価値があるものを優先」というユーザー方針を受けて検討)**:
   **統合しない**。両者は見た目は似ているが、統合してもどちらのトラックのcodegenも
-  得をしない——`ConditionalNode`は`src/truestep/codegen/pad`だけが消費し、`IfNode`は`src/truestep/codegen/uipath`
+  得をしない——`ConditionalNode`は`pad_codegen`だけが消費し、`IfNode`は`uipath_codegen`
   だけが消費していて、両方を同じ型として横断的に処理するコードは現状どこにも無い
   (Phase 3の「共通dispatch基盤」のような将来の消費者が実際に必要になった時点で
   再検討すればよい)。しかも変換方向は非対称にコストが高い:
@@ -395,10 +397,10 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 - [x] `ErrorHandlingNode`の`attachment`フィールドで`GuardedNode`/`TryCatchNode`の構築方向差を吸収する設計を確定する。
   **決定(2026-11-05、実際の両トラックの型定義を読んで判明——`ConditionalNode`/`IfNode`と
   同じ結論)**: **統合しない**。層1素描時点の「`attachment`フィールドだけで吸収できる」
-  という見立ては、実際に`src/truestep/pad/dsl/types.py`(`GuardedNode(node, on_error)`・
+  という見立ては、実際に`dump_daemon/pad_dsl/types.py`(`GuardedNode(node, on_error)`・
   `OnErrorNode(arms: list[tuple[OnErrorRecord | OnBlockErrorRecord, list[Node]]])`、
   各アームの判別子は`case_name: str | None`という**任意のラベル**)と
-  `src/truestep/uipath/dsl/types.py`(`TryCatchNode(try_body, variables, catches:
+  `dump_daemon/uipath_dsl/types.py`(`TryCatchNode(try_body, variables, catches:
   list[CatchArm], finally_body)`・`CatchArm(exception_type: str, var_name: str | None,
   body)`、判別子は`exception_type`という**実際の.NET型名**)を読んだ結果、不十分だと
   判明した。`attachment`(構築方向)の違いに加え、判別子の種類そのものが違う
@@ -420,5 +422,5 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 
 - Phase 0は**今すぐ着手してよい**(ドキュメント・ツールの追加のみ、他セッションの作業と衝突しない)。
 - Phase 1もリスクは低いが、PAD側のコード変更を伴うため、通常の開発ティックの中で段階的に進めるのが妥当。
-- Phase 2以降は、**UiPathトラックの実装が今まさに活発に進行中**(本セッション中も`src/truestep/codegen/uipath/__init__.py`等が並行して更新されていた)であるため、「IRを共通化する」という変更は必然的にUiPath側のソースにも手を入れることになる。これは他セッションの作業と真正面から競合しうる変更であり、**着手前に必ずユーザーに実施タイミング・両トラックの調整方法を確認すること**。
+- Phase 2以降は、**UiPathトラックの実装が今まさに活発に進行中**(本セッション中も`uipath_codegen/__init__.py`等が並行して更新されていた)であるため、「IRを共通化する」という変更は必然的にUiPath側のソースにも手を入れることになる。これは他セッションの作業と真正面から競合しうる変更であり、**着手前に必ずユーザーに実施タイミング・両トラックの調整方法を確認すること**。
 - Phase 2・3を経ても、PAD/UiPathの「フロントエンド(字句解析/XML解析)」は統合する価値が無い(ツールごとの事情が違いすぎる)。統合すべきは一貫して**バックエンド**(IR以降)である。
