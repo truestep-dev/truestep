@@ -124,7 +124,9 @@ def test_queue_refuses_filters_and_stores_dates(tmp_path, monkeypatch):
 
     for body in ('<ui:GetQueueItem QueueType="q" Reference="abc" TransactionItem="[item]"/>',
                  '<ui:AddQueueItem QueueType="q" DeferDate="[Now]"/>',
-                 '<ui:AddQueueItem QueueType="q" ServiceBaseAddress="https://o.example"/>'):
+                 '<ui:AddQueueItem QueueType="q" ServiceBaseAddress="https://o.example"/>',
+                 '<ui:GetQueueItems QueueName="q" Result="[r]" ServiceBaseAddress="https://o.example"/>',
+                 '<ui:SetTransactionProgress TransactionItem="[i]" Progress="p" ServiceBaseAddress="https://o.example"/>'):
         assert "# TODO" in _generate(tmp_path, body)
     monkeypatch.setenv("TRUESTEP_QUEUE_DB", str(tmp_path / "d.db"))
     ns: dict = {}
@@ -170,17 +172,18 @@ def test_queue_progress_and_listing(tmp_path, monkeypatch):
         <ui:AddQueueItem QueueType="q" Reference="a%_2"/>
         <ui:AddQueueItem QueueType="q" Reference="A%_2"/>
         <ui:GetQueueItem QueueType="q" TransactionItem="[item]"/>
-        <ui:SetTransactionProgress ServiceBaseAddress="ignored" ContinueOnError="{x:Null}">
+        <ui:SetTransactionProgress ServiceBaseAddress="{x:Null}" ContinueOnError="{x:Null}">
           <ui:SetTransactionProgress.TransactionItem><InArgument>[item]</InArgument></ui:SetTransactionProgress.TransactionItem>
           <ui:SetTransactionProgress.Progress><InArgument>[msg]</InArgument></ui:SetTransactionProgress.Progress>
         </ui:SetTransactionProgress>
         <WriteLine Text="[item.Progress]"/>
         <ui:GetQueueItems QueueItemStates="InProgress, New, Deleted" Reference="A%_" FilterStrategy="StartsWith"
-                          Result="[page]" Skip="1" Top="[limit]" Priority="{x:Null}" ServiceBaseAddress="ignored">
+                          Result="[page]" Skip="1" Top="[limit]" Priority="{x:Null}" ServiceBaseAddress="{x:Null}">
           <ui:GetQueueItems.QueueName><InArgument>[name]</InArgument></ui:GetQueueItems.QueueName>
         </ui:GetQueueItems>
         <ui:GetQueueItems QueueName="q" QueueItemStates="InProgress" Reference="A%_1" Result="[exact]"/>''')
     assert "# TODO" not in code and "item.Progress" in code
+    assert code.count("compares Reference case-sensitively") == 2
     ns = dict(name="q", msg="Tested", limit=1)
     exec(code + "\n    return item, page, exact\n", ns)
     item, page, exact = ns["Main"]()
@@ -192,6 +195,9 @@ def test_queue_progress_and_listing(tmp_path, monkeypatch):
     assert [row.Id for row in listing("q", skip=1, top=2)] == [2, 3]
     assert listing("q", reference="A%_") == []
     assert listing("q", {"Abandoned", "Retried", "Deleted"}) == []
+    for bad in ({"top": -1}, {"skip": -1}):
+        with pytest.raises(ValueError):
+            listing("q", **bad)
     ns["_set_transaction_status"](item, "Successful", output={"k": 3})
     assert listing("q", {"Successful"})[0].Output == {"k": 3}
     for row in (item, page[0]):

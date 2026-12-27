@@ -750,7 +750,8 @@ def _parse_queue_activity(
         "AddQueueItem": ("DeferDate", "DueDate", "ServiceBaseAddress"),
         "GetQueueItem": ("Reference", "ServiceBaseAddress"),
         "SetTransactionStatus": ("ServiceBaseAddress",),
-        "GetQueueItems": ("Priority", "From", "To", "Duration"),
+        "GetQueueItems": ("Priority", "From", "To", "Duration", "ServiceBaseAddress"),
+        "SetTransactionProgress": ("ServiceBaseAddress",),
     }
     for name in unsupported.get(activity, ()):
         if argument(name) is not None or _queue_property_has_content(elem, name):

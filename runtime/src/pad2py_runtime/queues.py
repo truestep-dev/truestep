@@ -100,6 +100,8 @@ def _get_queue_items(queue: str, states: set[str] | None = None, reference: str 
 
     if filter_strategy not in ("Equals", "StartsWith"):
         raise ValueError(f"Invalid filter strategy: {filter_strategy!r}")
+    if (top is not None and top < 0) or (skip is not None and skip < 0):
+        raise ValueError(f"Top and Skip must not be negative: top={top!r}, skip={skip!r}")
     sql = "SELECT id, reference, priority, specific_content, progress, output FROM queue_items WHERE queue=?"
     params: list["Any"] = [queue]
     if states is not None:

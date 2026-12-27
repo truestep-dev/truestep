@@ -4885,6 +4885,10 @@ def _generate_queue_activity(
         line = (f"{target} = _get_queue_items({value(node.queue_name)}, states={states}, "
                 f"reference={value(node.reference)}, filter_strategy={node.filter_strategy!r}, "
                 f"top={limit(node.top)}, skip={limit(node.skip)})")
+        if node.reference is not None and not todo:
+            # Orchestrator(SQL Server)が大文字小文字を区別するかは未確認
+            return [f"{prefix}# WARNING: GetQueueItems compares Reference case-sensitively (Orchestrator unverified)",
+                    prefix + line]
     elif node.transaction_item is None:
         return [f"{prefix}# TODO: {activity} without TransactionItem"]
     elif isinstance(node, SetTransactionProgressNode):

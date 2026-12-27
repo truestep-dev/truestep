@@ -66,7 +66,7 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
       SetTransactionProgress は InProgress の項目の進み具合を `progress`（TEXT）に保存する。旧版の DB を開くときに
       この列を自動で追加する。未設定の値は NULL。QueueItem からは `.Progress` で読める。
       GetQueueItems は状態を変えず、QueueItemStates と Reference（完全一致または大文字小文字を区別した前方一致）で
-      絞り込む。`created`、`id` の昇順で Skip 件を飛ばし、最大 Top 件を返す。Orchestrator の並び順は未確認。
+      絞り込む（Orchestrator が大文字小文字を区別するかは未確認なので、生成コードに WARNING を出す）。`created`、`id` の昇順で Skip 件を飛ばし、最大 Top 件を返す（負の値は例外。Top 未指定なら全件で、UiPath の 1 回あたりの上限は未確認）。Orchestrator の並び順は未確認。
       Abandoned・Retried・Deleted に該当する行はない。Priority・From・To・Duration の指定は TODO にする。
       再現しないもの: Orchestrator の自動の再試行（Application の Failed を New に戻す。REFramework の MaxRetryNumber=0
       はこれに頼る）、24 時間 InProgress のままの項目の放棄、ErrorType の既定値（未指定は NULL のまま）、GetQueueItem の
