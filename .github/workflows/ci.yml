@@ -30,8 +30,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           dotnet build flow/servers/Truestep.Flow.Tests
-          for ($i=1; $i -le 3; $i++) { dotnet run --no-build --project flow/servers/Truestep.Flow.Tests 2>&1 | Select-String -Pattern "DIAG|ERR|EXPECTO|expected|actual" }
-          for ($i=1; $i -le 3; $i++) { dotnet run --no-build --project flow/servers/Truestep.Flow.Tests -- --filter-test-list all.journal.behaviour 2>&1 | Select-String -Pattern "DIAG|ERR|EXPECTO|expected|actual" }
+          for ($i=1; $i -le 4; $i++) { dotnet run --no-build --project flow/servers/Truestep.Flow.Tests 2>&1 | Select-String -Pattern "DIAG|ERR|EXPECTO|expected|actual" }
 
       - name: Upload test results
         if: always()

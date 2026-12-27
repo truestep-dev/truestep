@@ -371,7 +371,12 @@ type Guarded<'a> =
 /// ignores it keeps running in the background, but the call no longer waits for it).
 let guarded (ct: Threading.CancellationToken) (timeoutMs: int) (f: Threading.CancellationToken -> 'a) : Guarded<'a> =
     use linked = Threading.CancellationTokenSource.CreateLinkedTokenSource ct
-    let task = Threading.Tasks.Task.Run(fun () -> f linked.Token)
+    // A dedicated thread, not the pool: the caller blocks in Wait, so under many parallel calls pool workers waiting on
+    // pool work starve the pool and a trivial capturePre hits the time limit (seen on the Windows CI).
+    let task =
+        Threading.Tasks.Task.Factory.StartNew(
+            (fun () -> f linked.Token), Threading.CancellationToken.None,
+            Threading.Tasks.TaskCreationOptions.LongRunning, Threading.Tasks.TaskScheduler.Default)
     try
         if task.Wait(timeoutMs, ct) then Got task.Result
         else linked.Cancel(); TimedOut
