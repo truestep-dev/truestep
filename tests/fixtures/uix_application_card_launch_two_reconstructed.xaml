@@ -1,0 +1,20 @@
+<!-- 再構成した最小 XAML。FilePath と Arguments を持つデスクトップのカードと、
+CloseMode=IfOpenedByAppBrowser のブラウザのカード。値は試験用。 -->
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="LaunchTwo">
+  <Sequence>
+    <uix:NApplicationCard xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" AttachMode="ByInstance" CloseMode="[UiPath.UIAutomationNext.Enums.NAppCloseMode.Never]" DisplayName="Notepad notes" HealingAgentBehavior="Job" OpenMode="[UiPath.UIAutomationNext.Enums.NAppOpenMode.Always]" ScopeGuid="3e8f1a20-6b7c-4d8e-9fa0-b1c2d3e4f501" Version="V2">
+      <uix:NApplicationCard.TargetApp>
+        <uix:TargetApp Area="0, 0, 1200, 900" Arguments="C:\Demo\notes.txt" FilePath="C:\Windows\System32\notepad.exe" Selector="&lt;wnd app='notepad.exe' cls='Notepad' title='notes.txt - Notepad' /&gt;" Version="V2">
+          <uix:TargetApp.WorkingDirectory>
+            <InArgument x:TypeArguments="x:String"/>
+          </uix:TargetApp.WorkingDirectory>
+        </uix:TargetApp>
+      </uix:NApplicationCard.TargetApp>
+    </uix:NApplicationCard>
+    <uix:NApplicationCard xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" AttachMode="ByInstance" CloseMode="IfOpenedByAppBrowser" DisplayName="Use Browser Chrome: Sample Bank" InteractionMode="DebuggerApi" OpenMode="IfNotOpen" ScopeGuid="3e8f1a20-6b7c-4d8e-9fa0-b1c2d3e4f502" Version="V1" WindowResize="Maximize">
+      <uix:NApplicationCard.TargetApp>
+        <uix:TargetApp BrowserType="Chrome" Selector="&lt;html app='chrome.exe' title='Sample Bank'/&gt;" Url="[bankUrl]"/>
+      </uix:NApplicationCard.TargetApp>
+    </uix:NApplicationCard>
+  </Sequence>
+</Activity>

@@ -1,0 +1,11 @@
+<!-- 再構成した最小 XAML。NHover の FullSelectorArgument を string.Format で組み立てる形と、
+IE の htmlwindowname を含むスコープ。値は試験用。 -->
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Main">
+  <Sequence DisplayName="Main">
+    <uix:NHover xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" DisplayName="Hover On Row Name" HealingAgentBehavior="SameAsCard" HoverTime="2" ScopeIdentifier="5d0b7e2a-1c44-4f0e-8a9b-2b6c3d4e5f01" Version="V4">
+      <uix:NHover.Target>
+        <uix:TargetAnchorable BrowserURL="example.com/schedule" DesignTimeRectangle="100, 200, 120, 30" ElementType="Text" FullSelectorArgument="[string.Format(&quot;&lt;webctrl idx='1' parentid='Grid' tag='TABLE' /&gt;&lt;webctrl tableCol='3' tableRow='{0}' tag='TD' /&gt;&quot;, rowPosition)]" Guid="5d0b7e2a-1c44-4f0e-8a9b-2b6c3d4e5f02" ScopeSelectorArgument="&lt;html app='chrome.exe' htmlwindowname='null' title='Schedule' /&gt;" SearchSteps="Selector" Version="V6" Visibility="Interactive" WaitForReadyArgument="None"/>
+      </uix:NHover.Target>
+    </uix:NHover>
+  </Sequence>
+</Activity>

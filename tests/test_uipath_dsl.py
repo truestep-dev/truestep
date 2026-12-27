@@ -1480,11 +1480,11 @@ def test_write_range_properties():
         f"<ui:WriteRange {_UI_XMLNS} "
         'AddHeaders="False" DataTable="[ExtractDataTable]" '
         'DisplayName="Write Range" Password="{x:Null}" SheetName="Sheet1" '
-        'StartingCell="A1" WorkbookPath="C:\\Users\\piyus\\Desktop\\Gujrat.xlsx" />'
+        'StartingCell="A1" WorkbookPath="C:\\Users\\user\\Desktop\\Sales.xlsx" />'
     )
     node = parse_activity(etree.fromstring(xml))
     assert isinstance(node, WriteRangeNode)
-    assert node.workbook_path == Literal(value="C:\\Users\\piyus\\Desktop\\Gujrat.xlsx")
+    assert node.workbook_path == Literal(value="C:\\Users\\user\\Desktop\\Sales.xlsx")
     assert node.sheet_name == Literal(value="Sheet1")
     assert node.starting_cell == Literal(value="A1")
     assert node.add_headers == "False"
@@ -3848,17 +3848,17 @@ def test_get_imap_mail_messages_properties():
     xml = (
         f"<ui:GetIMAPMailMessages {_UI_XMLNS} TimeoutMS=\"{{x:Null}}\" "
         'DeleteMessages="False" DisplayName="Get IMAP Mail Messages" '
-        'Email="arpeeyeah@gmail.com" EnableSSL="True" '
+        'Email="sender@example.com" EnableSSL="True" '
         'MailFolder="Inbox" MarkAsRead="False" Messages="[EmailMessages]" '
-        'OnlyUnreadMessages="False" Password="100thMeridian" Port="993" '
+        'OnlyUnreadMessages="False" Password="dummy-password" Port="993" '
         'SecureConnection="Auto" Server="imap.gmail.com" Top="30" />'
     )
     node = parse_activity(etree.fromstring(xml))
     assert isinstance(node, GetIMAPMailMessagesNode)
     assert node.server == Literal(value="imap.gmail.com")
     assert node.port == Literal(value="993")
-    assert node.email == Literal(value="arpeeyeah@gmail.com")
-    assert node.password == Literal(value="100thMeridian")
+    assert node.email == Literal(value="sender@example.com")
+    assert node.password == Literal(value="dummy-password")
     assert node.secure_password is None
     assert node.enable_ssl == "True"
     assert node.secure_connection == "Auto"
@@ -3909,7 +3909,7 @@ def test_get_pop3_mail_messages_properties():
         f"<ui:GetPOP3MailMessages {_UI_XMLNS} SecurePassword=\"{{x:Null}}\" "
         'TimeoutMS="{x:Null}" DeleteMessages="True" '
         'DisplayName="Get POP3 Mail Messages" '
-        'Email="fakeMarielleNolasco@gmail.com" EnableSSL="False" '
+        'Email="someone@example.com" EnableSSL="False" '
         'Messages="[messages]" Password="f@k3Mars" Port="995" '
         'SecureConnection="Auto" Server="pop.gmail.com" Top="30" />'
     )
@@ -3917,7 +3917,7 @@ def test_get_pop3_mail_messages_properties():
     assert isinstance(node, GetPOP3MailMessagesNode)
     assert node.server == Literal(value="pop.gmail.com")
     assert node.port == Literal(value="995")
-    assert node.email == Literal(value="fakeMarielleNolasco@gmail.com")
+    assert node.email == Literal(value="someone@example.com")
     assert node.password == Literal(value="f@k3Mars")
     assert node.secure_password is None
     assert node.enable_ssl == "False"
@@ -5386,12 +5386,12 @@ def test_word_add_image_properties_with_explicit_defaults():
     既定値。"""
     xml = (
         f"<p:WordAddImage {_WORD_XMLNS} "
-        'DisplayName="Add Picture" ImagePath="C:\\Users\\SPRITLE\\Pictures\\Cmd.png" '
+        'DisplayName="Add Picture" ImagePath="C:\\Users\\user\\Pictures\\Cmd.png" '
         'InsertRelativeTo="Document" Position="End" />'
     )
     node = parse_activity(etree.fromstring(xml))
     assert isinstance(node, WordAddImageNode)
-    assert node.image_path == Literal(value="C:\\Users\\SPRITLE\\Pictures\\Cmd.png")
+    assert node.image_path == Literal(value="C:\\Users\\user\\Pictures\\Cmd.png")
     assert node.insert_relative_to == "Document"
     assert node.position == "End"
 
@@ -5504,10 +5504,10 @@ def test_send_mail_smtp_properties():
         'Bcc="{x:Null}" Cc="{x:Null}" From="{x:Null}" MailMessage="{x:Null}" '
         'Name="{x:Null}" TimeoutMS="{x:Null}" '
         'Body="Catch me outside, will you." DisplayName="Send SMTP Mail Message" '
-        'Email="arpeeyeah@gmail.com" EnableSSL="True" IsBodyHtml="False" '
-        'Password="100thMeridian" Port="465" SecureConnection="Auto" '
+        'Email="sender@example.com" EnableSSL="True" IsBodyHtml="False" '
+        'Password="dummy-password" Port="465" SecureConnection="Auto" '
         'Server="smtp.gmail.com" Subject="Look at this attachment!" '
-        'To="cameronmcnz@outlook.com">'
+        'To="recipient@example.com">'
         "<ui:SendMail.Files>"
         '<scg:List x:TypeArguments="InArgument(x:String)" Capacity="0" />'
         "</ui:SendMail.Files>"
@@ -5515,7 +5515,7 @@ def test_send_mail_smtp_properties():
     )
     node = parse_activity(etree.fromstring(xml))
     assert isinstance(node, SendMailNode)
-    assert node.to == Literal(value="cameronmcnz@outlook.com")
+    assert node.to == Literal(value="recipient@example.com")
     assert node.server == Literal(value="smtp.gmail.com")
     assert node.port == Literal(value="465")
     assert node.enable_ssl == "True"
@@ -5985,17 +5985,15 @@ def test_other_uix_activity_stays_unknown():
 
 
 def test_modern_github_browser_excerpt_card_and_nested_clicks():
-    """GitHub 上の実在 Modern XAML の抜粋フィクスチャ
-    (取得元 https://github.com/atenbensel/AMS-Alert-Reponse/blob/main/Main.xaml、
-    取得日 2026-11-30——`CommentOut` を含まないことを確認済み)。
+    """実在の Modern XAML と同じ構成で書き直したフィクスチャ(入力方式を省略したカード)。
     カードの `TargetApp` 子要素からセレクタを捕捉し、入れ子の `NClick` が
     `ClickNode` に、`NTypeInto` が `UnknownActivityNode` のままになること。"""
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_nclick_github_ams.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_nclick_browser_repeat_reconstructed.xaml")
     card = wf.root.body[0]
     assert isinstance(card, ModernApplicationCardNode)
-    assert card.display_name == "Use Browser Chrome: Care Center AMS"
+    assert card.display_name == "Use Browser Chrome: Ticket Desk"
     assert card.attach_mode == "ByInstance"
-    assert card.selector == "<html app='chrome.exe' title='Care Center AMS'/>"
+    assert card.selector == "<html app='chrome.exe' title='Ticket Desk'/>"
     repeat = card.body[0]
     assert isinstance(repeat, RepeatNumberOfTimesXNode)
     kinds = [type(n).__name__ for n in repeat.body]
@@ -6003,7 +6001,7 @@ def test_modern_github_browser_excerpt_card_and_nested_clicks():
     # 段階Bで `NTypeInto` に対応したため `TypeIntoNode` になる(段階Aの時点
     # では `UnknownActivityNode` だった)。
     ntypeinto = next(
-        n for n in repeat.body if getattr(n, "display_name", "") == "Type Into 'Resolution Comments:'"
+        n for n in repeat.body if getattr(n, "display_name", "") == "Type Into 'Comment:'"
     )
     assert isinstance(ntypeinto, TypeIntoNode)
     assert isinstance(ntypeinto.modern_target, ModernTargetInfo)
@@ -6027,13 +6025,10 @@ def _modern_type_into_xml(target_inner: str, ntypeinto_attrs: str = "") -> str:
 
 
 def test_modern_type_into_acme_login_fixture():
-    """GitHub 上の実在 Modern XAML(取得元
-    https://github.com/DiegoReports/project-REF-Uipath/blob/main/ACME/ACME_Login.xaml、
-    取得日 2026-11-30、MIT License Copyright 2019 UiPath、
-    `CommentOut` を含まないことを確認済み)。`NTypeInto` が `TypeIntoNode`
+    """実在のログイン画面の Modern XAML と同じ構成で書き直したフィクスチャ。`NTypeInto` が `TypeIntoNode`
     になり、`Text`/`SecureText`・`ClickBeforeMode`・`EmptyFieldMode`・
     `ActivateBefore` が正規化され、`VerifyOptions` が記録されること。"""
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_ntypeinto_acme_login.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_ntypeinto_login_reconstructed.xaml")
     card = wf.root.body[0]
     assert isinstance(card, ModernApplicationCardNode)
     # 本体の Sequence が変数を宣言しているので、その Sequence ごと残る(知見354)
@@ -6234,7 +6229,7 @@ def test_modern_hover_and_shortcuts_require_scope_and_full(tag):
 
 
 def test_modern_hover_excerpt_retains_dynamic_full_selector_template():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_hover_sandata_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_hover_dynamic_reconstructed.xaml")
     hover = wf.root.body[0]
     assert isinstance(hover, HoverNode)
     assert hover.hover_time == "2"
@@ -6246,10 +6241,10 @@ def test_modern_hover_excerpt_retains_dynamic_full_selector_template():
 
 
 def test_modern_select_and_check_parse_mit_excerpt():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_select_check_form_filling_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_select_check_web_form_reconstructed.xaml")
     select, check = wf.root.body
     assert isinstance(select, SelectItemNode)
-    assert select.item == VbExpr(text='CurrentRow("Loan Term").ToString')
+    assert select.item == VbExpr(text='CurrentRow("Term").ToString')
     assert select.selector is not None and select.selector.startswith("<html ")
     assert isinstance(check, ModernCheckStateNode)
     assert not check.wait_for_disappearance
@@ -6332,10 +6327,10 @@ def test_modern_check_attribute_and_url_parse_reconstructed_xaml():
 
 
 def test_modern_dynamic_url_parses_mit_excerpt():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_go_to_url_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_go_to_url_reconstructed.xaml")
     (nav,) = wf.root.body
     assert isinstance(nav, NavigateToNode)
-    assert nav.url == VbExpr(text="in_strUrl")
+    assert nav.url == VbExpr(text="targetUrl")
     assert nav.modern_target is not None
 
 
@@ -6376,7 +6371,7 @@ def test_modern_scroll_set_text_and_wait_parse_reconstructed_xaml():
 
 
 def test_modern_wait_and_scroll_preserve_unsupported_options_from_mit_excerpt():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_wait_scroll_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_wait_scroll_reconstructed.xaml")
     wait, scroll = wf.root.body
     assert isinstance(wait, ModernCheckStateNode)
     assert "OutUiElement" in wait.modern_target.unsupported_options
@@ -6400,7 +6395,7 @@ def test_modern_launch_reads_target_app_and_empty_inargument():
 
 
 def test_modern_launch_reads_mit_target_app_excerpt():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_application_card_launch_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_application_card_launch_two_reconstructed.xaml")
     desktop, browser = wf.root.body
     assert isinstance(desktop, ModernApplicationCardNode)
     assert isinstance(desktop.file_path, Literal)

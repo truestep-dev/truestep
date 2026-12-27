@@ -5544,7 +5544,7 @@ class WriteRangeNode:
     startUiPathFromSalesforce`の`LearnTeams.xaml`)で確認した構成——
     `WorkbookPath`(動的VB式の文字列連結`["Original/" + DateAndTime.
     Now.ToString("dd_MM_yyyy") + ".xlsx"]`、または角括弧無しの素の
-    リテラルパス`"C:\\Users\\piyus\\Desktop\\Gujrat.xlsx"`の両方を確認)、
+    リテラルパス`"C:\\Users\\user\\Desktop\\Sales.xlsx"`の両方を確認)、
     `SheetName`(静的リテラルのみ確認)、`DataTable`(入力)、
     `AddHeaders`(`"True"`/`"False"`両方確認済み)、`StartingCell`
     (ネストした空文字列`Literal`形、または属性`{x:Null}`形、または

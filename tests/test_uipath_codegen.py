@@ -11790,12 +11790,12 @@ def test_move_mail_x_with_missing_properties_is_todo():
 
 def _send_mail_node(**overrides) -> SendMailNode:
     defaults = dict(
-        to=Literal(value="cameronmcnz@outlook.com"),
+        to=Literal(value="recipient@example.com"),
         subject=Literal(value="Look at this attachment!"),
         body=Literal(value="Catch me outside, will you."),
         is_body_html="False",
-        email=Literal(value="arpeeyeah@gmail.com"),
-        password=Literal(value="100thMeridian"),
+        email=Literal(value="sender@example.com"),
+        password=Literal(value="dummy-password"),
         server=Literal(value="smtp.gmail.com"),
         port=Literal(value="465"),
         enable_ssl="True",
@@ -11814,10 +11814,10 @@ def test_send_mail_with_confirmed_ssl_combination_generates_real_smtplib_call():
     assert "import email.mime.text" in code
     assert "_msg = email.mime.text.MIMEText(_vb_cstr('Catch me outside, will you.'), 'plain')" in code
     assert '_msg["Subject"] = _vb_cstr(\'Look at this attachment!\')' in code
-    assert '_msg["From"] = _vb_cstr(\'arpeeyeah@gmail.com\')' in code
-    assert '_msg["To"] = _vb_cstr(\'cameronmcnz@outlook.com\')' in code
+    assert '_msg["From"] = _vb_cstr(\'sender@example.com\')' in code
+    assert '_msg["To"] = _vb_cstr(\'recipient@example.com\')' in code
     assert "_smtp = smtplib.SMTP_SSL(_vb_cstr('smtp.gmail.com'), int(_vb_num('465')))" in code
-    assert "_smtp.login(_vb_cstr('arpeeyeah@gmail.com'), _vb_cstr('100thMeridian'))" in code
+    assert "_smtp.login(_vb_cstr('sender@example.com'), _vb_cstr('dummy-password'))" in code
     assert "_smtp.send_message(_msg)" in code
     assert "_smtp.quit()" in code
     assert "# TODO" not in code
@@ -17934,14 +17934,14 @@ def test_modern_application_card_always_launches_and_continues_children():
 
 def test_modern_github_browser_excerpt_requires_card_input_mode_for_click():
     """知見301: カードと子活動の両方が入力方式を省略した実例。"""
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_nclick_github_ams.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_nclick_browser_repeat_reconstructed.xaml")
     code = generate_python(wf)
     assert "# NOTE: Modern target" in code
     assert "BrowserURL" in code
     # 知見311: 入力方式の無い Use Browser は HardwareEvents と同じ入力として変換する。
     assert "Click uses the Use Browser default input" in code
     assert "_web_click(lambda _deadline: " in code
-    assert "with _web_scope(_web_select('Care Center AMS', None, 'Chrome', open_url=lambda:" in code
+    assert "with _web_scope(_web_select('Ticket Desk', None, 'Chrome', open_url=lambda:" in code
     assert "# Modern ApplicationCard (AttachMode='ByInstance')" in code
     _compiles(code)
 
@@ -18052,17 +18052,17 @@ def test_modern_get_text_no_output_is_todo_with_note():
 
 
 def test_modern_acme_login_fixture_can_attach_with_unresolved_open_url():
-    """知見297: 既存ページに接続できる。起動用 URL の `in_Config("ACME_URL")` は、
+    """知見297: 既存ページに接続できる。起動用 URL の `in_Config("APP_URL")` は、
     `in_Config` が Dictionary 型と宣言されているので添字として解決され、実行時に評価する。"""
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_ntypeinto_acme_login.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_ntypeinto_login_reconstructed.xaml")
     code = generate_python(wf)
     assert "# NOTE: Modern target" in code
     assert "BrowserURL" in code
     assert "# WARNING: VerifyOptions (execution verification) is not reproduced" in code
     assert ".press_sequentially(" in code
     assert (
-        "with _web_scope(_web_select('ACME System 1 - Log In', None, 'Edge', "
-        "open_url=lambda: _vb_cstr(_vb_cstr(in_Config['ACME_URL'], g=True)))):"
+        "with _web_scope(_web_select('Sample App - Sign In', None, 'Edge', "
+        "open_url=lambda: _vb_cstr(_vb_cstr(in_Config['APP_URL'], g=True)))):"
     ) in code
     assert "open_url_unresolved=True" not in code
     assert "with _web_scope(None):" not in code
@@ -18124,7 +18124,7 @@ def test_modern_hover_and_shortcuts_unsupported_options_are_todos(
 
 
 def test_modern_hover_excerpt_with_dynamic_selector_generates_todo():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_hover_sandata_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_hover_dynamic_reconstructed.xaml")
     code = generate_python(wf)
     # 知見324 で動的な tableRow は変換するようになり、残るのは IE の htmlwindowname。
     assert "# TODO: Hover Web selector: htmlwindowname is an Internet Explorer selector attribute" in code
@@ -18178,7 +18178,7 @@ def test_modern_check_state_modes_flags_and_unsupported_options(tmp_path, replac
 
 
 def test_modern_select_check_mit_excerpt_compiles():
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_select_check_form_filling_excerpt.xaml")
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_select_check_web_form_reconstructed.xaml")
     code = generate_python(wf)
     assert "# NOTE: Modern target" in code
     _compiles(code)
@@ -18246,7 +18246,7 @@ def test_modern_check_action_mapping(tmp_path, action, expected):
 def test_modern_go_to_url_mit_excerpt_compiles():
     """知見297: Go to URL はスコープまたは現在ページに対する goto を生成する。"""
     code = generate_python(parse_workflow_file(
-        _MODERN_FIXTURE_DIR / "uix_go_to_url_excerpt.xaml"
+        _MODERN_FIXTURE_DIR / "uix_go_to_url_reconstructed.xaml"
     ))
     assert "_web_current().goto(" in code
     assert "send_keys(" not in code
@@ -18301,7 +18301,7 @@ def test_modern_scroll_and_set_text_options(tmp_path, before, after, expected, a
 
 
 def test_modern_wait_scroll_mit_excerpt_generates_todos():
-    code = generate_python(parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_wait_scroll_excerpt.xaml"))
+    code = generate_python(parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_wait_scroll_reconstructed.xaml"))
     assert "cannot bind the located UiElement" in code
     assert "unsupported Modern options (SearchedElement)" in code
     assert ".wheel_mouse_input(" not in code
@@ -18325,13 +18325,13 @@ def test_modern_card_launches_desktop_conditionally_and_binds_web_page():
 
 
 def test_modern_card_mit_excerpt_tracks_open_and_keeps_unsupported_desktop_launch():
-    """知見297: 空の UiBank 本体でもページの選択または起動を生成する。"""
-    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_application_card_launch_excerpt.xaml")
+    """知見297: 空のブラウザのカード本体でもページの選択または起動を生成する。"""
+    wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_application_card_launch_two_reconstructed.xaml")
     code = generate_python(wf)
     assert "unsupported options (Arguments)" in code
     assert (
-        "with _web_scope(_web_select('UiBank', None, 'Chrome', "
-        "open_url=lambda: _vb_cstr(strUiBankUrl), track_open=True), close_if_opened=True):\n        pass"
+        "with _web_scope(_web_select('Sample Bank', None, 'Chrome', "
+        "open_url=lambda: _vb_cstr(bankUrl), track_open=True), close_if_opened=True):\n        pass"
     ) in code
     assert "CloseMode closes only the bound tab after successful completion" in code
     assert "subprocess.Popen(" not in code and "webbrowser.open(" not in code

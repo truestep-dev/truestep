@@ -12236,7 +12236,7 @@ JU-Notes`の`UiPath/Data/Main.xaml`、`vajrang-b/UiPathIn30Days`の
 ".xlsx"]`、`render_expr`が`DateAndTime.Now`の`.Now`チェインメンバ
 未対応のため自然に`# TODO`へ倒れることを確認済み——でっち上げず
 正直に倒す既存方針どおり)と、角括弧無しの素のリテラルパス
-(`"C:\Users\piyus\Desktop\Gujrat.xlsx"`)の両方を確認。`SheetName`は
+(`"C:\Users\user\Desktop\Sales.xlsx"`)の両方を確認。`SheetName`は
 静的リテラルのみ確認。`StartingCell`は実機4件とも「ネストした空
 文字列`Literal`形」「属性`{x:Null}`形」「`"A1"`という既定値と同じ値の
 明示的リテラル」のいずれかで、`ExcelWriteRangeNode`(知見115)の
@@ -13737,7 +13737,7 @@ Phase 8 の「Modern はスコープ外」(ロードマップ項目192の「`uix
 実装中の副産物として、GitHub 上の実在 Modern XAML
 (`atenbensel/AMS-Alert-Reponse` の `Main.xaml`、`CommentOut` 無し、
 2026-11-30 取得)から `NApplicationCard` 部分木を抜粋した
-`tests/fixtures/uix_nclick_github_ams.xaml` を追加した——この実例で、
+`tests/fixtures/uix_nclick_github_ams.xaml` を追加した(2026-12-27 の公開前の点検で、同じ構成を自分で書いた `uix_nclick_browser_repeat_reconstructed.xaml` に置き換えた)——この実例で、
 カード側のアプリセレクタが `NApplicationCard.TargetApp` 配下の
 `TargetApp` 要素の `Selector` 属性として現れること、実在の
 `TargetAnchorable` が知見39に無い属性(`BrowserURL`/`Text`/
@@ -13816,7 +13816,7 @@ Modern 入力が1件も変換できなくなる。生成は `type_keys("{END}+{H
 
 **フィクスチャとライセンス**: MIT 明記(MIT License Copyright 2019
 UiPath)の `DiegoReports` のみファイル全体をそのまま収録
-(`tests/fixtures/uix_ntypeinto_acme_login.xaml`、先頭に取得元・取得日・
+(`tests/fixtures/uix_ntypeinto_acme_login.xaml`。2026-12-27 の公開前の点検で `uix_ntypeinto_login_reconstructed.xaml` に置き換えた。先頭に取得元・取得日・
 ライセンスのコメントを追加)。他の参照元にライセンス表示が無いため、
 `NGetText` とデスクトップ形の `NTypeInto` 正系は確認した属性構成から
 再構成した(`tests/fixtures/uix_ngettext_reconstructed.xaml`・
@@ -16217,7 +16217,7 @@ headless Chromium の出力と比べ、33 ラベルすべて一致（match 33）
 
 ## 知見355: 研修のサンプル(受注取込)で使う .NET の式（2026-12-23、実機 run 47）
 
-研修(2027-01-28)用の架空の UiPath プロジェクト(~/src/tokyo-eiwan/jan27/uipath/JuchuTorikomi)で TODO になっていた
+研修(2027-01-28)用の架空の UiPath プロジェクト(受注取込)で TODO になっていた
 VB の式を変換した。測定は ~/tmp/r47(gen47.py・out47.txt、73 項目。各項目を TryCatch で包み、例外は型名を書く)。
 VM の Robot のカルチャは Invariant なので、カルチャで変わらない項目だけを根拠にした。
 

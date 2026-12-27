@@ -110,7 +110,7 @@ _FLOW_TREES = (ROOT / "flow", SRC / "flow", PYWINAUTO_SRC / "truestep_pywinauto"
 # 出どころを書く場所だけは、旧リポジトリの名前を書いてよい
 _PROVENANCE_FILES = {"flow/PROVENANCE.md", "flow/conformance/tools/provenance.json"}
 _FORBIDDEN = ("dump_daemon", "dotrec", "docs/adr", "samples/real", "greenshot", "keepass", "screentogif", "sharex")
-_MACHINE_PATH = re.compile(r"(^|[^A-Za-z0-9_.])/(home|root)/|[A-Za-z]:\\+Users\\+(?![\\]|<user>|test|user|piyus|SPRITLE)")
+_MACHINE_PATH = re.compile(r"(^|[^A-Za-z0-9_.])/(home|root)/|[A-Za-z]:\\+Users\\+(?![\\]|<user>|test|user)")
 _PRIVATE_ID = re.compile(r"ADR[ -]?00[0-9][0-9]|R[0-9]-[MBN][0-9]", re.IGNORECASE)
 
 

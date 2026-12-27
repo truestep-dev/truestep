@@ -1,0 +1,25 @@
+<!-- 再構成した最小 XAML。OutUiElement 付きの NCheckState と、SearchedElement 付きの NMouseScroll。値は試験用。 -->
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="WaitAndScroll">
+  <Sequence>
+    <uix:NCheckState xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" DisplayName="Check App State (Error Banner)" EnableIfExists="False" EnableIfNotExists="False" HealingAgentBehavior="Disabled" OutUiElement="[errorBanner]" ScopeIdentifier="7a3c9e10-2b5d-4c6e-9f80-1a2b3c4d5e01" Version="V5">
+      <uix:NCheckState.IfExists>
+        <Sequence DisplayName="Target appears" />
+      </uix:NCheckState.IfExists>
+      <uix:NCheckState.IfNotExists>
+        <Sequence DisplayName="Target does not appear" />
+      </uix:NCheckState.IfNotExists>
+      <uix:NCheckState.Target>
+        <uix:TargetAnchorable BrowserURL="example.com/sign-in" DesignTimeRectangle="100, 100, 600, 40" ElementVisibilityArgument="Interactive" FullSelectorArgument="&lt;webctrl id='message' class='alert error' /&gt;" Guid="7a3c9e10-2b5d-4c6e-9f80-1a2b3c4d5e02" ScopeSelectorArgument="&lt;html app='msedge.exe' title='Sign In' /&gt;" SearchSteps="Selector" Version="V6" WaitForReadyArgument="Interactive"/>
+      </uix:NCheckState.Target>
+    </uix:NCheckState>
+    <uix:NMouseScroll xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" KeyModifiers="{x:Null}" Direction="Down" DisplayName="Mouse Scroll" HealingAgentBehavior="SameAsCard" InteractionMode="HardwareEvents" MovementUnits="10" Version="V5">
+      <uix:NMouseScroll.SearchedElement>
+        <uix:SearchedElement>
+          <uix:SearchedElement.Timeout>
+            <InArgument x:TypeArguments="x:Double"/>
+          </uix:SearchedElement.Timeout>
+        </uix:SearchedElement>
+      </uix:NMouseScroll.SearchedElement>
+    </uix:NMouseScroll>
+  </Sequence>
+</Activity>
