@@ -311,3 +311,13 @@ GetRobotCredential が 5 / 24 → 0 / 0。
 | SetTransactionStatus with Details | 0 / 0 | 0 / 4 |
 | SetTransactionStatus with ContinueOnError | 0 / 0 | 0 / 1 |
 | SetTransactionStatus without TransactionItem | 0 / 0 | 0 / 1 |
+
+## SQLite のキューの進み具合と一覧取得（2026-12-27）
+
+単位 976、変換し終えた 235 → 238、拒否 58、TODO 683 → 680。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| unknown activity の SetTransactionProgress | 2 / 8 | 0 / 0 |
+| unknown activity の GetQueueItems | 1 / 4 | 0 / 0 |
+| SetTransactionProgress without TransactionItem | 0 / 0 | 0 / 2 |

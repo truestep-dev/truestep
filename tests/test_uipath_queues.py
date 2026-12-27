@@ -73,14 +73,15 @@ def test_queue_workflow(tmp_path, monkeypatch):
             assert json.loads(output)["value"] == json.loads(output)["ref"] and started and ended
 
 
-@pytest.mark.parametrize("activity", ["AddQueueItem", "GetQueueItem", "SetTransactionStatus"])
+@pytest.mark.parametrize("activity", ["AddQueueItem", "GetQueueItem", "SetTransactionStatus",
+                                      "GetQueueItems", "SetTransactionProgress"])
 def test_queue_options(tmp_path, activity):
     code = _generate(tmp_path, f'<ui:{activity} FolderPath="Shared" ContinueOnError="False"/>')
     assert "# WARNING: FolderPath" in code
     assert "# TODO" in code and "ContinueOnError" in code
 
 
-@pytest.mark.parametrize("expr", ['x.SpecificContent("k")', "x.Reference"])
+@pytest.mark.parametrize("expr", ['x.SpecificContent("k")', "x.Reference", "x.Progress"])
 def test_unknown_receiver(tmp_path, expr):
     code = _generate(tmp_path, f'<WriteLine Text="[{expr.replace(chr(34), "&quot;")}]"/>')
     assert "# TODO" in code and "unsupported" in code
@@ -123,7 +124,9 @@ def test_queue_refuses_filters_and_stores_dates(tmp_path, monkeypatch):
 
     for body in ('<ui:GetQueueItem QueueType="q" Reference="abc" TransactionItem="[item]"/>',
                  '<ui:AddQueueItem QueueType="q" DeferDate="[Now]"/>',
-                 '<ui:AddQueueItem QueueType="q" ServiceBaseAddress="https://o.example"/>'):
+                 '<ui:AddQueueItem QueueType="q" ServiceBaseAddress="https://o.example"/>',
+                 '<ui:GetQueueItems QueueName="q" Result="[r]" ServiceBaseAddress="https://o.example"/>',
+                 '<ui:SetTransactionProgress TransactionItem="[i]" Progress="p" ServiceBaseAddress="https://o.example"/>'):
         assert "# TODO" in _generate(tmp_path, body)
     monkeypatch.setenv("TRUESTEP_QUEUE_DB", str(tmp_path / "d.db"))
     ns: dict = {}
@@ -132,3 +135,90 @@ def test_queue_refuses_filters_and_stores_dates(tmp_path, monkeypatch):
     assert ns["_get_queue_item"]("q").SpecificContent == {"when": "2026-01-02T03:04:00"}
     with pytest.raises(TypeError):
         ns["_add_queue_item"]("q", {"bad": object()})
+
+
+@pytest.mark.parametrize("option", ["Priority", "From", "To", "Duration", "FilterStrategy",
+                                    "QueueItemStates", "Skip", "Top"])
+def test_queue_items_unsupported(tmp_path, option):
+    code = _generate(tmp_path, f'<ui:GetQueueItems QueueName="q" Result="[items]" {option}="unknown"/>')
+    assert "# TODO" in code and option in code
+
+
+def test_queue_missing_arguments(tmp_path):
+    code = _generate(tmp_path, '<ui:GetQueueItems QueueName="q"/><ui:SetTransactionProgress Progress="Tested"/>')
+    assert "# WARNING: GetQueueItems without Result" in code
+    assert "# TODO: SetTransactionProgress without TransactionItem" in code
+
+
+def test_queue_items_for_each(tmp_path):
+    code = _generate(tmp_path, '''
+        <Sequence.Variables><Variable Name="items" x:TypeArguments="scg:IEnumerable(ui:QueueItem)"/></Sequence.Variables>
+        <ui:GetQueueItems QueueName="q" Result="[items]" QueueItemStates="All"/>
+        <ui:ForEach x:TypeArguments="ui:QueueItem" Values="[items]"><ui:ForEach.Body>
+          <ActivityAction x:TypeArguments="ui:QueueItem"><ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="ui:QueueItem" Name="item"/>
+          </ActivityAction.Argument><WriteLine Text="[item.SpecificContent(&quot;k&quot;).ToString]"/>
+          </ActivityAction></ui:ForEach.Body></ui:ForEach>''')
+    assert "# TODO" not in code and "item.SpecificContent[" in code
+
+
+def test_queue_progress_and_listing(tmp_path, monkeypatch):
+    monkeypatch.setenv("TRUESTEP_QUEUE_DB", str(tmp_path / "queue.db"))
+    code = _generate(tmp_path, '''
+        <Sequence.Variables><Variable Name="item" x:TypeArguments="ui:QueueItem"/></Sequence.Variables>
+        <ui:AddQueueItem QueueType="q" Reference="A%_1"/>
+        <ui:AddQueueItem QueueType="q" Reference="Axx1"/>
+        <ui:AddQueueItem QueueType="q" Reference="A%a"/>
+        <ui:AddQueueItem QueueType="q" Reference="a%_2"/>
+        <ui:AddQueueItem QueueType="q" Reference="A%_2"/>
+        <ui:GetQueueItem QueueType="q" TransactionItem="[item]"/>
+        <ui:SetTransactionProgress ServiceBaseAddress="{x:Null}" ContinueOnError="{x:Null}">
+          <ui:SetTransactionProgress.TransactionItem><InArgument>[item]</InArgument></ui:SetTransactionProgress.TransactionItem>
+          <ui:SetTransactionProgress.Progress><InArgument>[msg]</InArgument></ui:SetTransactionProgress.Progress>
+        </ui:SetTransactionProgress>
+        <WriteLine Text="[item.Progress]"/>
+        <ui:GetQueueItems QueueItemStates="InProgress, New, Deleted" Reference="A%_" FilterStrategy="StartsWith"
+                          Result="[page]" Skip="1" Top="[limit]" Priority="{x:Null}" ServiceBaseAddress="{x:Null}">
+          <ui:GetQueueItems.QueueName><InArgument>[name]</InArgument></ui:GetQueueItems.QueueName>
+        </ui:GetQueueItems>
+        <ui:GetQueueItems QueueName="q" QueueItemStates="InProgress" Reference="A%_1" Result="[exact]"/>''')
+    assert "# TODO" not in code and "item.Progress" in code
+    assert code.count("compares Reference case-sensitively") == 2
+    ns = dict(name="q", msg="Tested", limit=1)
+    exec(code + "\n    return item, page, exact\n", ns)
+    item, page, exact = ns["Main"]()
+    assert [row.Reference for row in page] == ["A%_2"]
+    assert len(exact) == 1 and exact[0].Id == item.Id
+    assert item.Progress == exact[0].Progress == "Tested"
+    listing = ns["_get_queue_items"]
+    assert len(listing("q", {"New"})) == 4
+    assert [row.Id for row in listing("q", skip=1, top=2)] == [2, 3]
+    assert listing("q", reference="A%_") == []
+    assert listing("q", {"Abandoned", "Retried", "Deleted"}) == []
+    for bad in ({"top": -1}, {"skip": -1}):
+        with pytest.raises(ValueError):
+            listing("q", **bad)
+    ns["_set_transaction_status"](item, "Successful", output={"k": 3})
+    assert listing("q", {"Successful"})[0].Output == {"k": 3}
+    for row in (item, page[0]):
+        with pytest.raises(ValueError) as exc:
+            ns["_set_transaction_progress"](row, "late")
+        assert exc.value.args[0] == f"Queue item {row.Id} is not InProgress"
+
+
+def test_old_queue_db(tmp_path, monkeypatch):
+    path = tmp_path / "old.db"
+    monkeypatch.setenv("TRUESTEP_QUEUE_DB", str(path))
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("""CREATE TABLE queue_items (
+            id INTEGER PRIMARY KEY, queue TEXT, reference TEXT, priority TEXT, specific_content TEXT,
+            status TEXT, reason TEXT, error_type TEXT, output TEXT, created TEXT, started TEXT, ended TEXT)""")
+        db.execute("""INSERT INTO queue_items(id, queue, priority, specific_content, status, output)
+                      VALUES (1, 'q', 'Normal', '{}', 'New', '{}')""")
+    code = _generate(tmp_path, '''
+        <ui:GetQueueItem QueueType="q" TransactionItem="[item]"/>
+        <ui:SetTransactionProgress TransactionItem="[item]" Progress="Tested"/>
+        <ui:GetQueueItems QueueName="q" Result="[rows]"/>''')
+    ns = {}
+    exec(code + "\n    return rows\n", ns)
+    assert ns["Main"]()[0].Progress == "Tested"

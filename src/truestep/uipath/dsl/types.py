@@ -1175,6 +1175,29 @@ class GetQueueItemNode:
 
 
 @dataclass
+class GetQueueItemsNode:
+    folder_path: Expr = None
+    unsupported: str | None = None
+    display_name: str | None = None
+    queue_name: Expr = None
+    states: tuple[str, ...] | None = None
+    reference: Expr = None
+    filter_strategy: str = "Equals"
+    skip: Expr = None
+    top: Expr = None
+    result: Expr = None
+
+
+@dataclass
+class SetTransactionProgressNode:
+    folder_path: Expr = None
+    unsupported: str | None = None
+    display_name: str | None = None
+    transaction_item: Expr = None
+    progress: Expr = None
+
+
+@dataclass
 class SetTransactionStatusNode:
     folder_path: Expr = None
     unsupported: str | None = None
@@ -6281,6 +6304,8 @@ Node = (
     | AddQueueItemNode
     | GetQueueItemNode
     | SetTransactionStatusNode
+    | SetTransactionProgressNode
+    | GetQueueItemsNode
     | GetRobotAssetNode
     | GetRobotCredentialNode
     | GetSecureCredentialNode

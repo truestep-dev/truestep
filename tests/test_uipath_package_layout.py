@@ -605,7 +605,10 @@ def test_mark_unused_renames_unread_locals_and_deletes_unread_parameters():
 
 
 def test_package_layout_queues(tmp_path):
-    body = '<ui:AddQueueItem QueueType="orders"/>'
+    body = ('<ui:AddQueueItem QueueType="orders"/><ui:GetQueueItems QueueName="orders" Result="[items]"/>'
+            '<ui:SetTransactionProgress TransactionItem="[item]" Progress="Tested"/>')
     files = generate_project_package(_two_workflows(tmp_path, "AddOrder", body), "pkg")
     assert "pad2py_runtime/queues.py" in files
     assert "queues.add_queue_item(" in files["pkg/AddOrder.py"]
+    assert "queues.get_queue_items(" in files["pkg/AddOrder.py"]
+    assert "queues.set_transaction_progress(" in files["pkg/AddOrder.py"]

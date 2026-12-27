@@ -4876,6 +4876,75 @@
       ]
     },
     {
+      "id": "uipath.getQueueItems",
+      "description": "UiPath activity GetQueueItems: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "GetQueueItems"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "filterStrategy": {},
+          "folderPath": {},
+          "queueName": {},
+          "reference": {},
+          "result": {},
+          "skip": {},
+          "states": {},
+          "top": {},
+          "unsupported": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {},
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
       "id": "uipath.getRobotAsset",
       "description": "UiPath activity GetRobotAsset: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [
@@ -9259,6 +9328,69 @@
         "type": "object",
         "properties": {
           "text": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
+      "id": "uipath.setTransactionProgress",
+      "description": "UiPath activity SetTransactionProgress: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "SetTransactionProgress"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderPath": {},
+          "progress": {},
+          "transactionItem": {},
+          "unsupported": {}
         },
         "additionalProperties": false
       },

@@ -57,12 +57,17 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
       例 `{"Site": "example.com", "Retries": 3, "Enabled": true}`。ファイルやキーがなければ例外になる。
 - [x] GetRobotCredential はアセット名をターゲット名にして Windows の汎用資格情報を読む。
       見つからなければ例外になる。どちらもフォルダーを区別せず、FolderPath があれば生成コードに警告を残す。
-- [x] AddQueueItem・GetQueueItem・SetTransactionStatus は SQLite を使う。環境変数 `TRUESTEP_QUEUE_DB` で
+- [x] AddQueueItem・GetQueueItem・GetQueueItems・SetTransactionProgress・SetTransactionStatus は SQLite を使う。環境変数 `TRUESTEP_QUEUE_DB` で
       DB ファイルを指定する。未設定なら実行時のカレントディレクトリの `queues.db`。フォルダーは区別しない。
       初回に `queue_items` 表を作る。1 件が 1 行で、列は `id`（自動採番）、`queue`、`reference`、`priority`、
       `specific_content`（JSON）、`status`、`reason`、`error_type`、`output`（JSON）、`created`、`started`、`ended`（時刻は UTC）。
       同じキューの New を High → Normal → Low、同順位なら古い順に 1 件取り、同じトランザクションで
       InProgress にする。空なら Nothing（Python の None）。InProgress の項目だけ Successful または Failed にできる。
+      SetTransactionProgress は InProgress の項目の進み具合を `progress`（TEXT）に保存する。旧版の DB を開くときに
+      この列を自動で追加する。未設定の値は NULL。QueueItem からは `.Progress` で読める。
+      GetQueueItems は状態を変えず、QueueItemStates と Reference（完全一致または大文字小文字を区別した前方一致）で
+      絞り込む（Orchestrator が大文字小文字を区別するかは未確認なので、生成コードに WARNING を出す）。`created`、`id` の昇順で Skip 件を飛ばし、最大 Top 件を返す（負の値は例外。Top 未指定なら全件で、UiPath の 1 回あたりの上限は未確認）。Orchestrator の並び順は未確認。
+      Abandoned・Retried・Deleted に該当する行はない。Priority・From・To・Duration の指定は TODO にする。
       再現しないもの: Orchestrator の自動の再試行（Application の Failed を New に戻す。REFramework の MaxRetryNumber=0
       はこれに頼る）、24 時間 InProgress のままの項目の放棄、ErrorType の既定値（未指定は NULL のまま）、GetQueueItem の
       Reference による絞り込みと AddQueueItem の DeferDate・DueDate（値があれば TODO）。日時の値は ISO 8601 の文字列で入る。

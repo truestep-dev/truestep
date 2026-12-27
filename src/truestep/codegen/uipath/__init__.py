@@ -95,6 +95,8 @@ from truestep.uipath.dsl.types import (
     AddQueueItemNode,
     GetQueueItemNode,
     SetTransactionStatusNode,
+    SetTransactionProgressNode,
+    GetQueueItemsNode,
     GetRobotAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
@@ -581,7 +583,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             variable_names.add(obj.name.lower())
             register_declared_type(obj.name, obj.type_arguments)
         elif isinstance(obj, ForEachNode):
-            if obj.item_var:
+            if obj.item_var and obj.type_arguments.lower() in ("ui:queueitem", "queueitem"):
+                register_name(obj.item_var)
+                register_declared_type(obj.item_var, obj.type_arguments)
+            elif obj.item_var:
                 other_declared_names.add(obj.item_var.lower())
             if obj.type_arguments.lower() == "sd:datarow":
                 register_name(obj.item_var)
@@ -1291,9 +1296,11 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_LOG_FIELDS_SUFFIX_HELPER_NAME}(",),
             (_LOG_FIELDS_SUFFIX_HELPER_SOURCE.rstrip("\n"),),
         ),
-        (("_add_queue_item(", "_get_queue_item(", "_set_transaction_status("),
+        (("_add_queue_item(", "_get_queue_item(", "_set_transaction_status(",
+          "_get_queue_items(", "_set_transaction_progress("),
          (runtime_block("queues", "_QueueItem", "_queue_db", "_queue_json", "_add_queue_item",
-                        "_get_queue_item", "_set_transaction_status").rstrip("\n"),)),
+                        "_get_queue_item", "_get_queue_items", "_set_transaction_progress",
+                        "_set_transaction_status").rstrip("\n"),)),
         (("_read_robot_asset(",), (runtime_block("assets", "_read_robot_asset").rstrip("\n"),)),
         # `_win32_cred_read`(`GetSecureCredential`→`win32cred.
         # CredRead(...)`の「見つからない」例外を`None`へ変換する先、
@@ -1720,7 +1727,8 @@ def _generate_node(
         return _generate_get_attribute(node, indent)
     if isinstance(node, GetPasswordNode):
         return _generate_get_password(node, indent)
-    if isinstance(node, (AddQueueItemNode, GetQueueItemNode, SetTransactionStatusNode)):
+    if isinstance(node, (AddQueueItemNode, GetQueueItemNode, SetTransactionStatusNode,
+                         GetQueueItemsNode, SetTransactionProgressNode)):
         prefix = INDENT * indent
         lines = _generate_queue_activity(node, prefix)
         if node.folder_path is not None:
@@ -4844,7 +4852,7 @@ _PERSISTANCE_TYPE_CONSTANTS = {"Enterprise": "win32cred.CRED_PERSIST_ENTERPRISE"
 
 
 def _generate_queue_activity(
-    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode, prefix: str
+    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode | SetTransactionProgressNode | GetQueueItemsNode, prefix: str
 ) -> list[str]:
     activity = type(node).__name__.removesuffix("Node")
     if node.unsupported:
@@ -4863,8 +4871,30 @@ def _generate_queue_activity(
         priority = value(node.priority, "'Normal'")
         line = (f"_add_queue_item({value(node.queue_type)}, {mapping(node.content)}, "
                 f"reference={value(node.reference)}, priority={priority})")
+    elif isinstance(node, GetQueueItemsNode):
+        if node.result is None:
+            return [f"{prefix}# WARNING: GetQueueItems without Result is ignored"]
+        if node.queue_name is None:
+            return [f"{prefix}# TODO: GetQueueItems without QueueName"]
+
+        def limit(expr: Expr) -> str:
+            return str(int(expr.value)) if isinstance(expr, Literal) else value(expr)
+
+        target = _render_target_or_todo(node.result, prefix, todo)
+        states = "None" if node.states is None else "{" + ", ".join(map(repr, node.states)) + "}"
+        line = (f"{target} = _get_queue_items({value(node.queue_name)}, states={states}, "
+                f"reference={value(node.reference)}, filter_strategy={node.filter_strategy!r}, "
+                f"top={limit(node.top)}, skip={limit(node.skip)})")
+        if node.reference is not None and not todo:
+            # Orchestrator(SQL Server)が大文字小文字を区別するかは未確認
+            return [f"{prefix}# WARNING: GetQueueItems compares Reference case-sensitively (Orchestrator unverified)",
+                    prefix + line]
     elif node.transaction_item is None:
         return [f"{prefix}# TODO: {activity} without TransactionItem"]
+    elif isinstance(node, SetTransactionProgressNode):
+        if node.progress is None:
+            return [f"{prefix}# TODO: SetTransactionProgress without Progress"]
+        line = f"_set_transaction_progress({value(node.transaction_item)}, {value(node.progress)})"
     elif isinstance(node, GetQueueItemNode):
         target = _render_target_or_todo(node.transaction_item, prefix, todo)
         line = f"{target} = _get_queue_item({value(node.queue_type)})"
