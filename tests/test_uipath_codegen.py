@@ -17772,7 +17772,79 @@ def test_parse_workflow_file_accepts_real_shaped_flowchart_xaml_with_loop(tmp_pa
     assert stdout.getvalue().strip() == "done"
 
 
-def test_generate_project_python_discovers_invoke_workflow_file_nested_in_flowchart(tmp_path):
+@pytest.mark.parametrize("outer", ["Sequence", "FlowStep"])
+def test_nested_flowchart_executes_and_resumes_outer_activity(tmp_path, outer):
+    inner = _FLOWCHART_LOOP_XAML.split("<Flowchart>", 1)[1].split("</Flowchart>", 1)[0]
+    inner = "<Flowchart>" + inner.replace("&quot;done&quot;", "count") + "</Flowchart>"
+    after = '<ui:MessageBox Text="after" />'
+    if outer == "Sequence":
+        linear = (
+            '<Flowchart><Flowchart.StartNode><FlowStep x:Name="a"><ui:MessageBox Text="a" />'
+            '<FlowStep.Next><FlowStep x:Name="b"><ui:MessageBox Text="b" /></FlowStep></FlowStep.Next>'
+            '</FlowStep></Flowchart.StartNode></Flowchart>'
+        )
+        body = f"<Sequence>{linear}{inner}{after}</Sequence>"
+        expected = ["a", "b", "3", "after"]
+    else:
+        # 内外で x:Name と生成先の _flow を共用しても外側の Next に進む。
+        body = (
+            f'<Flowchart><Flowchart.StartNode><FlowStep x:Name="__ReferenceID0">{inner}'
+            f'<FlowStep.Next><FlowStep x:Name="__ReferenceID1">{after}</FlowStep></FlowStep.Next>'
+            '</FlowStep></Flowchart.StartNode></Flowchart>'
+        )
+        expected = ["3", "after"]
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'<Activity {_OUT_PROBE_NS} x:Class="Test">{body}</Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Test"]()
+    assert stdout.getvalue().splitlines() == expected
+
+
+@pytest.mark.parametrize("control", ["Break", "Continue"])
+def test_root_flowchart_does_not_capture_loop_control(tmp_path, control):
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        f'<Activity {_OUT_PROBE_NS} x:Class="Test"><Flowchart><Flowchart.StartNode>'
+        f'<FlowStep x:Name="s"><ui:{control} /></FlowStep></Flowchart.StartNode></Flowchart></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    _compiles(code)
+    assert "# TODO: Break/Continue" in code
+    assert "while _flow" not in code
+
+
+@pytest.mark.parametrize("control", ["Break", "Continue"])
+@pytest.mark.parametrize("inner_loop", [False, True])
+def test_nested_flowchart_loop_control(tmp_path, control, inner_loop):
+    loop = (
+        '<ui:ForEach x:TypeArguments="x:String" Values="[{&quot;a&quot;}]"><ui:ForEach.Body>'
+        '<ActivityAction x:TypeArguments="x:String"><ActivityAction.Argument>'
+        '<DelegateInArgument x:TypeArguments="x:String" Name="item" /></ActivityAction.Argument>'
+        '{body}</ActivityAction></ui:ForEach.Body></ui:ForEach>'
+    )
+    chart = '<Flowchart><Flowchart.StartNode><FlowStep x:Name="s">{body}</FlowStep></Flowchart.StartNode></Flowchart>'
+    outer, inner = (chart, loop) if inner_loop else (loop, chart)
+    body = outer.replace("{body}", inner.replace("{body}", f"<Sequence><ui:{control} /></Sequence>"))
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'<Activity {_OUT_PROBE_NS} x:Class="Test"><Sequence>{body}</Sequence></Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    _compiles(code)
+    if inner_loop:
+        assert "TODO" not in code
+        assert control.lower() in code.split()
+    else:
+        assert "# TODO: Break/Continue inside a Flowchart" in code
+        assert "while _flow" not in code
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_generate_project_python_discovers_invoke_workflow_file_nested_in_flowchart(tmp_path, nested):
     """知見100: 複数ファイルのBFS発見(`_discover_workflow_files`、知見88と
     同種の懸念)が、Flowchartルート配下にネストした`Invoke Workflow File`
     も正しく発見できることを確認する——(当時の)`_iter_invoke_nodes_for_root`が
@@ -17790,11 +17862,14 @@ def test_generate_project_python_discovers_invoke_workflow_file_nested_in_flowch
         '<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
         'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
         'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Main">'
-        "<Flowchart>"
+        + ("<Sequence>" if nested else "")
+        + "<Flowchart>"
         '<Flowchart.StartNode><FlowStep x:Name="s0">'
         '<ui:InvokeWorkflowFile WorkflowFileName="Sub1.xaml" />'
         "</FlowStep></Flowchart.StartNode>"
-        "</Flowchart></Activity>",
+        "</Flowchart>"
+        + ("</Sequence>" if nested else "")
+        + "</Activity>",
         encoding="utf-8",
     )
     (tmp_path / "project.json").write_text("{}", encoding="utf-8")  # 知見341: 呼び出し先はプロジェクトの直下から

@@ -4770,25 +4770,24 @@ def _flow_make_placeholder(local_name: str) -> FlowStepNode | FlowDecisionNode |
     return FlowStepNode()
 
 
-def _flow_prescan_names(root: etree._Element, name_to_node: dict[str, FlowNode]) -> None:
-    """知見100: Flowchartのグラフは名前付きノード(`x:Name`)への`x:Reference`
-    参照で循環・合流しうる——知見30がState Machine用に見込んでいた「名前→
-    ノードのマップを先に構築してからx:Referenceを解決する2パス方式」を
-    Flowchartでも採用する。1パス目は全体をブランケットに`iter()`で
-    一度だけ走査し、`x:Name`を持つ`FlowStep`/`FlowDecision`/`FlowSwitch`
-    要素それぞれに対し型だけ確定した空のプレースホルダを登録する——これに
-    より2パス目で「まだ見ていない名前への前方参照」でも型を知らずに
-    プレースホルダを作ってしまう(中身を誤った型で埋めることになる)
-    心配が無くなる。"""
-    for elem in root.iter():
-        if not isinstance(elem.tag, str):  # XML comments / processing instructions: skipped
+def _flow_prescan_names(root: etree._Element, name_to_node: dict[str, FlowNode]) -> list[etree._Element]:
+    """前方参照・循環用のプレースホルダを登録し、同じ Flowchart の名前付きノードだけを返す。"""
+    nodes = []
+    walk = etree.iterwalk(root, events=("start",))
+    for _, elem in walk:
+        if elem is not root and elem.tag == f"{{{WF_NS}}}Flowchart":
+            # 内側で同じ x:Name が使われても、外側の参照先を上書きしない。
+            walk.skip_subtree()
             continue
         _, local = _split_tag(elem.tag)
         if local not in _FLOW_NODE_LOCAL_NAMES:
             continue
         name = _attr(elem, "Name", X_NS) or _attr(elem, "Name")
-        if name and name not in name_to_node:
-            name_to_node[name] = _flow_make_placeholder(local)
+        if name:
+            nodes.append(elem)
+            if name not in name_to_node:
+                name_to_node[name] = _flow_make_placeholder(local)
+    return nodes
 
 
 def _resolve_flow_target(
@@ -4800,7 +4799,7 @@ def _resolve_flow_target(
     子要素形、プロパティ要素+ネストした本体定義形)のいずれにも対応する。
     本体定義形の場合、中身は(`_flow_prescan_names`で登録済みの)
     プレースホルダを返すだけで、実際の内容埋めは`_parse_flowchart`の
-    ブランケット2パス目(`iter()`)がその要素を独立に処理する時に行う
+    2パス目(`_flow_prescan_names`が返した要素の列)がその要素を独立に処理する時に行う
     ——ここで再帰的にパースすると同じノードを2回処理してしまう。"""
     ref_name = _flow_attr_reference(elem, prop_name)
     if ref_name is not None:
@@ -4863,24 +4862,13 @@ def _parse_flowchart(elem: etree._Element) -> FlowchartNode:
     どこに出現してもよい(`Flowchart.StartNode`の中、他ノードの`Next`/
     `True`/`False`/ケースの中、または`Flowchart`自身の直接の子として)
     ——2パス構成(`_flow_prescan_names`→本体埋め込み)でこれを扱う。
-    本体埋め込みパスは`elem.iter()`でFlowchart全体を1回だけブランケット
-    走査し、`FlowStep`/`FlowDecision`/`FlowSwitch`要素に出会うたびその
-    プレースホルダへ中身を埋める——ネストの深さに関わらず各ノードが
-    ちょうど1回だけ処理される(循環があっても`iter()`は単純な文書順
-    走査なので無限ループしない)。
+    2パス目では1パス目で集めた要素を文書順に処理する。
     """
     name_to_node: dict[str, FlowNode] = {}
-    _flow_prescan_names(elem, name_to_node)
-
-    for node_elem in elem.iter():
-        if not isinstance(node_elem.tag, str):  # XML comments / processing instructions: skipped
-            continue
+    for node_elem in _flow_prescan_names(elem, name_to_node):
         _, local = _split_tag(node_elem.tag)
-        if local not in _FLOW_NODE_LOCAL_NAMES:
-            continue
         name = _attr(node_elem, "Name", X_NS) or _attr(node_elem, "Name")
-        if not name:
-            continue
+        assert name
         target = name_to_node[name]
         if local == "FlowStep":
             assert isinstance(target, FlowStepNode)
@@ -4919,6 +4907,7 @@ def _flow_start_node(elem: etree._Element, name_to_node: dict[str, FlowNode]) ->
 # Tier1アクティビティ(design/uipath_transpiler_roadmap.md Phase 1決定)のみ
 # 登録する。それ以外は`UnknownActivityNode`へフォールバックする。
 _DISPATCH = {
+    (WF_NS, "Flowchart"): _parse_flowchart,
     (WF_NS, "Sequence"): _parse_sequence,
     (EXCEL_BUSINESS_NS, "SequenceX"): _parse_sequence,
     (WF_NS, "Assign"): _parse_assign,

@@ -6235,9 +6235,7 @@ class FlowchartNode:
     (`Sequence.Variables`と同じ規約、知見8)。`start`は`Flowchart.
     StartNode`——`FlowNode`のグラフの入口。
 
-    ワークフローのルート型としてのみ対応する(Phase 1の決定「Sequence/
-    Flowchartのみ」)——他の通常アクティビティ(`Node`)の子として
-    ネストした`Flowchart`は本パーサーの対象外(実機で未確認)。
+    ワークフローの根にも、Sequence や FlowStep などの子にもなる。
     """
 
     variables: list[VariableDecl] = field(default_factory=list)
@@ -6270,6 +6268,7 @@ class UnknownActivityNode:
 
 Node = (
     SequenceNode
+    | FlowchartNode
     | AssignNode
     | MultipleAssignNode
     | MessageBoxNode
