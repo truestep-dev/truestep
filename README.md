@@ -37,7 +37,7 @@ The two paths share the parsers and nothing else: `truestep.codegen` does not im
 | Package | What it is | Platform |
 |---|---|---|
 | `truestep` | Parsers, the Python code generator, the flow IR converters. Depends only on lark and lxml. | any |
-| `truestep-actions` | Helpers the generated scripts call (windows, UI elements, Excel, files, clipboard, ...). | Windows |
+| `truestep-actions` | Helpers the generated scripts call (windows, UI elements, Excel, files, clipboard, ...). | Windows (non-UI helpers also run on Linux) |
 | `truestep-pywinauto` | The flow runner, and an MCP server of generic UI tools that the runner drives. | the runner: any; the UI server: Windows |
 
 Related repositories: [truestep-record](https://github.com/truestep-dev/truestep-record) records what a person does on Windows; its recordings feed the IR path's expectations.
