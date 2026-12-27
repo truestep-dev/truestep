@@ -1155,6 +1155,23 @@ class GetPasswordNode:
 
 
 @dataclass
+class GetRobotAssetNode:
+    asset_name: Expr = None
+    value: Expr = None
+    folder_path: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
+class GetRobotCredentialNode:
+    asset_name: Expr = None
+    username: Expr = None
+    password: Expr = None
+    folder_path: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
 class GetSecureCredentialNode:
     """`<ui:GetSecureCredential Target="..." CredentialType="Generic"
     PersistanceType="Enterprise" Result="..." Username="..."
@@ -6229,6 +6246,8 @@ Node = (
     | CopyFolderXNode
     | MoveFolderXNode
     | StartProcessNode
+    | GetRobotAssetNode
+    | GetRobotCredentialNode
     | GetSecureCredentialNode
     | AddCredentialNode
     | RequestCredentialNode

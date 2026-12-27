@@ -286,3 +286,9 @@ Catch の TODO の文面が「any exception in the Try stops the run instead」�
 
 単位 976、変換し終えた 168、拒否 58、TODO 750(内訳は ~/tmp/r5/rank-356.txt)。構文エラーは無い。
 以前の「変換し終えた」には、VB のメンバーをそのまま書いて実行すると AttributeError になる単位が含まれていた。
+
+## アセットと資格情報のローカル読み取り(2026-12-27)
+
+単位 976、変換し終えた 189 → 226、拒否 58、TODO 729 → 692。
+unknown activity の「だけ / 含む」は GetRobotAsset が 31 / 78 → 0 / 0、
+GetRobotCredential が 5 / 24 → 0 / 0。

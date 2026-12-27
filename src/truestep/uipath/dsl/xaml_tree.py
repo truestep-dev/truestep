@@ -52,6 +52,8 @@ from .types import (
     CopyFolderXNode,
     MoveFolderXNode,
     StartProcessNode,
+    GetRobotAssetNode,
+    GetRobotCredentialNode,
     GetSecureCredentialNode,
     AddCredentialNode,
     RequestCredentialNode,
@@ -635,6 +637,32 @@ def _parse_input_dialog(elem: etree._Element) -> InputDialogNode:
         is_password=_attr(elem, "IsPassword"),
         options=_attr_expr(elem, "Options"),
         result=_in_argument_property_expr(elem, "Result"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _robot_argument(elem: etree._Element, name: str) -> Expr:
+    expr = _attr_expr(elem, name) or _in_argument_property_expr(elem, name)
+    if isinstance(expr, Literal) and isinstance(expr.value, str) and not expr.value.strip():
+        return None
+    return expr
+
+
+def _parse_get_robot_asset(elem: etree._Element) -> GetRobotAssetNode:
+    return GetRobotAssetNode(
+        asset_name=_robot_argument(elem, "AssetName"),
+        folder_path=_robot_argument(elem, "FolderPath"),
+        value=_robot_argument(elem, "Value"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_get_robot_credential(elem: etree._Element) -> GetRobotCredentialNode:
+    return GetRobotCredentialNode(
+        asset_name=_robot_argument(elem, "AssetName"),
+        folder_path=_robot_argument(elem, "FolderPath"),
+        username=_robot_argument(elem, "Username"),
+        password=_robot_argument(elem, "Password"),
         display_name=_attr(elem, "DisplayName"),
     )
 
@@ -4899,6 +4927,8 @@ _DISPATCH = {
     (UI_NS, "GenerateDataTable"): _parse_generate_data_table,
     (UI_NS, "GetAttribute"): _parse_get_attribute,
     (UI_NS, "GetPassword"): _parse_get_password,
+    (UI_NS, "GetRobotAsset"): _parse_get_robot_asset,
+    (UI_NS, "GetRobotCredential"): _parse_get_robot_credential,
     (UI_NS, "GetSecureCredential"): _parse_get_secure_credential,
     (UI_NS, "AddCredential"): _parse_add_credential,
     (UI_NS, "RequestCredential"): _parse_request_credential,
