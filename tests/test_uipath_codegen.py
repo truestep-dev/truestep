@@ -19377,7 +19377,8 @@ def test_imap_mail_message_subject_is_decoded():
     raw_msgs = {
         b"1": b"Subject: =?UTF-8?B?5Lu25ZCN?=\r\n\r\nB",
         b"2": b"Subject: long\r\n folded =?ISO-2022-JP?B?GyRCN29MPhsoQg==?= end\r\n\r\nB",
-        b"3": "Subject: 生の件名\r\n\r\nB".encode(),
+        b"3": "Subject: 生の\r\n 件名\r\n\r\nB".encode(),
+        b"4": b"Subject: =?x-unknown?B?YWJj?=\r\n\r\nB",
     }
     fake_imap = unittest.mock.MagicMock()
     fake_imap.search.return_value = ("OK", [b"1 2 3"])
@@ -19386,10 +19387,11 @@ def test_imap_mail_message_subject_is_decoded():
     exec(code + "\n    return emails", namespace)  # noqa: S102 - 信頼できる自作コード
     with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake_imap):
         result = namespace["Test"]()
-    assert [m.Subject for m in result] == ["生の件名", "long folded 件名 end"]  # 新しい順・Top=2
-    fake_imap.search.return_value = ("OK", [b"1"])
-    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake_imap):
-        assert [m.Subject for m in namespace["Test"]()] == ["件名"]
+    assert [m.Subject for m in result] == ["生の 件名", "long folded 件名 end"]  # 新しい順・Top=2
+    for uid, subject in ((b"1", "件名"), (b"4", "abc")):
+        fake_imap.search.return_value = ("OK", [uid])
+        with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake_imap):
+            assert [m.Subject for m in namespace["Test"]()] == [subject]
 
 
 def test_mail_message_subject_assignment_is_todo():

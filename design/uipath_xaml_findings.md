@@ -17049,6 +17049,6 @@ GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessa
 `_ImapMailMessage` はいずれも `.Subject` を持つ。そこで宣言型が MailMessage だけの変数・引数・ForEach の項目は
 `.Subject` を読み、続く ToString・Trim・Contains には既存の文字列変換を使う。代入先の `.Subject` は TODO
 （`_ImapMailMessage` に setter が無く、Outlook では保存されない）。UiPath の Subject はデコード済みの文字列なので、
-`_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit は UTF-8 として読む
+`_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
 （レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
 別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。

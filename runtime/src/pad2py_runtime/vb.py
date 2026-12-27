@@ -614,9 +614,12 @@ class _ImapMailMessage:
         for text, charset in email.header.decode_header(value):
             if isinstance(text, bytes):
                 charset = "utf-8" if charset in (None, "unknown-8bit") else charset
-                text = text.decode(charset, errors="replace")
+                try:
+                    text = text.decode(charset, errors="replace")
+                except LookupError:
+                    text = text.decode("utf-8", errors="replace")
             parts.append(text)
-        return "".join(parts)
+        return re.sub(r"\r?\n(?=[ \t])", "", "".join(parts))
 
     @property
     def Attachments(self):
