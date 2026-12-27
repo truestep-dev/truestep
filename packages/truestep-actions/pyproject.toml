@@ -2,6 +2,7 @@
 name = "truestep-actions"
 version = "0.1.0"
 description = "truestep が書き出した PAD のコードが実行のときに使う部品集(旧 pad_action_lib)"
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [

@@ -1,7 +1,7 @@
 """Loader of the spec data tables the server needs (``pad-keys.json``, ``pad-element-tags.json``).
 
-An installed wheel carries the files next to this module (see ``pyproject.toml``); a source checkout reads them from
-``flow/spec/data``.
+An installed wheel carries the files next to this module (the sdist force-include in ``pyproject.toml`` and
+``hatch_build.py`` put them there); a source checkout reads them from ``flow/spec/data``.
 """
 from __future__ import annotations
 
