@@ -37,6 +37,9 @@ _SHOW = str.maketrans("\x03\x04\x05\x06", "()[]")
 def todo_kind(text: str) -> str:
     """TODO の文から、値の違い（引用・数・括弧の中身・名前空間）を除いた種類を作る。"""
     text = text.split(" attrs=", 1)[0].split(" " + VB_SOURCE_MARK, 1)[0]  # 元の式で割らない
+    loop_reason = "Break/Continue inside a System.Activities While/DoWhile"
+    if text.startswith(loop_reason + " ("):
+        return loop_reason
     if text.startswith("unresolved Invoke Workflow File:"):  # 呼び出し先の名前で割らない
         return "unresolved Invoke Workflow File"
     text = re.sub(r"^unknown activity \(.*?\): (?=\{)", "unknown activity: ", text)  # 表示名

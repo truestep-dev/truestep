@@ -19465,3 +19465,49 @@ def test_wf_loop_control_is_todo(loop, control):
     assert "# TODO: Break/Continue inside a System.Activities While/DoWhile" in code
     assert "while " not in code
     _compiles(code)
+
+
+@pytest.mark.parametrize(("loop", "limit", "expected"), [
+    ("While", 3, ["0", "1", "2"]),
+    ("DoWhile", 0, ["0"]),
+    ("DoWhile", 2, ["0", "1"]),
+])
+def test_wf_loop_variables_exec(loop, limit, expected, capsys):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'''
+        <{loop} xmlns="{WF_NS}" xmlns:ui="{UI_NS}">
+          <{loop}.Variables><Variable Name="i" Default="0"/></{loop}.Variables>
+          <{loop}.Condition>[i &lt; {limit}]</{loop}.Condition>
+          <{loop}.Body><Sequence>
+            <ui:MessageBox Text="[i]"/>
+            <Assign>
+              <Assign.To><OutArgument>[i]</OutArgument></Assign.To>
+              <Assign.Value><InArgument>[i + 1]</InArgument></Assign.Value>
+            </Assign>
+          </Sequence></{loop}.Body>
+        </{loop}>'''))
+    assert isinstance(node, SequenceNode)
+    assert node.variables[0].name == "i"
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    namespace = {}
+    exec(code, namespace)
+    namespace["Test"]()
+    assert capsys.readouterr().out.splitlines() == expected
+
+
+def test_wf_explicit_body_control_keeps_todo_context():
+    from lxml import etree
+    from tools.uipath_todo_rank import todo_kinds
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'''
+        <DoWhile xmlns="{WF_NS}" xmlns:ui="{UI_NS}" DisplayName="確認" Condition="[True]">
+          <DoWhile.Body><ui:Continue/></DoWhile.Body>
+        </DoWhile>'''))
+    code = generate_python(_wrap([node]))
+    reason = "Break/Continue inside a System.Activities While/DoWhile"
+    assert f"# TODO: {reason} (確認) attrs={{'Condition': '[True]'}}" in code
+    assert todo_kinds(code) == {reason}

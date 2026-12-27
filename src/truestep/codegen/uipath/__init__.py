@@ -12886,7 +12886,7 @@ def _generate_unknown(node: UnknownActivityNode, indent: int) -> list[str]:
     extra_attrs = _comment_attrs(node.attrs)
     detail = f" attrs={extra_attrs!r}" if extra_attrs else ""
     if node.reason:
-        return [f"{prefix}# TODO: {node.reason}"]
+        return [f"{prefix}# TODO: {node.reason}{display}{detail}"]
     return [f"{prefix}# TODO: unknown activity{display}: {node.tag}{detail}"]
 
 
