@@ -56,13 +56,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet run --project flow/servers/Truestep.Flow.LockProbe
 
-      # Only the journal and the kill tests: the golden / vector tests of the fs and zip actions still assume Unix paths
-      # and symlinks on Windows (not part of the journal work).
-      - name: Run the F# journal tests and the kill tests
+      - name: Run all F# tests (golden, vectors, journal, kill)
         if: ${{ !cancelled() }}
-        run: |
-          dotnet run --project flow/servers/Truestep.Flow.Tests -- --filter all.journal
-          dotnet run --project flow/servers/Truestep.Flow.Tests -- --filter all.crash
+        run: dotnet run --project flow/servers/Truestep.Flow.Tests
 
       - name: Upload test results
         if: always()

@@ -374,6 +374,11 @@ let private dictOf (fields: (string * JsonNode) list) =
     for (k, v) in fields do d[k] <- v
     d :> IDictionary<string, JsonNode>
 
+/// Creating a symlink on Windows needs the privilege (administrator or developer mode): without it the test is skipped, not failed.
+let private symlinkDir (link: string, target: string) =
+    try Directory.CreateSymbolicLink(link, target) |> ignore
+    with :? IOException | :? UnauthorizedAccessException when OperatingSystem.IsWindows() -> skiptest "creating a symlink needs a privilege this Windows account lacks"
+
 let private withRoot (body: string -> unit) =
     let root = Path.Combine(Path.GetTempPath(), "truestep-fi5a-" + Guid.NewGuid().ToString("N"))
     Directory.CreateDirectory root |> ignore
@@ -491,7 +496,8 @@ let fi5aTests =
                 Expect.equal (kind (mf.Observe())) "Original" "before"
                 mf.Run() |> ignore
                 Expect.equal (kind (mf.Observe())) "Intended" "after"
-                Expect.equal ((get (mf.Rebuild()) "destination").GetValue<string>()) (Path.Combine(root, "dst", "s")) "rebuild"))
+                // the tool appends a native separator to the destination as given
+                Expect.equal (norm ((get (mf.Rebuild()) "destination").GetValue<string>())) (norm (Path.Combine(root, "dst", "s"))) "rebuild"))
           testCase "F5a-M1: fs.delete_folder: an identical tree restored after the delete is Neither (identity), and the call's Pre carries the identity" (fun () ->
             withRoot (fun root ->
                 let d = Path.Combine(root, "df")
@@ -508,7 +514,7 @@ let fi5aTests =
                 let dest, outside = Path.Combine(root, "dest"), Path.Combine(root, "outside")
                 Directory.CreateDirectory dest |> ignore
                 Directory.CreateDirectory outside |> ignore
-                Directory.CreateSymbolicLink(Path.Combine(dest, "link"), outside) |> ignore
+                symlinkDir(Path.Combine(dest, "link"), outside)
                 let mk name (z: string) =
                     use zf = ZipFile.Open(z, ZipArchiveMode.Create)
                     use w = new StreamWriter(zf.CreateEntry(name: string).Open()) in w.Write "pwned"
@@ -531,7 +537,7 @@ let fi5aTests =
                 // links are refused for copy (v0)
                 let s2 = Path.Combine(root, "s2")
                 Directory.CreateDirectory s2 |> ignore
-                Directory.CreateSymbolicLink(Path.Combine(s2, "l"), root) |> ignore
+                symlinkDir(Path.Combine(s2, "l"), root)
                 Directory.CreateDirectory(Path.Combine(root, "dst")) |> ignore
                 let cp2 = Probe(act "fs.copy_folder", [ "source", p s2; "destination", p (Path.Combine(root, "dst")) ])
                 Expect.equal (cp2.Try()) (Error "LinksNotSupported") "link in source"
@@ -540,11 +546,11 @@ let fi5aTests =
                 Directory.CreateDirectory(Path.Combine(s3, "sub")) |> ignore
                 File.WriteAllText(Path.Combine(s3, "f"), "x")
                 let dl = Path.Combine(root, "dl")
-                Directory.CreateSymbolicLink(dl, Path.Combine(s3, "sub")) |> ignore
+                symlinkDir(dl, Path.Combine(s3, "sub"))
                 let cp3 = Probe(act "fs.copy_folder", [ "source", p s3; "destination", p dl ])
                 Expect.equal (cp3.Try()) (Error "InvalidArgument") "destination link into source"
                 let dl2 = Path.Combine(root, "dl2")
-                Directory.CreateSymbolicLink(dl2, s3) |> ignore
+                symlinkDir(dl2, s3)
                 let cp4 = Probe(act "fs.copy_folder", [ "source", p s3; "destination", p (Path.Combine(dl2, "sub")) ])
                 Expect.equal (cp4.Try()) (Error "InvalidArgument") "ancestor link into source"
                 let mv3 = Probe(act "fs.move_folder", [ "source", p s3; "destination", p dl ])

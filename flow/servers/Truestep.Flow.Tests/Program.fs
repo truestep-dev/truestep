@@ -57,6 +57,16 @@ let subst (root: string) (case: string) (text: string) =
     let esc (s: string) = JsonEncodedText.Encode(s).ToString()
     text.Replace("${ROOT}", esc root).Replace("${CASE}", esc case)
 
+/// The actions answer with native paths ("\\" on Windows); a case writes `${ROOT}/x`. A string that contains the case root is
+/// compared with one separator (test premise, not an action defect: the action returns what the OS uses).
+let rec private sameSeparators (root: string) (n: JsonNode) : JsonNode =
+    match n with
+    | :? JsonObject as o -> (let r = JsonObject() in (for kv in o do r[kv.Key] <- sameSeparators root kv.Value); r :> JsonNode)
+    | :? JsonArray as a -> JsonArray([| for x in a -> sameSeparators root x |]) :> JsonNode
+    | :? JsonValue as v when v.GetValueKind() = JsonValueKind.String && v.GetValue<string>().Contains root -> JsonValue.Create(v.GetValue<string>().Replace('\\', '/')) :> JsonNode
+    | null -> null
+    | _ -> n.DeepClone()
+
 let runCase (actionId: string) (file: string) =
     let caseName = Path.GetFileNameWithoutExtension file
     let root = Path.Combine(Path.GetTempPath(), "truestep-golden-" + Guid.NewGuid().ToString("N"))
@@ -131,7 +141,7 @@ let runCase (actionId: string) (file: string) =
                     let declaredUnverifiable = Truestep.Flow.Tests.Vectors.allActions |> List.exists (fun a -> a.Id = actionId && (match a.Verify with Truestep.Flow.Actions.Dsl.Unverifiable _ -> true | _ -> false))
                     Expect.equal (verification["status"].GetValue<string>()) (if declaredUnverifiable then "Unverifiable" else "Verified") "verification status"
                 | v -> Expect.isTrue (JsonNode.DeepEquals(verification, v)) (sprintf "verification mismatch\n  actual:   %s\n  expected: %s" (verification.ToJsonString()) (v.ToJsonString()))
-                Expect.isTrue (JsonNode.DeepEquals(body, expect["output"])) (sprintf "output mismatch\n  actual:   %s\n  expected: %s" (body.ToJsonString()) (expect["output"].ToJsonString()))
+                Expect.isTrue (JsonNode.DeepEquals(sameSeparators root body, sameSeparators root expect["output"])) (sprintf "output mismatch\n  actual:   %s\n  expected: %s" (body.ToJsonString()) (expect["output"].ToJsonString()))
             | code ->
                 // Error shape (flow spec): no structuredContent; {code, message} in _meta["truestep/error"] and in the text.
                 Expect.isTrue (defaultArg (Option.ofNullable res.IsError) false) "expected a tool error"
