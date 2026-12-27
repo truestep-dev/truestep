@@ -1,0 +1,6 @@
+<!-- 再構成した最小 XAML。NGoToUrl の Url に VB 式を渡す形。値は試験用。 -->
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="GoToUrl">
+  <Sequence>
+    <uix:NGoToUrl xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" DisplayName="Go To URL" ScopeIdentifier="0c1e5a52-7d1b-4b52-9e57-3f0a1d2c4b01" Url="[targetUrl]" Version="V3" />
+  </Sequence>
+</Activity>

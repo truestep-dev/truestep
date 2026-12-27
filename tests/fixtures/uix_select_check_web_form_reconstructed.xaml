@@ -1,0 +1,60 @@
+<!-- 再構成した最小 XAML。アンカー付きの NSelectItem と、両方の分岐を持つ NCheckState(本体に NGetText と代入)。値は試験用。 -->
+<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Main">
+  <Sequence DisplayName="Main">
+    <uix:NSelectItem xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" DisplayName="Select Item 'Term'" Item="[CurrentRow(&quot;Term&quot;).ToString]" ScopeIdentifier="9b1d2c3e-4f50-4a61-8b72-c3d4e5f60701" Version="V1">
+      <uix:NSelectItem.Items>
+        <scg:List x:TypeArguments="x:String" Capacity="3">
+          <x:String>12</x:String>
+          <x:String>24</x:String>
+          <x:String>36</x:String>
+        </scg:List>
+      </uix:NSelectItem.Items>
+      <uix:NSelectItem.Target>
+        <uix:TargetAnchorable ElementType="DropDown" FriendlyName="'12'" FullSelectorArgument="&lt;webctrl tag='SELECT' /&gt;" FuzzySelectorArgument="&lt;webctrl tag='SELECT' name='term' /&gt;" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Order Form' /&gt;" SearchSteps="FuzzySelector">
+          <uix:TargetAnchorable.Anchors>
+            <scg:List x:TypeArguments="uix:ITarget" Capacity="1">
+              <uix:Target ElementType="Text" FriendlyName="'Term'" FullSelectorArgument="&lt;webctrl aaname='Term' tag='LABEL' /&gt;" FuzzySelectorArgument="&lt;webctrl aaname='Term' tag='LABEL' check:text='Term' /&gt;" SearchSteps="FuzzySelector, Image"/>
+            </scg:List>
+          </uix:TargetAnchorable.Anchors>
+        </uix:TargetAnchorable>
+      </uix:NSelectItem.Target>
+    </uix:NSelectItem>
+    <uix:NCheckState xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" xmlns:ui="http://schemas.uipath.com/workflow/activities" Exists="{x:Null}" DisplayName="Check App State 'Order accepted'" ScopeIdentifier="9b1d2c3e-4f50-4a61-8b72-c3d4e5f60701" Version="V1">
+      <uix:NCheckState.IfExists>
+        <Sequence DisplayName="Target appears">
+          <uix:NGetText DisplayName="Get Text 'Order number'" ScopeIdentifier="9b1d2c3e-4f50-4a61-8b72-c3d4e5f60701" Version="V1">
+            <uix:NGetText.Target>
+              <uix:TargetAnchorable FriendlyName="'A-0001'" FullSelectorArgument="&lt;webctrl id='orderNo' tag='SPAN' /&gt;" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Order Form' /&gt;" SearchSteps="FuzzySelector"/>
+            </uix:NGetText.Target>
+            <uix:NGetText.Text>
+              <OutArgument x:TypeArguments="x:String">[orderNo]</OutArgument>
+            </uix:NGetText.Text>
+          </uix:NGetText>
+          <Assign>
+            <Assign.To>
+              <OutArgument x:TypeArguments="x:String">[orderStatus]</OutArgument>
+            </Assign.To>
+            <Assign.Value>
+              <InArgument x:TypeArguments="x:String">Accepted</InArgument>
+            </Assign.Value>
+          </Assign>
+        </Sequence>
+      </uix:NCheckState.IfExists>
+      <uix:NCheckState.IfNotExists>
+        <Sequence DisplayName="Target does not appear">
+          <Assign>
+            <Assign.To>
+              <OutArgument x:TypeArguments="x:String">[orderStatus]</OutArgument>
+            </Assign.To>
+            <Assign.Value>
+              <InArgument x:TypeArguments="x:String">Rejected</InArgument>
+            </Assign.Value>
+          </Assign>
+        </Sequence>
+      </uix:NCheckState.IfNotExists>
+      <uix:NCheckState.Target>
+        <uix:TargetAnchorable FriendlyName="'Order accepted'" FullSelectorArgument="&lt;webctrl idx='1' tag='H1' /&gt;" FuzzySelectorArgument="&lt;webctrl tag='H1' check:text='Order accepted' /&gt;" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Order Form' /&gt;" SearchSteps="FuzzySelector"/>
+      </uix:NCheckState.Target>
+    </uix:NCheckState>
+  </Sequence>
+</Activity>

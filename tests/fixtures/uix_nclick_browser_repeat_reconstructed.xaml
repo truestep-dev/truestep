@@ -1,0 +1,63 @@
+<!-- 再構成した XAML。入力方式を省略した Use Browser のカードの中で、回数指定の繰り返しが
+NClick 2 件と NTypeInto 1 件を実行する形。ターゲットはアンカー、ImageBase64、BrowserURL を持つ。値は試験用。 -->
+<Activity xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" xmlns:uix="http://schemas.uipath.com/workflow/activities/uix" x:Class="Main">
+  <Sequence DisplayName="Main">
+    <uix:NApplicationCard AttachMode="ByInstance" DisplayName="Use Browser Chrome: Ticket Desk" Version="V1">
+      <uix:NApplicationCard.Body>
+        <ActivityAction x:TypeArguments="x:Object">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="x:Object" Name="WSSessionData"/>
+          </ActivityAction.Argument>
+          <Sequence DisplayName="Do">
+            <ui:RepeatNumberOfTimesX DisplayName="Repeat Number of Times" NumberOfTimes="3">
+              <ui:RepeatNumberOfTimesX.Body>
+                <ActivityAction x:TypeArguments="x:Int32">
+                  <ActivityAction.Argument>
+                    <DelegateInArgument x:TypeArguments="x:Int32" Name="CurrentItem"/>
+                  </ActivityAction.Argument>
+                  <Sequence DisplayName="Do">
+                    <uix:NClick ClickType="Single" DisplayName="Click 'Select'" KeyModifiers="None" MouseButton="Left">
+                      <uix:NClick.Target>
+                        <uix:TargetAnchorable BrowserURL="https://tickets.example.com/queue" DesignTimeRectangle="10, 200, 16, 16" ElementType="InputBox" FriendlyName="'Select'" FullSelectorArgument="&lt;webctrl id='row0_select' tag='SPAN' /&gt;" FuzzySelectorArgument="&lt;webctrl id='row0_select' tag='SPAN' type='' /&gt;" ImageBase64="iVBORw0KGgoTESTONLY" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Ticket Desk' /&gt;" SearchSteps="FuzzySelector, Image" Text="Select" TextMethod="AttributeText" TextSelector="&lt;webctrl tag='SPAN' /&gt;">
+                          <uix:TargetAnchorable.Anchors>
+                            <scg:List x:TypeArguments="uix:ITarget" Capacity="1">
+                              <uix:Target ElementType="Text" FriendlyName="'Row 1'" FullSelectorArgument="&lt;webctrl parentid='row0' tag='SPAN' /&gt;" SearchSteps="FuzzySelector, Image" Text="Row 1" TextMethod="AttributeText"/>
+                            </scg:List>
+                          </uix:TargetAnchorable.Anchors>
+                        </uix:TargetAnchorable>
+                      </uix:NClick.Target>
+                    </uix:NClick>
+                    <uix:NTypeInto ActivateBefore="True" ClickBeforeMode="Single" DisplayName="Type Into 'Comment:'" EmptyFieldMode="SingleLine" Text="Closed by the test workflow.">
+                      <uix:NTypeInto.Target>
+                        <uix:TargetAnchorable BrowserURL="https://tickets.example.com/queue" ElementType="InputBox" FriendlyName="'Comment'" FullSelectorArgument="&lt;webctrl tag='TEXTAREA' /&gt;" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Ticket Desk' /&gt;" SearchSteps="FuzzySelector, Image">
+                          <uix:TargetAnchorable.Anchors>
+                            <scg:List x:TypeArguments="uix:ITarget" Capacity="1">
+                              <uix:Target ElementType="Text" FriendlyName="'Comment:'" FullSelectorArgument="&lt;webctrl isleaf='1' tag='LABEL' /&gt;" SearchSteps="FuzzySelector, Image" Text="Comment:" TextMethod="AttributeText"/>
+                            </scg:List>
+                          </uix:TargetAnchorable.Anchors>
+                        </uix:TargetAnchorable>
+                      </uix:NTypeInto.Target>
+                    </uix:NTypeInto>
+                    <uix:NClick ClickType="Single" DisplayName="Click 'Close Ticket'" KeyModifiers="None" MouseButton="Left">
+                      <uix:NClick.Target>
+                        <uix:TargetAnchorable BrowserURL="https://tickets.example.com/queue" ElementType="Text" FriendlyName="'Close Ticket'" FullSelectorArgument="&lt;webctrl id='closeTicket' tag='BUTTON' /&gt;" ScopeSelectorArgument="&lt;html app='chrome.exe' title='Ticket Desk' /&gt;" SearchSteps="FuzzySelector, Image" Text="Close Ticket" TextMethod="AttributeText">
+                          <uix:TargetAnchorable.PointOffset>
+                            <uix:PointOffset Position="BottomRight" X="-10" Y="-2"/>
+                          </uix:TargetAnchorable.PointOffset>
+                        </uix:TargetAnchorable>
+                      </uix:NClick.Target>
+                    </uix:NClick>
+                    <Delay Duration="00:00:05"/>
+                  </Sequence>
+                </ActivityAction>
+              </ui:RepeatNumberOfTimesX.Body>
+            </ui:RepeatNumberOfTimesX>
+          </Sequence>
+        </ActivityAction>
+      </uix:NApplicationCard.Body>
+      <uix:NApplicationCard.TargetApp>
+        <uix:TargetApp BrowserType="Chrome" Selector="&lt;html app='chrome.exe' title='Ticket Desk'/&gt;" Url="https://tickets.example.com/queue"/>
+      </uix:NApplicationCard.TargetApp>
+    </uix:NApplicationCard>
+  </Sequence>
+</Activity>

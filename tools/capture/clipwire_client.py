@@ -22,7 +22,7 @@ from typing import Any
 class ClipwireClient:
     """clipwireサーバーへのHTTPクライアント。
 
-    base_url: 例 "http://100.78.219.30:9999" (Tailscale IP) または
+    base_url: 例 "http://100.64.0.10:9999" (Tailscale IP) または
               "http://localhost:19999" (IAPトンネル経由)。
     token: サーバー起動時の CLIPD_TOKEN と一致させる。
     """
