@@ -27,7 +27,7 @@ uv sync
 
 ## Quick start
 
-Given a flow program and its binding, run the program from the repository root.
+Given a flow program and its binding (see [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) for how to make them), run the program from the repository root. The runner itself works on any OS; a binding that drives the UI server needs Windows.
 
 ```bash
 uv run python -m truestep_pywinauto.runner program.json --binding binding.json
@@ -52,4 +52,4 @@ To print the catalog and exit, use the same command with `--catalog`.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/truestep-dev/truestep/blob/main/packages/truestep-pywinauto/LICENSE).

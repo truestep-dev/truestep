@@ -50,4 +50,4 @@ assert change_case("Invoice", "UpperCase") == "INVOICE"
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/truestep-dev/truestep/blob/main/packages/truestep-actions/LICENSE).
