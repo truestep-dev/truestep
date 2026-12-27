@@ -11209,7 +11209,7 @@ def test_send_outlook_mail_attaches_attachments_collection_after_files():
     ) in code
 
 
-@pytest.mark.parametrize("attr", ["Account", "MailMessage"])
+@pytest.mark.parametrize("attr", ["Account", "MailMessage", "ReplyTo"])
 def test_send_outlook_mail_with_account_or_mail_message_falls_back_to_todo(attr):
     """レビュー: 送信元のアカウント・元のメールを無視して既定のアカウントで送らない。"""
     node = SendOutlookMailNode(

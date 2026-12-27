@@ -11971,7 +11971,8 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     if (
         None in node.files
         # 添付・送信元を変える属性を黙って捨てない(レビュー)
-        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("Account", "MailMessage"))
+        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("Account", "MailMessage", "ReplyTo"))
+        or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
         or is_body_html not in _OUTLOOK_BOOL_VALUES
