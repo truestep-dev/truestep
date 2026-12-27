@@ -72,14 +72,13 @@ def notepad_window():
         previous_count = current_count
         time.sleep(0.2)
 
+    # UIA でウィンドウを閉じて(WindowPattern.Close)からプロセスを終わらせると、CI のマシンでは
+    # その後に起動したどのメモ帳でも本文の欄が UIA に出なくなることがある(2026-12-27 に CI で再現)。
+    # UIA を通さず、ウィンドウの持ち主のプロセスを強制終了する。
+    owner_pid = window.element_info.process_id
     try:
         yield window
     finally:
-        try:
-            window.close()
-        except Exception:
-            pass
-        try:
-            proc.terminate()
-        except Exception:
-            pass
+        subprocess.run(["taskkill", "/F", "/PID", str(owner_pid)], capture_output=True, check=False)
+        if proc.pid != owner_pid:
+            proc.kill()
