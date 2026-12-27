@@ -6,14 +6,17 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
-    "truestep",
-    "truestep-actions",
+    "truestep>=0.1.0,<0.2",
+    "truestep-actions>=0.1.0,<0.2",
     "mcp>=1.2.0",
     "anyio>=4",
     "jsonschema>=4.0",
     "pywinauto>=0.6.8; sys_platform == 'win32'",
     "pywin32>=306; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Repository = "https://github.com/truestep-dev/truestep"
 
 [project.scripts]
 truestep-ui-server = "truestep_pywinauto.ui_server.server:main"
@@ -30,8 +33,10 @@ build-backend = "hatchling.build"
 packages = ["src/truestep_pywinauto"]
 
 [tool.hatch.build.targets.sdist.force-include]
-# ui_server が実行時に読む表(正は flow/spec/data)。flow/tests/test_ui_server_tools.py が一致を確かめる
+# ui_server と runner が実行時に読む表(正は flow/spec/data)。flow/tests/test_ui_server_tools.py が一致を確かめる
 "../../flow/spec/data/pad-keys.json" = "src/truestep_pywinauto/ui_server/data/pad-keys.json"
 "../../flow/spec/data/pad-element-tags.json" = "src/truestep_pywinauto/ui_server/data/pad-element-tags.json"
+"../../flow/spec/data/unicode-15.1.0-case-upper.txt" = "src/truestep_pywinauto/runner/data/unicode-15.1.0-case-upper.txt"
+"../../flow/spec/data/unicode-15.1.0-case-lower.txt" = "src/truestep_pywinauto/runner/data/unicode-15.1.0-case-lower.txt"
 
 [tool.hatch.build.targets.wheel.hooks.custom]

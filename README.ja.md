@@ -37,7 +37,7 @@ flowchart LR
 | パッケージ | 中身 | 動く環境 |
 |---|---|---|
 | `truestep` | 読み込み、Python のコードの書き出し、flow IR への変換。依存は lark と lxml だけ。 | どこでも |
-| `truestep-actions` | 生成したスクリプトが呼ぶ部品（ウィンドウ、UI 要素、Excel、ファイル、クリップボードなど）。 | Windows（UI 以外の部品は Linux でも動作） |
+| `truestep-actions` | 生成したスクリプトが呼ぶ部品（ウィンドウ、UI 要素、Excel、ファイル、クリップボードなど）。 | Windows（UI、Outlook、一部のフォルダー操作などを除き Linux でも動作） |
 | `truestep-pywinauto` | flow の実行役と、実行役が使う、汎用の UI 操作をまとめた MCP サーバー。 | 実行役はどこでも、UI のサーバーは Windows |
 
 関連するリポジトリ：[truestep-record](https://github.com/truestep-dev/truestep-record) は、人が Windows でした操作を記録します。その記録が IR の道の期待値になります。

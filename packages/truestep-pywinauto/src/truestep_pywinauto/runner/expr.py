@@ -105,7 +105,12 @@ def _u16len(s):
 
 
 def _load_table(name):
-    p = pathlib.Path(__file__).resolve().parents[5] / "flow" / "spec" / "data" / name
+    # A source checkout reads the canonical tables in flow/spec/data.
+    # An installed wheel carries a copy next to this module in runner/data.
+    here = pathlib.Path(__file__).resolve().parent
+    p = here.parents[4] / "flow" / "spec" / "data" / name
+    if not p.is_file():
+        p = here / "data" / name
     t = {}
     for line in p.read_text(encoding="utf-8").splitlines():
         if line:

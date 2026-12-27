@@ -11,6 +11,9 @@ on:
       - ".github/workflows/release.yml"
       - "pyproject.toml"
       - "packages/*/pyproject.toml"
+      - "packages/truestep-pywinauto/hatch_build.py"
+      - "runtime/src/pad2py_runtime/**"
+      - "flow/spec/data/**"
       - "uv.lock"
   workflow_dispatch:
 
@@ -56,6 +59,10 @@ jobs:
           smoke/bin/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
           smoke/bin/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
           smoke/bin/python -c "import truestep_actions.text_actions, truestep_actions.datetime_actions, truestep_pywinauto"
+          smoke/bin/python -c 'from truestep_pywinauto.runner import expr; assert expr._case("upper", "abc") == "ABC"; assert expr._case("lower", "ABC") == "abc"'
+          for table in flow/spec/data/unicode-15.1.0-case-{upper,lower}.txt; do
+            cmp "$table" smoke/lib/python*/site-packages/truestep_pywinauto/runner/data/"${table##*/}"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -75,3 +82,6 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # 一部の配布物だけ公開された後でも、残りを再実行で公開できるようにする。
+          skip-existing: true

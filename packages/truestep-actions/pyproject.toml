@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
-    "truestep",
+    "truestep>=0.1.0,<0.2",
     "pywinauto>=0.6.8",
     "comtypes>=1.4.0",
     "pywin32>=306; sys_platform == 'win32'",
@@ -25,6 +25,9 @@ dependencies = [
     "pdfplumber>=0.11.10",
     "mss>=9.0.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/truestep-dev/truestep"
 
 [project.optional-dependencies]
 # 知見209: 生成コードが特定のライブラリを要るときだけ、利用者が選んで入れる
