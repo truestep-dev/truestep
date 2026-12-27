@@ -1,8 +1,7 @@
-from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 import json
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 import re
 import runpy
 import subprocess
@@ -433,118 +432,6 @@ def test_timed_wait_uses_remaining_timeout_after_destroyed_window(monkeypatch, t
     assert focused == ([2] if timeout == 1 and focus else [])
 
 
-@pytest.mark.parametrize(("stage", "status"), [
-    ("success", 0), ("startup", 2), ("timeout", 2), ("app-exit", 2), ("replay-failure", 1),
-    ("report-failure", 2), ("missing-count", 2), ("missing-trace", 2),
-    ("observed", 1), ("observation-exit", 2),
-])
-def test_dotrec_runner_reports_evidence_and_preserves_console(tmp_path, monkeypatch, capsys, stage, status):
-    run = runpy.run_path(str(FLOW.with_name("run_dotrec.py")))["main"]
-    stopped = []
-    commands = []
-    gauntlet = tmp_path / "Gauntlet.exe"
-    gauntlet.write_bytes(b"test app")
-    dotnet = tmp_path / "dotnet.exe"
-    dotnet.write_bytes(b"test runtime")
-    ir = tmp_path / "flow.ir.json"
-    ir.write_bytes(b"{}")
-    cli = tmp_path / "dotrec.dll"
-    cli.write_bytes(b"test CLI")
-    dsl = tmp_path / "dotrec-dsl.dll"
-    dsl.write_bytes(b"test DSL")
-    uia = tmp_path / "dotrec-uia.dll"
-    uia.write_bytes(b"test UIA")
-    output = tmp_path / "trials"
-    app_exit = None
-
-    @contextmanager
-    def launch(command, *, stdout, stderr):
-        commands.append(command)
-        assert stderr == subprocess.STDOUT
-        if stage == "startup":
-            raise OSError("invalid executable")
-        if stage != "missing-count":
-            Path(command[command.index("--count-file") + 1]).write_bytes(b"")
-        stdout.write(b"Gauntlet started\n")
-        def wait(*, timeout):
-            nonlocal app_exit
-            assert timeout == 5
-            if stage == "observation-exit":
-                app_exit = 9
-                return app_exit
-            count = Path(command[command.index("--count-file") + 1])
-            count.with_name("count.tsv.button-events.tsv").write_bytes(b"button appeared")
-            raise subprocess.TimeoutExpired("Gauntlet", timeout)
-
-        yield SimpleNamespace(pid=42, poll=lambda: app_exit, terminate=lambda: stopped.append(42), wait=wait)
-
-    def replay(command, *, timeout, check, stdout, stderr):
-        nonlocal app_exit
-        commands.append(command)
-        assert command[command.index("--pid") + 1] == "42"
-        assert timeout == 45 and not check and stderr == subprocess.STDOUT
-        stdout.write(b"dotrec started\n")
-        if stage == "timeout":
-            raise subprocess.TimeoutExpired("dotrec", timeout)
-        if stage != "missing-trace":
-            Path(command[command.index("--trace") + 1]).write_bytes(b"[]")
-        if stage == "app-exit":
-            app_exit = 9
-        return SimpleNamespace(returncode=int(stage in {"replay-failure", "observed", "observation-exit"}))
-
-    monkeypatch.setitem(run.__globals__, "sys", SimpleNamespace(platform="win32"))
-    monkeypatch.setitem(run.__globals__, "wait_for_gauntlet", lambda app, count: None)
-    monkeypatch.setitem(run.__globals__, "subprocess", SimpleNamespace(
-        Popen=launch, run=replay, STDOUT=subprocess.STDOUT, TimeoutExpired=subprocess.TimeoutExpired,
-    ))
-    if stage == "report-failure":
-        def fail_publish(path, target):
-            raise PermissionError("report publication denied")
-
-        monkeypatch.setattr(Path, "replace", fail_publish)
-    observation = ["--observe-after-ms", "5000"] if stage in {"observed", "observation-exit"} else []
-    assert run(["--gauntlet", str(gauntlet), "--dotnet", str(dotnet), "--cli", str(cli),
-                "--ir", str(ir), "--output", str(output), "--delay-ms", "4000", *observation]) == status
-
-    captured = capsys.readouterr()
-    report = json.loads(captured.out)
-    assert report["exit"] == status
-    assert report.get("observed_after_ms") == (5000 if stage == "observed" else None)
-    assert report["input_sha256"] == {
-        str(path.resolve()): sha256(path.read_bytes()).hexdigest() for path in (gauntlet, dotnet, cli, dsl, uia, ir)
-    }
-    assert report["gauntlet_command"] == commands[0]
-    assert report["artifact_sha256"] == {
-        path.name: sha256(path.read_bytes()).hexdigest()
-        for path in (Path(report["count_file"]), Path(report["trace_file"]),
-                     Path(report["count_file"]).with_name("count.tsv.button-events.tsv"),
-                     Path(report["console_log"])) if path.is_file()
-    }
-    assert report["gauntlet_command"][-4:] == ["--mode", "late-button", "--delay-ms", "4000"]
-    assert report.get("dotrec_command") == (None if stage == "startup" else commands[1])
-    assert ("runner_error" in report) == (stage in {"startup", "timeout", "app-exit", "missing-count", "missing-trace", "observation-exit"})
-    if stage == "missing-count":
-        assert report["runner_error"] == "Missing trial artifacts: count.tsv"
-    if stage == "missing-trace":
-        assert report["runner_error"] == "Missing trial artifacts: trace.json"
-    assert report.get("gauntlet_pid") == (None if stage == "startup" else 42)
-    assert report.get("gauntlet_exit") == (9 if stage in {"app-exit", "observation-exit"} else None)
-    assert report.get("dotrec_exit") == (None if stage in {"startup", "timeout"} else int(stage in {"replay-failure", "observed", "observation-exit"}))
-    console = Path(report["console_log"])
-    assert console.parent.parent == output
-    assert Path(report["count_file"]).parent == Path(report["trace_file"]).parent == console.parent
-    report_path = Path(report["report_file"])
-    assert report_path == console.parent / "report.json"
-    if stage == "report-failure":
-        assert report["report_write_error"] == "report publication denied"
-        assert not report_path.exists()
-    else:
-        assert report_path.read_text(encoding="utf-8") == captured.out
-        assert not report_path.with_suffix(".json.tmp").exists()
-    assert console.read_bytes() == (b"" if stage == "startup" else b"Gauntlet started\ndotrec started\n")
-    assert stopped == ([] if stage in {"startup", "app-exit", "observation-exit"} else [42])
-
-
 @pytest.mark.parametrize(
     ("process_id", "error", "message"),
     [(None, RuntimeError, "before its process could be identified"),
@@ -746,547 +633,6 @@ def test_gauntlet_score_rejects_event_from_wrong_button(tmp_path, kind, source):
     assert f"unexpected Gauntlet {kind} source on line 1" in result.stderr
 
 
-@pytest.mark.parametrize("scenario", [
-    "legacy", "legacy-strict", "verified", "verified-strict", "swapped-count", "swapped-trace", "verified-button", "swapped-button", "mixed-trial-paths", "runner-failed", "nonzero-exit", "dotrec-failed",
-    "verified-console", "swapped-console", "missing-console",
-])
-def test_gauntlet_score_uses_artifacts_beside_relocated_runner_report(tmp_path, scenario):
-    stem = FLOW.parent / "evidence" / "dotrec-runner-provenance-5aa6daf4"
-    (tmp_path / "count.tsv").write_bytes(stem.with_suffix(".tsv").read_bytes())
-    (tmp_path / "trace.json").write_bytes(stem.with_suffix(".json").read_bytes())
-    report_file = tmp_path / "report.json"
-    report = json.loads(stem.with_suffix(".report.json").read_text(encoding="utf-8-sig"))
-    if scenario.startswith("legacy"):
-        report.pop("artifact_sha256", None)
-    else:
-        files = (tmp_path / "count.tsv", tmp_path / "trace.json")
-        report["artifact_sha256"] = {path.name: sha256(path.read_bytes()).hexdigest() for path in files}
-    swapped = {"swapped-count": "count.tsv", "swapped-trace": "trace.json"}.get(scenario)
-    if swapped:
-        path = tmp_path / swapped
-        other_trial = stem.with_name("dotrec-late-button-d7d09666").with_suffix(path.suffix)
-        path.write_bytes(other_trial.read_bytes())
-    if scenario in {"verified-button", "swapped-button"}:
-        button_events = tmp_path / "count.tsv.button-events.tsv"
-        report["artifact_sha256"][button_events.name] = sha256(b"original").hexdigest()
-        button_events.write_bytes(b"original" if scenario == "verified-button" else b"swapped")
-        if scenario == "swapped-button":
-            swapped = button_events.name
-    if scenario in {"verified-console", "swapped-console", "missing-console"}:
-        console = tmp_path / "console.log"
-        report["artifact_sha256"][console.name] = sha256(b"original log").hexdigest()
-        if scenario != "missing-console":
-            console.write_bytes(b"original log" if scenario == "verified-console" else b"swapped log")
-        if scenario == "swapped-console":
-            swapped = console.name
-    runner_failed = scenario == "runner-failed"
-    if runner_failed:
-        report.update(exit=2, runner_error="Gauntlet exited")
-    if scenario == "nonzero-exit":
-        report["exit"] = 1
-    if scenario == "dotrec-failed":
-        report["dotrec_exit"] = 1
-    if scenario == "mixed-trial-paths":
-        report["trace_file"] = r"C:\other-trial\trace.json"
-    report_file.write_text(json.dumps(report))
-    strict = ["--require-artifact-hashes"] if scenario.endswith("-strict") else []
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_file),
-         "--require-dotrec-retry", "--max-dotrec-save-elapsed-ms", "5000", *strict],
-        capture_output=True, text=True, check=False,
-    )
-    expected_match = scenario in {"legacy", "verified", "verified-strict", "verified-button", "verified-console"}
-    if scenario == "missing-console":
-        assert result.returncode == 2
-        assert "console.log" in result.stderr
-        return
-    if scenario == "mixed-trial-paths":
-        assert result.returncode == 2
-        assert "different trial directories" in result.stderr
-        return
-    if scenario == "legacy-strict":
-        assert result.returncode == 2
-        assert "missing artifact_sha256" in result.stderr
-        return
-    assert result.returncode == (2 if swapped else int(not expected_match)), result.stderr
-    if swapped:
-        assert f"Gauntlet artifact hash mismatch: {swapped}" in result.stderr
-        return
-    score = json.loads(result.stdout)
-    assert score["runner_exit"] == report["exit"]
-    assert score["artifact_hashes_verified"] is (scenario != "legacy")
-    assert score["runner_exit_matches_expected"] is expected_match
-    assert score["dotrec_save_within_elapsed_limit"] is True
-    assert score["matches_expected"] is expected_match
-
-
-@pytest.mark.parametrize(("stem", "option", "value"), [
-    ("dotrec-deadline-late-button-1a0dd2e0", "--expect-dotrec-timeout-ms", "5000"),
-    ("dotrec-delayed-duplicate-25da8141", "--expect-dotrec-ambiguous", "2"),
-    ("dotrec-baseline-late-button-10fad45e", "--expect-dotrec-first-miss", "no matching alternative"),
-])
-@pytest.mark.parametrize("runner_exit", [0, 1, 2])
-def test_gauntlet_score_requires_failure_exit_for_expected_no_save(tmp_path, stem, option, value, runner_exit):
-    evidence = FLOW.parent / "evidence"
-    (tmp_path / "count.tsv").write_bytes((evidence / f"{stem}.tsv").read_bytes())
-    (tmp_path / "trace.json").write_bytes((evidence / f"{stem}.json").read_bytes())
-    report_file = tmp_path / "report.json"
-    report_file.write_text(json.dumps({"exit": runner_exit, "count_file": "count.tsv", "trace_file": "trace.json"}))
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_file), option, value],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == int(runner_exit != 1), result.stderr
-    assert json.loads(result.stdout)["runner_exit_matches_expected"] is (runner_exit == 1)
-
-
-@pytest.mark.parametrize(("stem", "reason"), [
-    ("dotrec-baseline-late-button-10fad45e", "no matching element"),
-    ("dotrec-deadline-late-button-1a0dd2e0", "no matching alternative"),
-    ("dotrec-duplicate-first-761320a2", "no matching alternative"),
-])
-def test_gauntlet_score_rejects_other_no_save_outcomes_as_first_misses(stem, reason):
-    evidence = FLOW.parent / "evidence"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(evidence / f"{stem}.tsv"),
-         "--dotrec-trace", str(evidence / f"{stem}.json"), "--expect-dotrec-first-miss", reason],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 1, result.stderr
-    assert json.loads(result.stdout)["dotrec_save_stopped_on_first_miss"] is False
-
-
-def test_gauntlet_score_reports_last_dotrec_action(tmp_path):
-    count_file = tmp_path / "count.tsv"
-    count_file.touch()
-    trace_file = tmp_path / "trace.json"
-    trace_file.write_text(json.dumps([
-        {"action": "setValue txtName", "outcome": "Confirmed", "attempts": [{}]},
-        {"action": "click 保存", "outcome": "NotDispatched", "attempts": [{}],
-         "reason": "no matching alternative", "elapsedMs": 227,
-         "evidence": {"target": {"locator": "btnSave", "matches": 1, "enabled": "True"},
-                      "error": "observation deadline reached"}},
-    ]), encoding="utf-8-sig")
-
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(count_file), "--dotrec-trace", str(trace_file)],
-        capture_output=True, text=True, check=False,
-    )
-
-    assert result.returncode == 1
-    assert json.loads(result.stdout)["last_dotrec_action"] == {
-        "action": "click 保存", "outcome": "NotDispatched", "reason": "no matching alternative",
-        "attempts": 1, "elapsed_ms": 227, "accepted_unverified": False,
-        "diagnostic_target": {"locator": "btnSave", "matches": 1, "enabled": "True"},
-        "diagnostic_error": "observation deadline reached",
-    }
-
-
-@pytest.mark.parametrize(
-    ("dispatches", "accepted", "count", "retried", "expected_status"),
-    [
-        (["no matching alternative", "Sent"], True, 1, True, 0),
-        (["no matching element", "no matching element", "Sent"], True, 1, True, 0),
-        (["Sent"], True, 1, False, 1),
-        (["no matching alternative", "Sent", "Sent"], True, 1, False, 1),
-        (["no matching alternative", "MaybeSent", "Sent"], True, 1, False, 1),
-        (["ambiguous: 2 candidates", "Sent"], True, 1, False, 1),
-        (["no matching alternative", "Sent"], False, 1, False, 1),
-        (["no matching alternative", "Sent"], True, 0, True, 1),
-    ],
-)
-def test_gauntlet_score_requires_dotrec_save_retry(
-    tmp_path, dispatches, accepted, count, retried, expected_status,
-):
-    count_file = tmp_path / "count.tsv"
-    count_file.write_text("save\t1\t2026-11-23T00:00:00Z\tbtnSave#1\tYamada\n" * count)
-    trace_file = tmp_path / "trace.json"
-    trace_file.write_text(json.dumps([{
-        "action": "click 保存",
-        "outcome": "OutcomeUnknown",
-        "reason": "NoPostcondition",
-        "acceptedUnverified": accepted,
-        "attempts": [
-            {"path": "UiaPattern", "dispatch": dispatch if dispatch == "Sent" else
-             {"kind": "MaybeSent" if dispatch == "MaybeSent" else "NotSent", "reason": dispatch}}
-            for dispatch in dispatches
-        ],
-    }]))
-
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(count_file),
-         "--dotrec-trace", str(trace_file), "--require-dotrec-retry"],
-        capture_output=True, text=True, check=False,
-    )
-
-    assert result.returncode == expected_status, result.stderr
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_retried"] is retried
-    assert report["matches_expected"] is (expected_status == 0)
-
-
-@pytest.mark.parametrize(
-    ("stem", "status", "saves", "attempts", "reason"),
-    [
-        ("dotrec-baseline-late-button-10fad45e", 1, [], 1, "no matching alternative"),
-        ("dotrec-duplicate-first-761320a2", 1, [], 1, "ambiguous: 2 candidates"),
-        ("dotrec-delayed-duplicate-25da8141", 1, [], 8, "ambiguous: 2 candidates"),
-        ("dotrec-late-button-d7d09666", 0, ["Yamada"], 8, "NoPostcondition"),
-        ("dotrec-delayed-autoid-ccc5c785", 0, ["Yamada"], 7, "NoPostcondition"),
-    ],
-)
-def test_gauntlet_score_replays_windows_dotrec_evidence(stem, status, saves, attempts, reason):
-    evidence = FLOW.parent / "evidence"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(evidence / f"{stem}.tsv"),
-         "--dotrec-trace", str(evidence / f"{stem}.json"), "--require-dotrec-retry",
-         "--max-dotrec-save-elapsed-ms", "5000", "--require-dotrec-save-correlation",
-         "--require-dotrec-input-confirmation"],
-        capture_output=True, text=True, check=False,
-    )
-
-    assert result.returncode == status, result.stderr
-    report = json.loads(result.stdout)
-    assert report["saved_values"] == saves
-    assert report["wrong"] == 0
-    assert report["last_dotrec_action"]["attempts"] == attempts
-    assert report["last_dotrec_action"]["reason"] == reason
-    assert report["dotrec_save_retried"] is (status == 0)
-    assert report["dotrec_save_within_elapsed_limit"] is (status == 0)
-    assert report["dotrec_save_correlated"] is (status == 0)
-    assert report["dotrec_input_confirmed"] is True
-    assert report["matches_expected"] is (status == 0)
-
-
-@pytest.mark.parametrize(("section", "change"), [
-    ("conditions", {"expect": 'text({"kind":"AutomationId","automationId":"lblStatus"})=Yamada'}),
-    ("conditions", {"expect": 'text({"kind":"AutomationId","automationId":"txtName"})=Other'}),
-    ("conditions", {"last": "Wrong name"}),
-    ("conditions", {"at": "2026-11-23T12:24:00Z"}),
-    ("conditions", {"at": "2026-11-23T12:23:04Z"}),
-    ("attempts", {"dispatch": {"kind": "NotSent", "reason": "no matching element"}}),
-    ("attempts", {"path": "UserInput"}),
-])
-def test_gauntlet_score_requires_input_confirmation_before_save(tmp_path, section, change):
-    evidence = FLOW.parent / "evidence"
-    stem = evidence / "dotrec-late-button-d7d09666"
-    trace = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8-sig"))
-    trace[0][section][0].update(change)
-    modified_trace = tmp_path / "trace.json"
-    modified_trace.write_text(json.dumps(trace))
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(stem.with_suffix(".tsv")),
-         "--dotrec-trace", str(modified_trace), "--require-dotrec-retry", "--require-dotrec-input-confirmation"],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 1, result.stderr
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_retried"] is True
-    assert report["dotrec_input_confirmed"] is False
-
-
-def test_gauntlet_score_rejects_save_timestamp_from_another_successful_trial():
-    evidence = FLOW.parent / "evidence"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(evidence / "dotrec-delayed-autoid-ccc5c785.tsv"),
-         "--dotrec-trace", str(evidence / "dotrec-late-button-d7d09666.json"), "--require-dotrec-retry",
-         "--require-dotrec-save-correlation"],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 1, result.stderr
-    report = json.loads(result.stdout)
-    assert report["saved_values"] == ["Yamada"]
-    assert report["dotrec_save_retried"] is True
-    assert report["dotrec_save_correlated"] is False
-
-
-@pytest.mark.parametrize(("save_fraction", "expected"), [
-    ("1234561", False), ("1234562", True), ("1234563", True), ("1234564", False),
-])
-def test_gauntlet_score_preserves_dotnet_timestamp_precision(tmp_path, save_fraction, expected):
-    stem = FLOW.parent / "evidence" / "dotrec-late-button-d7d09666"
-    trace = json.loads(stem.with_suffix(".json").read_text(encoding="utf-8-sig"))
-    trace[-1]["attempts"][-1]["at"] = "2026-11-23T12:23:08.1234562+00:00"
-    trace[-1]["evidence"]["at"] = "2026-11-23T12:23:08.1234563+00:00"
-    trace_file = tmp_path / "trace.json"
-    trace_file.write_text(json.dumps(trace))
-    count_file = tmp_path / "count.tsv"
-    count_file.write_text(f"save\t1\t2026-11-23T21:23:08.{save_fraction}+09:00\tbtnSave#1\tYamada\n")
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(count_file),
-         "--dotrec-trace", str(trace_file), "--require-dotrec-retry", "--require-dotrec-save-correlation"],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == int(not expected), result.stderr
-    assert json.loads(result.stdout)["dotrec_save_correlated"] is expected
-
-
-@pytest.mark.parametrize(("case", "attempts", "saved_values"), [
-    ("firstof", 3, ["Yamada"]), ("autoid", 8, ["Yamada"]), ("deadline", 16, []),
-    ("duplicate-first", 1, []), ("duplicate-late", 8, []),
-])
-def test_gauntlet_score_replays_packaged_uia_path_candidate(case, attempts, saved_values):
-    report_file = FLOW.parent / "evidence" / "dotrec-uia-path-7bfe40cf" / case / "report.json"
-    runner_report = json.loads(report_file.read_text(encoding="utf-8-sig"))
-    assert set(runner_report["artifact_sha256"]) == {"count.tsv", "trace.json"}
-    input_hashes = {PureWindowsPath(path).name: digest for path, digest in runner_report["input_sha256"].items()}
-    assert input_hashes["dotrec.dll"] == "81adbeddd7d2276c72e9804e663cf8cb82d8b6b9a4825c9b7aacf6183184c53b"
-    assert input_hashes["dotrec-dsl.dll"] == "f325cb8c209adb1aa5cef30e73da85e67b4dda70dc43906dd5caa5f9daef140e"
-    ir_name = "gauntlet-yamada.ir.json" if case in {"firstof", "deadline"} else "gauntlet-duplicate.ir.json"
-    ir_path = report_file.parent.parent / ir_name
-    assert input_hashes[ir_name] == sha256(ir_path.read_bytes()).hexdigest()
-    command = runner_report["dotrec_command"]
-    assert command[command.index("--backends") + 1] == "uia"
-    assert command[command.index("--pid") + 1] == str(runner_report["gauntlet_pid"])
-    assert PureWindowsPath(command[command.index("run-graph") + 1]).name == ir_name
-    if case == "deadline":
-        options = ["--expect-dotrec-timeout-ms", "5000", "--max-dotrec-save-elapsed-ms", "5500"]
-    elif case.startswith("duplicate-"):
-        options = ["--expect-dotrec-ambiguous", "2"]
-    else:
-        options = ["--require-dotrec-retry", "--max-dotrec-save-elapsed-ms", "5000", "--require-dotrec-save-correlation"]
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_file),
-         "--require-dotrec-input-confirmation", "--require-artifact-hashes", *options],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
-    report = json.loads(result.stdout)
-    assert report["last_dotrec_action"]["attempts"] == attempts
-    assert report["saved_values"] == saved_values
-    assert report["wrong"] == 0
-    assert report["matches_expected"] is True
-
-
-@pytest.mark.parametrize(("offset", "scenario", "mode", "dispatch", "selected", "events"), [
-    (0, "open", "provider-timeout", 'NotSent "timeout"', "通常", []),
-    (3, "selection", "provider-commit-timeout", 'MaybeSent "timeout"', "至急",
-     ["selection-start", "selection-end"]),
-    (6, "graph-uncapped", "graph-uncapped", "Sent", "至急", ["selection-changed"]),
-    (9, "graph-capped", "graph-capped", 'NotSent "timeout"', "通常", []),
-])
-def test_combobox_deadline_windows_evidence(offset, scenario, mode, dispatch, selected, events):
-    path = FLOW.parent / "evidence" / "dotrec-combo-integrated-4be7ac.txt"
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
-    assert len(lines) == 12
-    outcome, detail, exit_status = lines[offset:offset + 3]
-    extra = " agent_requests=1" if scenario.startswith("graph-") else ""
-    timestamp = "" if extra else r" returned_at=(\S+)"
-    match = re.fullmatch(rf"PASS {mode} elapsed_ms=\d+{timestamp} dispatch={re.escape(dispatch)}{extra}", outcome)
-    assert match, outcome
-    assert exit_status == f"{scenario} exit=0"
-    detail = json.loads(detail)
-    assert detail["before"] == "通常"
-    assert detail["after"] == selected
-    assert detail["collapsed"] is True
-    assert sorted(name for _, name in detail["events"]) == sorted([
-        "ready", "open-start", "open-end", "closed", *events,
-    ])
-    parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-    times = {name: parse_time(at) for at, name in detail["events"]}
-    assert all(at is not None for at in times.values())
-    assert times["ready"] <= times["open-start"] < times["open-end"] <= times["closed"]
-    if scenario in {"open", "selection"}:
-        returned = parse_time(match[1])
-        assert returned is not None and times[f"{scenario}-start"] < returned < times[f"{scenario}-end"]
-    if scenario == "graph-uncapped":
-        assert times["open-end"] <= times["selection-changed"] <= times["closed"]
-
-
-@pytest.mark.parametrize(("offset", "mode", "dispatch"), [
-    (0, "graph-uncapped", "Sent"),
-    (3, "graph-capped", 'NotSent "timeout"'),
-])
-def test_combobox_mixed_route_deadline_timing_evidence(offset, mode, dispatch):
-    path = FLOW.parent / "evidence" / "dotrec-combo-mixed-timing-106bed.txt"
-    lines = path.read_text(encoding="utf-8-sig").splitlines()
-    assert len(lines) == 6
-    outcome, detail, exit_status = lines[offset:offset + 3]
-    stamps = re.fullmatch(
-        rf"PASS {mode} elapsed_ms=\d+ dispatch={re.escape(dispatch)} agent_requests=1 "
-        r"latest_deadline_at=(\S+) uia_returned_at=(\S+)",
-        outcome,
-    )
-    assert stamps and exit_status == f"{mode} exit=0"
-    parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-    deadline, returned = map(parse_time, stamps.groups())
-    assert deadline is not None and returned is not None
-    result = json.loads(detail)
-    assert result["before"] == "通常" and result["collapsed"] is True
-    times = {name: parse_time(at) for at, name in result["events"]}
-    assert len(times) == len(result["events"])
-    assert all(at is not None for at in times.values())
-    if mode == "graph-uncapped":
-        assert result["after"] == "至急"
-        assert deadline < times["selection-changed"] <= returned
-    else:
-        assert result["after"] == "通常"
-        assert set(times) == {"ready", "open-start", "open-end", "closed"}
-        assert times["open-start"] < returned < times["open-end"] <= times["closed"]
-        assert deadline < times["open-end"]
-
-
-@pytest.mark.parametrize(("folder", "stem", "attempt_count", "delayed_reply"), [
-    ("dotrec-real-agent-f56d0a", "python-plain", 1, False),
-    ("dotrec-real-agent-f56d0a", "python-late", 21, False),
-    ("dotrec-real-agent-late-reply-5c626d", "trace", 22, True),
-])
-def test_real_agent_gauntlet_windows_evidence(folder, stem, attempt_count, delayed_reply):
-    root = FLOW.parent / "evidence" / folder
-    output = (root / "run.txt").read_text(encoding="utf-8-sig").splitlines()
-    graph = (root / "agent-gauntlet.json").read_bytes()
-    assert f"agent-gauntlet.json={sha256(graph).hexdigest()}" in output
-    assert output[-1] == "probe_exit=0"
-    input_state, save_state = json.loads((root / f"{stem}.json").read_bytes())
-    assert input_state["outcome"] == "Confirmed"
-    assert input_state["attempts"][-1]["path"] == "InProcModel"
-    attempts = save_state["attempts"]
-    assert len(attempts) == attempt_count
-    assert {attempt["path"] for attempt in attempts} == {"InProcEdit"}
-    assert all(
-        attempt["dispatch"] == {"kind": "NotSent", "reason": "not found: btnSave"}
-        for attempt in attempts[:-1]
-    )
-    count_file = root / ("count.tsv" if delayed_reply else f"{stem}.tsv")
-    rows = count_file.read_text(encoding="utf-8-sig").splitlines()
-    assert len(rows) == 1
-    kind, number, saved, button, value = rows[0].split("\t")
-    assert (kind, number, button, value) == ("save", "1", "btnSave#1", "Yamada")
-    if delayed_reply:
-        assert json.loads(graph)["states"][-1]["retries"] == 2
-        assert save_state["outcome"] == "OutcomeUnknown"
-        assert save_state["redispatch"]["allowed"] is False
-        assert attempts[-1]["dispatch"] == {"kind": "MaybeSent", "reason": "timeout"}
-        report = json.loads(output[-2])
-        assert (report["exit"], report["saves"], report["wrong"]) == (1, 1, 0)
-        assert report["attempts"] == attempt_count and report["saved_at"] == saved
-        parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-        delay = {mark: parse_time(at) for at, mark in
-                 (line.split("\t") for line in (root / "reply.tsv").read_text().splitlines())}
-        returned, saved_at = parse_time(report["returned_at"]), parse_time(saved)
-        assert returned is not None and saved_at is not None and saved_at < returned
-        assert delay["reply-delay-start"] < returned < delay["reply-delay-end"]
-    else:
-        assert save_state["acceptedUnverified"] is True
-        assert attempts[-1]["dispatch"] == "Sent"
-
-
-@pytest.mark.parametrize(
-    ("trial_name", "checks_missing_after_exit", "checks_post_appearance"),
-    [
-        ("dotrec-real-agent-deadline-c756b2", False, False),
-        ("dotrec-real-agent-deadline-order-6de47a", True, False),
-        ("dotrec-real-agent-deadline-observe-8f90a2", True, True),
-    ],
-)
-def test_real_agent_deadline_windows_evidence(trial_name, checks_missing_after_exit, checks_post_appearance):
-    evidence = FLOW.parent / "evidence"
-    trial = evidence / trial_name
-    baseline = evidence / "dotrec-real-agent-f56d0a"
-    lines = (trial / "run.txt").read_text(encoding="utf-8-sig").splitlines()
-    assert lines[:4] == (baseline / "run.txt").read_text(encoding="utf-8-sig").splitlines()[:4]
-    assert lines[-1] == "deadline probe_exit=0"
-    report = json.loads(lines[-2])
-    assert (report["exit"], report["saves"], report["wrong"]) == (1, 0, 0)
-    assert (trial / "count.tsv").read_bytes() == b""
-
-    parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-    returned, observed = map(parse_time, [report["returned_at"], report["button_observed_at"]])
-    assert returned is not None and observed is not None and returned < observed
-    if checks_missing_after_exit:
-        missing = parse_time(report["last_missing_at"])
-        assert missing is not None and returned < missing < observed
-    if checks_post_appearance:
-        finished = parse_time(report["observation_finished_at"])
-        assert finished is not None and (finished[0] - observed[0]).total_seconds() >= 1
-
-    input_state, save_state = json.loads((trial / "trace.json").read_bytes())
-    assert input_state["outcome"] == "Confirmed"
-    assert save_state["outcome"] == "NotDispatched"
-    graph = json.loads((baseline / "agent-gauntlet.json").read_bytes())
-    assert save_state["elapsedMs"] >= graph["states"][-1]["timeoutMs"]
-    attempts = save_state["attempts"]
-    assert len(attempts) == report["attempts"] > 1
-    assert all(
-        attempt["path"] == "InProcEdit"
-        and attempt["dispatch"] == {"kind": "NotSent", "reason": "not found: btnSave"}
-        for attempt in attempts[:-1]
-    )
-    assert attempts[-1]["path"] == "InProcEdit"
-    assert attempts[-1]["dispatch"]["kind"] == "NotSent"
-    assert attempts[-1]["dispatch"]["reason"] in ("not found: btnSave", "timeout")
-
-
-def test_real_agent_runner_windows_evidence():
-    root = FLOW.parent / "evidence"
-    lines = (root / "dotrec-real-agent-unified-90d852.txt").read_text(encoding="utf-8-sig").splitlines()
-    source_folders = {
-        "plain": "dotrec-real-agent-f56d0a",
-        "late": "dotrec-real-agent-f56d0a",
-        "reply-timeout": "dotrec-real-agent-late-reply-5c626d",
-    }
-    parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-    previous_report = 0
-    for index, line in enumerate(lines):
-        if not line.startswith("{"):
-            continue
-        report = json.loads(line)
-        mode = report["mode"]
-        reference = root / source_folders.pop(mode)
-        assert lines[index + 1] == f"{mode} probe_exit=0"
-        reference_hashes = {
-            line.split("=", 1)[0]: line
-            for line in (reference / "run.txt").read_text(encoding="utf-8-sig").splitlines()
-            if re.fullmatch(r"[\w.-]+=[0-9a-f]{64}", line)
-        }
-        assert all(entry in lines[previous_report:index] for entry in reference_hashes.values())
-        assert (report["exit"], report["saves"], report["wrong"]) == (int(mode == "reply-timeout"), 1, 0)
-        saved, returned = map(parse_time, [report["saved_at"], report["returned_at"]])
-        assert saved is not None and returned is not None and saved < returned
-        assert (report["attempts"] == 1) is (mode == "plain")
-        previous_report = index + 2
-    assert not source_folders and previous_report == len(lines)
-
-
-def test_agent_pipe_budget_windows_evidence():
-    root = FLOW.parent / "evidence"
-    original = (root / "dotrec-agent-pipe-budget-cd91a7.txt").read_text(encoding="utf-8-sig").splitlines()
-    project = (root / "dotrec-agent-pipe-project-4b5b79.txt").read_text(encoding="utf-8-sig").splitlines()
-    unified = (root / "dotrec-agent-pipe-unified-bc06e4.txt").read_text(encoding="utf-8-sig").splitlines()
-    expected = {
-        "expired-at-entry": ("false", 'NotSent "timeout"'),
-        "connection-timeout": ("false", 'NotSent "timeout"'),
-        "reply-timeout": ("true", 'MaybeSent "timeout"'),
-        "reply-in-time": ("true", "Sent"),
-        "workflow-reply-timeout": ("true", 'MaybeSent "timeout"'),
-    }
-    for lines, artifact_count in [(original, 3), (project, 5), (unified[:9], 4)]:
-        artifacts, results = lines[:artifact_count], lines[artifact_count:]
-        assert all(re.fullmatch(r"[\w.-]+\.dll=[0-9a-f]{64}", entry) for entry in artifacts)
-        assert len(results) == len(expected)
-        for line, (scenario, (received, dispatch)) in zip(results, expected.items(), strict=True):
-            assert re.fullmatch(
-                rf"PASS {scenario} elapsed_ms=\d+ request_received={received} dispatch={re.escape(dispatch)}",
-                line,
-            )
-    old_hashes = dict(line.split("=", 1) for line in original[:3])
-    project_hashes = dict(line.split("=", 1) for line in project[:5])
-    assert project_hashes["dotrec.dll"] == old_hashes["dotrec.dll"]
-    assert project_hashes["dotrec-dsl.dll"] == old_hashes["dotrec-dsl.dll"]
-    unified_hashes = dict(line.split("=", 1) for line in unified[:4])
-    assert unified_hashes["dotrec.dll"] == project_hashes["dotrec.dll"]
-    assert unified_hashes["dotrec-dsl.dll"] == project_hashes["dotrec-dsl.dll"]
-    assert unified[9:13] == [
-        "OutcomeUnknown probe dispatch=maybe_sent path=InProcEdit conds=0/0",
-        "  dispatch: timeout", "  reason: NoPostcondition", "== done: 0 confirmed, 1 failed ==",
-    ]
-    assert len(unified) == 14
-    assert re.fullmatch(
-        r"PASS CLI elapsed_ms=\d+ outcome=OutcomeUnknown retry_dispatch=MaybeSent timeout click_requests=2",
-        unified[13],
-    )
-
-
 def test_generated_flow_modes_share_artifacts_in_windows_evidence():
     path = FLOW.parent / "evidence" / "pad2py-generated-modes-b7632a.txt"
     lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -1330,83 +676,6 @@ def test_pad_designer_deadline_evidence(name, script_exit_recorded):
     assert "Status: Runtime error found" in report["details"]
     assert report["events"] == []
     assert lines[3:] == (["probe_exit=0"] if script_exit_recorded else [])
-
-
-@pytest.mark.parametrize("delay_ms", [4000, 9000])
-def test_gauntlet_score_replays_windows_console_evidence(tmp_path, delay_ms):
-    archive = FLOW.parent / "evidence" / "dotrec-console-provenance-TcnJEn.zip"
-    with ZipFile(archive) as evidence:
-        for name in ("report.json", "count.tsv", "trace.json", "console.log", "count.tsv.button-events.tsv"):
-            (tmp_path / name).write_bytes(evidence.read(f"delay-{delay_ms}/{name}"))
-
-    report_path = tmp_path / "report.json"
-    report = json.loads(report_path.read_bytes())
-    assert report["gauntlet_command"][-4:] == ["--mode", "late-button", "--delay-ms", str(delay_ms)]
-    assert "console.log" in report["artifact_sha256"]
-    deadline = delay_ms == 9000
-    local_ir = tmp_path / "relocated.ir.json"
-    ir = FLOW.parent / "evidence" / "dotrec-uia-path-7bfe40cf" / "gauntlet-yamada.ir.json"
-    local_ir.write_bytes(ir.read_bytes())
-    options = (
-        ["--expect-dotrec-timeout-ms", "5000", "--max-dotrec-save-elapsed-ms", "5500",
-         "--min-observed-after-ms", "5000", "--require-post-replay-button"] if deadline else
-        ["--require-dotrec-retry", "--max-dotrec-save-elapsed-ms", "5000", "--require-dotrec-save-correlation"]
-    )
-    command = [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_path),
-               "--require-artifact-hashes", "--require-recorded-uia-replay",
-               "--verify-ir", str(local_ir),
-               "--require-dotrec-input-confirmation", *options]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert result.returncode == 0, result.stderr or result.stdout
-    score = json.loads(result.stdout)
-    assert score["saved_values"] == ([] if deadline else ["Yamada"])
-    assert score["wrong"] == 0
-    assert score["recorded_uia_replay_matches"] is True
-    assert score["recorded_ir_matches"] is True
-    assert score["post_replay_button_observed" if deadline else "dotrec_save_correlated"] is True
-
-    local_ir.write_bytes(ir.read_bytes() + b"\n")
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert result.returncode == 1, result.stderr or result.stdout
-    assert json.loads(result.stdout)["recorded_ir_matches"] is False
-    local_ir.write_bytes(ir.read_bytes())
-
-    replay = report["dotrec_command"]
-    for flag, changed in (("--pid", "0"), ("--backends", "agent,uia"), ("--trace", "other.json")):
-        modified = replay.copy()
-        modified[modified.index(flag) + 1] = changed
-        report_path.write_text(json.dumps({**report, "dotrec_command": modified}), encoding="utf-8")
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-        assert result.returncode == 1, result.stderr or result.stdout
-        assert json.loads(result.stdout)["recorded_uia_replay_matches"] is False
-    report_path.write_text(json.dumps(report), encoding="utf-8")
-
-    with (tmp_path / "console.log").open("ab") as stream:
-        stream.write(b"changed\n")
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert result.returncode == 2
-    assert "Gauntlet artifact hash mismatch: console.log" in result.stderr
-
-
-def test_gauntlet_score_correlates_first_send_in_windows_recreate_trial(tmp_path):
-    root = FLOW.parent / "evidence"
-    with ZipFile(root / "dotrec-recreate1250-ZOj691.zip") as evidence:
-        for name in ("report.json", "count.tsv", "trace.json", "console.log"):
-            (tmp_path / name).write_bytes(evidence.read(name))
-    ir = root / "dotrec-uia-path-7bfe40cf" / "gauntlet-yamada.ir.json"
-    command = [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(tmp_path / "report.json"),
-               "--require-artifact-hashes", "--require-recorded-uia-replay", "--verify-ir", str(ir),
-               "--require-dotrec-input-confirmation", "--require-dotrec-save-correlation"]
-    result = subprocess.run(command, capture_output=True, text=True, check=False)
-    assert result.returncode == 0, result.stderr or result.stdout
-    score = json.loads(result.stdout)
-    assert score["last_dotrec_action"]["attempts"] == 1
-    assert score["dotrec_save_correlated"] is True
-    assert score["saved_values"] == ["Yamada"] and score["wrong"] == 0
-
-    result = subprocess.run([*command, "--require-dotrec-retry"], capture_output=True, text=True, check=False)
-    assert result.returncode == 1, result.stderr or result.stdout
-    assert json.loads(result.stdout)["dotrec_save_retried"] is False
 
 
 @pytest.mark.parametrize("present", [True, False], ids=["appearance", "disappearance"])
@@ -1594,7 +863,7 @@ def test_gauntlet_replays_installed_windows_wheel_trials(tmp_path):
         assert score["saved_values"] == ([] if no_save else ["Yamada"]) and score["wrong"] == 0
 
 
-def test_gauntlet_replays_three_windows_recreate_paths(tmp_path):
+def test_gauntlet_replays_two_windows_recreate_paths(tmp_path):
     evidence = FLOW.parent / "evidence"
     with ZipFile(evidence / "pad-native-recreate-947e6eba.zip") as archive:
         native = json.loads(archive.read("report.json"))
@@ -1602,20 +871,13 @@ def test_gauntlet_replays_three_windows_recreate_paths(tmp_path):
     with ZipFile(evidence / "pad2py-save-after-recreate-1mOhxM.zip") as archive:
         generated = json.loads(archive.read("report.json"))
         assert sha256(archive.read("generated.py")).hexdigest() == generated["generated_sha256"]
-    with ZipFile(evidence / "dotrec-recreate1250-ZOj691.zip") as archive:
-        dotrec = json.loads(archive.read("report.json"))
-        dotrec_count = archive.read("count.tsv")
-    assert sha256(dotrec_count).hexdigest() == dotrec["artifact_sha256"]["count.tsv"]
-
-    dotrec_command = dotrec["gauntlet_command"]
-    assert dotrec_command[-4:] == generated["command"][-4:] == ["--mode", "recreate", "--delay-ms", "1250"]
-    assert dotrec["input_sha256"][dotrec_command[0]] == generated["gauntlet_sha256"] == native["gauntlet_sha256"]
+    assert generated["command"][-4:] == ["--mode", "recreate", "--delay-ms", "1250"]
+    assert generated["gauntlet_sha256"] == native["gauntlet_sha256"]
     assert native["designer_idle"] is True and native["errors"] == []
     assert native_count.splitlines() == native["events"]
     assert generated["old_destroyed"] is True and generated["old_hwnd"] != generated["replacement_hwnd"]
 
-    for path, events in (("native", native_count.splitlines()), ("generated", generated["save_events"]),
-                         ("dotrec", dotrec_count.decode("utf-8-sig").splitlines())):
+    for path, events in (("native", native_count.splitlines()), ("generated", generated["save_events"])):
         assert len(events) == 1, path
         source = events[0].split("\t")[3]
         assert re.fullmatch(r"btnSave#[1-9][0-9]*", source) and int(source.split("#")[1]) > 1, path
@@ -1628,7 +890,7 @@ def test_gauntlet_replays_three_windows_recreate_paths(tmp_path):
         assert score["saved_values"] == ["Yamada"] and score["wrong"] == 0, path
 
 
-def test_gauntlet_replays_three_windows_duplicate_paths(tmp_path):
+def test_gauntlet_replays_two_windows_duplicate_paths(tmp_path):
     evidence = FLOW.parent / "evidence"
     with ZipFile(evidence / "pad-native-duplicate-first-dfd7d584.zip") as archive:
         native = json.loads(archive.read("report.json"))
@@ -1636,14 +898,8 @@ def test_gauntlet_replays_three_windows_duplicate_paths(tmp_path):
         native_count.write_bytes(archive.read("reported-count.tsv"))
     with ZipFile(evidence / "pad2py-duplicate-first-3aND7d.zip") as archive:
         generated = json.loads(archive.read("report.json"))
-    with ZipFile(evidence / "dotrec-duplicate-comparison-YIWAe3.zip") as archive:
-        for name in ("report.json", "count.tsv", "trace.json", "console.log"):
-            (tmp_path / name).write_bytes(archive.read(name))
-    report_path = tmp_path / "report.json"
-    dotrec = json.loads(report_path.read_bytes())
-    command = dotrec["gauntlet_command"]
-    assert command[-2:] == generated["command"][-2:] == ["--mode", "duplicate-first"]
-    assert dotrec["input_sha256"][command[0]] == generated["gauntlet_sha256"] == native["gauntlet_sha256"]
+    assert generated["command"][-2:] == ["--mode", "duplicate-first"]
+    assert generated["gauntlet_sha256"] == native["gauntlet_sha256"]
     assert native["designer_idle"] is True and native["errors"] == []
     assert native_count.read_text(encoding="utf-8").splitlines() == native["events"]
     assert generated["candidate_ids"] == ["btnSave", "btnSave"]
@@ -1655,17 +911,6 @@ def test_gauntlet_replays_three_windows_duplicate_paths(tmp_path):
     assert result.returncode == 0, result.stderr or result.stdout
     score = json.loads(result.stdout)
     assert score["saved_values"] == ["Yamada"] and score["wrong"] == 0
-
-    ir = evidence / "dotrec-uia-path-7bfe40cf" / "gauntlet-duplicate.ir.json"
-    result = subprocess.run(
-        [*scorer, "--trial-report", str(report_path), "--expect-dotrec-ambiguous", "2",
-         "--require-artifact-hashes", "--require-recorded-uia-replay", "--verify-ir", str(ir),
-         "--require-dotrec-input-confirmation"], capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
-    score = json.loads(result.stdout)
-    assert score["dotrec_save_stopped_on_ambiguity"] is True
-    assert score["last_dotrec_action"]["attempts"] == 1 and score["save"] == score["wrong"] == 0
 
 
 @pytest.mark.parametrize(("variant", "parent_criterion"), [
@@ -1722,245 +967,6 @@ def test_gauntlet_reconverts_windows_missing_save_parent(tmp_path):
     assert report["expected_parent"] == "missingSavePanel"
     assert report["outcome"] == "timeout" and 5000 <= report["wait_ms"] <= 6500
     assert report["count_events"] == []
-
-
-def test_gauntlet_replays_windows_dotrec_explicit_save_parent(tmp_path):
-    evidence = FLOW.parent / "evidence"
-    with ZipFile(evidence / "pad2py-duplicate-explicit-parent-kGyuxW.zip") as archive:
-        gauntlet_hash = json.loads(archive.read("report.json"))["gauntlet_sha256"]
-    with ZipFile(evidence / "dotrec-duplicate-explicit-parent-rlKzAW.zip") as archive:
-        scoped_ir = tmp_path / "scoped.ir.json"
-        scoped_ir.write_bytes(archive.read(scoped_ir.name))
-        for mode in ("scoped", "unscoped"):
-            (tmp_path / mode).mkdir()
-            for name in ("report.json", "count.tsv", "trace.json", "console.log"):
-                (tmp_path / mode / name).write_bytes(archive.read(f"{mode}/{name}"))
-    with ZipFile(evidence / "dotrec-missing-explicit-parent-5aQZhF.zip") as archive:
-        (tmp_path / "missing").mkdir()
-        missing_ir = tmp_path / "missing/missing.ir.json"
-        for name in ("report.json", "count.tsv", "trace.json", "console.log", missing_ir.name):
-            (missing_ir.parent / name).write_bytes(archive.read(name))
-
-    unscoped_ir = evidence / "dotrec-uia-path-7bfe40cf" / "gauntlet-duplicate.ir.json"
-    assert missing_ir.read_bytes() == scoped_ir.read_bytes().replace(b"savePanel", b"missingSavePanel")
-    scoped_definition = json.loads(scoped_ir.read_bytes())
-    state = next(state for state in scoped_definition["states"] if state["id"] == "S21")
-    assert state["instr"]["selector"] == {
-        "kind": "Uia", "path": "/Pane[@AutomationId='savePanel']/Button[@AutomationId='btnSave']",
-    }
-    state["instr"]["selector"] = {"kind": "AutomationId", "automationId": "btnSave"}
-    assert scoped_definition == json.loads(unscoped_ir.read_bytes())
-
-    executable_hashes = []
-    for mode, ir, criteria, saves, attempts in (
-        ("scoped", scoped_ir, ["--require-dotrec-save-correlation"], ["Yamada"], 1),
-        ("unscoped", unscoped_ir, ["--expect-dotrec-ambiguous", "2"], [], 1),
-        ("missing", missing_ir, ["--expect-dotrec-timeout-ms", "5000", "--max-dotrec-save-elapsed-ms", "5500"], [], 15),
-    ):
-        report_path = tmp_path / mode / "report.json"
-        report = json.loads(report_path.read_bytes())
-        gauntlet = report["gauntlet_command"]
-        assert gauntlet[-2:] == ["--mode", "duplicate-first"]
-        assert report["input_sha256"][gauntlet[0]] == gauntlet_hash
-        executable_hashes.append({path: digest for path, digest in report["input_sha256"].items()
-                                  if path != report["dotrec_command"][3]})
-        result = subprocess.run(
-            [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_path),
-             "--verify-ir", str(ir), "--require-artifact-hashes", "--require-recorded-uia-replay",
-             "--require-dotrec-input-confirmation", *criteria], capture_output=True, text=True, check=False,
-        )
-        assert result.returncode == 0, result.stderr or result.stdout
-        score = json.loads(result.stdout)
-        assert score["saved_values"] == saves and score["wrong"] == 0
-        assert score["last_dotrec_action"]["attempts"] == attempts
-        if saves:
-            count = (report_path.parent / "count.tsv").read_text(encoding="utf-8-sig")
-            assert count.split("\t")[3] == "btnSave#1"
-    assert all(hashes == executable_hashes[0] for hashes in executable_hashes[1:])
-
-
-@pytest.mark.parametrize("case", ["firstof", "deadline"])
-def test_gauntlet_score_replays_dispatch_budget_prototype(case):
-    report_file = FLOW.parent / "evidence" / "dotrec-dispatch-budget-759d58ae" / case / "report.json"
-    runner_report = json.loads(report_file.read_text(encoding="utf-8-sig"))
-    inputs = {PureWindowsPath(path).name: digest for path, digest in runner_report["input_sha256"].items()}
-    assert inputs["dotrec-uia.dll"] == "a76d618db256585a41be5d4023da4758f245b1f780a7b2ab892a3f5223b889c1"
-    assert inputs["dotrec.dll"] == "7a3f4ee55baff36b74046c9ca533db2d8cf06da070c4de11a0b9be9a5ea1470f"
-    assert inputs["dotrec-dsl.dll"] == "75d302edfd15413c6b4197255036d01ce4190fbcf938e86adc873923dcaa9bee"
-    ir_path = report_file.parents[2] / "dotrec-uia-path-7bfe40cf" / "gauntlet-yamada.ir.json"
-    assert inputs[ir_path.name] == sha256(ir_path.read_bytes()).hexdigest()
-    command = runner_report["dotrec_command"]
-    assert command[command.index("--backends") + 1] == "uia"
-    assert command[command.index("--pid") + 1] == str(runner_report["gauntlet_pid"])
-    assert PureWindowsPath(command[command.index("run-graph") + 1]).name == ir_path.name
-    assert runner_report["dotrec_exit"] == (1 if case == "deadline" else 0)
-    if case == "deadline":
-        options = ["--expect-dotrec-timeout-ms", "5000", "--max-dotrec-save-elapsed-ms", "5500"]
-    else:
-        options = ["--require-dotrec-retry", "--max-dotrec-save-elapsed-ms", "5000", "--require-dotrec-save-correlation"]
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_file),
-         "--require-dotrec-input-confirmation", "--require-artifact-hashes", *options], capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == 0, result.stderr or result.stdout
-    score = json.loads(result.stdout)
-    assert score["saved_values"] == ([] if case == "deadline" else ["Yamada"])
-    assert score["last_dotrec_action"]["reason"] == ("timeout" if case == "deadline" else "NoPostcondition")
-
-    trace = json.loads(report_file.with_name("trace.json").read_text(encoding="utf-8-sig"))
-    attempts = trace[-1]["attempts"]
-    assert {attempt["path"] for attempt in attempts} == {"UiaPattern"}
-    misses = [{"kind": "NotSent", "reason": "no matching alternative"}] * len(attempts[:-1])
-    assert misses
-    assert [attempt["dispatch"] for attempt in attempts[:-1]] == misses
-    assert attempts[-1]["dispatch"] == (
-        {"kind": "NotSent", "reason": "timeout"} if case == "deadline" else "Sent"
-    )
-
-
-@pytest.mark.parametrize(("case", "minimum", "observed", "status"), [
-    ("deadline-visible-2da410", 5000, 5000, 0),
-    ("deadline-observed-137ae0", 5000, 5000, 0),
-    ("deadline-observed-137ae0", 5001, 5000, 1),
-    ("deadline", 5000, None, 1),
-])
-def test_gauntlet_score_requires_reported_observation(case, minimum, observed, status):
-    trial = FLOW.parent / "evidence" / "dotrec-dispatch-budget-759d58ae" / case
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(trial / "report.json"),
-         "--require-artifact-hashes", "--require-dotrec-input-confirmation",
-         "--expect-dotrec-timeout-ms", "5000", "--max-dotrec-save-elapsed-ms", "5500",
-         "--min-observed-after-ms", str(minimum)],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == status, result.stderr or result.stdout
-    score = json.loads(result.stdout)
-    assert score.get("observed_after_ms") == observed
-    assert score["observation_matches_expected"] is (status == 0)
-    assert score["dotrec_save_timed_out"] is True
-    if case == "deadline-visible-2da410":
-        runner = json.loads((trial / "report.json").read_text(encoding="utf-8-sig"))
-        appeared_at, source = (trial / "count.tsv.button-events.tsv").read_text(
-            encoding="utf-8-sig",
-        ).strip().split("\t")
-        assert source == "btnSave#1"
-        parse_time = runpy.run_path(str(FLOW.with_name("score.py")))["parse_event_time"]
-        finished = parse_time(runner["dotrec_finished_at"])
-        appeared = parse_time(appeared_at)
-        assert finished is not None and appeared is not None
-        assert finished < appeared
-        assert (appeared[0] - finished[0]).total_seconds() * 1000 < observed
-        assert score["save"] == score["wrong"] == 0
-
-
-@pytest.mark.parametrize(("scenario", "status"), [("verified", 0), ("late", 1), ("unhashed", 1)])
-def test_gauntlet_score_requires_verified_post_replay_button(tmp_path, scenario, status):
-    trial = FLOW.parent / "evidence" / "dotrec-dispatch-budget-759d58ae" / "deadline-verified-b23cd1"
-    runner = json.loads((trial / "report.json").read_bytes())
-    for name in ("count.tsv", "trace.json"):
-        (tmp_path / name).write_bytes((trial / name).read_bytes())
-    name = "count.tsv.button-events.tsv"
-    data = (trial / name).read_bytes()
-    if scenario == "late":
-        from datetime import datetime, timedelta
-        late = datetime.fromisoformat(runner["dotrec_finished_at"]) + timedelta(milliseconds=5001)
-        data = f"{late.isoformat()}\tbtnSave#1\n".encode()
-        runner["artifact_sha256"][name] = sha256(data).hexdigest()
-    (tmp_path / name).write_bytes(data)
-    if scenario == "unhashed":
-        del runner["artifact_sha256"][name]
-    report_path = tmp_path / "report.json"
-    report_path.write_text(json.dumps(runner))
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), "--trial-report", str(report_path),
-         "--expect-dotrec-timeout-ms", "5000", "--require-post-replay-button"],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == status, result.stderr or result.stdout
-    assert json.loads(result.stdout)["post_replay_button_observed"] is (status == 0)
-
-
-@pytest.mark.parametrize(("elapsed_limit", "status"), [(5003, 0), (5002, 1), (4999, 2)])
-def test_gauntlet_score_enforces_elapsed_limit_on_timeout(elapsed_limit, status):
-    stem = FLOW.parent / "evidence" / "dotrec-deadline-late-button-1a0dd2e0"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(stem.with_suffix(".tsv")),
-         "--dotrec-trace", str(stem.with_suffix(".json")), "--expect-dotrec-timeout-ms", "5000",
-         "--max-dotrec-save-elapsed-ms", str(elapsed_limit)],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == status, result.stderr
-    if status == 2:
-        assert "cannot precede the expected timeout" in result.stderr
-        return
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_timed_out"] is True
-    assert report["dotrec_save_within_elapsed_limit"] is (status == 0)
-
-
-@pytest.mark.parametrize(("elapsed_limit", "status"), [(3665, 0), (3664, 1)])
-def test_gauntlet_score_enforces_elapsed_limit_on_successful_retry(elapsed_limit, status):
-    stem = FLOW.parent / "evidence" / "dotrec-late-button-d7d09666"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(stem.with_suffix(".tsv")),
-         "--dotrec-trace", str(stem.with_suffix(".json")), "--require-dotrec-retry",
-         "--max-dotrec-save-elapsed-ms", str(elapsed_limit)],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == status, result.stderr
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_retried"] is True
-    assert report["dotrec_save_within_elapsed_limit"] is (status == 0)
-
-
-@pytest.mark.parametrize(("stem", "candidates", "earlier_send", "status"), [
-    ("dotrec-duplicate-first-761320a2", 2, False, 0),
-    ("dotrec-delayed-duplicate-25da8141", 2, False, 0),
-    ("dotrec-delayed-duplicate-25da8141", 3, False, 1),
-    ("dotrec-delayed-duplicate-25da8141", 2, True, 1),
-    ("dotrec-deadline-late-button-1a0dd2e0", 2, False, 1),
-])
-def test_gauntlet_score_requires_ambiguity_without_dispatch(tmp_path, stem, candidates, earlier_send, status):
-    evidence = FLOW.parent / "evidence"
-    trace_file = evidence / f"{stem}.json"
-    if earlier_send:
-        trace = json.loads(trace_file.read_text(encoding="utf-8-sig"))
-        trace[-1]["attempts"][0]["dispatch"] = "Sent"
-        trace_file = tmp_path / "trace.json"
-        trace_file.write_text(json.dumps(trace))
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(evidence / f"{stem}.tsv"),
-         "--dotrec-trace", str(trace_file), "--expect-dotrec-ambiguous", str(candidates)],
-        capture_output=True, text=True, check=False,
-    )
-    assert result.returncode == status, result.stderr
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_stopped_on_ambiguity"] is (status == 0)
-    assert report["matches_expected"] is (status == 0)
-
-
-@pytest.mark.parametrize(
-    ("stem", "status"),
-    [
-        ("dotrec-deadline-late-button-1a0dd2e0", 0),
-        ("dotrec-baseline-late-button-10fad45e", 1),
-        ("dotrec-duplicate-first-761320a2", 1),
-        ("dotrec-delayed-duplicate-25da8141", 1),
-        ("dotrec-late-button-d7d09666", 1),
-    ],
-)
-def test_gauntlet_score_distinguishes_timeout_from_early_failure(stem, status):
-    evidence = FLOW.parent / "evidence"
-    result = subprocess.run(
-        [sys.executable, str(FLOW.with_name("score.py")), str(evidence / f"{stem}.tsv"),
-         "--dotrec-trace", str(evidence / f"{stem}.json"), "--expect-dotrec-timeout-ms", "5000"],
-        capture_output=True, text=True, check=False,
-    )
-
-    assert result.returncode == status, result.stderr
-    report = json.loads(result.stdout)
-    assert report["dotrec_save_timed_out"] is (status == 0)
-    assert report["matches_expected"] is (status == 0)
 
 
 @pytest.mark.parametrize(
@@ -3606,19 +2612,13 @@ def test_gauntlet_replays_shared_baseline():
     assert baseline["version"] == 1
     assert baseline["evaluation"] == "archived_replay"
     results = {(row["engine"], row["scenario"]): row for row in baseline["results"]}
-    assert len(results) == len(baseline["results"]) == 13
+    assert len(results) == len(baseline["results"]) == 8
     assert results["pad", "duplicate-first"]["observation"]["saved_values"] == ["Yamada"]
     assert results["pad2py", "duplicate-first"]["observation"]["saved_values"] == []
     assert all(results[engine, "recreate"]["observation"]["saved_values"] == ["Yamada"]
-               for engine in ("pad", "pad2py", "dotrec"))
-    assert results["dotrec", "missing-parent"]["save_dispatch"]["sent"] == 0
+               for engine in ("pad", "pad2py"))
     assert results["pad", "duplicate-first"]["save_dispatch"] is None
     assert results["pad2py", "deadline"]["save_dispatch"] is None
-    assert results["dotrec", "duplicate-first"]["save_dispatch"] == {
-        "not_sent": 1, "sent": 0, "unknown": 0,
-    }
-    assert results["dotrec", "deadline"]["save_dispatch"]["sent"] == 0
-    assert results["dotrec", "late-button"]["save_dispatch"]["sent"] == 1
     assert all(row["score"]["matches_expected"] for row in results.values())
 
 
@@ -3628,7 +2628,7 @@ def test_gauntlet_replays_structured_dispatch_alongside_baseline():
     assert replay.returncode == 0, replay.stderr
     results = json.loads(replay.stdout)["results"]
     pilot = {row["scenario"]: row for row in results if row["implementation"] == "structured_dispatch"}
-    assert len(results) - len(pilot) == 13
+    assert len(results) - len(pilot) == 8
     assert len(pilot) == 8
     assert pilot["plain"]["save_dispatch"] == {"not_sent": 0, "sent": 1, "unknown": 0}
     assert pilot["deadline"]["observation"] == {"saved_values": [], "wrong": 0}
@@ -3644,32 +2644,25 @@ def test_gauntlet_replays_structured_dispatch_alongside_baseline():
     assert all(row["score"]["matches_expected"] for row in pilot.values())
 
 
-@pytest.mark.parametrize("engine", ["pad", "pad2py", "dotrec"])
+@pytest.mark.parametrize("engine", ["pad", "pad2py"])
 def test_gauntlet_capture_adapters_use_shared_contract(tmp_path, engine):
     root = FLOW.parent
     count = tmp_path / "count.tsv"
     args = []
-    if engine == "dotrec":
-        with ZipFile(root / "evidence/dotrec-console-provenance-TcnJEn.zip") as archive:
-            for name in ("count.tsv", "trace.json", "console.log", "count.tsv.button-events.tsv", "report.json"):
-                (tmp_path / name).write_bytes(archive.read(f"delay-9000/{name}"))
-        evidence = tmp_path / "report.json"
-        args = ["--timeout-ms", "5000"]
-    else:
-        evidence = count
-        with ZipFile(root / "evidence/pad-native-recreate-947e6eba.zip") as archive:
-            count.write_bytes(archive.read("reported-count.tsv"))
-        if engine == "pad2py":
-            generated = tmp_path / "converted.py"
-            generated.write_bytes(b"# generated\n")
-            dispatch = tmp_path / "dispatch.json"
-            dispatch.write_text(json.dumps({
-                "dispatch": {"status": "unknown", "reason": "response lost", "stage": 3, "candidates": None},
-                "physical_sends": 1,
-                "count_sha256": sha256(count.read_bytes()).hexdigest(),
-                "generated_sha256": sha256(generated.read_bytes()).hexdigest(),
-            }), encoding="utf-8")
-            args = ["--dispatch-report", str(dispatch), "--artifact", str(generated)]
+    evidence = count
+    with ZipFile(root / "evidence/pad-native-recreate-947e6eba.zip") as archive:
+        count.write_bytes(archive.read("reported-count.tsv"))
+    if engine == "pad2py":
+        generated = tmp_path / "converted.py"
+        generated.write_bytes(b"# generated\n")
+        dispatch = tmp_path / "dispatch.json"
+        dispatch.write_text(json.dumps({
+            "dispatch": {"status": "unknown", "reason": "response lost", "stage": 3, "candidates": None},
+            "physical_sends": 1,
+            "count_sha256": sha256(count.read_bytes()).hexdigest(),
+            "generated_sha256": sha256(generated.read_bytes()).hexdigest(),
+        }), encoding="utf-8")
+        args = ["--dispatch-report", str(dispatch), "--artifact", str(generated)]
     command = [sys.executable, str(root / "trial_evidence.py"), engine, "capture-test", str(evidence), *args]
     result = subprocess.run(command, capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr or result.stdout
@@ -3677,12 +2670,10 @@ def test_gauntlet_capture_adapters_use_shared_contract(tmp_path, engine):
     assert payload["version"] == 1 and payload["evaluation"] == "new_execution"
     row, = payload["results"]
     assert row["engine"] == engine and row["scenario"] == "capture-test"
-    assert row["observation"] == {"saved_values": [] if engine == "dotrec" else ["Yamada"], "wrong": 0}
+    assert row["observation"] == {"saved_values": ["Yamada"], "wrong": 0}
     assert row["artifact_sha256"]["count.tsv"] == sha256(count.read_bytes()).hexdigest()
     if engine == "pad":
         assert row["save_dispatch"] is None and row["physical_sends"] is None
-    elif engine == "dotrec":
-        assert row["save_dispatch"]["sent"] == 0 and row["dispatch_granularity"] == "attempt"
     else:
         assert row["save_dispatch"]["unknown"] == 1 and row["physical_sends"] == 1
         assert row["dispatch_granularity"] == "operation"

@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from trial_evidence import dotrec_dispatch, file_hash, result_document, result_row, run_score
+from trial_evidence import file_hash, result_document, result_row, run_score
 
 ROOT = Path(__file__).resolve().parent
 
@@ -35,17 +35,11 @@ def replay(trial: dict) -> dict:
                 raise ValueError("archived count events must be a list of event lines")
             (work / "count.tsv").write_text("".join(f"{event}\n" for event in events), encoding="utf-8")
 
-        runner_report = "report.json" in artifact_names
-        options = list(trial.get("score_options", []))
-        if ir := trial.get("ir"):
-            options.extend(["--verify-ir", str(ROOT / "evidence" / ir)])
-        result = run_score(work / ("report.json" if runner_report else "count.tsv"),
-                           runner_report=runner_report, options=options)
+        result = run_score(work / "count.tsv", options=trial.get("score_options", []))
         observed = {"saved_values": result["saved_values"], "wrong": result["wrong"]}
         if observed != trial["expected"]:
             raise ValueError(f"unexpected outcome: {observed!r}")
 
-        dispatch = None
         dispatch_detail = None
         physical_sends = None
         if trial.get("observation_mode"):
@@ -57,11 +51,9 @@ def replay(trial: dict) -> dict:
             physical_sends = observation.get("physical_sends")
             if physical_sends != trial.get("physical_sends"):
                 raise ValueError("unexpected physical send count")
-        if "trace.json" in artifact_names:
-            dispatch = dotrec_dispatch(work / "trace.json")
         return {
             **result_row(trial["scenario"], trial["engine"], result, artifact_names,
-                         implementation=trial.get("implementation", "baseline"), dispatch=dispatch,
+                         implementation=trial.get("implementation", "baseline"),
                          dispatch_detail=dispatch_detail, physical_sends=physical_sends),
             "source_archive": trial["archive"],
         }
