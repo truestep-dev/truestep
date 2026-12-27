@@ -325,6 +325,71 @@
       ]
     },
     {
+      "id": "uipath.addQueueItem",
+      "description": "UiPath activity AddQueueItem: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "AddQueueItem"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "content": {},
+          "folderPath": {},
+          "priority": {},
+          "queueType": {},
+          "reference": {},
+          "unsupported": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
       "id": "uipath.appendCsvFile",
       "description": "UiPath activity AppendCsvFile: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [
@@ -4712,6 +4777,69 @@
         "properties": {
           "continueOnError": {},
           "processes": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
+      "id": "uipath.getQueueItem",
+      "description": "UiPath activity GetQueueItem: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "GetQueueItem"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "folderPath": {},
+          "queueType": {},
+          "transactionItem": {},
+          "unsupported": {}
         },
         "additionalProperties": false
       },
@@ -9137,6 +9265,73 @@
       "outputSchema": {
         "type": "object",
         "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
+      "id": "uipath.setTransactionStatus",
+      "description": "UiPath activity SetTransactionStatus: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "SetTransactionStatus"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "errorType": {},
+          "folderPath": {},
+          "output": {},
+          "reason": {},
+          "status": {},
+          "transactionItem": {},
+          "unsupported": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "output": {},
           "verification": {
             "type": "object"
           }

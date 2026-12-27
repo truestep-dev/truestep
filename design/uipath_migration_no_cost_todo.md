@@ -46,7 +46,7 @@
 | アセット（GetRobotAsset） | ローカルの JSON ファイル（実装済み） |
 | 資格情報（GetRobotCredential） | Windows の資格情報マネージャー（win32cred、実装済み） |
 | ログ | `logging` でファイルへ |
-| キュー | SQLite（未実装） |
+| キュー | SQLite（実装済み） |
 
 コーパスでの使用（ファイル / プロジェクト）: Get Robot Asset 32 / 17、Get Robot Credential 26 / 12、
 Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
@@ -57,7 +57,12 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
       例 `{"Site": "example.com", "Retries": 3, "Enabled": true}`。ファイルやキーがなければ例外になる。
 - [x] GetRobotCredential はアセット名をターゲット名にして Windows の汎用資格情報を読む。
       見つからなければ例外になる。どちらもフォルダーを区別せず、FolderPath があれば生成コードに警告を残す。
-- [ ] キューを SQLite で実装する。
+- [x] AddQueueItem・GetQueueItem・SetTransactionStatus は SQLite を使う。環境変数 `TRUESTEP_QUEUE_DB` で
+      DB ファイルを指定する。未設定なら実行時のカレントディレクトリの `queues.db`。フォルダーは区別しない。
+      初回に `queue_items` 表を作る。1 件が 1 行で、列は `id`（自動採番）、`queue`、`reference`、`priority`、
+      `specific_content`（JSON）、`status`、`reason`、`error_type`、`output`（JSON）、`created`、`started`、`ended`（時刻は UTC）。
+      同じキューの New を High → Normal → Low、同順位なら古い順に 1 件取り、同じトランザクションで
+      InProgress にする。空なら Nothing（Python の None）。InProgress の項目だけ Successful または Failed にできる。
 
 ロボットのカルチャ（2026-12-20、ユーザーの決定）: ja-JP を前提にする。日付の書式の `/`・`:`・`tt` を含むもの
 （知見345 で TODO にしたもの、含む 19 単位）は ja-JP の形で変換してよい。未実装。

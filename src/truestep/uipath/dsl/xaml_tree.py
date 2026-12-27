@@ -52,6 +52,9 @@ from .types import (
     CopyFolderXNode,
     MoveFolderXNode,
     StartProcessNode,
+    AddQueueItemNode,
+    GetQueueItemNode,
+    SetTransactionStatusNode,
     GetRobotAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
@@ -646,6 +649,72 @@ def _robot_argument(elem: etree._Element, name: str) -> Expr:
     if isinstance(expr, Literal) and isinstance(expr.value, str) and not expr.value.strip():
         return None
     return expr
+
+
+def _queue_arguments(elem: etree._Element, name: str) -> dict[str, Expr] | None:
+    """空の Dictionary は空欄。対応していない形は None で知らせる。"""
+    if _attr_or_none(elem, name):
+        return None
+    prop = _find_property_element(elem, name)
+    if prop is None:
+        return {}
+    if (prop.text or "").strip():
+        return None
+    values: dict[str, Expr] = {}
+    for arg in _direct_children(prop):
+        tag = _split_tag(arg.tag)[1]
+        if tag == "Dictionary" and not _direct_children(arg) and not (arg.text or "").strip():
+            continue
+        key = _attr(arg, "Key", X_NS)
+        if tag != "InArgument" or key is None or key in values or _direct_children(arg):
+            return None
+        values[key] = _parse_expr(arg.text, _attr(arg, "TypeArguments", X_NS))
+    return values
+
+
+def _queue_property_has_content(elem: etree._Element, name: str) -> bool:
+    if _attr_or_none(elem, name):
+        return True
+    prop = _find_property_element(elem, name)
+    if prop is None:
+        return False
+    return bool((prop.text or "").strip()) or any(
+        _split_tag(child.tag)[1] not in ("Dictionary", "InArgument")
+        or _direct_children(child) or (child.text or "").strip() or _attr(child, "Key", X_NS) is not None
+        for child in _direct_children(prop)
+    )
+
+
+def _parse_queue_activity(elem: etree._Element) -> AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode:
+    activity = _split_tag(elem.tag)[1]
+    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode
+    if activity == "AddQueueItem":
+        content = _queue_arguments(elem, "ItemInformation")
+        node = AddQueueItemNode(queue_type=_robot_argument(elem, "QueueType"), content=content or {},
+                                reference=_robot_argument(elem, "Reference"), priority=_robot_argument(elem, "Priority"))
+        if content is None:
+            node.unsupported = "ItemInformation"
+        if _queue_property_has_content(elem, "ItemInformationCollection"):
+            node.unsupported = "ItemInformationCollection"
+    elif activity == "GetQueueItem":
+        node = GetQueueItemNode(queue_type=_robot_argument(elem, "QueueType"),
+                                transaction_item=_robot_argument(elem, "TransactionItem"))
+    else:
+        output = _queue_arguments(elem, "Output")
+        node = SetTransactionStatusNode(
+            transaction_item=_robot_argument(elem, "TransactionItem"), status=_robot_argument(elem, "Status"),
+            reason=_robot_argument(elem, "Reason"), error_type=_robot_argument(elem, "ErrorType"), output=output or {},
+        )
+        if output is None:
+            node.unsupported = "Output"
+        for name in ("Details", "Analytics", "OutputCollection"):
+            if _queue_property_has_content(elem, name):
+                node.unsupported = name
+    node.folder_path = _robot_argument(elem, "FolderPath")
+    node.display_name = _attr(elem, "DisplayName")
+    if _attr_or_none(elem, "ContinueOnError") is not None or _find_property_element(elem, "ContinueOnError") is not None:
+        node.unsupported = "ContinueOnError"
+    return node
 
 
 def _parse_get_robot_asset(elem: etree._Element) -> GetRobotAssetNode:
@@ -4927,6 +4996,9 @@ _DISPATCH = {
     (UI_NS, "GenerateDataTable"): _parse_generate_data_table,
     (UI_NS, "GetAttribute"): _parse_get_attribute,
     (UI_NS, "GetPassword"): _parse_get_password,
+    (UI_NS, "AddQueueItem"): _parse_queue_activity,
+    (UI_NS, "GetQueueItem"): _parse_queue_activity,
+    (UI_NS, "SetTransactionStatus"): _parse_queue_activity,
     (UI_NS, "GetRobotAsset"): _parse_get_robot_asset,
     (UI_NS, "GetRobotCredential"): _parse_get_robot_credential,
     (UI_NS, "GetSecureCredential"): _parse_get_secure_credential,

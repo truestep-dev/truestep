@@ -106,6 +106,8 @@ class ScopeInfo:
     data_row_sequence_vars: frozenset[str] = frozenset()
     # 宣言型が FileInfo の変数・引数(小文字)。FileInfo は FullName の文字列で持つ(知見368)。
     file_info_vars: frozenset[str] = frozenset()
+    # 宣言型が QueueItem だけの変数・引数。
+    queue_item_vars: frozenset[str] = frozenset()
     # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
     string_vars: frozenset[str] = frozenset()
     web_workflow_functions: frozenset[str] | None = None
@@ -521,6 +523,9 @@ def _render_node_uncached(node: ExprNode) -> str:
                 return static_prop
             parts = node.name.split(".")
             scope = _ACTIVE_SCOPE.get()
+            if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.queue_item_vars
+                    and parts[1].lower() == "reference"):
+                return f"{_canonical_name(parts[0])}.Reference"
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
                 scope is not None
@@ -1691,6 +1696,9 @@ def _render_func_call(node: FuncCall) -> str:
             # 配列・List の IndexOf などを文字列の変換(`.find`)にしない(知見356)。
             raise NotImplementedError(f"unsupported method of an array or List: .{segments[1]}(...)")
         base = _render_node(Ident(name=segments[0]))  # `Now.ToString()` の `Now` なども変換する
+        if (scope is not None and len(segments) == 2 and segments[0].lower() in scope.queue_item_vars
+                and segments[1].lower() == "specificcontent" and len(args) == 1):
+            return f"{base}.SpecificContent[{args[0]}]"
         for member in segments[1:-1]:
             base = _apply_chained_property(base, member)
         last = segments[-1]
@@ -2191,6 +2199,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         data_row_vars=scope.data_row_vars | {lower} if row else scope.data_row_vars - {lower},
         datetime_vars=scope.datetime_vars - {lower}, data_table_vars=scope.data_table_vars - {lower},
         sequence_vars=scope.sequence_vars - {lower}, indexable_vars=scope.indexable_vars - {lower},
+        queue_item_vars=scope.queue_item_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )

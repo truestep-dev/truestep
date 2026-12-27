@@ -92,6 +92,9 @@ from truestep.uipath.dsl.types import (
     CopyFolderXNode,
     MoveFolderXNode,
     StartProcessNode,
+    AddQueueItemNode,
+    GetQueueItemNode,
+    SetTransactionStatusNode,
     GetRobotAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
@@ -637,6 +640,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         sequence_vars=frozenset(sequence_vars),
         data_row_sequence_vars=frozenset(data_row_sequence_vars),
         file_info_vars=frozenset(file_info_vars),
+        queue_item_vars=frozenset(
+            name for name, types in declared_types.items()
+            if types <= {"ui:queueitem", "queueitem"} and name not in other_declared_names
+        ),
         string_vars=frozenset(
             name for name, types in declared_types.items()
             if all(re.fullmatch(r"(?:\w+:|system\.)?string", t) for t in types) and name not in other_declared_names
@@ -1284,6 +1291,9 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_LOG_FIELDS_SUFFIX_HELPER_NAME}(",),
             (_LOG_FIELDS_SUFFIX_HELPER_SOURCE.rstrip("\n"),),
         ),
+        (("_add_queue_item(", "_get_queue_item(", "_set_transaction_status("),
+         (runtime_block("queues", "_QueueItem", "_queue_db", "_add_queue_item",
+                        "_get_queue_item", "_set_transaction_status").rstrip("\n"),)),
         (("_read_robot_asset(",), (runtime_block("assets", "_read_robot_asset").rstrip("\n"),)),
         # `_win32_cred_read`(`GetSecureCredential`→`win32cred.
         # CredRead(...)`の「見つからない」例外を`None`へ変換する先、
@@ -1710,6 +1720,12 @@ def _generate_node(
         return _generate_get_attribute(node, indent)
     if isinstance(node, GetPasswordNode):
         return _generate_get_password(node, indent)
+    if isinstance(node, (AddQueueItemNode, GetQueueItemNode, SetTransactionStatusNode)):
+        prefix = INDENT * indent
+        lines = _generate_queue_activity(node, prefix)
+        if node.folder_path is not None:
+            lines.insert(0, f"{prefix}# WARNING: FolderPath is ignored. Folders are not distinguished.")
+        return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, (GetRobotAssetNode, GetRobotCredentialNode)):
         prefix = INDENT * indent
         lines = _generate_robot_read(node, indent)
@@ -4825,6 +4841,39 @@ _WIN32_CRED_READ_HELPER_SOURCE = runtime_block("credentials", "_win32_cred_read"
 
 _CREDENTIAL_TYPE_CONSTANTS = {"Generic": "win32cred.CRED_TYPE_GENERIC"}
 _PERSISTANCE_TYPE_CONSTANTS = {"Enterprise": "win32cred.CRED_PERSIST_ENTERPRISE"}
+
+
+def _generate_queue_activity(
+    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode, prefix: str
+) -> list[str]:
+    activity = type(node).__name__.removesuffix("Node")
+    if node.unsupported:
+        return [f"{prefix}# TODO: {activity} with {node.unsupported}"]
+    todo: list[str] = []
+
+    def value(expr: Expr, default: str = "None") -> str:
+        return default if expr is None else _render_value_or_todo(expr, prefix, todo)
+
+    def mapping(entries: dict[str, Expr]) -> str:
+        return "{" + ", ".join(f"{key!r}: {value(expr)}" for key, expr in entries.items()) + "}"
+
+    if isinstance(node, (AddQueueItemNode, GetQueueItemNode)) and node.queue_type is None:
+        return [f"{prefix}# TODO: {activity} without QueueType"]
+    if isinstance(node, AddQueueItemNode):
+        priority = value(node.priority, "'Normal'")
+        line = (f"_add_queue_item({value(node.queue_type)}, {mapping(node.content)}, "
+                f"reference={value(node.reference)}, priority={priority})")
+    elif node.transaction_item is None:
+        return [f"{prefix}# TODO: {activity} without TransactionItem"]
+    elif isinstance(node, GetQueueItemNode):
+        target = _render_target_or_todo(node.transaction_item, prefix, todo)
+        line = f"{target} = _get_queue_item({value(node.queue_type)})"
+    elif node.status is None:
+        return [f"{prefix}# TODO: {activity} without Status"]
+    else:
+        line = (f"_set_transaction_status({value(node.transaction_item)}, {value(node.status)}, "
+                f"reason={value(node.reason)}, error_type={value(node.error_type)}, output={mapping(node.output)})")
+    return todo or [prefix + line]
 
 
 def _generate_robot_read(node: GetRobotAssetNode | GetRobotCredentialNode, indent: int) -> list[str]:

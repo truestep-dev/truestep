@@ -1155,6 +1155,38 @@ class GetPasswordNode:
 
 
 @dataclass
+class AddQueueItemNode:
+    folder_path: Expr = None
+    unsupported: str | None = None
+    display_name: str | None = None
+    queue_type: Expr = None
+    reference: Expr = None
+    priority: Expr = None
+    content: dict[str, Expr] = field(default_factory=dict)
+
+
+@dataclass
+class GetQueueItemNode:
+    folder_path: Expr = None
+    unsupported: str | None = None
+    display_name: str | None = None
+    queue_type: Expr = None
+    transaction_item: Expr = None
+
+
+@dataclass
+class SetTransactionStatusNode:
+    folder_path: Expr = None
+    unsupported: str | None = None
+    display_name: str | None = None
+    transaction_item: Expr = None
+    status: Expr = None
+    reason: Expr = None
+    error_type: Expr = None
+    output: dict[str, Expr] = field(default_factory=dict)
+
+
+@dataclass
 class GetRobotAssetNode:
     asset_name: Expr = None
     value: Expr = None
@@ -6246,6 +6278,9 @@ Node = (
     | CopyFolderXNode
     | MoveFolderXNode
     | StartProcessNode
+    | AddQueueItemNode
+    | GetQueueItemNode
+    | SetTransactionStatusNode
     | GetRobotAssetNode
     | GetRobotCredentialNode
     | GetSecureCredentialNode
