@@ -2833,6 +2833,19 @@ def _generate_flowchart(
 
     _walk(node.start)
 
+    # ディスパッチ用の while が break / continue を捕まえてしまう。
+    # 内側のループには独自の飛び先があり、別の Flowchart は生成時に個別に判定する。
+    opaque = (
+        UnknownActivityNode, CommentOutNode, FlowchartNode, WhileNode, DoWhileNode,
+        ForEachNode, ParallelForEachNode, ForEachFileNode, ForEachFolderNode, RepeatNumberOfTimesXNode,
+    )
+    if any(
+        isinstance(child, (BreakNode, ContinueNode))
+        for step in order if isinstance(step, FlowStepNode)
+        for child in _iter_descendants(step.body, opaque)
+    ):
+        return [f"{prefix}# TODO: Break/Continue inside a Flowchart — the target loop is not confirmed via real capture, refusing to guess"]
+
     def _label_of(n) -> str:
         return "None" if n is None else str(labels[id(n)])
 

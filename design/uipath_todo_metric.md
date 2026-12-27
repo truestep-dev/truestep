@@ -321,3 +321,13 @@ GetRobotCredential が 5 / 24 → 0 / 0。
 | unknown activity の SetTransactionProgress | 2 / 8 | 0 / 0 |
 | unknown activity の GetQueueItems | 1 / 4 | 0 / 0 |
 | SetTransactionProgress without TransactionItem | 0 / 0 | 0 / 2 |
+
+## 入れ子の Flowchart（2026-12-27）
+
+単位 976、変換し終えた 238 → 238、拒否 58、TODO 680 → 680。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| unknown activity の Flowchart | 5 / 14 | 0 / 0 |
+
+以前は Flowchart だけが残っていた 5 単位すべてで、中の AnchorBase、OrchestratorHttpRequest や未対応の VB 式などが新たに TODO になった。
