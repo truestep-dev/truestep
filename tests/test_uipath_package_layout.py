@@ -367,7 +367,7 @@ def test_each_runtime_helper_brings_what_it_reads_into_the_single_file():
         return names.union(*(reads(child) for child in table.get_children()))
 
     checked = 0
-    for module in ("vb", "excel", "credentials", "assets"):
+    for module in ("vb", "excel", "credentials", "assets", "queues"):
         for name in _nodes(module):
             source = "\n".join(_collect_imports([f"x = {name}(1)"])) + "\nx = 1\n"
             defined = {
@@ -602,3 +602,10 @@ def test_mark_unused_renames_unread_locals_and_deletes_unread_parameters():
         "        pass",
         "    return (lambda: 名前)()",
     ]
+
+
+def test_package_layout_queues(tmp_path):
+    body = '<ui:AddQueueItem QueueType="orders"/>'
+    files = generate_project_package(_two_workflows(tmp_path, "AddOrder", body), "pkg")
+    assert "pad2py_runtime/queues.py" in files
+    assert "queues.add_queue_item(" in files["pkg/AddOrder.py"]

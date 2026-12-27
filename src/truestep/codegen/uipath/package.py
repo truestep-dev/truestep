@@ -25,7 +25,7 @@ from .runtime_source import module_body, module_source, public_names, runtime_ve
 
 RUNTIME = "pad2py_runtime"
 RUNTIME_DIST = "pad2py-runtime"
-RUNTIME_MODULES = ("vb", "web", "excel", "credentials", "assets")
+RUNTIME_MODULES = ("vb", "web", "excel", "credentials", "assets", "queues")
 LINE_LENGTH = 120  # 研修のテンプレートの ruff の設定
 # 部品のモジュールが中で import するライブラリ(web は関数の中で import するので、ここに書く)
 _RUNTIME_MODULE_DISTS = {"web": ["playwright"], "excel": ["openpyxl"], "credentials": ["pywin32; sys_platform == 'win32'"]}

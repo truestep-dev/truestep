@@ -292,3 +292,22 @@ Catch の TODO の文面が「any exception in the Try stops the run instead」�
 単位 976、変換し終えた 189 → 226、拒否 58、TODO 729 → 692。
 unknown activity の「だけ / 含む」は GetRobotAsset が 31 / 78 → 0 / 0、
 GetRobotCredential が 5 / 24 → 0 / 0。
+
+## SQLite のキュー（2026-12-27）
+
+単位 976、変換し終えた 226 → 235、拒否 58、TODO 692 → 683。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| unknown activity の AddQueueItem | 4 / 8 | 0 / 0 |
+| unknown activity の GetQueueItem | 6 / 14 | 0 / 0 |
+| unknown activity の SetTransactionStatus | 0 / 10 | 0 / 0 |
+| unsupported chained method call の `.SpecificContent(…)` | 1 / 17 | 0 / 1 |
+| unsupported member access の `.Reference` | 2 / 7 | 0 / 0 |
+| unsupported chained member access の `.Reference` | 0 / 6 | 0 / 6 |
+| unsupported member access の `.SpecificContent` | 0 / 3 | 0 / 3 |
+| AddQueueItem with ItemInformation | 0 / 0 | 2 / 2 |
+| GetQueueItem without QueueType | 0 / 0 | 1 / 1 |
+| SetTransactionStatus with Details | 0 / 0 | 0 / 4 |
+| SetTransactionStatus with ContinueOnError | 0 / 0 | 0 / 1 |
+| SetTransactionStatus without TransactionItem | 0 / 0 | 0 / 1 |
