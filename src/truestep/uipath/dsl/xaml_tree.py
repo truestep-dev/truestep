@@ -712,6 +712,11 @@ def _parse_queue_activity(elem: etree._Element) -> AddQueueItemNode | GetQueueIt
                 node.unsupported = name
     node.folder_path = _robot_argument(elem, "FolderPath")
     node.display_name = _attr(elem, "DisplayName")
+    # 絞り込み・期日・別の Orchestrator の指定はローカルのキューで再現しないので、値があれば TODO にする
+    ignored = {"AddQueueItem": ("DeferDate", "DueDate"), "GetQueueItem": ("Reference",)}.get(activity, ())
+    for name in (*ignored, "ServiceBaseAddress"):
+        if _robot_argument(elem, name) is not None:
+            node.unsupported = name
     if _attr_or_none(elem, "ContinueOnError") is not None or _find_property_element(elem, "ContinueOnError") is not None:
         node.unsupported = "ContinueOnError"
     return node

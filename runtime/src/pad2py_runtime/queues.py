@@ -18,8 +18,10 @@ def _queue_db() -> "Any":
     import os
     import sqlite3
 
-    db = sqlite3.connect(os.environ.get("TRUESTEP_QUEUE_DB", "queues.db"))
+    # 取り出す側と入れる側が同時に動いても待てるように、待ち時間を長くし WAL にする
+    db = sqlite3.connect(os.environ.get("TRUESTEP_QUEUE_DB", "queues.db"), timeout=30)
     try:
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute("""
             CREATE TABLE IF NOT EXISTS queue_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, reference TEXT,
@@ -36,6 +38,19 @@ def _queue_db() -> "Any":
     return db
 
 
+def _queue_json(value: "Any") -> str:
+    import datetime
+    import json
+
+    def default(v: "Any") -> str:
+        # 日時は ISO 8601 の文字列で入れる(取り出すと文字列になる)
+        if isinstance(v, (datetime.date, datetime.time)):
+            return v.isoformat()
+        raise TypeError(f"Queue item value of type {type(v).__name__} cannot be stored as JSON")
+
+    return json.dumps(value, default=default)
+
+
 def _add_queue_item(queue: str, content: dict[str, "Any"], reference: str | None = None,
                     priority: str = "Normal") -> None:
     import json
@@ -43,7 +58,7 @@ def _add_queue_item(queue: str, content: dict[str, "Any"], reference: str | None
 
     with closing(_queue_db()) as db, db:
         db.execute("INSERT INTO queue_items(queue, reference, priority, specific_content) VALUES (?, ?, ?, ?)",
-                   (queue, reference, priority, json.dumps(content)))
+                   (queue, reference, priority, _queue_json(content)))
 
 
 def _get_queue_item(queue: str) -> _QueueItem | None:
@@ -77,7 +92,7 @@ def _set_transaction_status(item: _QueueItem, status: str, reason: str | None = 
         cursor = db.execute("""
             UPDATE queue_items SET status=?, reason=?, error_type=?, output=?, ended=CURRENT_TIMESTAMP
             WHERE id=? AND queue=? AND status='InProgress'
-        """, (status, reason, error_type, json.dumps(result), item.Id, item.QueueName))
+        """, (status, reason, error_type, _queue_json(result), item.Id, item.QueueName))
         if cursor.rowcount != 1:
             raise ValueError(f"Queue item {item.Id} is not InProgress")
     item.Output = result
@@ -86,6 +101,7 @@ def _set_transaction_status(item: _QueueItem, status: str, reason: str | None = 
 # 公開の名前(生成コードは `from pad2py_runtime import queues` で `queues.<名前>` と使う)
 QueueItem = _QueueItem
 queue_db = _queue_db
+queue_json = _queue_json
 add_queue_item = _add_queue_item
 get_queue_item = _get_queue_item
 set_transaction_status = _set_transaction_status

@@ -116,3 +116,19 @@ def test_queue_defaults_and_missing_key(tmp_path, monkeypatch):
     with closing(sqlite3.connect("queues.db")) as db:
         assert db.execute("SELECT status, priority, reference FROM queue_items").fetchone() == (
             "Successful", "Normal", None)
+
+
+def test_queue_refuses_filters_and_stores_dates(tmp_path, monkeypatch):
+    import datetime
+
+    for body in ('<ui:GetQueueItem QueueType="q" Reference="abc" TransactionItem="[item]"/>',
+                 '<ui:AddQueueItem QueueType="q" DeferDate="[Now]"/>',
+                 '<ui:AddQueueItem QueueType="q" ServiceBaseAddress="https://o.example"/>'):
+        assert "# TODO" in _generate(tmp_path, body)
+    monkeypatch.setenv("TRUESTEP_QUEUE_DB", str(tmp_path / "d.db"))
+    ns: dict = {}
+    exec(_generate(tmp_path, '<ui:AddQueueItem QueueType="q"/>'), ns)  # 生成コードに入るヘルパーを使う
+    ns["_add_queue_item"]("q", {"when": datetime.datetime(2026, 1, 2, 3, 4)})
+    assert ns["_get_queue_item"]("q").SpecificContent == {"when": "2026-01-02T03:04:00"}
+    with pytest.raises(TypeError):
+        ns["_add_queue_item"]("q", {"bad": object()})

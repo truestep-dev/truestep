@@ -63,6 +63,10 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
       `specific_content`（JSON）、`status`、`reason`、`error_type`、`output`（JSON）、`created`、`started`、`ended`（時刻は UTC）。
       同じキューの New を High → Normal → Low、同順位なら古い順に 1 件取り、同じトランザクションで
       InProgress にする。空なら Nothing（Python の None）。InProgress の項目だけ Successful または Failed にできる。
+      再現しないもの: Orchestrator の自動の再試行（Application の Failed を New に戻す。REFramework の MaxRetryNumber=0
+      はこれに頼る）、24 時間 InProgress のままの項目の放棄、ErrorType の既定値（未指定は NULL のまま）、GetQueueItem の
+      Reference による絞り込みと AddQueueItem の DeferDate・DueDate（値があれば TODO）。日時の値は ISO 8601 の文字列で入る。
+      DB の場所はカレントディレクトリに依るので、入れる側と取り出す側を別のフォルダーで動かすときは環境変数で揃える。
 
 ロボットのカルチャ（2026-12-20、ユーザーの決定）: ja-JP を前提にする。日付の書式の `/`・`:`・`tt` を含むもの
 （知見345 で TODO にしたもの、含む 19 単位）は ja-JP の形で変換してよい。未実装。

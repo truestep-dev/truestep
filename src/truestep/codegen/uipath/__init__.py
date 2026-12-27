@@ -1292,7 +1292,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (_LOG_FIELDS_SUFFIX_HELPER_SOURCE.rstrip("\n"),),
         ),
         (("_add_queue_item(", "_get_queue_item(", "_set_transaction_status("),
-         (runtime_block("queues", "_QueueItem", "_queue_db", "_add_queue_item",
+         (runtime_block("queues", "_QueueItem", "_queue_db", "_queue_json", "_add_queue_item",
                         "_get_queue_item", "_set_transaction_status").rstrip("\n"),)),
         (("_read_robot_asset(",), (runtime_block("assets", "_read_robot_asset").rstrip("\n"),)),
         # `_win32_cred_read`(`GetSecureCredential`→`win32cred.
