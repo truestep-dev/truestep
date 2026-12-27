@@ -20,6 +20,16 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Lock assignment of the journal means the same on Windows (two processes)
+        run: dotnet run --project flow/servers/Truestep.Flow.LockProbe
+
+      - name: Run the F# flow server tests (journal locks, kill tests)
+        run: dotnet run --project flow/servers/Truestep.Flow.Tests
+
       - name: Check desktop input imports
         run: uv run --no-sync python -c "import pyautogui; from truestep_actions import keyboard_actions, ui_selector_actions"
 

@@ -49,7 +49,7 @@ let private dying (j: Journal) = (j :> IDisposable).Dispose()
 /// Every valid row of every segment file, in file order (segments by name).
 let allRows (env: Env) : (string * JsonObject) list =
     [ for f in Directory.GetFiles(env.Dir, "seg-*.jsonl") |> Array.sort do
-        let bytes = Posix.readFrom f 0L
+        let bytes = Fio.readFrom f 0L
         let mutable start = 0
         for i in 0 .. bytes.Length - 1 do
             if bytes[i] = 10uy then
@@ -287,12 +287,12 @@ let tableTests =
         let w = w0 ()
         let act = mkAction w "demo.j" false false 1 true
         use j = env.Open()
-        let fd = Posix.openFd (Path.Combine(env.Dir, "journal.lock")) Posix.O_RDWR 0
-        Expect.isTrue (Posix.tryLock fd false) "the test holds the lock"
+        let fd = Fio.acquireDirLock env.Dir 0
+        Expect.isNotNull fd "the test holds the lock"
         try
             Expect.equal (code (call j act A)) "InFlight" "G4"
             Expect.equal w.RunCount 0 "nothing ran"
-        finally Posix.closeFd fd
+        finally Fio.closeFd fd
         Expect.equal (code (call j act A)) "Success" "after the lock is free the call goes through")
 
       row "O1" "a live owner (Claimed, Started, or Reconciling; own or another process): InFlight, no reconcile" (fun env ->
@@ -1065,12 +1065,7 @@ let behaviourTests =
                         Directory.GetFiles(env.Dir, "*.jsonl")
                         |> Array.filter (fun f -> Path.GetFileName f <> first)
                         |> Array.sortBy Path.GetFileName |> Array.last
-                    // the journal holds a lock on the file that .NET readers honour; a child `cat` does not
-                    let copy = p + ".snap"
-                    use pr = Diagnostics.Process.Start(Diagnostics.ProcessStartInfo("/bin/sh", [ "-c"; "cat \"$1\" > \"$2\""; "sh"; p; copy ]))
-                    pr.WaitForExit()
-                    snap.Value <- Some (p, File.ReadAllBytes copy)
-                    File.Delete copy
+                    snap.Value <- Some (p, Fio.readFrom p 0L)
                 t = "Adopted")
             Expect.throws (fun () -> j.Compact()) "the commit fsync fails"
             io.FailSync <- (fun _ -> false)
@@ -1106,11 +1101,13 @@ let behaviourTests =
         ignore e1
         // restore
         File.WriteAllText(Path.Combine(env.Dir, "journal-id"), "01ARZ3NDEKTSV4RRFFQ69G5FAV\n")
-        File.SetUnixFileMode(env.Dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute ||| UnixFileMode.GroupWrite)
-        Expect.throws (fun () -> env.Open() |> ignore) "group writable"
-        File.SetUnixFileMode(env.Dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
+        if not (OperatingSystem.IsWindows()) then // Windows: the directory ACL is not checked yet (README TODO)
+            File.SetUnixFileMode(env.Dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute ||| UnixFileMode.GroupWrite)
+            Expect.throws (fun () -> env.Open() |> ignore) "group writable"
+            File.SetUnixFileMode(env.Dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
         Expect.throws (fun () -> env.OpenWith(fun o -> { o with RetentionDays = 0.5; AllowShortRetention = false }) |> ignore) "short retention")
       tc "a key file that others can read is not used: calls fail closed" (fun env ->
+        if OperatingSystem.IsWindows() then skiptest "no mode bits on Windows (README TODO)"
         let w = w0 ()
         let act = mkAction w "demo.j" false false 1 true
         (use j = env.Open() in ())
@@ -1118,7 +1115,13 @@ let behaviourTests =
         use j2 = env.Open()
         Expect.equal (code (call j2 act A)) "JournalWriteFailed" "no usable key"
         Expect.equal w.RunCount 0 "")
+      tc "the journal refuses to start when .NET's file locking is switched off (the locks would prove nothing)" (fun env ->
+        if OperatingSystem.IsWindows() then skiptest "the switch only exists on Unix"
+        Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", "1")
+        try Expect.throwsT<JournalError> (fun () -> env.Open() |> ignore) "refused"
+        finally Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", null))
       tc "the key file is created 0600 in a 0700 directory" (fun env ->
+        if OperatingSystem.IsWindows() then skiptest "no mode bits on Windows"
         (use j = env.Open() in ())
         let f = Path.Combine(env.Keys, "journal-keys.json")
         Expect.equal (File.GetUnixFileMode f) (UnixFileMode.UserRead ||| UnixFileMode.UserWrite) "file mode"
@@ -1129,7 +1132,7 @@ let behaviourTests =
         use j = env.Open()
         call j act A |> ignore
         for f in Directory.GetFiles(env.Dir, "seg-*.jsonl") do
-            let text = Posix.readFrom f 0L
+            let text = Fio.readFrom f 0L
             let lines = (Array.filter ((=) 10uy) text).Length
             Expect.equal (allRows env |> List.filter (fun (n, _) -> n = Path.GetFileName f)).Length lines "every line decodes")
       tc "an unreadable (non-journal) catalog copy is written for the command line tool" (fun env ->

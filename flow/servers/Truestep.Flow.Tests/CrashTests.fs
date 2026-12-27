@@ -41,7 +41,7 @@ let private call (c: McpClient) (tool: string) (json: string) : Reply =
 
 let private rowTypes (dir: string) (callId: string) =
     [ for f in Directory.GetFiles(dir, "seg-*.jsonl") |> Array.sort do
-        let bytes = Posix.readFrom f 0L
+        let bytes = Fio.readFrom f 0L
         let mutable start = 0
         for i in 0 .. bytes.Length - 1 do
             if bytes[i] = 10uy then
@@ -117,18 +117,19 @@ let crashTests =
                     Expect.contains names "fs.read_text" "an idempotent tool stays"
                     Expect.isFalse (names.Contains "fs.delete_file") "a tool that needs a callId is not offered without a journal"
                 finally c.DisposeAsync().AsTask().GetAwaiter().GetResult()
-                // a directory that others can write is refused
-                let bad = Path.Combine(root, "bad")
-                Directory.CreateDirectory bad |> ignore
-                File.SetUnixFileMode(bad, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute ||| UnixFileMode.OtherWrite)
-                let psi = Diagnostics.ProcessStartInfo("dotnet", [ hostDll; "--journal-dir"; bad; "--journal-allow-volatile" ])
-                psi.RedirectStandardError <- true
-                psi.Environment["XDG_CONFIG_HOME"] <- Path.Combine(root, "cfg")
-                use p = Diagnostics.Process.Start psi
-                let err = p.StandardError.ReadToEnd()
-                p.WaitForExit()
-                Expect.equal p.ExitCode 1 "refused"
-                Expect.stringContains err "writable by others" "says why"
+                // (no mode bits on Windows: README TODO) a directory that others can write is refused
+                if not (OperatingSystem.IsWindows()) then
+                    let bad = Path.Combine(root, "bad")
+                    Directory.CreateDirectory bad |> ignore
+                    File.SetUnixFileMode(bad, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute ||| UnixFileMode.OtherWrite)
+                    let psi = Diagnostics.ProcessStartInfo("dotnet", [ hostDll; "--journal-dir"; bad; "--journal-allow-volatile" ])
+                    psi.RedirectStandardError <- true
+                    psi.Environment["XDG_CONFIG_HOME"] <- Path.Combine(root, "cfg")
+                    use p = Diagnostics.Process.Start psi
+                    let err = p.StandardError.ReadToEnd()
+                    p.WaitForExit()
+                    Expect.equal p.ExitCode 1 "refused"
+                    Expect.stringContains err "writable by others" "says why"
             finally (try Directory.Delete(root, true) with _ -> ()))
           testCase "killed before Started is written: only Claimed is on disk, the retry runs the delete once" (fun () ->
             let retry, again, exists, rows = scenario "before-started-write"

@@ -52,9 +52,16 @@ locks and fsync right, a directory others can write, and a directory that has se
 
 How it works (`Truestep.Flow.Actions/Journal.fs`): one append-only segment per process (`seg-<ULID>.jsonl`, one JSON row per line with a
 CRC-32), a `Claimed` row, a `Started` row (with the pre-state) that is fsync'd BEFORE the effect, and a `Finished` row that is
-fsync'd BEFORE the reply. The owner of a segment is the process that holds an OS lock (`flock`) on it: a lock that can be taken
-means the owner is dead, and a live process adopts the dead segment (copies the newest row of every key, writes an `Adopted` row
-as the commit point, deletes the source). Decisions that are not "the owner continues its own call" are made under the short
+fsync'd BEFORE the reply. The owner of a segment is the process that keeps the file open with `FileShare.ReadWrite | Delete` and
+never closes it; a prober opens it with `FileShare.None`, and if that works the owner is dead. A live process then adopts the
+dead segment (copies the newest row of every key, writes an `Adopted` row as the commit point, deletes the source). The same
+open-as-lock is used for the directory lock (`FileShare.None`, released by closing) and the executor lock (`seg-<ULID>.exec`).
+This is plain .NET and means the same on both OSs: on Linux .NET turns `FileShare.None` into `flock(LOCK_EX)` and any other share
+into `LOCK_SH`, on Windows it is the enforced share mode of the handle; both go away with the process. Only the directory fsync
+(`fsync` of the directory on Linux, nothing on Windows) and the start-up file system check (mountinfo on Linux, NTFS/ReFS on
+Windows) are per OS, in `Platform` and `checkFileSystem` of `Journal.fs`. The journal refuses to start when .NET's file locking is
+switched off (`DOTNET_SYSTEM_IO_DISABLEFILELOCKING`): then no open is ever refused and nothing would prove an owner dead.
+`Truestep.Flow.LockProbe` checks the lock assignment with two real processes (`dotnet run --project flow/servers/Truestep.Flow.LockProbe`). Decisions that are not "the owner continues its own call" are made under the short
 directory lock (`journal.lock`) after re-reading all segments. The state table of every row and event is in
 `Truestep.Flow.Tests/JournalTests.fs` (one case per row id, plus a state x event matrix).
 `initialize` reports `_meta["truestep/journal"] = {journalId, retentionDays, retentionFloorDays, level, impl, now}`.
@@ -65,8 +72,16 @@ Tests: `Truestep.Flow.Tests/JournalTests.fs` (in-process; a journal object that 
 shipped servers contain no fault code, only the `IJournalIo` seam), the golden runner's `restart` step, and
 `truestep/tests/test_journal_cli.py` (read-only `truestep-journal list|show`, `truestep/src/truestep/journal_cli.py`).
 
-Not done yet (TODO): Windows (locks, Job Objects for spawned children, `bootId`, DPAPI keys, NTFS/ReFS check: the journal refuses to
-start on a non-Linux OS); per-call proof that spawned children have stopped (a tool that declares `spawns true` is never given
+Windows (since the journal was made portable) works with these known shortcuts, all on the safe side: no `bootId` (always unknown, so a
+cached result of a non-durable effect is always reported `EffectNotDurable`); no Job Object, so handles are not inherited by spawned
+children and the executor lock only proves that the server died (a tool that declares `spawns true` is never given `NotSent` anyway);
+the directory fsync is a no-op and `File.Move` does not write through, so a power cut (not a process kill) right after a rename may
+lose it (upgrade: `MoveFileEx` with `MOVEFILE_WRITE_THROUGH`); the key file and the journal directory ACLs are not checked and the key
+is not DPAPI-protected. The default directories are the same `~/.local/state` / `~/.config` style paths as on Linux (what
+`truestep-journal` reads). `File.Move(overwrite: false)` is not atomic between processes on Linux, so publication of the key file and
+`journal-id` happens under a lock. macOS is still refused.
+
+Not done yet (TODO): Windows: `bootId`, Job Objects for spawned children, DPAPI keys and ACL checks, write-through renames (see above); per-call proof that spawned children have stopped (a tool that declares `spawns true` is never given
 `NotSent`, its unconfirmed calls become `Unknown` with `executorsUnproven`); the mutating commands of `truestep-journal`
 (`resolve`, `release`, `gc`, `quarantine`, `rotate-key`, `gc-keys`); `_meta["truestep/replayed"]` and the per-call
 `_meta["truestep/journal"]`; the runner's `_meta["truestep/run"]` on `Pending` notes; ballast files and `fallocate`; wall-clock jump
