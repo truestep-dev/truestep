@@ -1,6 +1,6 @@
 # truestep
 
-[日本語](README.ja.md)
+[日本語](https://github.com/truestep-dev/truestep/blob/main/README.ja.md)
 
 truestep turns Power Automate Desktop (PAD) and UiPath flows into code you can read, test and run outside those products. There are two ways through it.
 
@@ -37,20 +37,32 @@ The two paths share the parsers and nothing else: `truestep.codegen` does not im
 | Package | What it is | Platform |
 |---|---|---|
 | `truestep` | Parsers, the Python code generator, the flow IR converters. Depends only on lark and lxml. | any |
-| `truestep-actions` | Helpers the generated scripts call (windows, UI elements, Excel, files, clipboard, ...). | Windows (most helpers also run on Linux, except UI, Outlook, and some folder operations) |
+| `truestep-actions` | Helpers the generated scripts call (windows, UI elements, Excel, files, clipboard, ...). | Windows (text, date, file, Excel, Word, and PDF helpers also run on Linux) |
 | `truestep-pywinauto` | The flow runner, and an MCP server of generic UI tools that the runner drives. | the runner: any; the UI server: Windows |
 
 Related repositories: [truestep-record](https://github.com/truestep-dev/truestep-record) records what a person does on Windows; its recordings feed the IR path's expectations.
 
-None of these packages is on PyPI yet. Install from this repository with [uv](https://docs.astral.sh/uv/).
+## Install
 
-## Quick start
+```bash
+pip install truestep truestep-actions
+```
+
+For the flow runner or UI server, also run `pip install truestep-pywinauto`.
+
+### Install from the repository
+
+For development or the latest source, use [uv](https://docs.astral.sh/uv/).
 
 ```bash
 git clone https://github.com/truestep-dev/truestep.git
 cd truestep
 uv sync
 ```
+
+## Quick start
+
+The examples use `uv run` from the repository. If you installed with pip, omit `uv run`.
 
 ### Direct path (PAD)
 
@@ -80,7 +92,7 @@ uv run pad2flow flow.txt -o program.json --report report.json
 uv run uipath2flow Main.xaml -o program.json --report report.json
 ```
 
-On Windows, run the program with `python -m truestep_pywinauto.runner program.json --binding <binding.json>`. See [flow/README.md](flow/README.md) and the specification in [flow/spec/](flow/spec/).
+On Windows, run the program with `python -m truestep_pywinauto.runner program.json --binding <binding.json>`. See [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) and the specification in [flow/spec/](https://github.com/truestep-dev/truestep/tree/main/flow/spec/).
 
 ## Repository layout
 
@@ -102,4 +114,4 @@ Most UI tests run only on Windows and are skipped elsewhere. CI runs the suite o
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/truestep-dev/truestep/blob/main/LICENSE).

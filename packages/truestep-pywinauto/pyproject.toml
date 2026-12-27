@@ -33,6 +33,7 @@ build-backend = "hatchling.build"
 packages = ["src/truestep_pywinauto"]
 
 [tool.hatch.build.targets.sdist.force-include]
+"../../flow/spec/schema" = "src/truestep_pywinauto/runner/schema"
 # ui_server と runner が実行時に読む表(正は flow/spec/data)。flow/tests/test_ui_server_tools.py が一致を確かめる
 "../../flow/spec/data/pad-keys.json" = "src/truestep_pywinauto/ui_server/data/pad-keys.json"
 "../../flow/spec/data/pad-element-tags.json" = "src/truestep_pywinauto/ui_server/data/pad-element-tags.json"

@@ -1,4 +1,4 @@
-"""Include the UI and runner tables when building a wheel directly from the workspace."""
+"""Include the UI and runner tables and schemas when building a wheel directly from the workspace."""
 
 from pathlib import Path
 
@@ -19,3 +19,7 @@ class CustomBuildHook(BuildHookInterface):
             if not (root / "src" / target).is_file():
                 source = root.parent.parent / "flow/spec/data" / name
                 build_data["force_include"][str(source)] = target
+
+        if not (root / "src/truestep_pywinauto/runner/schema").is_dir():
+            for source in (root.parent.parent / "flow/spec/schema").glob("*.schema.json"):
+                build_data["force_include"][str(source)] = f"truestep_pywinauto/runner/schema/{source.name}"

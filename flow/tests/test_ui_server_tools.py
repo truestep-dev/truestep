@@ -468,6 +468,14 @@ def test_uia_backend_refuses_to_start_off_windows():
             UiaBackend()
 
 
+def test_packaged_schemas_equal_the_spec_schemas():
+    from truestep_pywinauto.runner import uiside
+
+    _, (schemas, _) = uiside._schemas()
+    assert schemas == {p.name: json.loads(p.read_text(encoding="utf-8"))
+                       for p in (SPEC / "schema").glob("*.schema.json")}
+
+
 def test_packaged_data_tables_equal_the_spec_tables():
     from truestep_pywinauto.runner import expr
     from truestep_pywinauto.ui_server.data import load_table
