@@ -21,7 +21,11 @@ def _queue_db() -> "Any":
     # 取り出す側と入れる側が同時に動いても待てるように、待ち時間を長くし WAL にする
     db = sqlite3.connect(os.environ.get("TRUESTEP_QUEUE_DB", "queues.db"), timeout=30)
     try:
-        db.execute("PRAGMA journal_mode=WAL")
+        if db.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+            try:
+                db.execute("PRAGMA journal_mode=WAL")
+            except sqlite3.OperationalError:
+                pass  # 同時に切り替えた別のプロセスが先に WAL にした
         db.execute("""
             CREATE TABLE IF NOT EXISTS queue_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, queue TEXT NOT NULL, reference TEXT,
@@ -53,7 +57,6 @@ def _queue_json(value: "Any") -> str:
 
 def _add_queue_item(queue: str, content: dict[str, "Any"], reference: str | None = None,
                     priority: str = "Normal") -> None:
-    import json
     from contextlib import closing
 
     with closing(_queue_db()) as db, db:
@@ -82,7 +85,6 @@ def _get_queue_item(queue: str) -> _QueueItem | None:
 
 def _set_transaction_status(item: _QueueItem, status: str, reason: str | None = None,
                             error_type: str | None = None, output: dict[str, "Any"] | None = None) -> None:
-    import json
     from contextlib import closing
 
     if status not in ("Successful", "Failed"):

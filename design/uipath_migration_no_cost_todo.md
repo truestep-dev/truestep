@@ -67,6 +67,7 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
       はこれに頼る）、24 時間 InProgress のままの項目の放棄、ErrorType の既定値（未指定は NULL のまま）、GetQueueItem の
       Reference による絞り込みと AddQueueItem の DeferDate・DueDate（値があれば TODO）。日時の値は ISO 8601 の文字列で入る。
       DB の場所はカレントディレクトリに依るので、入れる側と取り出す側を別のフォルダーで動かすときは環境変数で揃える。
+      DB は WAL で使うので、ローカルのディスクに置く（別の PC から SMB の共有で同じファイルを使うと壊れることがある）。
 
 ロボットのカルチャ（2026-12-20、ユーザーの決定）: ja-JP を前提にする。日付の書式の `/`・`:`・`tt` を含むもの
 （知見345 で TODO にしたもの、含む 19 単位）は ja-JP の形で変換してよい。未実装。
