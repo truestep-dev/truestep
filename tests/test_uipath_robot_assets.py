@@ -36,7 +36,7 @@ def test_robot_asset(tmp_path, monkeypatch):
     path.write_text('{"text":"hello","num":12,"flag":false}', encoding="utf-8")
     with pytest.raises(KeyError) as error:
         ns["Main"]()
-    assert str(path) in str(error.value) and "missing" in str(error.value)
+    assert str(path) in error.value.args[0] and "missing" in error.value.args[0]
     for key, expected in [("text", "hello"), ("num", 12), ("flag", False)]:
         ns["key"] = key
         actual = ns["Main"]()
