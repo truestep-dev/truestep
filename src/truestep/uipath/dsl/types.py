@@ -332,8 +332,7 @@ class SwitchNode:
 
 @dataclass
 class WhileNode:
-    """`<ui:InterruptibleWhile Condition="...">`(知見14、実体は
-    `ui:InterruptibleWhile`で`While`という独立タグは存在しない)。"""
+    """WF While または ui:InterruptibleWhile（知見384）。"""
 
     condition: Expr
     body: list["Node"] = field(default_factory=list)
@@ -341,9 +340,7 @@ class WhileNode:
 
 @dataclass
 class DoWhileNode:
-    """`<ui:InterruptibleDoWhile Condition="...">`。`While`と対になる
-    実装だが知見では`Condition`属性の実例を未確認(本fixtureでは省略されて
-    いた=未設定のDo Whileのまま)。"""
+    """WF DoWhile または ui:InterruptibleDoWhile（知見384）。"""
 
     condition: Expr
     body: list["Node"] = field(default_factory=list)
@@ -6260,6 +6257,7 @@ class UnknownActivityNode:
     tag: str
     display_name: str | None = None
     attrs: dict[str, str] = field(default_factory=dict)
+    reason: str | None = None
 
 
 Node = (

@@ -6421,3 +6421,88 @@ def test_studiox_sequence_x_preserves_root_and_nested_variables():
     excel = inner.body[1]
     assert isinstance(excel, UnknownActivityNode)
     assert excel.tag.endswith("}ExcelApplicationCard")
+
+
+@pytest.mark.parametrize(("xml", "kind"), [
+    ('<While Condition="[x &lt; 3]"><Sequence><ui:MessageBox /></Sequence></While>', WhileNode),
+    ('<While><While.Condition><VisualBasicValue ExpressionText="x &lt; 3" />'
+     '</While.Condition><ui:MessageBox /></While>', WhileNode),
+    ('<DoWhile Condition="[x &lt; 3]"><ui:MessageBox /></DoWhile>', DoWhileNode),
+])
+def test_wf_loop_content(xml, kind):
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    root = etree.fromstring(f'<Sequence xmlns="{WF_NS}" xmlns:ui="{UI_NS}">{xml}</Sequence>')
+    node = parse_activity(root[0])
+    assert isinstance(node, kind)
+    assert node.condition == VbExpr(text="x < 3")
+    assert len(node.body) == 1
+    assert isinstance(node.body[0], MessageBoxNode)
+
+
+def test_wf_loop_nested_control():
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'''
+        <While xmlns="{WF_NS}" xmlns:ui="{UI_NS}" Condition="[True]">
+          <ui:InterruptibleWhile Condition="[True]">
+            <ui:InterruptibleWhile.Body><ui:Break /></ui:InterruptibleWhile.Body>
+          </ui:InterruptibleWhile>
+        </While>'''))
+    assert isinstance(node, WhileNode)
+    assert isinstance(node.body[0], WhileNode)
+    assert isinstance(node.body[0].body[0], BreakNode)
+
+
+def _parse_wf_fragment(xml):
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    root = etree.fromstring(f'<Sequence xmlns="{WF_NS}" xmlns:ui="{UI_NS}">{xml}</Sequence>')
+    return parse_activity(root[0])
+
+
+@pytest.mark.parametrize("tag", ["While", "DoWhile", "If", "ui:InterruptibleWhile"])
+@pytest.mark.parametrize("condition", [" [x &lt; 3] ", "<InArgument>[x &lt; 3]</InArgument>"])
+def test_condition_element_text(tag, condition):
+    node = _parse_wf_fragment(f"<{tag}><{tag}.Condition>{condition}</{tag}.Condition></{tag}>")
+    assert node.condition == VbExpr(text="x < 3")
+
+
+def test_wf_loop_body_sequence_keeps_local_variables():
+    node = _parse_wf_fragment('''
+        <While Condition="[True]"><While.Body><Sequence>
+          <Sequence.Variables><Variable Name="inner" Default="1"/></Sequence.Variables>
+          <ui:MessageBox Text="[inner]"/>
+        </Sequence></While.Body></While>''')
+    assert isinstance(node, WhileNode)
+    assert isinstance(node.body[0], SequenceNode)
+    assert node.body[0].variables[0].name == "inner"
+    assert isinstance(node.body[0].body[0], MessageBoxNode)
+
+
+def test_wf_loop_keeps_sequence_siblings():
+    node = _parse_wf_fragment('<DoWhile><Sequence/><ui:MessageBox/></DoWhile>')
+    assert [type(child) for child in node.body] == [SequenceNode, MessageBoxNode]
+
+
+@pytest.mark.parametrize("tag", ["ui:CommentOut", "ui:ForEach", "ForEach", "ParallelForEach"])
+def test_wf_loop_control_inside_explicit_body(tag):
+    node = _parse_wf_fragment(f'''
+        <While><While.Body><{tag}><{tag}.Body>
+          <ActivityAction><ui:Break/></ActivityAction>
+        </{tag}.Body></{tag}></While.Body></While>''')
+    if tag.startswith("ui:"):
+        assert isinstance(node, WhileNode)
+    else:
+        assert isinstance(node, UnknownActivityNode)
+        assert "Break/Continue" in node.reason
+
+
+def test_condition_in_argument_literal_without_brackets():
+    from truestep.uipath.dsl.types import Literal
+
+    node = _parse_wf_fragment(
+        '<If><If.Condition><InArgument x:TypeArguments="x:Boolean" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">False</InArgument></If.Condition></If>'
+    )
+    assert node.condition == Literal(value="False")

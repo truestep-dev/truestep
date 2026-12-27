@@ -17052,3 +17052,16 @@ GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessa
 `_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
 （レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
 別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。
+
+## 知見384: System.Activities の While・DoWhile（2026-12-27）
+
+WF の `While`・`DoWhile` は Body が content property で、活動を直下に置く（Roulette-Bot-RPA の Main.xaml、
+Guessing Game の Sequence.xaml）。明示的な `While.Body`・`DoWhile.Body` も読む。単独の Sequence は
+変数宣言がなければ展開し、変数宣言があれば本体に残して反復ごとに初期化する。一方、`While.Variables`・
+`DoWhile.Variables` はループを包む Sequence に置き、条件判定・本体実行に先立って一度だけ初期化する。
+
+Condition は属性形、要素内の VisualBasicValue のほか、要素直下や InArgument 内の `[式]` も読む。
+コーパスの要素形 11 件中 10 件は直下の式だった。If・InterruptibleWhile なども同じ読み方をする。
+
+UiPath の Break・Continue の飛び先が不明な場合、表示名と属性を残して WF ループ全体を TODO にする。
+CommentOut や内側の ui:ForEach は対象外。WF の ForEach・ParallelForEach は飛び先として未確認なので中も調べる。

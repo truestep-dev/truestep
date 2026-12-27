@@ -1108,13 +1108,56 @@ def _condition_expr(elem: etree._Element, attr_name: str) -> Expr:
     prop_elem = _find_property_element(elem, attr_name)
     if prop_elem is None:
         return None
-    for child in _direct_children(prop_elem):
+    # 知見384: Condition 直下または InArgument 内にも角括弧式が現れる。
+    children = _direct_children(prop_elem)
+    if len(children) == 1 and _split_tag(children[0].tag)[1] == "InArgument":
+        prop_elem = children[0]
+        children = _direct_children(prop_elem)
+    if not children:
+        text = (prop_elem.text or "").strip()
+        return _parse_expr(text) if text else None
+    for child in children:
         _, local = _split_tag(child.tag)
         if local == "VisualBasicValue":
             text = _attr(child, "ExpressionText")
             if text is not None:
                 return VbExpr(text=text)
     return None
+
+
+def _has_wf_loop_control(elem: etree._Element) -> bool:
+    # プロパティ要素（If.Then 等）も辿る。内側のループは自身で処理する。
+    ns, local = _split_tag(elem.tag)
+    if ns == UI_NS:
+        if local in {"Break", "Continue"}:
+            return True
+        if local in {
+            "InterruptibleWhile", "InterruptibleDoWhile", "ForEach", "ForEachRow",
+            "ForEachFileX", "ForEachFolderX", "RepeatNumberOfTimesX", "CommentOut",
+        }:
+            return False
+    if ns == WF_NS and local in {"While", "DoWhile"}:
+        return False
+    return any(_has_wf_loop_control(child) for child in _direct_children(elem))
+
+
+def _parse_wf_loop(elem: etree._Element) -> Node:
+    container = _find_property_element(elem, "Body")
+    if container is None:
+        container = elem
+    children = _activity_children(container)
+    if any(_has_wf_loop_control(child) for child in children):
+        return UnknownActivityNode(
+            tag=elem.tag, display_name=_attr(elem, "DisplayName"), attrs=dict(elem.attrib),
+            reason="Break/Continue inside a System.Activities While/DoWhile",
+        )
+    # WF の Body は content property。複数の子があれば Sequence の兄弟も残す。
+    body = _unwrap_body_sequence(container) if len(children) == 1 else _parse_body(container)
+    loop = WhileNode if _split_tag(elem.tag)[1] == "While" else DoWhileNode
+    node = loop(condition=_condition_expr(elem, "Condition"), body=body)
+    # ループ自身の変数は最初の条件判定・本体実行より前に一度だけ初期化する。
+    variables = _parse_variables(elem)
+    return SequenceNode(variables=variables, body=[node]) if variables else node
 
 
 def _parse_while(elem: etree._Element) -> WhileNode:
@@ -4974,6 +5017,8 @@ _DISPATCH = {
     (WF_NS, "ForEach"): _parse_for_each,
     (WF_NS, "ParallelForEach"): _parse_parallel_for_each,
     (UI_NS, "ForEachRow"): _parse_for_each_row,
+    (WF_NS, "While"): _parse_wf_loop,
+    (WF_NS, "DoWhile"): _parse_wf_loop,
     (UI_NS, "InterruptibleWhile"): _parse_while,
     (UI_NS, "InterruptibleDoWhile"): _parse_do_while,
     (UI_NS, "Break"): lambda elem: BreakNode(),

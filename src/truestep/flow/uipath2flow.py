@@ -722,7 +722,7 @@ class UiPathConverter:
         if self.child_nodes(n, path):
             raise Unsupported(f"container activity {self.action_name(n)} has no flow equivalent")
         if c == "UnknownActivityNode":
-            raise Unsupported(f"activity {self.action_name(n)} is not recognised by the parser")
+            raise Unsupported(n.reason or f"activity {self.action_name(n)} is not recognised by the parser")
         return self.generic_call(n, path)
 
     # ---- control flow
