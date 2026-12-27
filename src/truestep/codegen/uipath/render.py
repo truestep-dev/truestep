@@ -108,6 +108,8 @@ class ScopeInfo:
     file_info_vars: frozenset[str] = frozenset()
     # 宣言型が QueueItem だけの変数・引数。
     queue_item_vars: frozenset[str] = frozenset()
+    # 宣言型が MailMessage だけの変数・引数・ForEach の項目。`.Subject` だけ変換する(知見383)。
+    mail_message_vars: frozenset[str] = frozenset()
     # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
     string_vars: frozenset[str] = frozenset()
     web_workflow_functions: frozenset[str] | None = None
@@ -526,6 +528,11 @@ def _render_node_uncached(node: ExprNode) -> str:
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.queue_item_vars
                     and parts[1].lower() in ("reference", "progress")):
                 return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
+            if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.mail_message_vars
+                    and parts[1].lower() == "subject"):
+                if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage の Subject には setter が無い
+                    raise NotImplementedError("assignment to a MailMessage member: .Subject")
+                return f"{_canonical_name(parts[0])}.Subject"
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
                 scope is not None
@@ -1699,7 +1706,12 @@ def _render_func_call(node: FuncCall) -> str:
         if (scope is not None and len(segments) == 2 and segments[0].lower() in scope.queue_item_vars
                 and segments[1].lower() == "specificcontent" and len(args) == 1):
             return f"{base}.SpecificContent[{args[0]}]"
-        for member in segments[1:-1]:
+        properties = segments[1:-1]
+        if (scope is not None and properties and segments[0].lower() in scope.mail_message_vars
+                and properties[0].lower() == "subject"):
+            base = f"{base}.Subject"
+            properties = properties[1:]
+        for member in properties:
             base = _apply_chained_property(base, member)
         last = segments[-1]
         if not args:
@@ -2200,6 +2212,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         datetime_vars=scope.datetime_vars - {lower}, data_table_vars=scope.data_table_vars - {lower},
         sequence_vars=scope.sequence_vars - {lower}, indexable_vars=scope.indexable_vars - {lower},
         queue_item_vars=scope.queue_item_vars - {lower},
+        mail_message_vars=scope.mail_message_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )

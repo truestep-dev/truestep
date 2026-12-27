@@ -17041,3 +17041,14 @@ Python 3.12 で候補のヘルパー（cand.py、mkcheck.py で check57.py に�
 異なる場合にも、ロボットの実行時の作業ディレクトリを基準に相対パスを解決するため。
 1 件でも読めない形や変換できない式があれば活動全体を TODO にする。
 偽の COM で引数と呼び出し順を確認した。実機の Outlook では未確認。
+
+## 知見383: MailMessage の `.Subject`（2026-12-27）
+
+知見356 以降、メールを反復する ForEach の `email.Subject.ToString` も未確認のメンバーとして TODO になっていた。
+GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessages・GetPOP3MailMessages が返す
+`_ImapMailMessage` はいずれも `.Subject` を持つ。そこで宣言型が MailMessage だけの変数・引数・ForEach の項目は
+`.Subject` を読み、続く ToString・Trim・Contains には既存の文字列変換を使う。代入先の `.Subject` は TODO
+（`_ImapMailMessage` に setter が無く、Outlook では保存されない）。UiPath の Subject はデコード済みの文字列なので、
+`_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
+（レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
+別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。

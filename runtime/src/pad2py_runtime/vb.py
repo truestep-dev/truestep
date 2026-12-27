@@ -603,7 +603,23 @@ class _ImapMailMessage:
 
     @property
     def Subject(self):
-        return self._msg.get("Subject", "")
+        # UiPath の MailMessage.Subject は RFC 2047 をデコードし、折り返しを外した文字列(知見383)
+        import email.header
+        import re
+
+        value = self._msg.get("Subject", "")
+        if isinstance(value, str):
+            value = re.sub(r"\r?\n(?=[ \t])", "", value)
+        parts = []
+        for text, charset in email.header.decode_header(value):
+            if isinstance(text, bytes):
+                charset = "utf-8" if charset in (None, "unknown-8bit") else charset
+                try:
+                    text = text.decode(charset, errors="replace")
+                except LookupError:
+                    text = text.decode("utf-8", errors="replace")
+            parts.append(text)
+        return re.sub(r"\r?\n(?=[ \t])", "", "".join(parts))
 
     @property
     def Attachments(self):
