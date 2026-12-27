@@ -230,6 +230,8 @@ def uipath_collector(paths: list[Path]) -> Collector:
         c = col.cap("uipath." + lower_camel(act), act)
         reader = cname.startswith(uipath2flow._READER_PREFIXES)
         for f in dataclasses.fields(cls):
+            if cname == "SendOutlookMailNode" and f.name == "files":
+                continue  # Outlook attachments are currently supported only by Python codegen.
             if f.name in ("display_name", "extra_attrs", "has_populated_collections", "has_populated_files"):
                 continue
             arg = uipath2flow.snake_to_camel(f.name)

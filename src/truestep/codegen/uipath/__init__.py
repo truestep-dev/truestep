@@ -11961,9 +11961,7 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     を選択。`CreateItem(0)`(`olMailItem`、Microsoft Learn
     `Outlook.OlItemType`で確認済み)でメールアイテムを作成する。
 
-    `Files`に添付ファイルがある場合のみ、添付の追加方法の実直列化形が
-    実機未確認のため`_generate_unresolved_activity`の`# TODO`へ倒す
-    (知見75・92〜95と同じ「捕捉済みデータを隠さない」フォールバック)。
+    知見382: 添付のいずれかが読めなければ、活動全体を TODO にする。
     """
     prefix = INDENT * indent
     importance = node.importance if node.importance is not None else "Normal"
@@ -11971,7 +11969,7 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     is_body_html = node.is_body_html if node.is_body_html is not None else "False"
     is_draft = node.is_draft if node.is_draft is not None else "False"
     if (
-        node.has_populated_files
+        None in node.files
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
         or is_body_html not in _OUTLOOK_BOOL_VALUES
@@ -11984,6 +11982,7 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     body = _render_value_or_todo(node.body, prefix, todo)
     cc = _render_value_or_todo(node.cc, prefix, todo) if node.cc is not None else None
     bcc = _render_value_or_todo(node.bcc, prefix, todo) if node.bcc is not None else None
+    files = [_render_value_or_todo(path, prefix, todo) for path in node.files]
     if todo:
         return todo
     body_prop = "HTMLBody" if _OUTLOOK_BOOL_VALUES[is_body_html] else "Body"
@@ -12000,6 +11999,9 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         lines.append(f"{prefix}_mail.BCC = {VB_CSTR_HELPER_NAME}({bcc})")
     lines.append(f"{prefix}_mail.Importance = {_OUTLOOK_IMPORTANCE_VALUES[importance]}")
     lines.append(f"{prefix}_mail.Sensitivity = {_OUTLOOK_SENSITIVITY_VALUES[sensitivity]}")
+    # Outlook COM の作業ディレクトリに依存せず、ロボットの実行時の作業ディレクトリから解決する。
+    for path in files:
+        lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}({path})))")
     send_method = "Save" if _OUTLOOK_BOOL_VALUES[is_draft] else "Send"
     lines.append(f"{prefix}_mail.{send_method}()")
     return lines

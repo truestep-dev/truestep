@@ -5764,12 +5764,7 @@ class ReadRowNode:
 class SendOutlookMailNode:
     """`<ui:SendOutlookMail To="..." Subject="..." Body="..." />`(知見24)。
 
-    `cc`/`bcc`/`importance`/`sensitivity`/`is_body_html`/`is_draft`/
-    `has_populated_files`は知見98でコード生成対象に追加した属性(実機
-    確認済みの値は`Cc`/`Bcc`ともに`{x:Null}`、`Importance`/`Sensitivity`
-    ともに`"Normal"`、`IsBodyHtml`/`IsDraft`ともに`"False"`、`Files`は
-    空の`scg:List`)。これら以外の値は実機未確認のためコード生成しない
-    (知見96のHttpClientと同じ「確認済みの既定値のみ対応」方針)。"""
+    知見98・102・382: files は添付順のパス式。読めない項目は None として残す。"""
 
     to: Expr
     subject: Expr
@@ -5780,7 +5775,7 @@ class SendOutlookMailNode:
     sensitivity: str | None = None
     is_body_html: str | None = None
     is_draft: str | None = None
-    has_populated_files: bool = False
+    files: list[Expr] = field(default_factory=list)
     extra_attrs: dict[str, str] = field(default_factory=dict)
 
 

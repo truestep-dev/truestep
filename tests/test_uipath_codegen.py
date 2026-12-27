@@ -10421,15 +10421,12 @@ def test_convert_dotnet_date_pattern_helper():
             "(Cell='A1', SheetName='Sheet1', Text='hi')",
         ),
         (
-            # 知見98・102: 単純な構成はもはやunresolvedに倒れず実際の
-            # win32comコードを生成するため、ここでは`Files`に添付がある
-            # ことにしてフォールバックを明示的に発生させる(詳細は下記の
-            # Outlook専用テスト群を参照)。
+            # 知見382: 読めない添付を含む場合。
             SendOutlookMailNode(
                 to=Literal(value="a@b.com"),
                 subject=Literal(value="Hi"),
                 body=Literal(value="x"),
-                has_populated_files=True,
+                files=[None],
             ),
             "(To='a@b.com', Subject='Hi', Body='x', Cc=(not set), Bcc=(not set), "
             "Importance=None, Sensitivity=None, IsBodyHtml=None, IsDraft=None)",
@@ -11132,20 +11129,68 @@ def test_send_outlook_mail_generates_real_win32com_call_for_simple_case():
     _compiles(code)
 
 
-def test_send_outlook_mail_falls_back_to_todo_for_populated_files():
-    """`Files`に添付がある場合は、添付の追加方法の実直列化形が実機未確認
-    のため、でっち上げず`# TODO`に倒す。"""
-    node = SendOutlookMailNode(
-        to=Literal(value="a@b.com"),
-        subject=Literal(value="Hi"),
-        body=Literal(value="x"),
-        has_populated_files=True,
+def _outlook_files_code(tmp_path, entries, draft=False):
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        f'<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x" IsDraft="{draft}">'
+        '<ui:SendOutlookMail.Files><scg:List x:TypeArguments="InArgument(x:String)" Capacity="4">'
+        f'{entries}</scg:List></ui:SendOutlookMail.Files></ui:SendOutlookMail></Sequence></Activity>',
+        encoding="utf-8",
     )
-    wf = _wrap([node])
-    code = generate_python(wf)
+    return generate_python(parse_workflow_file(path))
+
+
+@pytest.mark.parametrize("entry", ["<InArgument><Unknown /></InArgument>", "<InArgument />", "<Other />"])
+def test_send_outlook_mail_falls_back_to_todo_for_unreadable_files(tmp_path, entry):
+    code = _outlook_files_code(tmp_path, "<InArgument>ok.txt</InArgument>" + entry)
     assert "# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code
-    assert "_mail.Send()" not in code
+    assert "_mail." not in code
     _compiles(code)
+
+
+def test_send_outlook_mail_unsupported_file_expression_skips_entire_mail(tmp_path):
+    code = _outlook_files_code(tmp_path, "<InArgument>[a + ]</InArgument>")
+    assert "# TODO" in code
+    assert "_mail." not in code
+
+
+@pytest.mark.parametrize("method", ["Send", "Save"])
+def test_send_outlook_mail_attaches_files_in_order(tmp_path, monkeypatch, method):
+    import sys
+    from types import SimpleNamespace
+
+    code = _outlook_files_code(
+        tmp_path,
+        '<InArgument x:TypeArguments="x:String">tmp/signoff.docx</InArgument>'
+        '<InArgument x:TypeArguments="x:String"><Literal x:TypeArguments="x:String">[image.jpg]</Literal></InArgument>'
+        '<InArgument x:TypeArguments="x:String"><VisualBasicValue x:TypeArguments="x:String" '
+        'ExpressionText="logPath" /></InArgument>'
+        '<InArgument x:TypeArguments="x:String">[some_var]</InArgument>',
+        draft=method == "Save",
+    )
+    assert "# TODO" not in code
+    assert "import os" in code
+    start = code.index("_mail.Body")
+    end = code.index(f"_mail.{method}()")
+    assert code[start:end].count("_mail.Attachments.Add(os.path.abspath(_vb_cstr(") == 4
+
+    events = []
+    mail = SimpleNamespace(Attachments=SimpleNamespace(Add=events.append))
+    setattr(mail, method, lambda: events.append(method))
+    outlook = SimpleNamespace(CreateItem=lambda kind: mail)
+    client = SimpleNamespace(Dispatch=lambda name: outlook)
+    monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    ns = {"logPath": "log.txt", "some_var": "last.pdf", "__name__": "test"}
+    exec(code, ns)
+    monkeypatch.chdir(tmp_path)
+    ns["Test"]()
+    paths = ["tmp/signoff.docx", "[image.jpg]", "log.txt", "last.pdf"]
+    assert events == [os.path.abspath(path) for path in paths] + [method]
 
 
 @pytest.mark.parametrize(

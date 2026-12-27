@@ -17020,3 +17020,24 @@ Python 3.12 で候補のヘルパー（cand.py、mkcheck.py で check57.py に�
 - JuchuTorikomi の点検（jan27/template の pyproject の設定のまま）で、basedpyright のエラーとして残るのは reportMissingModuleSource だけ（package 形 2 件・vendor 形 4 件）。どれも pywin32（win32cred・pywintypes）が Linux に入らないために出る。
 - 依頼元の判断: (b)「Linux では pywin32 が入らないため」と記録して可とする。受講者は Windows に pywin32 を入れて動かすので、そこでは出ない想定。Windows での確認は、依頼元の VM での通しの試しのときにする。テンプレート側の設定でこのルールを下げること（c）はしない。テンプレートの点検は緩めない方針。
 - これで完了条件のうち basedpyright の部分は満たした扱い。残りは模擬システムでの同じ結果の確認（VM 待ち）。
+
+## 知見382: Send Outlook Mail の添付ファイル（2026-12-27）
+
+知見98で空のリストだけを確認していた `ui:SendOutlookMail.Files` は、コーパスでは
+`<scg:List x:TypeArguments="InArgument(x:String)" Capacity="4">` の中に
+`<InArgument x:TypeArguments="x:String">` が添付ごとに並ぶ。Capacity が 4 でも
+項目が 1 件の例があるため、子要素を順に読む。
+
+| コーパス内の XAML | InArgument の内容 |
+|---|---|
+| `AndreiBarbuOz__uipath-doc-manipulation/process/src/email-outgress.xaml` | 文字列 `tmp/signoff.docx` |
+| `cameronmcnz__uipath-tutorials/SendOutlookEmail/Main.xaml` | `Literal` の本文に `C:\memes\image.jpg` |
+| `cameronmcnz__uipath-tutorials/Xample-Send-Outlook/Main.xaml` | 同じパスを `Literal` の本文に格納 |
+| `TestGit221994__RPA---HR_GreetingCardsProcess/SendSMTPMailMessageOnFailure.xaml` | `VisualBasicValue` の ExpressionText に `Environment.CurrentDirectory+"\"+in_LogFilePath` |
+| `TestGit221994__RPA---HR_GreetingCardsProcess/SendSMTPMailMessageOnSuccess.xaml` | 同じ VB 式を角括弧で囲んだテキスト |
+
+本文などの設定後、Send または Save の前に、各パスを `_vb_cstr` で文字列にして
+`_mail.Attachments.Add(os.path.abspath(...))` に渡す。Outlook COM とロボットの作業ディレクトリが
+異なる場合にも、ロボットの実行時の作業ディレクトリを基準に相対パスを解決するため。
+1 件でも読めない形や変換できない式があれば活動全体を TODO にする。
+偽の COM で引数と呼び出し順を確認した。実機の Outlook では未確認。

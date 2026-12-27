@@ -4495,21 +4495,63 @@ _SEND_OUTLOOK_MAIL_KNOWN_ATTRS = {
 }
 
 
+def _argument_value(holder: etree._Element) -> Expr:
+    """引数の既定値と Outlook の添付で共通の値表現（知見382）。"""
+    inner = _direct_children(holder)
+    if not inner:
+        return _parse_expr(holder.text)
+    child = inner[0]
+    local = _split_tag(child.tag)[1]
+    if local == "Literal":
+        value = _attr(child, "Value")
+        return Literal(value=child.text or "" if value is None else value)
+    if local == "VisualBasicValue":
+        expression = _attr(child, "ExpressionText")
+        if expression is not None:
+            return VbExpr(text=expression)
+    return None
+
+
 def _parse_send_outlook_mail(elem: etree._Element) -> SendOutlookMailNode:
-    """知見98: `Cc`/`Bcc`/`Importance`/`Sensitivity`/`IsBodyHtml`/`IsDraft`も
-    `To`/`Subject`/`Body`と同じく専用フィールドへ昇格する。`Files`
-    (`scg:List`プロパティ要素、実機フィクスチャでは`Capacity="0"`で子要素
-    なし)は1件以上のエントリを持つかどうかだけを記録する(知見96の
-    `HttpClient.Headers`と同じ理由——populated時の実直列化形は未確認)。"""
+    """知見382: Files の項目が読めない場合も、添付を黙って省かない。"""
     extra = {
         k: v for k, v in elem.attrib.items() if _split_tag(k)[1] not in _SEND_OUTLOOK_MAIL_KNOWN_ATTRS
     }
-    has_populated_files = False
+    files: list[Expr] = []
     files_elem = _find_property_element(elem, "Files")
     if files_elem is not None:
-        for list_elem in _direct_children(files_elem):
-            if _direct_children(list_elem):
-                has_populated_files = True
+        lists = _direct_children(files_elem)
+        container = lists[0] if lists else None
+        if (files_elem.text or "").strip() or len(lists) > 1:
+            files.append(None)
+        elif container is not None:
+            if (
+                _split_tag(container.tag)[1] != "List"
+                or _arg_type(container) not in (None, "InArgument(x:String)")
+                or (container.text or "").strip()
+                or (container.tail or "").strip()
+            ):
+                files.append(None)
+            for arg in _direct_children(container):
+                inner = _direct_children(arg)
+                child = inner[0] if inner else None
+                if (
+                    _split_tag(arg.tag)[1] != "InArgument"
+                    or _arg_type(arg) not in (None, "x:String")
+                    or (arg.tail or "").strip()
+                    or len(inner) > 1
+                    or (inner and (arg.text or "").strip())
+                    or _arg_type(child) not in (None, "x:String")
+                    or (child is not None and (_direct_children(child) or (child.tail or "").strip()))
+                ):
+                    files.append(None)
+                    continue
+                value = _argument_value(arg)
+                if isinstance(value, Literal) and not value.value.strip():
+                    value = None
+                if isinstance(value, VbExpr) and not value.text.strip():
+                    value = None
+                files.append(value)
     return SendOutlookMailNode(
         to=_attr_expr(elem, "To"),
         subject=_attr_expr(elem, "Subject"),
@@ -4520,7 +4562,7 @@ def _parse_send_outlook_mail(elem: etree._Element) -> SendOutlookMailNode:
         sensitivity=_attr(elem, "Sensitivity"),
         is_body_html=_attr(elem, "IsBodyHtml"),
         is_draft=_attr(elem, "IsDraft"),
-        has_populated_files=has_populated_files,
+        files=files,
         extra_attrs=extra,
     )
 
@@ -5230,17 +5272,9 @@ def _find_argument_defaults(root: etree._Element, arguments: dict[str, str]) -> 
         holders = _direct_children(child) if name else []
         if not holders:
             continue
-        inner = _direct_children(holders[0])
-        if not inner:
-            if (holders[0].text or "").strip():
-                defaults[name] = _parse_expr(holders[0].text)
-        elif _split_tag(inner[0].tag)[1] == "Literal":
-            value = _attr(inner[0], "Value")
-            defaults[name] = Literal(value=inner[0].text or "" if value is None else value)
-        elif _split_tag(inner[0].tag)[1] == "VisualBasicValue" and _attr(inner[0], "ExpressionText") is not None:
-            defaults[name] = VbExpr(text=_attr(inner[0], "ExpressionText"))
-        else:
-            defaults[name] = None
+        holder = holders[0]
+        if _direct_children(holder) or (holder.text or "").strip():
+            defaults[name] = _argument_value(holder)
     return defaults
 
 

@@ -1281,6 +1281,8 @@ class UiPathConverter:
                       status="approximated")
             return [st]
         for f in dataclasses.fields(n):
+            if c == "SendOutlookMailNode" and f.name == "files":
+                continue  # Outlook attachments are currently supported only by Python codegen.
             if f.name in ("display_name", "extra_attrs", "has_populated_collections", "has_populated_files"):
                 continue
             v = getattr(n, f.name)
