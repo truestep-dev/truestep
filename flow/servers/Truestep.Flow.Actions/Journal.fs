@@ -1,13 +1,13 @@
 /// The durable call journal: per server and per user, append-only segments (one per process), a write-ahead `Started`
-/// record before every effect and a `Finished` record before every reply. Linux only for now; the Windows parts are
-/// stubs that refuse to start (TODO markers below).
+/// record before every effect and a `Finished` record before every reply. Linux and Windows; the few parts that differ
+/// per OS are in `Platform`, everything else goes through .NET's FileStream (see `Fio`).
 ///
 /// Layout of a journal directory:
 ///   journal-id        written once (ULID), never changed: a different directory is a different journal
 ///   retention-log     JSON lines {retentionDays, since}: every setting this directory has been run with
 ///   journal.lock      short exclusive lock around every decision that is not "the owner continues its own call"
 ///   seg-<ULID>.jsonl  one segment per process; only its process appends; others read it
-///   seg-<ULID>.exec   executor lock of the segment (shared while the process lives; children inherit it)
+///   seg-<ULID>.exec   executor lock of the segment (held while the process lives; on Linux children may inherit it)
 ///   catalog.json      copy of the server's catalog (for the command line tool)
 /// A line is `<JSON> TAB <CRC-32 of the JSON bytes, 8 hex digits> LF`.
 module Truestep.Flow.Actions.Journal
@@ -105,94 +105,113 @@ let decodeLine (line: byte[]) (len: int) : JsonObject option =
             with _ -> None
 
 // ---------------------------------------------------------------------------------------------------------------
-// POSIX layer. Raw file descriptors on purpose: .NET's own FileStream takes advisory locks on Unix, which would fight
-// with the segment locks, and a lock must belong to ONE open file description that we control.
+// The parts that differ per OS: directory fsync and the start-up file system check. Nothing else is OS specific.
 // ---------------------------------------------------------------------------------------------------------------
 
-module Posix =
+module Platform =
     [<DllImport("libc", EntryPoint = "open", SetLastError = true)>]
-    extern int sys_open(string path, int flags, int mode)
+    extern int private sys_open(string path, int flags, int mode)
     [<DllImport("libc", EntryPoint = "close")>]
-    extern int sys_close(int fd)
-    [<DllImport("libc", EntryPoint = "write", SetLastError = true)>]
-    extern nativeint sys_write(int fd, byte[] buf, nativeint count)
-    [<DllImport("libc", EntryPoint = "pread", SetLastError = true)>]
-    extern nativeint sys_pread(int fd, byte[] buf, nativeint count, int64 offset)
+    extern int private sys_close(int fd)
     [<DllImport("libc", EntryPoint = "fsync", SetLastError = true)>]
-    extern int sys_fsync(int fd)
-    [<DllImport("libc", EntryPoint = "flock", SetLastError = true)>]
-    extern int sys_flock(int fd, int op)
-    [<DllImport("libc", EntryPoint = "link", SetLastError = true)>]
-    extern int sys_link(string oldPath, string newPath)
-    [<DllImport("libc", EntryPoint = "rename", SetLastError = true)>]
-    extern int sys_rename(string oldPath, string newPath)
-    [<DllImport("libc", EntryPoint = "unlink", SetLastError = true)>]
-    extern int sys_unlink(string path)
+    extern int private sys_fsync(int fd)
 
-    let O_RDONLY, O_WRONLY, O_RDWR = 0, 1, 2
-    let O_CREAT, O_EXCL, O_APPEND, O_CLOEXEC = 0x40, 0x80, 0x400, 0x80000
-    let LOCK_SH, LOCK_EX, LOCK_NB, LOCK_UN = 1, 2, 4, 8
-    let EEXIST, EINTR = 17, 4
+    let private O_RDONLY, O_CLOEXEC, EINTR = 0, 0x80000, 4
 
-    let errno () = Marshal.GetLastWin32Error()
+    let supported = OperatingSystem.IsLinux() || OperatingSystem.IsWindows()
 
-    let openFd (path: string) (flags: int) (mode: int) : int =
-        let fd = sys_open (path, flags ||| O_CLOEXEC, mode)
-        if fd < 0 then raise (IOException(sprintf "open %s failed (errno %d)" path (errno ()))) else fd
-
-    /// An fd opened WITHOUT close-on-exec (children must inherit it: the executor lock).
-    let openFdInherit (path: string) (flags: int) (mode: int) : int =
-        let fd = sys_open (path, flags, mode)
-        if fd < 0 then raise (IOException(sprintf "open %s failed (errno %d)" path (errno ()))) else fd
-
-    let closeFd (fd: int) = if fd >= 0 then sys_close fd |> ignore
-
-    let writeAll (fd: int) (data: byte[]) =
-        let mutable off = 0
-        while off < data.Length do
-            let chunk = if off = 0 then data else Array.sub data off (data.Length - off)
-            let n = int (sys_write (fd, chunk, nativeint chunk.Length))
-            if n < 0 then
-                if errno () <> EINTR then raise (IOException(sprintf "write failed (errno %d)" (errno ())))
-            else off <- off + n
-
-    let fsyncFd (fd: int) =
-        let mutable fin = false
-        while not fin do
-            if sys_fsync fd = 0 then fin <- true
-            elif errno () <> EINTR then raise (IOException(sprintf "fsync failed (errno %d)" (errno ())))
-
-    /// `true` when the lock was taken without waiting.
-    let tryLock (fd: int) (shared: bool) : bool = sys_flock (fd, (if shared then LOCK_SH else LOCK_EX) ||| LOCK_NB) = 0
-    let unlock (fd: int) = sys_flock (fd, LOCK_UN) |> ignore
-
-    /// Everything of a file from `offset` (empty when it does not exist).
-    let readFrom (path: string) (offset: int64) : byte[] =
-        let fd = sys_open (path, O_RDONLY ||| O_CLOEXEC, 0)
-        if fd < 0 then Array.empty
-        else
+    /// Make the directory entries of `dir` (a created or renamed file) durable.
+    /// shortcut: Windows does nothing here (.NET cannot flush a directory and `File.Move` does not write through, so a power
+    /// cut right after a rename may lose it; a process kill cannot). Upgrade: MoveFileEx(MOVEFILE_WRITE_THROUGH).
+    let fsyncDir (dir: string) =
+        if OperatingSystem.IsLinux() then
+            let fd = sys_open (dir, O_RDONLY ||| O_CLOEXEC, 0)
+            if fd < 0 then raise (IOException(sprintf "open %s failed (errno %d)" dir (Marshal.GetLastWin32Error())))
             try
-                use ms = new MemoryStream()
-                let buf = Array.zeroCreate<byte> 65536
                 let mutable fin = false
-                let mutable pos = offset
                 while not fin do
-                    let n = int (sys_pread (fd, buf, nativeint buf.Length, pos))
-                    if n < 0 && errno () = EINTR then ()
-                    elif n <= 0 then fin <- true
-                    else ms.Write(buf, 0, n); pos <- pos + int64 n
-                ms.ToArray()
+                    if sys_fsync fd = 0 then fin <- true
+                    elif Marshal.GetLastWin32Error() <> EINTR then raise (IOException(sprintf "fsync of %s failed (errno %d)" dir (Marshal.GetLastWin32Error())))
             finally sys_close fd |> ignore
 
-    let fsyncDir (dir: string) =
-        let fd = openFd dir O_RDONLY 0
-        try fsyncFd fd finally closeFd fd
+/// .NET's file locking is what the journal's locks are made of: on Linux `FileShare.None` is `flock(LOCK_EX)` and any other
+/// share is `LOCK_SH`; on Windows it is the share mode of the open handle. Both refuse a conflicting open at once, and both
+/// vanish with the process. So: an owner OPENS with `shareAll` and keeps the handle; a probe opens with `FileShare.None`
+/// (it only succeeds when no owner is left); a reader opens with `shareAll`. `FileShare.Delete` lets the owner's file be
+/// renamed and deleted (Windows refuses a rename of a file that does not allow it).
+module Fio =
+    let shareAll = FileShare.ReadWrite ||| FileShare.Delete
 
-    /// Creates `target` with the content of `tmp` only if `target` does not exist. True if this call created it.
-    let linkIfAbsent (tmp: string) (target: string) : bool =
-        if sys_link (tmp, target) = 0 then true
-        elif errno () = EEXIST then false
-        else raise (IOException(sprintf "link %s failed (errno %d)" target (errno ())))
+    /// With .NET's locking switched off (Unix only) no open is ever refused, so nothing would prove an owner dead.
+    let lockingOn (envValue: string) (switchOff: bool) =
+        OperatingSystem.IsWindows()
+        || (not switchOff && not (envValue = "1" || String.Equals(envValue, "true", StringComparison.OrdinalIgnoreCase)))
+
+    let lockingIsOn () =
+        lockingOn (Environment.GetEnvironmentVariable "DOTNET_SYSTEM_IO_DISABLEFILELOCKING")
+                  (match AppContext.TryGetSwitch "System.IO.DisableFileLocking" with | true, true -> true | _ -> false)
+
+    let private isRefused (e: IOException) = not (e :? FileNotFoundException) && not (e :? DirectoryNotFoundException)
+
+    /// Unbuffered: one `Write` is one write, so a row goes out in a single call.
+    let private openWith (path: string) (mode: FileMode) (access: FileAccess) (share: FileShare) : FileStream =
+        let o = FileStreamOptions(Mode = mode, Access = access, Share = share, BufferSize = 0)
+        if not (OperatingSystem.IsWindows()) && mode <> FileMode.Open then o.UnixCreateMode <- Nullable(UnixFileMode.UserRead ||| UnixFileMode.UserWrite)
+        new FileStream(path, o)
+
+    /// Open and keep (owner, reader): never refuses another shared holder.
+    let openShared (path: string) (mode: FileMode) (access: FileAccess) : FileStream = openWith path mode access shareAll
+
+    /// Open for ourselves alone. `null` when somebody else has the file open (their handle is their lock).
+    let tryOpenExclusive (path: string) (mode: FileMode) (access: FileAccess) : FileStream =
+        try openWith path mode access FileShare.None
+        with :? IOException as e when isRefused e -> null
+
+    /// True when nobody holds `path` (or it is gone): the owner is dead. Anything unclear counts as held.
+    let isFree (path: string) : bool =
+        try (use _ = openWith path FileMode.Open FileAccess.Read FileShare.None in true)
+        with
+        | :? FileNotFoundException | :? DirectoryNotFoundException -> true
+        | _ -> false
+
+    /// Hold the directory lock: `null` after `waitMs`. Release by disposing the result.
+    let acquireDirLock (dir: string) (waitMs: int) : FileStream =
+        let path = Path.Combine(dir, "journal.lock")
+        let deadline = DateTime.UtcNow.AddMilliseconds(float waitMs)
+        let mutable fs = tryOpenExclusive path FileMode.OpenOrCreate FileAccess.ReadWrite
+        while isNull fs && DateTime.UtcNow < deadline do
+            Threading.Thread.Sleep 5
+            fs <- tryOpenExclusive path FileMode.OpenOrCreate FileAccess.ReadWrite
+        fs
+
+    let closeFd (f: FileStream) = if not (isNull f) then f.Dispose()
+
+    let writeAll (f: FileStream) (data: byte[]) = f.Write(data, 0, data.Length)
+
+    let fsyncFd (f: FileStream) = f.Flush true
+
+    /// Everything of a file from `offset` (empty when it does not exist). A segment that a would-be adopter has open
+    /// exclusively for an instant is retried; nobody else reads while holding the directory lock.
+    let readFrom (path: string) (offset: int64) : byte[] =
+        let rec go (tries: int) =
+            try
+                use fs = openWith path FileMode.Open FileAccess.Read shareAll
+                use ms = new MemoryStream()
+                fs.Position <- offset
+                fs.CopyTo ms
+                ms.ToArray()
+            with
+            | :? FileNotFoundException | :? DirectoryNotFoundException -> Array.empty
+            | :? IOException when tries > 0 -> Threading.Thread.Sleep 25; go (tries - 1)
+        go 80
+
+    /// Moves `tmp` to `target` only if `target` does not exist. True if this call created it.
+    /// shortcut: not atomic between racing processes on Linux (.NET tests, then renames); every caller holds a lock.
+    let publishIfAbsent (tmp: string) (target: string) : bool =
+        if File.Exists target then false
+        else
+            try File.Move(tmp, target, false); true
+            with :? IOException when File.Exists target -> false
 
 // ---------------------------------------------------------------------------------------------------------------
 // The I/O seam. The server uses `DefaultIo`; the crash test host wraps it to die at chosen points.
@@ -200,14 +219,14 @@ module Posix =
 
 type IJournalIo =
     /// Append one complete encoded row with a single write.
-    abstract Write: fd: int * data: byte[] * rowType: string -> unit
+    abstract Write: fd: FileStream * data: byte[] * rowType: string -> unit
     /// Make everything written to `fd` durable.
-    abstract Sync: fd: int * rowType: string -> unit
+    abstract Sync: fd: FileStream * rowType: string -> unit
 
 type DefaultIo() =
     interface IJournalIo with
-        member _.Write(fd, data, _) = Posix.writeAll fd data
-        member _.Sync(fd, _) = Posix.fsyncFd fd
+        member _.Write(fd, data, _) = Fio.writeAll fd data
+        member _.Sync(fd, _) = Fio.fsyncFd fd
 
 // ---------------------------------------------------------------------------------------------------------------
 // Options, file system check, keys
@@ -283,6 +302,15 @@ let private allowedFs = set [ "ext2"; "ext3"; "ext4"; "xfs"; "btrfs"; "f2fs"; "z
 
 /// Local file systems whose locks and fsync are known to be right. Anything else is refused.
 let private checkFileSystem (opts: Options) (dir: string) =
+  if OperatingSystem.IsWindows() then
+    // Local NTFS or ReFS only: a network drive or a UNC path does not keep locks and fsync right.
+    let root = Path.GetPathRoot(Path.GetFullPath dir)
+    if root.StartsWith @"\\" then raise (JournalError(sprintf "%s is on a network path: locks and fsync are not known to be right there" dir))
+    let drive = try DriveInfo(root) with _ -> raise (JournalError(sprintf "cannot determine the file system of %s" dir))
+    let fmt = try drive.DriveFormat with _ -> raise (JournalError(sprintf "cannot determine the file system of %s" dir))
+    if drive.DriveType = DriveType.Network || not (fmt = "NTFS" || fmt = "ReFS") then
+        raise (JournalError(sprintf "%s is on file system '%s', which is not known to keep locks and fsync correct (NTFS and ReFS are)" dir fmt))
+  else
     match mountOf dir with
     | None -> raise (JournalError(sprintf "cannot determine the file system of %s" dir))
     | Some(_, fstype, mopts) ->
@@ -295,9 +323,16 @@ let private checkFileSystem (opts: Options) (dir: string) =
             raise (JournalError(sprintf "%s is mounted with options that weaken fsync (%s)" dir mopts))
 
 let private freeBytes (dir: string) : int64 =
+  if OperatingSystem.IsWindows() then
+    (try DriveInfo(Path.GetPathRoot(Path.GetFullPath dir)).AvailableFreeSpace with _ -> Int64.MaxValue)
+  else
     match mountOf dir with
     | Some(mp, _, _) -> (try DriveInfo(mp).AvailableFreeSpace with _ -> Int64.MaxValue)
     | None -> Int64.MaxValue
+
+let private createPrivateDir (dir: string) =
+    if OperatingSystem.IsWindows() then Directory.CreateDirectory dir |> ignore
+    else Directory.CreateDirectory(dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute) |> ignore
 
 /// The per-user HMAC keys. A key is created once (hard-link publication: of two racing processes one key wins).
 type KeyStore(dir: string) =
@@ -308,9 +343,10 @@ type KeyStore(dir: string) =
         try
             if not (File.Exists path) then keys <- []
             else
-                let mode = File.GetUnixFileMode path
+                // shortcut: Windows has no mode bits to check; the per-user profile ACL is trusted and the key is stored
+                // unprotected. Upgrade: check the ACL and protect the key with DPAPI.
                 let bad = UnixFileMode.GroupRead ||| UnixFileMode.GroupWrite ||| UnixFileMode.GroupExecute ||| UnixFileMode.OtherRead ||| UnixFileMode.OtherWrite ||| UnixFileMode.OtherExecute
-                if mode &&& bad <> enum 0 then
+                if not (OperatingSystem.IsWindows()) && File.GetUnixFileMode path &&& bad <> enum 0 then
                     readable <- false
                     keys <- []
                 else
@@ -325,24 +361,26 @@ type KeyStore(dir: string) =
     /// Creates the key file when there is none (and the directory). Returns the keys.
     member _.EnsureKey(now: DateTimeOffset) =
         if not (File.Exists path) then
-            Directory.CreateDirectory(dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute) |> ignore
-            let tmp = Path.Combine(dir, ".tmp-" + newUlid now)
-            let o = JsonObject()
-            let arr = JsonArray()
-            let k = JsonObject()
-            setS k "keyId" (newUlid now)
-            setS k "createdAt" (iso now)
-            setS k "key" (Convert.ToBase64String(RandomNumberGenerator.GetBytes 32))
-            arr.Add k
-            o["keys"] <- arr
-            let opts = FileStreamOptions(Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = (UnixFileMode.UserRead ||| UnixFileMode.UserWrite))
-            (use fs = new FileStream(tmp, opts)
-             let bytes = Encoding.UTF8.GetBytes(o.ToJsonString())
-             fs.Write(bytes, 0, bytes.Length)
-             fs.Flush true)
-            try Posix.linkIfAbsent tmp path |> ignore
-            finally (try File.Delete tmp with _ -> ())
-            Posix.fsyncDir dir
+            createPrivateDir dir
+            // Two servers may start together: under the lock "does it exist? no -> publish" is one step.
+            use lk = Fio.acquireDirLock dir 10000
+            if isNull lk then raise (JournalError "cannot take the key store lock")
+            if not (File.Exists path) then
+                let tmp = Path.Combine(dir, ".tmp-" + newUlid now)
+                let o = JsonObject()
+                let arr = JsonArray()
+                let k = JsonObject()
+                setS k "keyId" (newUlid now)
+                setS k "createdAt" (iso now)
+                setS k "key" (Convert.ToBase64String(RandomNumberGenerator.GetBytes 32))
+                arr.Add k
+                o["keys"] <- arr
+                (use fs = Fio.openShared tmp FileMode.CreateNew FileAccess.Write
+                 Fio.writeAll fs (Encoding.UTF8.GetBytes(o.ToJsonString()))
+                 Fio.fsyncFd fs)
+                try Fio.publishIfAbsent tmp path |> ignore
+                finally (try File.Delete tmp with _ -> ())
+                Platform.fsyncDir dir
         load ()
     member _.Current : (string * byte[]) option = match List.tryLast keys with Some k -> Some k | None -> None
     member _.Find(keyId: string) : byte[] option = keys |> List.tryFind (fun (id, _) -> id = keyId) |> Option.map snd
@@ -406,7 +444,7 @@ type private SegState(name: string, path: string) =
         s.BadLines.Add s.LineNo
     /// Read what was appended since the last time. An unterminated last chunk is not consumed (it may still be written).
     member s.ReadMore() =
-        let bytes = Posix.readFrom path s.Offset
+        let bytes = Fio.readFrom path s.Offset
         let mutable start = 0
         for i in 0 .. bytes.Length - 1 do
             if bytes[i] = 10uy then
@@ -462,14 +500,17 @@ let retentionFloor (now: DateTimeOffset) (log: (float * DateTimeOffset) list) : 
             if until >= windowStart then yield days ]
         |> function [] -> None | xs -> Some(List.min xs)
 
+/// "" = unknown. shortcut: Windows has no cheap boot id here, so it is always unknown and a cached result of a non-durable
+/// effect is always reported as possibly lost (the safe side). Upgrade: the boot time from the kernel's tick count.
 let private bootId () =
-    try (File.ReadAllText "/proc/sys/kernel/random/boot_id").Trim() with _ -> ""
+    if OperatingSystem.IsWindows() then ""
+    else try (File.ReadAllText "/proc/sys/kernel/random/boot_id").Trim() with _ -> ""
 
 type private OwnSeg =
     { Name: string
       Path: string
-      Fd: int
-      ExecFd: int
+      Fd: FileStream
+      ExecFd: FileStream
       ExecName: string
       mutable Size: int64 }
 
@@ -490,7 +531,7 @@ let readLogLines (path: string) : (DateTimeOffset * float) list =
         | Some x -> yield x
         | None -> () ]
 
-type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockFd: int) =
+type Journal private (opts: Options, journalId: string, keys: KeyStore) =
     let dir = opts.Dir
     let io = opts.Io
     let now () = opts.Clock()
@@ -562,12 +603,9 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
     let removeStaleTmp () =
         let mutable removed = false
         for f in Directory.GetFiles(dir, "tmp-*") do
-            let fd = Posix.sys_open (f, Posix.O_RDONLY ||| Posix.O_CLOEXEC, 0)
-            if fd >= 0 then
-                try
-                    if Posix.tryLock fd false then (try File.Delete f; removed <- true with _ -> ())
-                finally Posix.closeFd fd
-        if removed then (try Posix.fsyncDir dir with _ -> ())
+            // a tmp file that is not held by anybody is left over from a dead process
+            if (try Fio.isFree f with _ -> false) then (try File.Delete f; removed <- true with _ -> ())
+        if removed then (try Platform.fsyncDir dir with _ -> ())
 
     /// Create a segment: temporary name, lock, Segment row, fsync, rename, fsync of the directory. Nothing is written
     /// before all of that is durable.
@@ -579,15 +617,17 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
         let tmpPath = Path.Combine(dir, "tmp-" + u + ".jsonl")
         let execName = if isNull execName then "seg-" + u + ".exec" else execName
         let execPath = Path.Combine(dir, execName)
-        // The executor lock: held shared while we live. TODO(spawning tools): a tool that starts child processes must hand
-        // them a duplicate of this descriptor without close-on-exec, so the lock outlives the server for as long as a
-        // child lives (that is the proof "no executor is left" an adoption needs). Until a tool declares `spawns true`
-        // the descriptor is close-on-exec: no unrelated child (a test host, a shell) may hold the lock by accident.
-        let execFd = Posix.openFd execPath (Posix.O_RDWR ||| Posix.O_CREAT) 0o600
-        if not (Posix.tryLock execFd true) then (Posix.closeFd execFd; raise (JournalError "cannot take the executor lock of a new segment"))
-        let fd = Posix.openFd tmpPath (Posix.O_WRONLY ||| Posix.O_APPEND ||| Posix.O_CREAT ||| Posix.O_EXCL) 0o600
+        // The executor lock: a handle held (shared) while we live. TODO(spawning tools): a tool that starts child processes
+        // must hand them a duplicate of this handle, so the lock outlives the server for as long as a child lives (that is
+        // the proof "no executor is left" an adoption needs). Until a tool declares `spawns true` nothing is inherited: no
+        // unrelated child (a test host, a shell) may hold the lock by accident. shortcut: Windows does not inherit handles
+        // at all, so there the lock is only the proof that the server died; a tool that spawns is never given `NotSent`
+        // anyway (executorsUnproven). Upgrade: a Job Object that binds the children.
+        let execFd =
+            try Fio.openShared execPath FileMode.OpenOrCreate FileAccess.ReadWrite
+            with :? IOException as e -> raise (JournalError("cannot take the executor lock of a new segment: " + e.Message))
+        let fd = (try Fio.openShared tmpPath FileMode.CreateNew FileAccess.Write with _ -> Fio.closeFd execFd; reraise ())
         try
-            if not (Posix.tryLock fd false) then raise (JournalError "cannot lock a new segment")
             let h = JsonObject()
             setI h "v" 1L
             setS h "t" "Segment"
@@ -606,8 +646,8 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
             io.Write(fd, data, "Segment")
             io.Sync(fd, "Segment")
             if not defer then
-                if Posix.sys_rename (tmpPath, finalPath) <> 0 then raise (IOException(sprintf "rename failed (errno %d)" (Posix.errno ())))
-                Posix.fsyncDir dir
+                File.Move(tmpPath, finalPath, true)
+                Platform.fsyncDir dir
             let st = SegState(name, finalPath)
             st.Add h
             st.Offset <- int64 data.Length
@@ -615,8 +655,8 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
             ownNames.Add name |> ignore
             { Name = name; Path = finalPath; Fd = fd; ExecFd = execFd; ExecName = execName; Size = int64 data.Length }
         with _ ->
-            Posix.closeFd fd
-            Posix.closeFd execFd
+            Fio.closeFd fd
+            Fio.closeFd execFd
             (try File.Delete tmpPath with _ -> ())
             reraise ()
 
@@ -695,14 +735,9 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
         if not (Threading.Monitor.TryEnter(dirMutex, opts.LockWaitMs)) then None
         else
             try
-                let mutable got = Posix.tryLock dirLockFd false
-                while not got && DateTime.UtcNow < deadline do
-                    Threading.Thread.Sleep 5
-                    got <- Posix.tryLock dirLockFd false
-                if not got then None
-                else
-                    try Some(f ())
-                    finally Posix.unlock dirLockFd
+                // the lock is held for as long as this handle is open
+                use lk = Fio.acquireDirLock dir (max 0 (int (deadline - DateTime.UtcNow).TotalMilliseconds))
+                if isNull lk then None else Some(f ())
             finally Threading.Monitor.Exit dirMutex
 
     // ---- adoption ---------------------------------------------------------------------------------------------
@@ -712,17 +747,15 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
     /// Copy what must survive from a dead segment into ours (dir lock held, A locked). True when A is gone afterwards.
     let adopt (a: SegState) : bool =
         let aPath = a.Path
-        let aFd = Posix.sys_open (aPath, Posix.O_RDONLY ||| Posix.O_CLOEXEC, 0)
-        if aFd < 0 then true // already gone
+        if not (File.Exists aPath) then true // already gone
         else
             let execName = execNameOf a
             let execPath = if isNull execName then null else Path.Combine(dir, execName)
-            let execFd = if isNull execPath || not (File.Exists execPath) then -1 else Posix.sys_open (execPath, Posix.O_RDWR ||| Posix.O_CLOEXEC, 0)
-            try
-                // Both locks must be free: the process is gone AND every child that inherited the executor lock.
-                if not (Posix.tryLock aFd false) then false
-                elif execFd >= 0 && not (Posix.tryLock execFd false) then false
-                else
+            // Both files must be free: the process is gone AND every child that inherited the executor lock. A dead owner
+            // stays dead, so the probe is released at once (A is read through the normal shared open below).
+            if not (Fio.isFree aPath) then false
+            elif not (isNull execPath) && not (Fio.isFree execPath) then false
+            else
                     // Read A to its end now that we hold its lock.
                     a.ReadMore()
                     lock ixMutex (fun () -> dirty <- true)
@@ -794,12 +827,9 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                         if not (isNull execPath) then
                             let stillNamed = lock ixMutex (fun () -> segs.Values |> Seq.exists (fun s -> s.Name <> name && execNameOf s = execName))
                             if not stillNamed then (try File.Delete execPath with _ -> ())
-                        Posix.fsyncDir dir
+                        Platform.fsyncDir dir
                         lock ixMutex (fun () -> segs.Remove name |> ignore; dirty <- true)
                         true
-            finally
-                Posix.closeFd execFd
-                Posix.closeFd aFd
 
     /// Adopt every dead segment that is not medium-damaged. Dir lock held.
     let adoptAllDead () =
@@ -857,10 +887,10 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                     poisoned <- unknownDir
                     ownNames.Remove fresh.Name |> ignore
                     lock ixMutex (fun () -> segs.Remove fresh.Name |> ignore)
-                    Posix.closeFd fresh.Fd
-                    Posix.closeFd fresh.ExecFd
+                    Fio.closeFd fresh.Fd
+                    Fio.closeFd fresh.ExecFd
                     (try File.Delete freshTmp with _ -> ())
-                    (try Posix.fsyncDir dir with _ -> poisoned <- true)
+                    (try Platform.fsyncDir dir with _ -> poisoned <- true)
                 let mutable published = false
                 try
                     own <- fresh
@@ -877,23 +907,23 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                     setI ad "count" (int64 keep.Count)
                     appendOwn ad true // all rows durable, still under the temporary name (invisible to readers)
                     // The commit point: the atomic rename, then the directory.
-                    if Posix.sys_rename (freshTmp, fresh.Path) <> 0 then raise (IOException(sprintf "rename failed (errno %d)" (Posix.errno ())))
+                    File.Move(freshTmp, fresh.Path, true)
                     published <- true
-                    Posix.fsyncDir dir
+                    Platform.fsyncDir dir
                 with _ ->
                     if published then
                         // Whether the directory entry is durable is unknown: take the name away again, durably, or else
                         // never write to the old segment again (a surviving new one would hide its later rows).
-                        let undone = (try (if Posix.sys_rename (fresh.Path, freshTmp) <> 0 then failwith "rename back") ; true with _ -> false)
+                        let undone = (try File.Move(fresh.Path, freshTmp, true); true with _ -> false)
                         rollback (not undone)
                     else rollback false
                     reraise ()
                 (try File.Delete old.Path with _ -> ())
-                Posix.fsyncDir dir
+                Platform.fsyncDir dir
                 ownNames.Remove old.Name |> ignore
                 lock ixMutex (fun () -> segs.Remove old.Name |> ignore; dirty <- true)
-                Posix.closeFd old.Fd
-                Posix.closeFd old.ExecFd // the new segment holds the same executor lock file
+                Fio.closeFd old.Fd
+                Fio.closeFd old.ExecFd // the new segment holds the same executor lock file
                 )
 
     let maybeCompact () =
@@ -915,8 +945,8 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
         lock ixMutex (fun () ->
             if retired.Count > 0 && inflight.Count = 0 then
                 for r in retired do
-                    Posix.closeFd r.Fd
-                    Posix.closeFd r.ExecFd
+                    Fio.closeFd r.Fd
+                    Fio.closeFd r.ExecFd
                 retired.Clear())
 
     // ---- the state machine ------------------------------------------------------------------------------------
@@ -1038,7 +1068,7 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                             let result = (r["result"] :?> JsonObject).DeepClone().AsObject()
                             if int (getI r "preVersion") <> meta.PreVersion && not (meta.CheckOutput result) then
                                 OutcomeUnknownNow("the recorded result was written by another version of the tool and no longer fits its output", "ImplMismatch", "ImplMismatch", null)
-                            elif not (match r["durableEffect"] with null -> meta.DurableEffect | n -> n.GetValue<bool>()) && getS r "bootId" <> bootId () then
+                            elif not (match r["durableEffect"] with null -> meta.DurableEffect | n -> n.GetValue<bool>()) && (bootId () = "" || getS r "bootId" <> bootId ()) then
                                 result["verification"] <-
                                     JsonObject([ KeyValuePair("status", jstr "Unverifiable" :> JsonNode)
                                                  KeyValuePair("reasonCode", jstr "EffectNotDurable" :> JsonNode)
@@ -1314,36 +1344,34 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                 disposed <- true
                 if inflight.Count > 0 || unwritten.Count > 0 then
                     eprintfn "flow journal: closing with %d call(s) still in flight and %d record(s) not written; they will be reconciled by the next process" inflight.Count unwritten.Count
-                for r in retired do (Posix.closeFd r.Fd; Posix.closeFd r.ExecFd)
-                if not (isNull (box own)) then (Posix.closeFd own.Fd; Posix.closeFd own.ExecFd)
-                Posix.closeFd dirLockFd
+                for r in retired do (Fio.closeFd r.Fd; Fio.closeFd r.ExecFd)
+                if not (isNull (box own)) then (Fio.closeFd own.Fd; Fio.closeFd own.ExecFd)
 
     /// Open (and create) the journal of this server for this user and start our segment.
     static member Open(opts: Options) : Journal =
-        if not (OperatingSystem.IsLinux()) then
-            // TODO(windows): LockFileEx locks, FlushFileBuffers, named Job Objects, DPAPI-protected keys, NTFS/ReFS check.
-            raise (JournalError "the durable call journal is implemented for Linux only; on this OS it cannot start")
+        if not Platform.supported then
+            raise (JournalError "the durable call journal is implemented for Linux and Windows only; on this OS it cannot start")
+        if not (Fio.lockingIsOn ()) then
+            raise (JournalError "file locking is switched off in .NET (DOTNET_SYSTEM_IO_DISABLEFILELOCKING or System.IO.DisableFileLocking): the segment locks would prove nothing, so the journal cannot start")
         if opts.RetentionDays < 1.0 && not opts.AllowShortRetention then
             raise (JournalError "the retention is under one day: the window in which a retry is recognised would be empty (--journal-allow-short-retention is for tests)")
         let dir = opts.Dir
         let existed = Directory.Exists dir
         if not existed then
             let parent = Path.GetDirectoryName(Path.GetFullPath dir)
-            Directory.CreateDirectory(dir, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute) |> ignore
-            Posix.fsyncDir dir
-            if not (isNull parent) && Directory.Exists parent then Posix.fsyncDir parent
-        let mode = File.GetUnixFileMode dir
-        if mode &&& (UnixFileMode.GroupWrite ||| UnixFileMode.OtherWrite) <> enum 0 then
+            createPrivateDir dir
+            Platform.fsyncDir dir
+            if not (isNull parent) && Directory.Exists parent then Platform.fsyncDir parent
+        // shortcut: Windows: the directory ACL is not checked (the default profile directory is private to the user).
+        // Upgrade: refuse a directory whose ACL lets others write.
+        if not (OperatingSystem.IsWindows()) && File.GetUnixFileMode dir &&& (UnixFileMode.GroupWrite ||| UnixFileMode.OtherWrite) <> enum 0 then
             raise (JournalError(sprintf "%s is writable by others: a Finished row could be forged" dir))
         checkFileSystem opts dir
         let keys = KeyStore(opts.KeysDir)
         keys.EnsureKey(opts.Clock())
-        let lockFd = Posix.openFd (Path.Combine(dir, "journal.lock")) (Posix.O_RDWR ||| Posix.O_CREAT) 0o600
         // Initialisation happens under the directory lock so two servers starting together agree.
-        let deadline = DateTime.UtcNow.AddSeconds 10.0
-        while not (Posix.tryLock lockFd false) do
-            if DateTime.UtcNow > deadline then (Posix.closeFd lockFd; raise (JournalError "cannot take the directory lock to start"))
-            Threading.Thread.Sleep 5
+        let lockFd = Fio.acquireDirLock dir 10000
+        if isNull lockFd then raise (JournalError "cannot take the directory lock to start")
         let mutable journal : Journal = Unchecked.defaultof<Journal>
         try
             let hasSegments = Directory.GetFiles(dir, "seg-*.jsonl").Length > 0
@@ -1353,8 +1381,8 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                 let tmp = Path.Combine(dir, "tmp-" + newUlid (opts.Clock()) + ".id")
                 File.WriteAllText(tmp, newUlid (opts.Clock()) + "\n")
                 (use fs = new FileStream(tmp, FileMode.Open, FileAccess.ReadWrite) in fs.Flush true)
-                (try Posix.linkIfAbsent tmp idPath |> ignore finally (try File.Delete tmp with _ -> ()))
-                Posix.fsyncDir dir
+                (try Fio.publishIfAbsent tmp idPath |> ignore finally (try File.Delete tmp with _ -> ()))
+                Platform.fsyncDir dir
             let journalId = (File.ReadAllText idPath).Trim()
             let logPath = Path.Combine(dir, "retention-log")
             if not (File.Exists logPath) && hasSegments then
@@ -1367,23 +1395,22 @@ type Journal private (opts: Options, journalId: string, keys: KeyStore, dirLockF
                 let existedLog = File.Exists logPath
                 let torn = existedLog && (let t = File.ReadAllText logPath in t.Length > 0 && not (t.EndsWith "\n"))
                 let line = (if torn then "\n" else "") + JsonObject([ KeyValuePair("retentionDays", JsonValue.Create opts.RetentionDays :> JsonNode); KeyValuePair("since", jstr (iso (opts.Clock())) :> JsonNode) ]).ToJsonString() + "\n"
-                let fd = Posix.openFd logPath (Posix.O_WRONLY ||| Posix.O_APPEND ||| Posix.O_CREAT) 0o600
+                let fd = Fio.openShared logPath FileMode.Append FileAccess.Write
                 try
-                    Posix.writeAll fd (Encoding.UTF8.GetBytes line)
-                    Posix.fsyncFd fd
-                finally Posix.closeFd fd
-                if not existedLog then Posix.fsyncDir dir
+                    Fio.writeAll fd (Encoding.UTF8.GetBytes line)
+                    Fio.fsyncFd fd
+                finally Fio.closeFd fd
+                if not existedLog then Platform.fsyncDir dir
             if not (isNull opts.CatalogJson) then
                 let tmp = Path.Combine(dir, "tmp-" + newUlid (opts.Clock()) + ".catalog")
                 File.WriteAllText(tmp, opts.CatalogJson)
                 File.Move(tmp, Path.Combine(dir, "catalog.json"), true)
-            journal <- new Journal(opts, journalId, keys, lockFd)
+            journal <- new Journal(opts, journalId, keys)
             journal.Start()
         with _ ->
-            Posix.unlock lockFd
-            Posix.closeFd lockFd
+            Fio.closeFd lockFd
             reraise ()
-        Posix.unlock lockFd
+        Fio.closeFd lockFd
         journal
 
     /// Called by `Open` with the directory lock held.
