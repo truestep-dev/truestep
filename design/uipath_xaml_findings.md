@@ -17052,3 +17052,9 @@ GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessa
 `_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
 （レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
 別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。
+
+## 知見384: System.Activities の While・DoWhile（2026-12-27）
+
+WF の `While`・`DoWhile` は Body が content property で、活動を直下に置く（Roulette-Bot-RPA の Main.xaml、
+Guessing Game の Sequence.xaml）。Condition は属性形・要素形を読み、変数宣言のない単独の Sequence は展開する。
+内側のループに属さない UiPath の Break・Continue がある場合は、飛び先を誤らないよう WF ループ全体を TODO にする。

@@ -355,3 +355,20 @@ Files（知見382）と AttachmentsCollection を添付するようにした。�
 
 MailMessage の `.Subject`（知見383）に対応し、cameronmcnz__uipath-tutorials の 4 単位と
 spritlesoftware__Uipath-RPA-AutomationProjects の Email Automation が変換し終わった。
+
+## System.Activities の While・DoWhile（2026-12-27）
+
+単位 976 → 974、変換し終えた 245 → 247、拒否 58、TODO 673 → 669。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unknown activity: While` | 3 / 15 | 0 / 0 |
+| `unknown activity: DoWhile` | 1 / 4 | 0 / 0 |
+| `Do While with no Condition set — intent unclear` | 2 / 3 | 2 / 5 |
+
+知見384の対応で、manoj-vkumar__Draw_An_Image_In_MSPaint の Draw_Coordinates.xaml と Pick_Color_RGB.xaml が
+プロジェクトから辿れるようになり、単独の集計から外れた。
+
+本体を読んで新たに出た TODO は 9 種類。System.AggregateException の Catch、ブラウザーの外の Click の部分 Web セレクター、
+Click の既定と異なる CursorPosition、VB 式の `New Random(…).Next(…)`・`.GetPixel(…)`・`filesArray(…)`・
+`.A`・`.ColumnName`・`.R`。

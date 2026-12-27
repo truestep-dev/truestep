@@ -19422,3 +19422,46 @@ def test_mail_message_subject_chained_calls():
     code = generate_python(wf)
     assert "item.Subject" in code and "# TODO" not in code
     _compiles(code)
+
+
+def test_wf_while_exec(capsys):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    root = etree.fromstring(f'''
+        <Sequence xmlns="{WF_NS}" xmlns:ui="{UI_NS}">
+          <Assign>
+            <Assign.To><OutArgument>[x]</OutArgument></Assign.To>
+            <Assign.Value><InArgument>[0]</InArgument></Assign.Value>
+          </Assign>
+          <While Condition="[x &lt; 3]">
+            <Sequence>
+              <ui:MessageBox Text="[x]" />
+              <Assign>
+                <Assign.To><OutArgument>[x]</OutArgument></Assign.To>
+                <Assign.Value><InArgument>[x + 1]</InArgument></Assign.Value>
+              </Assign>
+            </Sequence>
+          </While>
+        </Sequence>''')
+    code = generate_python(_wrap(parse_activity(root).body))
+    assert "while " in code and "# TODO" not in code
+    namespace = {}
+    exec(code, namespace)
+    namespace["Test"]()
+    assert capsys.readouterr().out.splitlines() == ["0", "1", "2"]
+
+
+@pytest.mark.parametrize(("loop", "control"), [("While", "Break"), ("DoWhile", "Continue")])
+def test_wf_loop_control_is_todo(loop, control):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import UI_NS, WF_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'''
+        <{loop} xmlns="{WF_NS}" xmlns:ui="{UI_NS}" Condition="[True]">
+          <If Condition="[True]"><If.Then><ui:{control} /></If.Then></If>
+        </{loop}>'''))
+    code = generate_python(_wrap([node]))
+    assert "# TODO: Break/Continue inside a System.Activities While/DoWhile" in code
+    assert "while " not in code
+    _compiles(code)
