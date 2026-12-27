@@ -682,12 +682,12 @@ END
 
 ## 43. 【重大な構造上の発見】個人用Microsoftアカウント(MSA)はPower Platformメーカーポータルに一切アクセスできない——`.msapp`相当の調査経路そのものが個人アカウントでは存在しない可能性
 
-知見42の続き。ユーザー本人に2FA承認してもらい(`cuzic@hotmail.com`、携帯のMicrosoft Authenticatorで番号一致コードを承認)、「LoopTest」フローのクラウド保存に初めて成功した。保存後、ローカルにUI要素リポジトリらしきキャッシュが新たに出現しないか再探索したが、知見39・42同様に見つからなかった(`DefaultValues.json`等、無関係なデザイナー状態ファイルの更新のみ)。PADのFileメニューにもExport機能は無い(Save/Save as/Exitのみ)。
+知見42の続き。ユーザー本人に2FA承認してもらい(ユーザーの個人の Microsoft アカウント、携帯のMicrosoft Authenticatorで番号一致コードを承認)、「LoopTest」フローのクラウド保存に初めて成功した。保存後、ローカルにUI要素リポジトリらしきキャッシュが新たに出現しないか再探索したが、知見39・42同様に見つからなかった(`DefaultValues.json`等、無関係なデザイナー状態ファイルの更新のみ)。PADのFileメニューにもExport機能は無い(Save/Save as/Exitのみ)。
 
-次善策として、ユーザーの許可を得てブラウザ(実機の実際にサインイン済みのEdgeプロファイル)で`make.powerautomate.com`(Power Platformメーカーポータル、research_notes/で「フローはDataverseの`workflow`テーブルに格納される」と調査済みの画面)を`cuzic@hotmail.com`で開こうとしたところ、サインイン後に以下のエラーで拒否された:
+次善策として、ユーザーの許可を得てブラウザ(実機の実際にサインイン済みのEdgeプロファイル)で`make.powerautomate.com`(Power Platformメーカーポータル、research_notes/で「フローはDataverseの`workflow`テーブルに格納される」と調査済みの画面)をユーザーの個人の Microsoft アカウントで開こうとしたところ、サインイン後に以下のエラーで拒否された:
 
 ```
-AADSTS500200: User account 'cuzic@hotmail.com' is a personal Microsoft account.
+AADSTS500200: User account '<個人の Microsoft アカウント>' is a personal Microsoft account.
 Personal Microsoft accounts are not supported for this application unless
 explicitly invited to an organization. Try signing out and signing back in
 with an organizational account.
@@ -695,7 +695,7 @@ with an organizational account.
 
 `flow.microsoft.com`(レガシーな個人向けPower AutomateのURL)にアクセスしても同じ`/organizations/`のOAuthエンドポイントにリダイレクトされ、同じ制約にぶつかると推測される(同一エンドポイントへの再サインインフローが再度始まったのを確認し、エラーを確実視するための2回目のサインイン試行は行わなかった)。
 
-**意義**: これは単なる「このティックで見つからなかった」というネガティブな知見ではなく、**プロジェクトの前提そのものに関わる構造的な発見**である。research_notes/の初期調査(`01_flow_file_format.md`)が述べる「フローはDataverseの`workflow`テーブルの`clientdata`列に格納される」という説明は、**組織(Entra ID テナント)に紐づいたDataverse環境を持つ場合の話**であり、`cuzic@hotmail.com`のような**個人用Microsoftアカウント単体でのPAD利用**では、そもそもメーカーポータル自体にアクセスできない——つまりDataverseの`workflow`テーブルを直接覗くという調査経路も、個人アカウントでは成立しない可能性が高い。個人アカウントでのPower Automate Desktop利用が、組織向けとは異なる(簡素化された、Dataverseを介さない)バックエンドに保存されている可能性があり、これは本プロジェクトが前提としてきた「フロー定義の格納場所」の理解そのものを見直す必要があることを意味する。
+**意義**: これは単なる「このティックで見つからなかった」というネガティブな知見ではなく、**プロジェクトの前提そのものに関わる構造的な発見**である。research_notes/の初期調査(`01_flow_file_format.md`)が述べる「フローはDataverseの`workflow`テーブルの`clientdata`列に格納される」という説明は、**組織(Entra ID テナント)に紐づいたDataverse環境を持つ場合の話**であり、ユーザーの個人の Microsoft アカウントのような**個人用Microsoftアカウント単体でのPAD利用**では、そもそもメーカーポータル自体にアクセスできない——つまりDataverseの`workflow`テーブルを直接覗くという調査経路も、個人アカウントでは成立しない可能性が高い。個人アカウントでのPower Automate Desktop利用が、組織向けとは異なる(簡素化された、Dataverseを介さない)バックエンドに保存されている可能性があり、これは本プロジェクトが前提としてきた「フロー定義の格納場所」の理解そのものを見直す必要があることを意味する。
 
 **今後の調査候補**: (a) 個人向けPower Automateには別の消費者向けポータル面(モバイルアプリ等)が存在する可能性があり、そちらでのフロー閲覧・UI要素リポジトリ参照を試す、(b) 組織アカウント(`rosettaworks`/`seera-networks`等、ユーザーが実際に保有する組織アカウント)でPADにサインインし直してフローを作成・保存すれば、Dataverseベースの経路(メーカーポータル・Dataverse Web API)が使えるようになる可能性がある(ただし今回捕まえた「LoopTest」フロー自体は個人アカウント側にあるため、この経路では別フローでの再検証になる)、(c) そもそも個人アカウントでのPAD利用は本プロジェクトが実際にターゲットとするユーザー層(典型的なPAD個人利用者)の大半を占めると推測されるため、「組織アカウントなら解決する」では実用上の解決にならない可能性が高く、UI要素セレクタ問題の長期的な解決策としては「v1スコープからUI要素アクションを除外し、要素名付きTODOとして出力する」という代替方針の優先度が相対的に上がった。
 
@@ -3388,11 +3388,11 @@ probeフロー・Notepadはいずれも保存せず`.invoke()`でクリーンに
 
 ## 210. Outlookの実機検証(Launch/Close/RetrieveEmailMessages)——知見208のdecompileベース実装を初めて実機で動かし、2件の新事実を発見・解消
 
-Excel/Word/PowerPoint(知見209)に続き、`pad2py-pad-host`に今回M365インストールで初めて導入されたOutlookを使い、知見208で実装した`Outlook.*`の実機検証に着手した。`cuzic@hotmail.com`アカウントでOutlookデスクトップアプリのセットアップを実施(Windows側は既存のローカルアカウントでAzure AD非参加のため自動検出できず、ユーザーに直接メールアドレスを確認——サインイン自体はユーザーがRDP接続中に実施、パスワード再入力は不要でSSOのキャッシュ済み認証で完了した)。
+Excel/Word/PowerPoint(知見209)に続き、`pad2py-pad-host`に今回M365インストールで初めて導入されたOutlookを使い、知見208で実装した`Outlook.*`の実機検証に着手した。ユーザーの個人の Microsoft アカウントアカウントでOutlookデスクトップアプリのセットアップを実施(Windows側は既存のローカルアカウントでAzure AD非参加のため自動検出できず、ユーザーに直接メールアドレスを確認——サインイン自体はユーザーがRDP接続中に実施、パスワード再入力は不要でSSOのキャッシュ済み認証で完了した)。
 
 **新事実1(解消済み)**: `Outlook.RetrieveEmailMessages.RetrieveEmails`に`MailFolder: $'''Inbox'''`を指定すると実機で「**Failed to find mail folder Inbox in Outlook**」という実行時エラーになった——このOutlookのUI言語が日本語ロケールのため、既定の受信フォルダの実際の表示名は`受信トレイ`であり、`TryGetOutlookFolder()`(知見208でdecompile確認済み)の`DisplayName`大小区別無し一致ロジックが**ローカライズされた表示名そのものを要求する**(英語の"Inbox"という内部識別子は存在せず、常にOSブランドの表示名依存)と実機で確定した。`MailFolder: $'''受信トレイ'''`に修正したところ正常に動作した。**これは`pad_action_lib.outlook_actions`の実装自体の問題ではない**(知見208の`_find_folder()`も同じくDisplayNameでの大小区別無し一致を素直に実装しているため、ロケールに関わらず同じ挙動になる——生成Pythonコードを実行するユーザー自身が自分のOutlookの言語設定に合わせたフォルダ名をDSL/コードに渡す必要がある、という仕様上の制約であり、これは元のPAD自体も全く同じ制約を持つため非対称性は無い)。
 
-**新事実2(未解消、設計判断が必要)**: `EmailsToRetrieve: All`(フィルタ無し)で受信トレイ全件を取得しようとしたところ、**10分以上経過しても完了しなかった**(途中で`Stop`ボタンでキャンセル)。`cuzic@hotmail.com`は新規作成ではなく既存の古い個人アカウントだったため、受信トレイに蓄積された大量のメール(件数不明、おそらく数百〜数千件)が原因と推測される——知見208で確認した`RetrieveEmailMessagesFromOutlook()`の実装は、`Restrict()`で事前にSQLフィルタを適用した後も、**フィルタ無しの場合は全件を逆順ループしながら各メッセージごとに複数の`GetProperty`呼び出し+受信者解決ループを行う**ため、大きなメールボックスでは原理的に低速になる(ページング・件数上限の仕組みは無い)。`SubjectContains: $'''<実在しない文字列>'''`で`Restrict()`が0件に絞り込まれることを確認したところ、`Status: Ready`まで数秒で完了し、正常動作を確認できた。**これは実機PAD自身の仕様上の制約**(本モジュールが`pad_action_lib`側で独自に導入したものではない)だが、`pad_action_lib.outlook_actions.retrieve_email_messages()`も同じ「フィルタ無し=全件スキャン」という実装のため、大きなメールボックスでは同様に低速になる見込み——**ドキュメント化のみ行い、独自の上限・ページングを追加するでっち上げた対策は入れない**方針(PAD自身がこの制約を持つ以上、1:1の忠実な再現を優先する)。
+**新事実2(未解消、設計判断が必要)**: `EmailsToRetrieve: All`(フィルタ無し)で受信トレイ全件を取得しようとしたところ、**10分以上経過しても完了しなかった**(途中で`Stop`ボタンでキャンセル)。ユーザーの個人の Microsoft アカウントは新規作成ではなく既存の古い個人アカウントだったため、受信トレイに蓄積された大量のメール(件数不明、おそらく数百〜数千件)が原因と推測される——知見208で確認した`RetrieveEmailMessagesFromOutlook()`の実装は、`Restrict()`で事前にSQLフィルタを適用した後も、**フィルタ無しの場合は全件を逆順ループしながら各メッセージごとに複数の`GetProperty`呼び出し+受信者解決ループを行う**ため、大きなメールボックスでは原理的に低速になる(ページング・件数上限の仕組みは無い)。`SubjectContains: $'''<実在しない文字列>'''`で`Restrict()`が0件に絞り込まれることを確認したところ、`Status: Ready`まで数秒で完了し、正常動作を確認できた。**これは実機PAD自身の仕様上の制約**(本モジュールが`pad_action_lib`側で独自に導入したものではない)だが、`pad_action_lib.outlook_actions.retrieve_email_messages()`も同じ「フィルタ無し=全件スキャン」という実装のため、大きなメールボックスでは同様に低速になる見込み——**ドキュメント化のみ行い、独自の上限・ページングを追加するでっち上げた対策は入れない**方針(PAD自身がこの制約を持つ以上、1:1の忠実な再現を優先する)。
 
 **未着手(次の優先事項)**: `SendEmailThroughOutlook`/`RespondToMailMessage`/`SaveOutlookEmailMessages`/`ProcessEmailMessages`は、実際にメールを送信・変更する副作用を伴うため、ユーザーに「テストメールを自分宛に送信してラウンドトリップ検証をしてよいか」を確認したが、本tick終了時点で未回答——許可が得られるまで保留し、`Launch`/`Close`/`RetrieveEmailMessages`(フィルタ付き)の実機確認済みの範囲までを本tickの成果として確定する。許可が得られた際は、`SendEmailThroughOutlook.SendEmail`で送信した件名の一意な文字列を`SubjectContains`で絞って`RetrieveEmailMessages.RetrieveEmails`で受信確認する、というExcel/Word/PowerPointと同じ「書いて読み戻す」パターンを適用する予定。
 
