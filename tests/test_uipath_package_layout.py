@@ -367,7 +367,7 @@ def test_each_runtime_helper_brings_what_it_reads_into_the_single_file():
         return names.union(*(reads(child) for child in table.get_children()))
 
     checked = 0
-    for module in ("vb", "excel", "credentials"):
+    for module in ("vb", "excel", "credentials", "assets"):
         for name in _nodes(module):
             source = "\n".join(_collect_imports([f"x = {name}(1)"])) + "\nx = 1\n"
             defined = {

@@ -1,7 +1,9 @@
 """ローカルの Orchestrator 代替アセット。"""
 
+from typing import Any
 
-def _read_robot_asset(name: str):
+
+def _read_robot_asset(name: str) -> "Any":
     import json
     import os
     from pathlib import Path
