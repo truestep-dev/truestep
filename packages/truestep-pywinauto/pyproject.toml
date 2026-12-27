@@ -2,6 +2,7 @@
 name = "truestep-pywinauto"
 version = "0.1.0"
 description = "truestep のフローの IR(truestep.flow)を実行する runner と、UI 操作の MCP サーバー(ui_server)"
+readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
@@ -28,7 +29,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/truestep_pywinauto"]
 
-[tool.hatch.build.targets.wheel.force-include]
-# ui_server が実行時に読む表(正は flow/spec/data)。flow/tests/test_spec_ui.py が一致を確かめる
-"../../flow/spec/data/pad-keys.json" = "truestep_pywinauto/ui_server/data/pad-keys.json"
-"../../flow/spec/data/pad-element-tags.json" = "truestep_pywinauto/ui_server/data/pad-element-tags.json"
+[tool.hatch.build.targets.sdist.force-include]
+"../../flow/spec/data/pad-keys.json" = "src/truestep_pywinauto/ui_server/data/pad-keys.json"
+"../../flow/spec/data/pad-element-tags.json" = "src/truestep_pywinauto/ui_server/data/pad-element-tags.json"
+
+[tool.hatch.build.targets.wheel.hooks.custom]
