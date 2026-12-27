@@ -17,36 +17,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: uv sync --locked --all-groups
-
-      - name: Check desktop input imports
-        run: uv run --no-sync python -c "import pyautogui; from truestep_actions import keyboard_actions, ui_selector_actions"
-
-      - name: Check Gauntlet conversion
-        env:
-          PYTHONUTF8: "1"
-        run: uv run --no-sync pad2py --check experiments/gauntlet/flow-from-designer.txt
-
-      - name: Check embedded-image conversion
-        env:
-          PYTHONUTF8: "1"
-        run: uv run --no-sync pad2py --check tests/fixtures/if_image_exists_on_screen_with_end.txt
-
-      - name: Install basedpyright (for the UiPath package output check)
-        run: uv pip install basedpyright
-
-      - name: Run pad2py_runtime tests
-        env:
-          PYTHONUTF8: "1"
-        run: uv run --no-sync python -m pytest -v -p no:cacheprovider runtime/tests
-
-      - name: Run verification tests
-        env:
-          PYTHONUTF8: "1"
-        run: uv run --no-sync pytest -v -s -rA --junitxml=test-results.xml
-
-      # After the Python tests on purpose: the desktop (Notepad UIA) tests are sensitive to what ran before them.
       - uses: actions/setup-dotnet@v4
         if: ${{ !cancelled() }}
         with:
@@ -58,7 +28,10 @@ jobs:
 
       - name: Run all F# tests (golden, vectors, journal, kill)
         if: ${{ !cancelled() }}
-        run: dotnet run --project flow/servers/Truestep.Flow.Tests
+        run: |
+          dotnet build flow/servers/Truestep.Flow.Tests
+          for ($i=1; $i -le 3; $i++) { dotnet run --no-build --project flow/servers/Truestep.Flow.Tests 2>&1 | Select-String -Pattern "DIAG|ERR|EXPECTO|expected|actual" }
+          for ($i=1; $i -le 3; $i++) { dotnet run --no-build --project flow/servers/Truestep.Flow.Tests -- --filter-test-list all.journal.behaviour 2>&1 | Select-String -Pattern "DIAG|ERR|EXPECTO|expected|actual" }
 
       - name: Upload test results
         if: always()

@@ -130,7 +130,7 @@ let private parseArgs (json: string) = JsonSerializer.Deserialize<Dictionary<str
 
 let call (j: Journal) (act: Action) (json: string) : Outcome = invoke (j :> ICallStore) act (parseArgs json) CancellationToken.None
 
-let code = function Success _ -> "Success" | Failure e -> e.Code
+let code = function Success _ -> "Success" | Failure e -> (if e.Code = "InternalError" then eprintfn "DIAG InternalError: %s" e.Message); e.Code
 let failOf = function Failure e -> e | Success _ -> failtest "expected a failure"
 /// A top-level field of `_meta["truestep/error"]` of an OutcomeUnknown (cause, reason, callId, tool, startedAt).
 let metaOf (o: Outcome) (k: string) = match (failOf o).Meta with null -> null | m -> (match m[k] with null -> null | n -> n.GetValue<string>())
