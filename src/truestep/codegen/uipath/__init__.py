@@ -549,6 +549,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     file_info_vars: set[str] = set()
     declared_types: dict[str, set[str]] = {}  # 小文字の名前 → 宣言型(小文字、In/OutArgument を外したもの)
 
+    mail_message_type = re.compile(r"(?:\w+:|system\.net\.mail\.)?mailmessage")
+
     def register_declared_type(name: str, type_text: str) -> None:
         if re.fullmatch(r"(?:(?:In|Out|InOut)Argument\()?\s*[\w:.]*exception\)?", type_text.strip(), re.I):
             exception_vars.add(name.lower())
@@ -583,7 +585,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             variable_names.add(obj.name.lower())
             register_declared_type(obj.name, obj.type_arguments)
         elif isinstance(obj, ForEachNode):
-            if obj.item_var and obj.type_arguments.lower() in ("ui:queueitem", "queueitem"):
+            if obj.item_var and (
+                obj.type_arguments.lower() in ("ui:queueitem", "queueitem")
+                or mail_message_type.fullmatch(obj.type_arguments.strip().lower())
+            ):
                 register_name(obj.item_var)
                 register_declared_type(obj.item_var, obj.type_arguments)
             elif obj.item_var:
@@ -648,6 +653,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         queue_item_vars=frozenset(
             name for name, types in declared_types.items()
             if types <= {"ui:queueitem", "queueitem"} and name not in other_declared_names
+        ),
+        mail_message_vars=frozenset(
+            name for name, types in declared_types.items()
+            if all(mail_message_type.fullmatch(t) for t in types) and name not in other_declared_names
         ),
         string_vars=frozenset(
             name for name, types in declared_types.items()

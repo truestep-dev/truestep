@@ -344,3 +344,14 @@ Files（知見382）と AttachmentsCollection を添付するようにした。�
 今まで黙って既定のアカウントで送るコードになっていた（レビューで発見）ので TODO にした。残る 4 単位はすべて `Account` を持つ
 （TestGit221994 の 3 つは ContinueOnError="True" も）。`MalikaRPA…/17.Envoie_Mail_Client.xaml` は Files に値の無い
 `<InArgument x:TypeArguments="x:String" />` があり、実機での扱いが分からないので TODO のまま。
+
+## MailMessage の件名（2026-12-27）
+
+単位 976、変換し終えた 240 → 245、拒否 58、TODO 678 → 673。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unresolved VB expression: unsupported member access: .Subject` | 5 / 9 | 0 / 2 |
+
+MailMessage の `.Subject`（知見383）に対応し、cameronmcnz__uipath-tutorials の 4 単位と
+spritlesoftware__Uipath-RPA-AutomationProjects の Email Automation が変換し終わった。

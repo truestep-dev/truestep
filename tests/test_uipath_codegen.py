@@ -19332,3 +19332,39 @@ def test_cell_coordinate_reads_cells_like_openpyxl():
         except ValueError:
             actual = None
         assert actual == expected, text
+
+
+@pytest.mark.parametrize("expr", ["item.Subject.ToString", "item.Subject"])
+def test_mail_message_foreach_subject(expr):
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[MessageBoxNode(text=VbExpr(text=expr))],
+    )])
+    code = generate_python(wf)
+    assert "item.Subject" in code and "# TODO" not in code
+    _compiles(code)
+
+
+def test_mail_message_foreach_body_is_todo():
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[MessageBoxNode(text=VbExpr(text="item.Body"))],
+    )])
+    assert "unsupported member access: .Body" in generate_python(wf)
+
+
+def test_mail_message_argument_subject_exec():
+    from types import SimpleNamespace
+
+    wf = WorkflowFile(
+        class_name="Test",
+        arguments={"mail": "InArgument(System.Net.Mail.MailMessage)", "result": "OutArgument(x:String)"},
+        root=SequenceNode(body=[
+            AssignNode(target=VbExpr(text="result"), value=VbExpr(text="mail.Subject.Trim()")),
+        ]),
+    )
+    code = generate_python(wf)
+    assert "mail.Subject" in code and "# TODO" not in code
+    namespace = {}
+    exec(code, namespace)
+    assert namespace["Test"](mail=SimpleNamespace(Subject="  件名  ")) == {"result": "件名"}
