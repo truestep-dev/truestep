@@ -20,7 +20,14 @@ def test_dump_uia_tree_extracts_expected_attributes(notepad_window) -> None:
 
     control_types = flatten_control_types(tree)
     # Notepadのバージョンによりテキスト領域のControlTypeが異なる(Edit/Document等)ため幅を持たせる
-    assert any(ct in ("Edit", "Document", "Pane") for ct in control_types), control_types
+    if not any(ct in ("Edit", "Document", "Pane") for ct in control_types):
+        from pywinauto import Desktop
+
+        others = [(w.window_text(), w.element_info.class_name) for w in Desktop(backend="uia").windows()]
+        pytest.fail(
+            f"本文の欄が無い: title={notepad_window.window_text()!r} "
+            f"class={notepad_window.element_info.class_name!r} types={control_types} windows={others}"
+        )
 
 
 def test_stable_element_id_is_deterministic(notepad_window) -> None:
