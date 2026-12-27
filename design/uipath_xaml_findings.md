@@ -17047,5 +17047,8 @@ Python 3.12 で候補のヘルパー（cand.py、mkcheck.py で check57.py に�
 知見356 以降、メールを反復する ForEach の `email.Subject.ToString` も未確認のメンバーとして TODO になっていた。
 GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessages・GetPOP3MailMessages が返す
 `_ImapMailMessage` はいずれも `.Subject` を持つ。そこで宣言型が MailMessage だけの変数・引数・ForEach の項目は
-`.Subject` をそのまま読み、続く ToString・Trim・Contains には既存の文字列変換を使う。
+`.Subject` を読み、続く ToString・Trim・Contains には既存の文字列変換を使う。代入先の `.Subject` は TODO
+（`_ImapMailMessage` に setter が無く、Outlook では保存されない）。UiPath の Subject はデコード済みの文字列なので、
+`_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit は UTF-8 として読む
+（レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
 別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。

@@ -19368,3 +19368,55 @@ def test_mail_message_argument_subject_exec():
     namespace = {}
     exec(code, namespace)
     assert namespace["Test"](mail=SimpleNamespace(Subject="  件名  ")) == {"result": "件名"}
+
+
+def test_imap_mail_message_subject_is_decoded():
+    """知見383: UiPath の Subject は RFC 2047 をデコードし折り返しを外した文字列。生の 8bit も UTF-8 で読む。"""
+    wf = _wrap([_imap_node()])
+    code = generate_python(wf)
+    raw_msgs = {
+        b"1": b"Subject: =?UTF-8?B?5Lu25ZCN?=\r\n\r\nB",
+        b"2": b"Subject: long\r\n folded =?ISO-2022-JP?B?GyRCN29MPhsoQg==?= end\r\n\r\nB",
+        b"3": "Subject: 生の件名\r\n\r\nB".encode(),
+    }
+    fake_imap = unittest.mock.MagicMock()
+    fake_imap.search.return_value = ("OK", [b"1 2 3"])
+    fake_imap.fetch.side_effect = lambda uid, spec: ("OK", [(None, raw_msgs[uid])])
+    namespace: dict[str, object] = {}
+    exec(code + "\n    return emails", namespace)  # noqa: S102 - 信頼できる自作コード
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake_imap):
+        result = namespace["Test"]()
+    assert [m.Subject for m in result] == ["生の件名", "long folded 件名 end"]  # 新しい順・Top=2
+    fake_imap.search.return_value = ("OK", [b"1"])
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake_imap):
+        assert [m.Subject for m in namespace["Test"]()] == ["件名"]
+
+
+def test_mail_message_subject_assignment_is_todo():
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[AssignNode(target=VbExpr(text="item.Subject"), value=VbExpr(text='"x"'))],
+    )])
+    code = generate_python(wf)
+    assert "assignment to a MailMessage member: .Subject" in code
+    assert "item.Subject =" not in code
+
+
+def test_mail_message_subject_name_shared_with_other_type_is_todo():
+    wf = _wrap([
+        ForEachNode(item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+                    body=[MessageBoxNode(text=VbExpr(text="item.Subject"))]),
+        ForEachNode(item_var="item", type_arguments="x:Object", values=VbExpr(text="others"),
+                    body=[MessageBoxNode(text=VbExpr(text="item.Subject"))]),
+    ])
+    assert "unsupported member access: .Subject" in generate_python(wf)
+
+
+def test_mail_message_subject_chained_calls():
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[MessageBoxNode(text=VbExpr(text='item.Subject.ToLower.Contains("a").ToString'))],
+    )])
+    code = generate_python(wf)
+    assert "item.Subject" in code and "# TODO" not in code
+    _compiles(code)

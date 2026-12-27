@@ -549,7 +549,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     file_info_vars: set[str] = set()
     declared_types: dict[str, set[str]] = {}  # 小文字の名前 → 宣言型(小文字、In/OutArgument を外したもの)
 
-    mail_message_type = re.compile(r"(?:\w+:|system\.net\.mail\.)?mailmessage")
+    mail_message_type = re.compile(r"(?:snm\d*:|system\.net\.mail\.)?mailmessage")
 
     def register_declared_type(name: str, type_text: str) -> None:
         if re.fullmatch(r"(?:(?:In|Out|InOut)Argument\()?\s*[\w:.]*exception\)?", type_text.strip(), re.I):
@@ -587,7 +587,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         elif isinstance(obj, ForEachNode):
             if obj.item_var and (
                 obj.type_arguments.lower() in ("ui:queueitem", "queueitem")
-                or mail_message_type.fullmatch(obj.type_arguments.strip().lower())
+                or mail_message_type.fullmatch(obj.type_arguments.lower())
             ):
                 register_name(obj.item_var)
                 register_declared_type(obj.item_var, obj.type_arguments)

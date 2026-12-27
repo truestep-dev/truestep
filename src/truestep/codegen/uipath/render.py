@@ -530,6 +530,8 @@ def _render_node_uncached(node: ExprNode) -> str:
                 return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.mail_message_vars
                     and parts[1].lower() == "subject"):
+                if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage の Subject には setter が無い
+                    raise NotImplementedError("assignment to a MailMessage member: .Subject")
                 return f"{_canonical_name(parts[0])}.Subject"
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
