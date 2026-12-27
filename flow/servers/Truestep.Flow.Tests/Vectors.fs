@@ -496,7 +496,8 @@ let fi5aTests =
                 Expect.equal (kind (mf.Observe())) "Original" "before"
                 mf.Run() |> ignore
                 Expect.equal (kind (mf.Observe())) "Intended" "after"
-                Expect.equal (norm ((get (mf.Rebuild()) "destination").GetValue<string>())) (norm (Path.Combine(root, "dst", "s"))) "rebuild" // the tool appends a native separator to the destination as given))
+                // the tool appends a native separator to the destination as given
+                Expect.equal (norm ((get (mf.Rebuild()) "destination").GetValue<string>())) (norm (Path.Combine(root, "dst", "s"))) "rebuild"))
           testCase "F5a-M1: fs.delete_folder: an identical tree restored after the delete is Neither (identity), and the call's Pre carries the identity" (fun () ->
             withRoot (fun root ->
                 let d = Path.Combine(root, "df")
