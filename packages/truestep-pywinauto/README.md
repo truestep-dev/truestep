@@ -37,7 +37,7 @@ uv sync
 
 The examples use `uv run` from the repository. If you installed with pip, omit `uv run`.
 
-Given a flow program and its binding (see [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) for how to make them), run the program from the repository root. The runner itself works on any OS; a binding that drives the UI server needs Windows.
+Given a flow program and its binding (see [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) for how to make them), run the program. The runner itself works on any OS; a binding that drives the UI server needs Windows.
 
 ```bash
 uv run python -m truestep_pywinauto.runner program.json --binding binding.json

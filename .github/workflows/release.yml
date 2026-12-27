@@ -75,7 +75,8 @@ jobs:
               path = Path(f"flow/spec/examples/ui/valid/gauntlet.{kind}.json")
               problems = uiside._validate(kind, json.loads(path.read_text(encoding="utf-8")))
               assert not problems, problems
-          assert check._schema_problems({})
+          problems = check._schema_problems({})
+          assert problems and not any("cannot load" in p for p in problems), problems
           PYTHON
           for schema in flow/spec/schema/*.schema.json; do
             cmp "$schema" smoke/lib/python*/site-packages/truestep_pywinauto/runner/schema/"${schema##*/}"

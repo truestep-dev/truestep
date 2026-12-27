@@ -45,7 +45,7 @@ Related repositories: [truestep-record](https://github.com/truestep-dev/truestep
 ## Install
 
 ```bash
-pip install truestep truestep-actions
+pip install truestep "truestep-actions[desktop-input]"
 ```
 
 For the flow runner or UI server, also run `pip install truestep-pywinauto`.
@@ -74,7 +74,7 @@ uv run truestep codegen --strict flow.txt -o converted.py   # fail if anything w
 uv run truestep codegen --check flow.txt                     # check only, write nothing
 ```
 
-Flows with embedded images need the `images` extra (`uv sync --extra images`) to write `images/` next to the script. Anything the converter cannot translate is left as a `# TODO` comment, never as an invented API call. `pad2py` is kept as another name for the same command.
+Flows with embedded images need the `images` extra (`pip install "truestep[images]"`, or `uv sync --extra images` in the repository) to write `images/` next to the script. Anything the converter cannot translate is left as a `# TODO` comment, never as an invented API call. `pad2py` is kept as another name for the same command.
 
 ### Direct path (UiPath)
 

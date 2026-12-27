@@ -10,7 +10,7 @@ dependencies = [
     "truestep-actions>=0.1.0,<0.2",
     "mcp>=1.2.0",
     "anyio>=4",
-    "jsonschema>=4.0",
+    "jsonschema>=4.18",
     "pywinauto>=0.6.8; sys_platform == 'win32'",
     "pywin32>=306; sys_platform == 'win32'",
 ]

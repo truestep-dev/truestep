@@ -45,7 +45,7 @@ flowchart LR
 ## インストール
 
 ```bash
-pip install truestep truestep-actions
+pip install truestep "truestep-actions[desktop-input]"
 ```
 
 フローの実行役や UI サーバーが必要なら、`pip install truestep-pywinauto` も実行してください。
@@ -74,7 +74,7 @@ uv run truestep codegen --strict flow.txt -o converted.py   # 変換できなか
 uv run truestep codegen --check flow.txt                     # 検査だけして何も書き出さない
 ```
 
-画像を含むフローを変換して、スクリプトの隣の `images/` に画像を書き出すには、`images` の追加の依存が要ります（`uv sync --extra images`）。変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
+画像を含むフローを変換して、スクリプトの隣の `images/` に画像を書き出すには、`images` の追加の依存が要ります（`pip install "truestep[images]"`。リポジトリでは `uv sync --extra images`）。変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
 
 ### 直接の道（UiPath）
 

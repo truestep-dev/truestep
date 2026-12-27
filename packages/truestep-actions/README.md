@@ -15,8 +15,10 @@ run the script on Windows with an interactive desktop.
 ## Install
 
 ```bash
-pip install truestep-actions
+pip install "truestep-actions[desktop-input]"
 ```
+
+The `desktop-input` extra adds pyautogui, which the keyboard and image-on-screen helpers need on Windows.
 
 ### Install from the repository
 
