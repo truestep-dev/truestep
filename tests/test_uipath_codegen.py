@@ -1375,6 +1375,8 @@ def test_assign_date_static_property_translations_are_converted():
         ("DateTime.Now", "datetime.datetime.now()"),
         ("DateAndTime.Today", "datetime.date.today()"),
         ("DateTime.Today", "datetime.date.today()"),
+        ("Date.Now", "datetime.datetime.now()"),
+        ("Date.Today", "datetime.date.today()"),
     ]:
         wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=vb_expr))])
         code = generate_python(wf)

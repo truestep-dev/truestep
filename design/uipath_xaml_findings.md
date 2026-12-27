@@ -17065,3 +17065,10 @@ Condition は属性形、要素内の VisualBasicValue のほか、要素直下�
 
 UiPath の Break・Continue の飛び先が不明な場合、表示名と属性を残して WF ループ全体を TODO にする。
 CommentOut や内側の ui:ForEach は対象外。WF の ForEach・ParallelForEach は飛び先として未確認なので中も調べる。
+
+## 知見386: VB の `Date.Now`・`Date.Today`（2026-12-27）
+
+VB の `Date` は System.DateTime の別名（VB 言語仕様の Date データ型）なので、`Date.Now`・`Date.Today` は
+知見273 の `DateTime.Now`・`DateTime.Today` と同じ変換にする（`.ToString(書式)` の連鎖も同じ扱い）。
+コーパスの 3 か所（miyaichi__BatchJobController）はどれも書式文字列が変数の `String.Format` の中にあり、
+次は `.Format(…)` が残る。

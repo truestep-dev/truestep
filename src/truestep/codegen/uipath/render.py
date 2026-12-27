@@ -800,6 +800,9 @@ _STATIC_PROPERTY_TRANSLATIONS = {
     "dateandtime.today": "datetime.date.today()",
     "datetime.now": "datetime.datetime.now()",
     "datetime.today": "datetime.date.today()",
+    # VB の `Date` は System.DateTime の別名(VB 言語仕様の Date データ型)。
+    "date.now": "datetime.datetime.now()",
+    "date.today": "datetime.date.today()",
     # .NET の文書(String.Empty Field)で値は空文字列 ""。probe の run 15 の b2・b5、run 21 の classic-type で確認(知見 336)。
     "string.empty": "''",
     # .NET の文書(DateTimeOffset.ToUnixTimeMilliseconds)で 1970-01-01T00:00:00Z からのミリ秒の Int64。
@@ -1960,7 +1963,7 @@ _SPLIT_OPTIONS = {"stringsplitoptions.none": False, "stringsplitoptions.removeem
 # 空でない区切りと分かっている定数(Microsoft.VisualBasic.Constants)。Environment.NewLine は os.linesep。
 _NONEMPTY_STRING_CONSTANTS = {"vbcrlf": "'\\r\\n'", "vblf": "'\\n'", "vbcr": "'\\r'", "vbtab": "'\\t'",
                               "vbnewline": "'\\r\\n'", "environment.newline": "os.linesep"}
-_DATETIME_STATICS = {"datetime.today", "datetime.now", "dateandtime.today", "dateandtime.now", "today", "now"}
+_DATETIME_STATICS = {"datetime.today", "datetime.now", "date.today", "date.now", "dateandtime.today", "dateandtime.now", "today", "now"}
 _INVARIANT_CULTURE = {"cultureinfo.invariantculture", "system.globalization.cultureinfo.invariantculture"}
 
 

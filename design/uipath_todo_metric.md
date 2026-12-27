@@ -378,3 +378,15 @@ Click の既定と異なる CursorPosition、VB 式の `New Random(…).Next(…
 これで Do While の条件未設定の誤判定が 2 単位で解消し、共通の読み取り処理を使う
 marcelocruzrpa__uipath-ai-skills の if_else_control_flow.xaml も変換し終わった。
 Consolidate table.xaml は AppendRange だけが残る。
+
+## VB の `Date.Now`（2026-12-27）
+
+単位 974、変換し終えた 248、拒否 58、TODO 668（変わらない）。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unsupported static member: Date.Now` | 2 / 3 | 0 / 0 |
+| `unsupported chained method call: .Format(…)` | 0 / 19 | 2 / 22 |
+
+知見386。miyaichi__BatchJobController の 2 単位は、書式文字列が変数（`in_Config(…).ToString`）の
+`String.Format` が次に残る。
