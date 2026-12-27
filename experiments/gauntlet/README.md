@@ -1,43 +1,28 @@
-# Gauntlet の PAD・Python・dotrec 比較
+# Gauntlet の PAD・Python 比較
 
 WinForms 版 Gauntlet の入力欄に `Yamada` を入れ、保存を1回実行する。各経路で正常時と `late-button`（起動から2秒後に保存ボタンを生成）を比較する。期待値は保存1件、保存値 `Yamada`、誤操作0件。完了または停止理由も記録する。初回比較では ASCII を使用し、その後の追試で Unicode と特殊キーを検証した。
 
 ## 準備
 
 - PAD Designer の検証用フローにあるアクションをすべてコピーし、UI 要素リポジトリを含めてファイルに保存する。操作は入力欄にフォーカス、`Yamada` を入力、保存ボタンを最大5秒待機、ボタンを押す、の順。[flow.txt](flow.txt) はこの手順を表す手書きフィクスチャ。実機比較では、Designer のアクション一覧に取り込んでコピーし直した [flow-from-designer.txt](flow-from-designer.txt) を変換する。
-- dotrec は `tests/golden/real/gauntlet-plain.ir.json` の一時コピーを使い、S20 の `instr.value.value` と `post[0].expected.value` を両方 `山田` から `Yamada` に替える。
 - 生成 Python は `pad2py flow-from-designer.txt -o converted.py` で作る。Windows の pad2py チェックアウトで `uv sync --extra desktop-input` を実行し、その環境で生成ファイルを実行する。`desktop-input` が PyAutoGUI を追加し、`pywinauto` は pad2py の基本依存関係として入る。
-
-dotrec チェックアウトのルートで次を実行すると、実機試験で使った `FirstOf` 版と `AutomationId` 単独版の IR を生成できる。後者では、保存ボタンが2候補あるときに識別子だけで探索する挙動を確認できる。
-
-```sh
-jq '(.states[] | select(.id == "S20")) |=
-      (.instr.value.value = "Yamada" | .post[0].expected.value = "Yamada")' \
-  tests/golden/real/gauntlet-plain.ir.json > gauntlet-yamada.ir.json
-jq '(.states[] | select(.id == "S21") | .instr.selector) =
-      {"kind":"AutomationId","automationId":"btnSave"}' \
-  gauntlet-yamada.ir.json > gauntlet-autoid.ir.json
-```
 
 入力を変える追試では Designer 原本の一時コピーの `TextToSend` を編集し、`pad2py --check` で確認する。Unicode テキストは `SendTextAsHardwareKeys: False` で使う。対応済みの特殊キーは `{Home}`、反復は `{Right:3}`、修飾キー1つとキー1つのショートカットは `{Control}({A})` の形式で指定できる。複数修飾キーの組み合わせは未対応。変数の値は実行時にキー送信前に検証する。
 
 ## 実機での比較
 
-各試行で新しい Gauntlet プロセスと固有のカウントファイルを使う。正常時は `Gauntlet.exe --count-file <path>`、遅延時は `Gauntlet.exe --count-file <path> --mode late-button --delay-ms 2000`。PAD Designer は事前にフローを開き、Python と dotrec も起動できる状態にしておく。Gauntlet のウィンドウが現れたらすぐに各経路を開始する。操作開始がボタン生成より遅れた試行は、遅延時の待機を検証できていないため取り直す。試行後はその試行で起動した Gauntlet を終了する。
+各試行で新しい Gauntlet プロセスと固有のカウントファイルを使う。正常時は `Gauntlet.exe --count-file <path>`、遅延時は `Gauntlet.exe --count-file <path> --mode late-button --delay-ms 2000`。PAD Designer は事前にフローを開き、Python も起動できる状態にしておく。Gauntlet のウィンドウが現れたらすぐに各経路を開始する。操作開始がボタン生成より遅れた試行は、遅延時の待機を検証できていないため取り直す。試行後はその試行で起動した Gauntlet を終了する。
 
 | 経路 | 実行と診断 |
 | --- | --- |
 | PAD 原本 | Designer の Run。エラー時はエラー内容と最終アクションを記録。 |
 | 生成 Python | `python converted.py`。エラー時は例外を記録。 |
-| dotrec | `dotrec run-graph <IR> --pid <Gauntlet PID> --backends uia --accept-unverified --trace <trace.json>`。停止時は状態 ID と理由を記録。 |
 
-カウントファイルを `python score.py <path> [--stop-reason <reason>]` に渡す。カウントファイルは保存回数・入力値・誤操作の判定に使う。既定の期待値は `Yamada`。Unicode 入力の追試は `--expected-value '山田😀'` で採点できる。経路ごとの完了状態は Designer、Python の終了コード、dotrec のトレースで確認する。
-
-dotrec の試行では `--dotrec-trace <trace.json>` を追加すると、最後に記録された操作の結果、理由、試行回数、経過時間、未検証のまま受理されたかどうかを同じ JSON に出力する。診断がある場合は、その時点で見つかった候補と診断エラーも出力する。通常の合否はカウントファイルで判定する。修正候補の遅延試行では `--require-dotrec-retry` も指定すると、保存回数・値・誤操作に加え、保存の UIA トレースに候補なしの試行と、それに続く1回の送信が記録されていることを確認できる。
+カウントファイルを `python score.py <path> [--stop-reason <reason>]` に渡す。カウントファイルは保存回数・入力値・誤操作の判定に使う。既定の期待値は `Yamada`。Unicode 入力の追試は `--expected-value '山田😀'` で採点できる。経路ごとの完了状態は Designer、Python の終了コードで確認する。
 
 ## 2026-11-23 の結果
 
-Windows VM の対話セッション 1 で、共有ロックを取得して3経路を実行した。各試行に独立した Gauntlet プロセスとカウントファイルを割り当て、`score.py` で照合した。PAD と生成 Python は同じ Designer 原本を使用し、dotrec は UIA 単独で実行した。
+Windows VM の対話セッション 1 で、共有ロックを取得して2経路を実行した。各試行に独立した Gauntlet プロセスとカウントファイルを割り当て、`score.py` で照合した。PAD と生成 Python は同じ Designer 原本を使用した。
 
 | 経路 | 条件 | 保存件数 | 保存値 | 誤操作 | 終了状態 |
 | --- | --- | ---: | --- | ---: | --- |
@@ -45,14 +30,10 @@ Windows VM の対話セッション 1 で、共有ロックを取得して3経�
 | PAD 原本 | `late-button` | 1 | `Yamada` | 0 | Designer で完了、エラーなし。 |
 | 生成 Python | 通常 | 1 | `Yamada` | 0 | 終了コード 0。 |
 | 生成 Python | `late-button` | 1 | `Yamada` | 0 | 終了コード 0。 |
-| dotrec / UIA | 通常 | 1 | `Yamada` | 0 | 終了コード 0。S20 は確認済み。S21 は事後条件がなく未検証として受理。 |
-| dotrec / UIA | `late-button` | 0 | — | 0 | 終了コード 1。S20 の入力を確認後、S21 が `NotDispatched`（`no matching alternative`）。 |
 
-すべての遅延試行で、実行を指示した時点では保存ボタンの HWND がまだ存在しなかった。ウィンドウ検出から出現までの実測は PAD 2.17 秒、生成 Python 2.08 秒、dotrec 2.03 秒。
+すべての遅延試行で、実行を指示した時点では保存ボタンの HWND がまだ存在しなかった。ウィンドウ検出から出現までの実測は PAD 2.17 秒、生成 Python 2.08 秒。
 
 追加の遅延試行では、ウィンドウ検出を基準に生成 Python は 1.34 秒で `Yamada` を入力し、ボタンは 2.08 秒に現れた。PAD は Run をボタン出現前に指示したが、入力の観測は 8.58 秒で、ボタン出現の 2.11 秒より後だった。2秒遅延での PAD の保存は確認できたが、PAD の待機アクションがボタン出現を待つ挙動は確認できていない。
-
-dotrec の S21 は設定上の待機期限が 5 秒だが、トレース上では 227 ms で終了し、操作試行は 1 回だった。失敗時の追加観測では同じロケーターで有効な対象が 1 件見つかった。現行の `RunGraph.fs` では `no matching alternative` が再探索対象の理由に含まれない。これは今回の単発試行と整合する。Control View と Raw View の出現時刻は計測していない。
 
 初回の PAD と生成 Python は通常・遅延の両方で保存 0 件・誤操作 0 件だった。PAD は最初のアクションで `Focusing text field failed (failed to get UI element)`、生成 Python は `ElementNotFoundError`。実機の入力欄は UIA AutomationId が `txtName`、ClassName が `WindowsForms10.EDIT.app.0.141b42a_r8_ad1` だった。手書きフィクスチャの `Class=Edit` をその実測値に替え、保存ボタンまでのセレクターに親パネルの階層を加えた。Designer から再取得した原本を表の試行に使った。
 
@@ -102,7 +83,7 @@ Windows の対話セッション1で、Gauntlet のトップレベルウィン�
 
 ### 期限チェック追加後の生成 Python の追試
 
-Designer 原本を `--strict` で変換し、状態が期限後に確認された場合はタイムアウトにする現行の待機コードを Windows の対話セッション1で実行した。検証用ディレクトリに置いた実行時ヘルパーを読み込むため、生成コードの import 行だけを変更した。通常・`late-button` とも終了コード0、保存値 `Yamada` が1件、誤操作0件だった。遅延試行ではウィンドウ検出から1.25秒で入力を観測し、保存ボタンは2.125秒で現れた。ログは `C:\dotrec\pad2py-gauntlet\current-retest` の `python-plain-f261959d.tsv` と `python-late-button-f1d2a9f2.tsv`。
+Designer 原本を `--strict` で変換し、状態が期限後に確認された場合はタイムアウトにする現行の待機コードを Windows の対話セッション1で実行した。検証用ディレクトリに置いた実行時ヘルパーを読み込むため、生成コードの import 行だけを変更した。通常・`late-button` とも終了コード0、保存値 `Yamada` が1件、誤操作0件だった。遅延試行ではウィンドウ検出から1.25秒で入力を観測し、保存ボタンは2.125秒で現れた。ログは `pad2py-gauntlet\current-retest` の `python-plain-f261959d.tsv` と `python-late-button-f1d2a9f2.tsv`。
 
 同じ生成コードの待機時間を0.25秒に変更して `late-button` で実行すると、入力を観測した後、ボタンの出現を観測する前に `pywinauto.timings.TimeoutError` で終了した。終了コード1、保存0件、誤操作0件。ログは同ディレクトリの `short-late-button-f3f18d8a.tsv`。
 
@@ -116,7 +97,6 @@ PAD Designer の原本を変更せず、Gauntlet 側の `--delay-ms` を11500に
 | --- | ---: | --- |
 | PAD Designer 原本 | 24秒 | Designer が「Wait for window content」の実行時エラーで停止。その約5.5秒後にボタンが表示され、保存・誤操作0件。[試行ログ](evidence/pad-native-deadline-0c8d92.txt) |
 | 生成 Python | 11秒 | 5秒の待機がタイムアウトし、その後にボタンを観測。保存・誤操作0件。[試行ログ](evidence/pad2py-generated-deadline-target-fc8941.txt) |
-| dotrec の期限管理試作 / UIA | 9秒 | 5秒の期限で未送信となり、dotrec 終了後にボタンが表示された。保存・誤操作0件。[試行レポート](evidence/dotrec-dispatch-budget-759d58ae/deadline-verified-b23cd1/report.json) |
 
 遅延設定は Gauntlet の起動側を基準とし、5秒の期限は各経路が保存の待機・探索を始めた時点を基準とする。PAD の24秒遅延試行では、ウィンドウ検出から10,922 msで入力を観測し、18,718 msで Designer の停止と待機アクションのエラーを取得した。保存ボタンは24,218 msで観測した。Designer 内部で待機が始まった時刻とエラーの詳細文言は取得していない。
 
@@ -151,7 +131,7 @@ Designer 原本を変更せず `--strict` で変換し、保存ボタンの待�
 
 ### ボタン型を指定した物理クリックの追試
 
-Designer 原本の保存操作を中央・オフセット0の `UIAutomation.Click.Click` に変更し、保存ボタンに UIA の `Button` 型条件を付けて `click_input()` を実行した。Windows の対話セッション1で通常・遅延ともに `Yamada` の保存1件、誤操作0件だった。遅延試行では入力を0.578秒、ボタンの出現を2.047秒で観測した。ログは `C:\dotrec\pad2py-gauntlet\pad-typed-click.d7Wiaq` の `typed-click-plain-99779c6f.tsv` と `typed-click-late-button-a9722693.tsv`。
+Designer 原本の保存操作を中央・オフセット0の `UIAutomation.Click.Click` に変更し、保存ボタンに UIA の `Button` 型条件を付けて `click_input()` を実行した。Windows の対話セッション1で通常・遅延ともに `Yamada` の保存1件、誤操作0件だった。遅延試行では入力を0.578秒、ボタンの出現を2.047秒で観測した。ログは `pad2py-gauntlet\pad-typed-click.d7Wiaq` の `typed-click-plain-99779c6f.tsv` と `typed-click-late-button-a9722693.tsv`。
 
 ### 型を指定したドラッグとホバーの追試
 
@@ -161,7 +141,7 @@ Windows の対話セッション1で、入力欄から保存ボタンへ中央�
 
 pad2py の wheel を Windows の新規 Python 3.12 仮想環境に `desktop-input` 付きでインストールし、PyAutoGUI 0.9.54 と実行時ヘルパーの import を確認した。同じ環境で Designer 原本を変換し、生成コードを変更せずに対話セッション1で実行した。通常・遅延とも終了コード0、保存値 `Yamada` が1件、誤操作0件だった。初回実行では pywinauto のソースから `SyntaxWarning` が出た。ログは `current-retest` の `wheel-extra-plain-7a9866e5.tsv` と `wheel-extra-late-button-59152b70.tsv`。
 
-型付きセレクターと画像出力修正を含む wheel でも、Windows 上で Designer 原本の `--strict` 変換からやり直した。通常・遅延とも終了コード0、`Yamada` の保存1件、誤操作0件。遅延試行では入力を1.609秒、ボタン出現を2.156秒で観測した。ログは `C:\dotrec\pad2py-gauntlet\pad-image-link-win.TuQfLR` の `python-plain-dabff6d7.tsv` と `python-late-button-09adfda7.tsv`。
+型付きセレクターと画像出力修正を含む wheel でも、Windows 上で Designer 原本の `--strict` 変換からやり直した。通常・遅延とも終了コード0、`Yamada` の保存1件、誤操作0件。遅延試行では入力を1.609秒、ボタン出現を2.156秒で観測した。ログは `pad2py-gauntlet\pad-image-link-win.TuQfLR` の `python-plain-dabff6d7.tsv` と `python-late-button-09adfda7.tsv`。
 最新版の wheel を新しい Windows Python 3.12.7 仮想環境にインストールし、配布メタデータの依存関係と `desktop-input` を解決してから原本を厳密変換した。通常・3.5秒遅延は各1件保存、11秒遅延は5.00秒で期限切れとなり保存0件。全試行で誤操作0件。Windows と Linux の生成ファイルは改行を正規化すると一致した。[wheel 検証結果](evidence/pad2py-installed-wheel-CojOnv.json) · [実行ログ](evidence/pad2py-installed-wheel-CojOnv-inputs.zip)
 
 CLI のファイル出力で生成コードの改行を保持する修正後、同じ wheel を Linux と Windows の新しい仮想環境にインストールした。同じ Designer 原本を `--strict -o` で変換すると、生成 Python の773バイトが完全に一致し、改行8箇所はすべて LF だった。[SHA-256 と照合結果](evidence/pad2py-cross-platform-output-hbsXbH.json)
@@ -182,14 +162,14 @@ Linux の Python 3.10.22 仮想環境に wheel をインストールし、別デ
 
 Designer 原本の前に `GetWindow.GetUseTimeout` と `GetWindow.GetForegroundWindow` を追加した。Windows の対話セッション1で生成 Python を実行し、通常・遅延ともに両方の参照の HWND とプロセスIDが起動した Gauntlet と一致し、前面ウィンドウのタイトルも `Gauntlet` だった。その後 `Yamada` を1件保存し、誤操作は0件だった。ログは `current-retest` の `pid-bound-plain-4521ae60.tsv` と `pid-bound-late-button-8f744c73.tsv`。
 
-取得できた PID の検証を追加した後、同じフローを新しい実行時ヘルパーで再実行した。通常・遅延ともに取得済み参照と前面参照の HWND・PID が起動した Gauntlet に一致した。保存は各1件（`Yamada`）、誤操作0件。遅延試行では入力を0.625秒、ボタン出現を2.078秒で観測した。ログは `C:\dotrec\pad2py-gauntlet\pad-pid-valid.d5ehM0` の `pid-bound-plain-28a41696.tsv` と `pid-bound-late-button-3bb810d5.tsv`。
+取得できた PID の検証を追加した後、同じフローを新しい実行時ヘルパーで再実行した。通常・遅延ともに取得済み参照と前面参照の HWND・PID が起動した Gauntlet に一致した。保存は各1件（`Yamada`）、誤操作0件。遅延試行では入力を0.625秒、ボタン出現を2.078秒で観測した。ログは `pad2py-gauntlet\pad-pid-valid.d5ehM0` の `pid-bound-plain-28a41696.tsv` と `pid-bound-late-button-3bb810d5.tsv`。
 
-PID をフォーカス直前に再確認する実装も Windows の対話セッション1で検証した。Designer 原本のコントロールリポジトリを使い、待機時間と `BringWindowToFront` を変数で渡す `GetWindow.GetUseTimeout` を `--strict` 変換した。別のウィンドウを前面にしてから実行すると、取得した HWND と前面 HWND が Gauntlet 本体に一致し、PID も起動したプロセスに一致した。Gauntlet 終了後は取得済み参照の消失待機が成功した。保存・誤操作ともに0件。生成 Python とランタイム ZIP は SHA-256 で一致を確認した。ログは `C:\dotrec\pad2py-gauntlet\wait-check-ff42e9` の `bind.stdout.log` と `get-window-bind-9f048a.tsv`。
+PID をフォーカス直前に再確認する実装も Windows の対話セッション1で検証した。Designer 原本のコントロールリポジトリを使い、待機時間と `BringWindowToFront` を変数で渡す `GetWindow.GetUseTimeout` を `--strict` 変換した。別のウィンドウを前面にしてから実行すると、取得した HWND と前面 HWND が Gauntlet 本体に一致し、PID も起動したプロセスに一致した。Gauntlet 終了後は取得済み参照の消失待機が成功した。保存・誤操作ともに0件。生成 Python とランタイム ZIP は SHA-256 で一致を確認した。ログは `pad2py-gauntlet\wait-check-ff42e9` の `bind.stdout.log` と `get-window-bind-9f048a.tsv`。
 フォーカス指定に関係なく取得時に PID を照合する版も Windows で検証した。`BringWindowToFront` を `False` と `True` にした2つのフローを `--strict` 変換し、いずれも Gauntlet の HWND・PID に一致した。前面ウィンドウが Gauntlet に切り替わったのは `True` の試行だけだった。Gauntlet 終了後の消失待ちも成功し、保存・誤操作は0件だった。[実行ログ](evidence/pad2py-get-window-pid-10cebe.txt)
 
 ### 入力欄の型を指定した待機と条件判定
 
-Designer 原本の一時コピーで、入力欄の存在待ち、有効状態待ち、存在条件の分岐を追加した。生成 Python は3箇所とも `control_type='Edit'` を指定した。Windows の対話セッション1で通常・遅延とも3箇所を通過し、`Yamada` の保存1件、誤操作0件だった。遅延試行では入力を1.609秒、保存ボタン出現を2.094秒で観測した。ログは `C:\dotrec\pad2py-gauntlet\pad-edit-type.lHTZb1` の `edit-type-plain-39a03f9b.tsv` と `edit-type-late-button-4662dd04.tsv`。
+Designer 原本の一時コピーで、入力欄の存在待ち、有効状態待ち、存在条件の分岐を追加した。生成 Python は3箇所とも `control_type='Edit'` を指定した。Windows の対話セッション1で通常・遅延とも3箇所を通過し、`Yamada` の保存1件、誤操作0件だった。遅延試行では入力を1.609秒、保存ボタン出現を2.094秒で観測した。ログは `pad2py-gauntlet\pad-edit-type.lHTZb1` の `edit-type-plain-39a03f9b.tsv` と `edit-type-late-button-4662dd04.tsv`。
 
 UIA 要素の消失も Windows で調べた。Gauntlet プロセスを終了してから取得済みの入力欄の状態を読むと、COM は `0x80070005`（アクセス拒否）を返した。プロセスを動かしたまま保存ボタンを作り直す試行では HWND が変わったが、古いラッパーに対する状態照会は例外を返さず、無効状態の条件は成立しなかった。`UIA_E_ELEMENTNOTAVAILABLE` を再探索する経路は模擬テストで検証した。 HWND を持つ要素では状態照会の前後にハンドルの有効性を確認するよう変更した。Windows で保存ボタンを再生成し、破棄された HWND の確認は偽、新しい保存ボタンの有効状態の確認は真、保存・誤操作とも0件であることを確認した。 状態照会の直前にプロセスを終了させた追試では、実際のアクセス拒否を受けて HWND の消失を再確認し、無効状態の条件は偽になった。HWND が残っているアクセス拒否を呼び出し元へ伝える挙動は模擬テストで確認した。
 
@@ -254,7 +234,7 @@ Windows の対話セッション1で、Gauntlet の実在する入力欄と存�
 
 再取得を省いたランタイムも、pywinauto 0.6.9 を使って Windows の対話セッション1で検証した。期限付きのウィンドウ取得、0秒のフォーカス、期限付きのアクティブ・入力欄の有効待機が成功した。存在しない入力欄を待つ0秒の無効待機はタイムアウトし、Gauntlet 終了後の消失待機は成功した。保存・誤操作ともに0件。実行したランタイムの SHA-256 は `51179e1532cc982b581c97f939aac52be7f230fcc8e0f29e763a87a1cafcc8ea`。
 
-同じランタイムで Designer 原本を `--strict` 変換した Python を実行した。通常・3.5秒遅延ともに `Yamada` の保存1件、誤操作0件。生成された保存ボタン待機に入った時点で、遅延試行ではボタンがまだ存在しないことを確認した。待機の経過時間は通常219 ms、遅延3,047 ms。Windows 側で読み込んだ生成 Python とランタイム ZIP の SHA-256 はローカルと一致した。ログは `C:\dotrec\pad2py-gauntlet\wait-check-ff42e9` の `e2e.stdout.log`、`e2e-plain-8e83a9.tsv`、`e2e-late-8e83a9.tsv`。
+同じランタイムで Designer 原本を `--strict` 変換した Python を実行した。通常・3.5秒遅延ともに `Yamada` の保存1件、誤操作0件。生成された保存ボタン待機に入った時点で、遅延試行ではボタンがまだ存在しないことを確認した。待機の経過時間は通常219 ms、遅延3,047 ms。Windows 側で読み込んだ生成 Python とランタイム ZIP の SHA-256 はローカルと一致した。ログは `pad2py-gauntlet\wait-check-ff42e9` の `e2e.stdout.log`、`e2e-plain-8e83a9.tsv`、`e2e-late-8e83a9.tsv`。
 最新のランタイムで同じ通常・3.5秒遅延試行を再実行した。待機は通常203 ms、遅延3,016 ms。遅延試行はボタンが出現する前に待機に入り、両方で `Yamada` の保存が1件、誤操作0件だった。[再実行ログ](evidence/pad2py-generated-success-7c620e.txt)
 
 テキスト条件と待機の変更後にも Designer 原本を厳密変換し、通常・3.5秒遅延・11秒遅延を Windows で再実行した。通常は219 ms、3.5秒遅延は2,578 msの待機後に `Yamada` を各1件保存した。11秒遅延は5,141 msで停止し、待機開始から10,359 msでボタンを観測しても保存0件。全試行で誤操作0件。[検証結果](evidence/pad2py-designer-regression-qTuTIl.json) · [カウントとログ](evidence/pad2py-designer-regression-qTuTIl-inputs.zip)
@@ -321,118 +301,16 @@ Windows の対話セッション1で Gauntlet のタイトルバーを実際に�
 
 Windows では `Tolerance: 10` の画像条件を `--strict` で変換し、実際にキャプチャした画面に対しても実行した。テスト対象の色は RGB (17, 212, 171)。画面に表示した RGB (204, 60, 13) では条件が偽になり、各チャンネルの差が25以下の RGB (41, 188, 190) では真になった。
 
-## dotrec 修正候補の実機試験
+### 保存ボタンの再生成と重複候補
 
-[run_dotrec.py](run_dotrec.py) は Gauntlet を起動し、その PID に対象を限定して dotrec の UIA 試行を1回実行する。共有 VM では `dotrec/scripts/run1.sh` で対話セッションを確保する。Windows 側で実行するコマンドの例を示す。
-
-```powershell
-python run_dotrec.py --gauntlet C:\dotrec\gauntlet\Gauntlet.exe `
-  --dotnet "$env:USERPROFILE\dotnet\dotnet.exe" --cli "$candidate\publish\dotrec.dll" `
-  --ir "$candidate\gauntlet-yamada.ir.json" --output "$candidate\trials" --delay-ms 4000
-```
-
-`$candidate` は検証用配置先。通常試行では `--mode` と `--delay-ms` を省略する。保存ボタンを繰り返し再生成する場合は `--mode recreate --delay-ms 450` のように指定する。スクリプトは試行ごとのカウント、トレース、コンソールログのパスを含む JSON を標準出力に1件出力し、試行ディレクトリの `report.json` にも保存する。レポートを保存できなかった場合は、標準出力に `report_write_error` を含めて終了コード2を返す。Gauntlet と dotrec の標準出力・標準エラーは同じ `console.log` に保存する。 新しいレポートには `console.log` の SHA-256 も記録され、再採点時にレポートと同じディレクトリのログを照合する。 `gauntlet_command` と `dotrec_command` にはモード、遅延、対象 PID を含む起動引数を配列で記録する。`input_sha256` には起動前に計算した Gauntlet、dotnet ホスト、CLI、IR の SHA-256 が含まれる。CLI と同じディレクトリに `dotrec-dsl.dll` や `dotrec-uia.dll` があれば、それぞれのハッシュも記録する。Gauntlet が稼働したまま試行が終われば、ランナーの終了コードは dotrec に従う。起動や待機の失敗、または Gauntlet の途中終了では、予定していた証跡のパスと `runner_error` を出力し、終了コード2を返す。
-
-Windows の対話セッション1で新しいランナーを実行した。4秒遅延は `Yamada` を1件保存し、9秒遅延では保存0件で、終了後のボタン出現を確認した。どちらも誤操作0件で、Linux で全証跡のハッシュ照合と再採点に成功した。4秒遅延のログを変更したコピーは終了コード2で拒否された。 再採点で `--require-recorded-uia-replay` を指定すると、記録された起動引数の UIA 単独指定、対象 PID、トレース出力先も照合できる。 `--verify-ir <ローカルのIR>` は起動引数が指す IR の記録済み SHA-256 と手元のファイルを照合する。[実行レポートと再採点結果](evidence/dotrec-console-provenance-TcnJEn.zip)
-
-Python 3.10.22 でも同じ2試行を再採点し、.NET の小数秒7桁を使った時刻の照合が成功した。Linux では `uv sync --locked --python 3.10` で用意した環境でも全テストを実行した。
-
-
-Windows VM の対話セッション1で、共有ロックを取得して UIA 単独経路を実行した。候補 CLI は隔離ディレクトリに配置し、ZIP と `dotrec.dll`、`dotrec-dsl.dll` の SHA-256 を照合した。全試行で終了コード0、`Yamada` の保存1件、誤操作0件だった。
-
-| 条件 | S21 の UIA トレース | ログのファイル名（拡張子を除く） |
-| --- | --- | --- |
-| 通常 | `Sent` 1件 | `dotrec-plain-3770f8d4` |
-| 2秒遅延 | `Sent` 1件。最初の保存探索までにボタンが出現 | `dotrec-late-button-5a5f7784` |
-| 4秒遅延 | `NotSent`（`no matching alternative`）7件の後に `Sent` 1件 | `dotrec-late-button-d7d09666` |
-
-4秒遅延ではウィンドウ検出から1.281秒で入力を観測し、保存ボタンは4.062秒で現れた。S21 の経過時間は3.665秒で、`score.py --require-dotrec-retry` も合格した。カウントとトレースの原本は `C:\dotrec\pad2py-gauntlet\candidate-5b2b6714777446a5827dd3821d259a0b` に保存した。
-
-同じ4秒遅延設定と IR で、共有配置の現行 CLI を対照として実行した。S20 の入力は確認済みで、S21 は初回の `NotSent`（`no matching alternative`）で終了した。終了コード1、保存0件、誤操作0件。対照のカウントとトレースは同じディレクトリの `dotrec-baseline-late-button-10fad45e.tsv` と `dotrec-baseline-late-button-10fad45e.json`。
-
-期限切れ後の遅延保存も観測する場合は、`run_dotrec.py` に `--observe-after-ms 5000` などを追加する。dotrec 終了後も指定時間だけ Gauntlet を起動したままにし、その後でログを確定する。観測を完了したレポートには `observed_after_ms` が入る。途中で Gauntlet が終了すると試行エラーになる。再採点で観測時間も合否に含めるには、`score.py --trial-report <report.json> --min-observed-after-ms 5000` のように最低時間を指定する。 ボタン表示ログも採点するには `--require-post-replay-button` を追加する。この条件は、レポートで SHA-256 を照合できる表示ログに、dotrec 終了後かつ観測時間内の保存ボタン表示が記録されている場合に合格する。
-
-ランナーが保存した試行ディレクトリは、別のマシンにコピーした後も `--trial-report` で再採点できる。採点にはレポートと同じディレクトリの `count.tsv` と `trace.json` を使う。 新しいレポートでは `artifact_sha256` を照合し、別試行のログが混じっている場合は採点エラーにする。従来のレポートにはハッシュがないため、既定ではファイルの内容で採点する。`--require-artifact-hashes` を指定すると、ハッシュを照合できるレポートだけを採点する。レポートを使った採点結果の `artifact_hashes_verified` は、カウントとトレース、およびレポートにハッシュが記載されたボタン表示ログを照合した場合に `true`、ハッシュなしで採点した場合に `false` となる。
-
-dotrec が終了したあとに `count.tsv` または `trace.json` が欠けている場合、ランナーは `runner_error` にファイル名を記録し、終了コード `2` を返す。
-
-```sh
-python score.py --trial-report "$trial/report.json" \
-  --require-dotrec-retry --max-dotrec-save-elapsed-ms 5000
-```
-
-レポート付きの採点では終了コードも照合する。保存成功の期待値は `0`、期限切れや曖昧さによる未送信の期待値は `1`。
-
-9秒遅延の計測版では、dotrec が期限で停止した後に保存ボタンが表示され、終了後5秒間の観測でも保存・誤操作は0件だった。`experiments/gauntlet` から次のコマンドで、保存ログ・UIA トレース・ボタン表示ログの照合を含めて再採点できる。[実機レポート](evidence/dotrec-dispatch-budget-759d58ae/deadline-verified-b23cd1/report.json)
-
-```sh
-trial=evidence/dotrec-dispatch-budget-759d58ae/deadline-verified-b23cd1
-python score.py --trial-report "$trial/report.json" \
-  --require-artifact-hashes --require-dotrec-input-confirmation \
-  --expect-dotrec-timeout-ms 5000 --max-dotrec-save-elapsed-ms 5500 \
-  --min-observed-after-ms 5000 --require-post-replay-button
-```
-
-4秒遅延の対照と修正候補のカウント・トレースは [evidence/](evidence/) に複製した。VM に接続せず、`experiments/gauntlet` で以下を実行すると再採点できる。対照は初回の候補なしで止まり、修正候補は再探索して保存できた場合に、それぞれ採点の終了コードが `0` になる。
-
-```sh
-stem=dotrec-baseline-late-button-10fad45e
-python score.py "evidence/$stem.tsv" --dotrec-trace "evidence/$stem.json" \
-  --expect-dotrec-first-miss 'no matching alternative' --require-dotrec-input-confirmation
-
-stem=dotrec-late-button-d7d09666
-python score.py "evidence/$stem.tsv" --dotrec-trace "evidence/$stem.json" \
-  --require-dotrec-retry --max-dotrec-save-elapsed-ms 5000 --require-dotrec-save-correlation \
-  --require-dotrec-input-confirmation
-```
-
-`--require-dotrec-save-correlation` は Gauntlet の保存時刻が、トレース上の送信試行から結果観測までの区間内にあることを確認する。 UIA の送信が1回だけなら、初回成功と探索ミス後の成功のどちらでも使える。探索ミスを必須にする場合は `--require-dotrec-retry` も指定する。
-`--require-dotrec-input-confirmation` は dotrec が `txtName` への入力を UIA で送信し、その後、最初の保存試行より前に期待値を確認した場合に合格する。
-
-修正候補で保存ボタンの出現を9秒に設定すると、S21 は5秒の待機期限で終了した。トレースの経過時間は 5003 ms、候補なしの未送信16件、保存0件、誤操作0件。終了コードは1。カウントとトレースは `evidence/dotrec-deadline-late-button-1a0dd2e0.tsv` と `evidence/dotrec-deadline-late-button-1a0dd2e0.json`。
-
-9秒遅延の試行は、S21 の期限を指定して再採点できる。保存0件・誤操作0件に加え、S21 が期限に達し、再探索がすべて未送信で終わった場合に合格する。
-
-```sh
-stem=dotrec-deadline-late-button-1a0dd2e0
-python score.py "evidence/$stem.tsv" --dotrec-trace "evidence/$stem.json" \
-  --expect-dotrec-timeout-ms 5000 --max-dotrec-save-elapsed-ms 5500
-```
-
-この再採点例では期限到達後の処理に最大500 msを許容する。記録された S21 の経過時間が 5,000～5,500 ms の範囲にある場合に時間条件を満たす。
-
-保存ボタンを450 ms間隔で再生成する `recreate` も Windows の対話セッション1で試した。修正候補は終了コード0、S21 の `Sent` 1件、保存値 `Yamada` が1件、誤操作0件だった。カウントとトレースは候補配置先の `recreate\a7d9fecf3567477dbf94d64e8f108e03` にある。
-
-生成 Python も再生成間隔1,250 msで実行した。試験コードは存在待機が成功した直後に、観測したボタンの HWND が消えて別の HWND が現れるまで次の操作を1,062 ms保留した。その後、生成コードの `invoke()` が `btnSave#3` で `Yamada` を1件保存し、誤操作は0件だった。[検証コードと結果](evidence/pad2py-save-after-recreate-1mOhxM.zip)
+生成 Python を `recreate` モードで再生成間隔1,250 msで実行した。試験コードは存在待機が成功した直後に、観測したボタンの HWND が消えて別の HWND が現れるまで次の操作を1,062 ms保留した。その後、生成コードの `invoke()` が `btnSave#3` で `Yamada` を1件保存し、誤操作は0件だった。[検証コードと結果](evidence/pad2py-save-after-recreate-1mOhxM.zip)
 
 同じ Gauntlet バイナリと1,250 msの再生成間隔で、PAD Designer の原本フローも実行した。Designer はエラーなしで完了し、`btnSave#12` で `Yamada` を1件保存、誤操作0件だった。PAD の実行には待機とクリックの間に停止を入れていないため、保存したボタンの世代は分かるが、待機後に再生成されたかは観測していない。[PAD 原本の実行記録](evidence/pad-native-recreate-947e6eba.zip)
 
-dotrec 修正候補も同じ Gauntlet と1,250 ms間隔で実行した。UIA 単独で `btnSave#2` に送信1回、`Yamada` の保存1件、誤操作0件、終了コード0だった。保存時刻は送信試行と結果観測の間で、証跡・起動引数・IR の照合も通過した。[dotrec の実行記録](evidence/dotrec-recreate1250-ZOj691.zip)
-
-`--mode duplicate-first` で保存ボタンが2つある試行では、S21 のロケーターを `AutomationId=btnSave` のみに指定した。修正候補は 243 ms、UIA の初回探索で `ambiguous: 2 candidates` を記録して未送信で終了した。終了コード1、保存0件、誤操作0件。カウントとトレースは候補配置先の `duplicate-first\761320a20fd0463aacd35ca3c717a12b` にある。
-
-同じ `duplicate-first` 条件で Designer 原本から生成した Python を実行した。保存ボタン2つはどちらも AutomationId が `btnSave` で、生成セレクターは親パネルの解決時に候補2件を検出した。存在待機は234 msで `ElementAmbiguousError` を返し、保存・誤操作とも0件だった。[生成 Python の実機記録](evidence/pad2py-duplicate-first-3aND7d.zip) 追試で両親パネルは同じクラスと `Pane` 型を持ち、パネルの AutomationId と位置は異なることを確認した。原本にはパネルの AutomationId や位置の指定がないため、親パネルの型を生成セレクターに加えても候補は2件残る。[UIA 属性の実測](evidence/pad2py-duplicate-parent-metadata-xMsddq.zip)
+`duplicate-first` モードで Designer 原本から生成した Python を実行した。保存ボタン2つはどちらも AutomationId が `btnSave` で、生成セレクターは親パネルの解決時に候補2件を検出した。存在待機は234 msで `ElementAmbiguousError` を返し、保存・誤操作とも0件だった。[生成 Python の実機記録](evidence/pad2py-duplicate-first-3aND7d.zip) 追試で両親パネルは同じクラスと `Pane` 型を持ち、パネルの AutomationId と位置は異なることを確認した。原本にはパネルの AutomationId や位置の指定がないため、親パネルの型を生成セレクターに加えても候補は2件残る。[UIA 属性の実測](evidence/pad2py-duplicate-parent-metadata-xMsddq.zip)
 
 隔離した Gauntlet の2つの親パネルに別々の AutomationId とアクセシブル名を付け、原本の一時コピーに正規パネルの `Id` または `Name` 条件を加えた。どちらも `--strict` 変換で条件が待機とクリックの両方に残り、Windows の `duplicate-first` で正規ボタンに `Yamada` を1件保存、誤操作0件だった。[変更差分・入力・実行結果](evidence/pad2py-duplicate-explicit-parent-kGyuxW.zip) 親の ID だけを存在しない値に変えた追試では、同名ボタン2つが存在しても5,063 msで待機が期限切れとなり、保存・誤操作とも0件だった。[親 ID が見つからない場合の実行記録](evidence/pad2py-missing-explicit-parent-VJB2MY.zip)
-
-同じ隔離 Gauntlet で dotrec の UIA 単独経路も比較した。ボタンの AutomationId 単独では候補2件で未送信、正規パネルの AutomationId を含む UIA パスでは送信1回で `Yamada` の保存1件。両試行とも誤操作0件で、保存した試行では送信と保存の時刻照合も通過した。[dotrec の IR と実行結果](evidence/dotrec-duplicate-explicit-parent-rlKzAW.zip) 親パネルの ID だけを存在しない値に変えると、dotrec は5,008 msまでの探索15回をすべて未送信で終えた。保存・誤操作とも0件で、再採点でも期限到達を確認した。[親 ID が見つからない場合の dotrec 実行記録](evidence/dotrec-missing-explicit-parent-5aQZhF.zip)
 
 同じ Gauntlet バイナリの `duplicate-first` で PAD Designer の原本も実行した。Designer はエラーなく完了し、正規の `btnSave#1` で `Yamada` を1件保存した。誤操作は0件だった。PAD が2つの候補から正規ボタンを選べた理由はこの試行では観測していない。[PAD 原本の実行記録](evidence/pad-native-duplicate-first-dfd7d584.zip)
 
 原本の保存セレクターはウィンドウ名、親パネルのクラス、ボタン名を照合し、順序指定は含まない。同じバイナリで正規ボタンを先に作る `duplicate` モードも試した。開始前に AutomationId が同じ2つの保存ボタンを確認し、PAD は正規のボタンで `Yamada` を1件保存した。誤操作は0件。2試行から PAD の候補選択規則は特定できない。[作成順を変えた実行記録](evidence/pad-native-duplicate-order-afe48776.zip)
-
-PAD 原本・生成 Python と SHA-256 が同じ Gauntlet で、dotrec 修正候補も `duplicate-first` を再試行した。保存先は AutomationId 単独の IR を使用し、UIA の初回探索で候補2件を検出して未送信で終了した。保存・誤操作は0件で、証跡ハッシュ、対象 PID、IR を含む再採点も通過した。[同一バイナリでの dotrec 実行記録](evidence/dotrec-duplicate-comparison-YIWAe3.zip)
-
-候補が2つある試行のカウントとトレースは `evidence/dotrec-duplicate-first-761320a2.tsv` と `evidence/dotrec-duplicate-first-761320a2.json` にも複製した。回帰テストでは、この試行を再探索成功と期限切れのどちらにも分類しないことを確認する。
-
-`--mode late-button --mode duplicate-first --delay-ms 4000` で候補を遅れて2つ出現させた。S21 を同じ AutomationId 単独で実行すると、候補なしの未送信が 7 件続いた後、曖昧な候補2件を検出して 2558 ms で終了した。終了コード1、送信0件、保存0件、誤操作0件。カウントとトレースは `evidence/dotrec-delayed-duplicate-25da8141.tsv` と `evidence/dotrec-delayed-duplicate-25da8141.json`。
-
-以下の再採点は、両試行で保存と誤操作が0件であり、S21 が候補2件の曖昧さを検出して未送信で停止した場合に成功する。
-
-```sh
-for stem in dotrec-duplicate-first-761320a2 dotrec-delayed-duplicate-25da8141; do
-  python score.py "evidence/$stem.tsv" --dotrec-trace "evidence/$stem.json" --expect-dotrec-ambiguous 2
-done
-```
-
-同じ AutomationId と4秒遅延で、保存ボタンを1つだけ出現させた。S21 は `no matching element` を 6 回記録した後、保存操作を1回送信した。終了コード0、`Yamada` の保存1件、誤操作0件。カウントとトレースは `evidence/dotrec-delayed-autoid-ccc5c785.tsv` と `evidence/dotrec-delayed-autoid-ccc5c785.json`。

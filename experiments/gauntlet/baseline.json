@@ -79,106 +79,6 @@
       ]
     },
     {
-      "scenario": "late-button",
-      "engine": "dotrec",
-      "archive": "dotrec-console-provenance-TcnJEn.zip",
-      "artifacts": {
-        "report.json": "delay-4000/report.json",
-        "count.tsv": "delay-4000/count.tsv",
-        "trace.json": "delay-4000/trace.json",
-        "console.log": "delay-4000/console.log",
-        "count.tsv.button-events.tsv": "delay-4000/count.tsv.button-events.tsv"
-      },
-      "expected": {
-        "saved_values": [
-          "Yamada"
-        ],
-        "wrong": 0
-      },
-      "score_options": [
-        "--require-artifact-hashes",
-        "--require-recorded-uia-replay",
-        "--require-dotrec-input-confirmation",
-        "--require-dotrec-retry",
-        "--require-dotrec-save-correlation"
-      ],
-      "ir": "dotrec-uia-path-7bfe40cf/gauntlet-yamada.ir.json"
-    },
-    {
-      "scenario": "deadline",
-      "engine": "dotrec",
-      "archive": "dotrec-console-provenance-TcnJEn.zip",
-      "artifacts": {
-        "report.json": "delay-9000/report.json",
-        "count.tsv": "delay-9000/count.tsv",
-        "trace.json": "delay-9000/trace.json",
-        "console.log": "delay-9000/console.log",
-        "count.tsv.button-events.tsv": "delay-9000/count.tsv.button-events.tsv"
-      },
-      "expected": {
-        "saved_values": [],
-        "wrong": 0
-      },
-      "score_options": [
-        "--require-artifact-hashes",
-        "--require-recorded-uia-replay",
-        "--require-dotrec-input-confirmation",
-        "--expect-dotrec-timeout-ms",
-        "5000",
-        "--min-observed-after-ms",
-        "5000",
-        "--require-post-replay-button"
-      ],
-      "ir": "dotrec-uia-path-7bfe40cf/gauntlet-yamada.ir.json"
-    },
-    {
-      "scenario": "recreate",
-      "engine": "dotrec",
-      "archive": "dotrec-recreate1250-ZOj691.zip",
-      "artifacts": {
-        "report.json": "report.json",
-        "count.tsv": "count.tsv",
-        "trace.json": "trace.json",
-        "console.log": "console.log"
-      },
-      "expected": {
-        "saved_values": [
-          "Yamada"
-        ],
-        "wrong": 0
-      },
-      "score_options": [
-        "--require-artifact-hashes",
-        "--require-recorded-uia-replay",
-        "--require-dotrec-input-confirmation",
-        "--require-dotrec-save-correlation"
-      ],
-      "ir": "dotrec-uia-path-7bfe40cf/gauntlet-yamada.ir.json"
-    },
-    {
-      "scenario": "duplicate-first",
-      "engine": "dotrec",
-      "archive": "dotrec-duplicate-comparison-YIWAe3.zip",
-      "artifacts": {
-        "report.json": "report.json",
-        "count.tsv": "count.tsv",
-        "trace.json": "trace.json",
-        "console.log": "console.log"
-      },
-      "expected": {
-        "saved_values": [],
-        "wrong": 0
-      },
-      "score_options": [
-        "--require-artifact-hashes",
-        "--require-recorded-uia-replay",
-        "--require-dotrec-input-confirmation",
-        "--expect-dotrec-ambiguous",
-        "2"
-      ],
-      "ir": "dotrec-uia-path-7bfe40cf/gauntlet-duplicate.ir.json"
-    },
-    {
       "scenario": "recreate",
       "engine": "pad2py",
       "archive": "pad2py-save-after-recreate-1mOhxM.zip",
@@ -223,30 +123,6 @@
       },
       "score_options": [
         "--expect-no-save"
-      ]
-    },
-    {
-      "scenario": "missing-parent",
-      "engine": "dotrec",
-      "archive": "dotrec-missing-explicit-parent-5aQZhF.zip",
-      "artifacts": {
-        "report.json": "report.json",
-        "trace.json": "trace.json",
-        "count.tsv": "count.tsv",
-        "console.log": "console.log"
-      },
-      "expected": {
-        "saved_values": [],
-        "wrong": 0
-      },
-      "score_options": [
-        "--require-artifact-hashes",
-        "--require-recorded-uia-replay",
-        "--require-dotrec-input-confirmation",
-        "--expect-dotrec-timeout-ms",
-        "5000",
-        "--max-dotrec-save-elapsed-ms",
-        "5500"
       ]
     }
   ],

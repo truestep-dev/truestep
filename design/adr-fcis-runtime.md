@@ -6,7 +6,7 @@
 
 現在の生成 Python には pywinauto を直接呼ぶ経路と、待機や探索を `pad_action_lib` に委ねる経路が混在している。実験経路の `ui_dispatch` は、単一の期限で候補の探索と操作を制御し、送信開始後に結果が分からなくなった場合に再送を抑止している。操作の前後をまたぐ判断を、実機試験に加えて記録から検証できるようにしたい。
 
-参照 — [現行の生成処理](../dump_daemon/pad_codegen/actions/ui_element.py) · [実験ディスパッチ](../dump_daemon/pad_action_lib/ui_dispatch.py) · [Gauntlet の記録](../experiments/gauntlet/HANDOFF.md) · [従来の generator 方式の検討](runtime_architecture_decision.md) · [設計の参照元である dotrec ADR 0006](../../dotrec/docs/adr/0006-belief-decision-effect.md)
+参照 — [現行の生成処理](../dump_daemon/pad_codegen/actions/ui_element.py) · [実験ディスパッチ](../dump_daemon/pad_action_lib/ui_dispatch.py) · [従来の generator 方式の検討](runtime_architecture_decision.md)
 
 ## 決定案
 
