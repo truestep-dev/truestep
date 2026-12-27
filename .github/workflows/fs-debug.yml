@@ -1,0 +1,19 @@
+name: fs-debug
+on:
+  push:
+    branches: [fix/fsharp-windows-tests]
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - run: dotnet run --project flow/servers/Truestep.Flow.Tests 2>&1 | Tee-Object -FilePath fs-out.txt
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fs-out
+          path: fs-out.txt
