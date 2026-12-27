@@ -11748,8 +11748,8 @@ def _generate_append_range_body(node: AppendRangeNode, indent: int) -> list[str]
         return todo
     return [
         f"{prefix}_wb, _ws = {_WORKBOOK_FOR_WRITE_HELPER_NAME}({workbook_path}, {VB_CSTR_HELPER_NAME}({sheet_name}))",
-        f"{prefix}_last_row = _ws.max_row",
-        f"{prefix}_start_row = 1 if _last_row == 1 and all(c.value is None for c in _ws[1]) else _last_row + 1",
+        # 値のある最後の行の次から(max_row は書式だけのセルや空のシートの 1 行目も数える)
+        f"{prefix}_start_row = max((_c.row for _r in _ws.iter_rows() for _c in _r if _c.value is not None), default=0) + 1",
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, _start_row, 1, False)",
         f"{prefix}_wb.save({workbook_path})",
     ]

@@ -17070,6 +17070,8 @@ CommentOut や内側の ui:ForEach は対象外。WF の ForEach・ParallelForEa
 
 スコープ無しの `ui:AppendRange` は WorkbookPath・SheetName・DataTable を属性と
 InArgument 要素の両方から読む。Password は Write Range と同じく扱わない。
-ブックとシートが無ければ作成し、最終行の次の A 列から列名を付けずに書く。
-openpyxl では空シートも `max_row == 1` になるため、1 行目の全セルが空なら
-A1 から書く。A1 が空でも B1 に値があれば A2 から追記する。
+UiPath の公式文書にあるのは「シートの末尾に足す」「シートが無ければ作る」だけで、
+次は未測定（Write Range の測定（知見362）からの推定）：ブックが無ければ作る、
+値のある最後の行の次の A 列から列名を付けずに書く、書式だけのセルは最後の行に数えない
+（openpyxl の `max_row` は書式だけのセルや空のシートの 1 行目も数えるので使わない）。
+実機の probe の候補。

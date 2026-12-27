@@ -13620,7 +13620,7 @@ def test_read_range_display_name_becomes_a_comment():
     _compiles(code)
 
 
-@pytest.mark.parametrize("initial", ["data", "only_b1", "empty", "missing_sheet", "missing_book"])
+@pytest.mark.parametrize("initial", ["data", "only_b1", "empty", "missing_sheet", "missing_book", "formatted", "gap"])
 def test_workbook_append_range_exec(tmp_path, initial):
     import openpyxl
 
@@ -13634,8 +13634,14 @@ def test_workbook_append_range_exec(tmp_path, initial):
             existing = [("a", 1), ("b", 2)]
         elif initial == "only_b1":
             existing = [(None, 1)]
+        elif initial == "gap":
+            existing = [(None, None), ("a", 1)]
         for row in existing:
             wb.active.append(row)
+        if initial == "formatted":
+            existing = [("a", 1)]
+            wb.active.append(existing[0])
+            wb.active["A10"].font = openpyxl.styles.Font(bold=True)
         wb.save(path)
 
     node = AppendRangeNode(
@@ -13650,8 +13656,39 @@ def test_workbook_append_range_exec(tmp_path, initial):
     ns["Test"]([{"名前": "x", "数": 3}, {"名前": "y", "数": 4}])
 
     result = openpyxl.load_workbook(path)
-    assert list(result["結果"].values) == existing + [("x", 3), ("y", 4)]
+    assert list(result["結果"].values)[:len(existing) + 2] == existing + [("x", 3), ("y", 4)]
     result.close()
+
+
+def test_workbook_append_range_dynamic_path_and_display_name_exec(tmp_path):
+    node = AppendRangeNode(
+        workbook_path=VbExpr(text="in_pathExcel"),
+        sheet_name=VbExpr(text="in_sheet"),
+        data_table=VbExpr(text="dt"),
+        display_name="Append range",
+    )
+    code = generate_python(_wrap([node]))
+    assert "# Append range" in code
+    ns = {}
+    exec(code.replace("def Test():", "def Test(in_pathExcel, in_sheet, dt):"), ns)  # noqa: S102
+    path = str(tmp_path / "b.xlsx")
+    ns["Test"](path, "S", [{"a": 1}])
+    ns["Test"](path, "S", [{"a": 2}])
+    import openpyxl
+
+    assert list(openpyxl.load_workbook(path)["S"].values) == [(1,), (2,)]
+
+
+@pytest.mark.parametrize("missing, message", [
+    ("workbook_path", "no WorkbookPath"),
+    ("data_table", "no input DataTable"),
+    ("sheet_name", "no SheetName"),
+])
+def test_workbook_append_range_missing_property_is_todo(missing, message):
+    fields = {"workbook_path": Literal(value="a.xlsx"), "sheet_name": Literal(value="S"), "data_table": VbExpr(text="dt")}
+    fields[missing] = None
+    code = generate_python(_wrap([AppendRangeNode(**fields)]))
+    assert f"# TODO: Append Range with {message} captured" in code
 
 
 def test_write_range_with_headers_overwrites_in_place_exec(tmp_path):
