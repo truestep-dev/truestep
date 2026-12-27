@@ -1,4 +1,4 @@
-"""`Clipboard.*`のcodegen。`pad_action_lib.clipboard_actions`へ委譲する。
+"""`Clipboard.*`のcodegen。`truestep_actions.clipboard_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見66で実機キャプチャした
 `tests/fixtures/tier1_datetime_folder_clipboard_batch2.txt`から確認済み。

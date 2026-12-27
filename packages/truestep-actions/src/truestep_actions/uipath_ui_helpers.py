@@ -2,7 +2,7 @@
 
 design/uipath_xaml_findings.md 知見1〜12を実機で確認する過程で、clipwire越しの
 RDPセッション内で繰り返し手作業のスクリプトとして書いていた操作パターンを、
-`pad_ui_helpers.py`(PAD用)と同じ要領で関数として切り出したもの。pad2py本体の
+`pad_ui_helpers.py`(PAD用)と同じ要領で関数として切り出したもの。truestep本体の
 codegen/parserとは独立した調査用ツールで、将来UiPathを本格的に調査・実装する
 場合の出発点として使う想定。
 

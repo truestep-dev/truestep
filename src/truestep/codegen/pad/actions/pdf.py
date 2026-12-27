@@ -1,6 +1,6 @@
 """`Pdf.*`のcodegen。
 
-`pad_action_lib.pdf_actions`へ委譲する。5つのaction_id(`Pdf.ExtractTextFromPDF`/
+`truestep_actions.pdf_actions`へ委譲する。5つのaction_id(`Pdf.ExtractTextFromPDF`/
 `Pdf.ExtractImagesFromPDF`/`Pdf.ExtractTablesFromPDF`/`Pdf.ExtractPages`/
 `Pdf.MergeFiles`)は design/dsl_format_findings.md 知見76〜79で確認済み——ただし
 知見75の「貼り付け→レンダリング確認→コピー読み戻し」という通常の実機往復確認とは
@@ -15,7 +15,7 @@ RDP接続時に知見75方式のコピー往復確認が取れたら各知見に
 PAD UI側でデフォルト値のまま変更していないオプション引数(PagesToExtract="All"・
 Password=""・DetectLayout=False等)はDSLのパラメータ一覧に現れない(他のTier1/2
 アクションのオプション引数と同じ挙動、例: `file.py`の`IfFileExists`無し系・
-`compression.py`の`Password`省略時)ため、`pad_action_lib.pdf_actions`の各関数自身の
+`compression.py`の`Password`省略時)ため、`truestep_actions.pdf_actions`の各関数自身の
 Python側デフォルト値と一致する literal を`p.get(name, <default>)`で補う。
 
 `Pdf.MergeFiles`の`Passwords`(`EncryptableObject`、`PasswordDelimiter`区切りの

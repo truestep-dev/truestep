@@ -1,6 +1,6 @@
 """`Word.*`のcodegen。
 
-`pad_action_lib.word_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
+`truestep_actions.word_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
 自身の検索結果`TreeItem`のUIA `AutomationId`で「アクションが存在する」ことまでは
 確認していたが、これはアクション**グループ**のAutomationIdであり、知見155・156
 (Excel/PDF)と同じ`ActionSelectorBase`一括列挙監査を知見157でWordにも適用した結果、
@@ -10,13 +10,13 @@
 も`[Action(...)]`に`Id`属性の上書きが無いため、中間セグメント自体(クラス名)は従来の
 フラットな判定と変わらず正しかったが、**第3セグメントが欠けていたため実際のDSLでは
 一度もマッチしなかった**(知見157で発見・修正)。`InsertImageToWord`(8セレクタ)は
-pad_action_lib側に未実装のため今回は対象外。
+truestep_actions側に未実装のため今回は対象外。
 
 `Instance`(`WordInstanceHandle`への参照)は`excel.py`の`Instance`と同じく、PAD側では
 不透明な参照だがPythonコード生成の観点では他の変数参照と同じ(特別な結線は不要)。
 
 ライブWord COM専用の機能(`Visible`・保護パスワード・ページ単位読み取り・ブックマーク・
-ワイルドカード検索)は`pad_action_lib.word_actions`側で最初からスコープ外
+ワイルドカード検索)は`truestep_actions.word_actions`側で最初からスコープ外
 (docs-local/pad_word_findings.md)。`Visible`/`*ProtectionPassword`はpython-docx側に
 対応概念が無く無視されるだけ(でっち上げた保護をかけない)なので、生成コードにも含めない。
 `ReadMode`/`WriteMode`がPage/Bookmark系、`MatchWildCards=True`の兄弟セレクタは、
@@ -175,7 +175,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
     # design/dsl_format_findings.md 知見177(decompile確認済み): `InsertImageToWord`の
     # `Source=File`固定の兄弟セレクタのうち、`StartOfDocument`/`EndOfDocument`の2件のみ
     # python-docxで再現可能(ブックマーク相対・テキスト相対・クリップボードソースは
-    # `pad_action_lib.word_actions.insert_image_to_word()`側で`NotImplementedError`)。
+    # `truestep_actions.word_actions.insert_image_to_word()`側で`NotImplementedError`)。
     _WORD_INSERT_IMAGE_MODE_BY_ACTION_NAME = {
         "Word.InsertImageToWord.InsertImageDocumentStartFromFile": "StartOfDocument",
         "Word.InsertImageToWord.InsertImageDocumentEndFromFile": "EndOfDocument",

@@ -10,7 +10,7 @@ PADのDataTable/List系アクションの多くは対象コレクションを`[I
 (`ComparisonCalculator.Compare`)は design/dsl_format_findings.md 知見85で実機確認
 済み(文字列は大文字小文字を区別するが、数値を表す文字列と数値は型をまたいで
 等価)。知見88で`IF`/`SET`の`=`/`<>`演算子も同じ規則に従うことを実機確認済み
-(`pad_action_lib.expr_runtime.pad_equal()`に共通実装、`pad_codegen`側もこれを使うよう
+(`truestep_actions.expr_runtime.pad_equal()`に共通実装、`pad_codegen`側もこれを使うよう
 結線済み)。`FilterDataTableAction`のフィルタ条件(`FilterParameters`)のDataTableスキーマ
 (`COLUMN`/`OPERATOR`/`VALUE`/`RULE`列)は知見90でdecompile+実機確認済みのため結線済み
 (`filter_datatable()`)。`JoinDataTableAction`の結合条件(`JoinParameters`)のDataTable
@@ -189,7 +189,7 @@ def add_row_to_datatable(table: DataTable, row: Row | list[object]) -> None:
     「`CreateNewDatatable`+`AddColumnToDataTable`+`CreateNewList`+`AddItemToList`+
     `AddRowToDataTable`だけでTier1アクションのみからDataTableを組み立てる」という
     手法を繰り返し使ってきたが、これは**実機のPAD自体でのみ検証済み**で、
-    `pad_action_lib`層(このPythonポート)を経由する codegen→実行の往復では
+    `truestep_actions`層(このPythonポート)を経由する codegen→実行の往復では
     一度も検証されていなかった——このdictベースの実装は実際には`list`が渡されると
     クラッシュするバグだったと判明した(知見124)。
 

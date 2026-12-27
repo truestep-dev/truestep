@@ -1,6 +1,6 @@
 """`Outlook.*`のcodegen。
 
-`pad_action_lib.outlook_actions`へ委譲する。design/dsl_format_findings.md 知見208:
+`truestep_actions.outlook_actions`へ委譲する。design/dsl_format_findings.md 知見208:
 `Microsoft.Flow.RPA.Desktop.Modules.Outlook.Actions.dll`をdecompile(本モジュール初採用の
 「VMからクリップボード経由でDLLをダウンロードし、ローカルの.NET SDK+ilspycmdで解析する」
 手法——VM側に.NET SDKが無かったため)した結果、`[Action]`クラスは7系統:
@@ -18,7 +18,7 @@
 
 Excel/Word/PowerPoint(`Microsoft.Office.Interop.*`、ライブCOM専用機能だけがスコープ外)と
 異なり、Outlookは**モジュール全体がライブOutlook COM専用**(メールボックスはファイルでは
-ないため、file-basedな代替表現が原理的に存在しない)。`pad_action_lib.outlook_actions`
+ないため、file-basedな代替表現が原理的に存在しない)。`truestep_actions.outlook_actions`
 全体が`win32com.client`経由の遅延バインドCOM操作であり、実機未確認・decompileベースの
 推定実装である点は各関数のdocstringに明記済み。
 

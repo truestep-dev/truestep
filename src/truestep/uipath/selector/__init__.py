@@ -11,7 +11,7 @@ design/uipath_xaml_findings.md 知見37(公式ドキュメント調査、VM不�
    (`FullSelectorArgument`)は、`ScopeSelectorArgument` との連結により
    Classic の1本のセレクタと同じ形になるため、段階A
    (design/adr-uipath-modern-ui.md、知見286)で対応済み——連結自体は
-   `uipath_dsl` の責務で、本モジュールは連結後の文字列を受けるだけ。
+   `truestep.uipath.dsl` の責務で、本モジュールは連結後の文字列を受けるだけ。
 2. **`cls`→`class_name`・`name`→`title`は実機のUIAツリーと一致することを
    確認済み**(知見38)——実際のNotepadの`Edit`コントロールに対し、
    `class_name='Edit'`は一意にマッチし、その要素の実`name`属性値も

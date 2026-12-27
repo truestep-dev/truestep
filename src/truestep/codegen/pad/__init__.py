@@ -1,4 +1,4 @@
-"""ブロック木(`pad_dsl`の`Node`) → Pythonソース文字列を生成する codegen core。
+"""ブロック木(`truestep.pad.dsl`の`Node`) → Pythonソース文字列を生成する codegen core。
 
 `generate_python()`が唯一の公開エントリポイント。内部は関心事ごとに以下へ分割している:
 
@@ -84,7 +84,7 @@ def generate_python(
     `ui_image_actions.image_exists_on_screen('images/<表示名>.png', ...)`へ変換する——
     `generate_python()`自体はPNGバイナリをディスクへ書き出さない(純粋関数のまま)。
     実際に`images/`配下へPNGファイルを書き出す副作用は呼び出し側(imperative shell、
-    `pad2py_cli.py`の`convert()`)の責務とする。
+    `truestep.cli`の`convert()`)の責務とする。
 
     `CodegenContext`を1回だけ組み立て、以降の全ての内部ヘルパーに明示的な引数として
     渡していく(以前のモジュールグローバル`_active_repository`+`try/finally`を廃止した——
@@ -326,12 +326,12 @@ def _generate_guarded(node: GuardedNode, indent: int, ctx: CodegenContext) -> li
 
     名前付きケース(例: `RunPythonScriptError`)は、PADの各アクションごとに固定の文字列タグで
     あり、.NET/Pythonの例外**型**への対応表という発想自体が実態と違うことが確認できた。しかし
-    知見73の結線により、`pad_action_lib`の各モジュールはこのタグ名と同じクラス名で
+    知見73の結線により、`truestep_actions`の各モジュールはこのタグ名と同じクラス名で
     `PadActionError`を継承した例外を実際に投げるようになった——つまり、タグ名がそのまま
     Pythonの例外クラス名として実在する場合は、でっち上げではなく確認済みの対応関係として
     `except <そのクラス>:`に変換できる(`error_tags.resolve_error_tag()`、複数ファミリーが
     同名タグを独立に持つ場合は全てをタプルで広く捕捉)。名前付きアームが1つでも未知のタグ
-    (`pad_action_lib`のスコープ外、例: `Scripting`系)を使っている場合は、全アームを安全に
+    (`truestep_actions`のスコープ外、例: `Scripting`系)を使っている場合は、全アームを安全に
     `# TODO`へ丸ごとフォールバックする(部分的にだけ変換すると、保護範囲が歯抜けになり
     誤解を招くため)。`node.node`が`BlockNode(BlockRecord)`の場合(知見40の`ON BLOCK ERROR`)も
     構造は全く同じなので、このロジックをそのまま流用できる。

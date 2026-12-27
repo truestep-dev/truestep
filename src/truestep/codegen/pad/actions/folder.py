@@ -1,6 +1,6 @@
 """`Folder.*`(フォルダ単位操作)のcodegen。
 
-`pad_action_lib.folder_actions`へ委譲する。パラメータ名は design/
+`truestep_actions.folder_actions`へ委譲する。パラメータ名は design/
 dsl_format_findings.md 知見68で実機キャプチャした`tests/fixtures/
 tier1_folder_batch5.txt`・知見66の`tier1_datetime_folder_clipboard_batch2.txt`から
 確認済み。
@@ -13,7 +13,7 @@ tier1_folder_batch5.txt`・知見66の`tier1_datetime_folder_clipboard_batch2.tx
 実際に並べ替えが指定された場合の複合キー構築は未検証のためフォールバックに委ねる。
 
 `Folder.GetSpecialFolder`は実機で確認できた唯一の値`DesktopDirectory`だけを
-`pad_action_lib.folder_actions.get_special_folder()`が知る`"Desktop"`へ対応付け、
+`truestep_actions.folder_actions.get_special_folder()`が知る`"Desktop"`へ対応付け、
 他の値は未確認としてフォールバックに委ねる。
 """
 from __future__ import annotations

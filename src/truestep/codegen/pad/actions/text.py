@@ -1,6 +1,6 @@
 """`Text.*`(文字列操作)のcodegen。
 
-`pad_action_lib.text_actions`へ委譲する。各action_idのパラメータ名・列挙値は
+`truestep_actions.text_actions`へ委譲する。各action_idのパラメータ名・列挙値は
 design/dsl_format_findings.md 知見66-67で実機キャプチャした`tests/fixtures/
 tier1_text_variables_batch1.txt`・`tier1_text_variables_batch4.txt`から確認済み。
 
@@ -9,7 +9,7 @@ tier1_text_variables_batch1.txt`・`tier1_text_variables_batch4.txt`から確認
 リッチテキストエディタの内容を編集しなかったため常に空文字列)。
 
 以下は意図的に未対応としてフォールバックに委ねる(でっち上げを避ける):
-- `Text.RecognizeEntitiesInText`: `pad_action_lib`側が常に`NotImplementedError`
+- `Text.RecognizeEntitiesInText`: `truestep_actions`側が常に`NotImplementedError`
   (外部NLPライブラリ未導入)を投げる——呼び出しコードを生成すると「生成できたように
   見えて実行時に必ず壊れる」という、TODOコメントより悪い結果になる。
 
@@ -21,7 +21,7 @@ tier1_text_variables_batch1.txt`・`tier1_text_variables_batch4.txt`から確認
 `Text.GetSubtext.GetSubtext`は実機DSLに`StartIndexType`/`LengthType`相当のモード
 列挙値が出力されないが、`CharacterPosition`/`NumberOfChars`が明示的に指定されている
 (実機キャプチャで両方が現れている)ことから「特定位置から指定文字数」モードが
-選ばれていたと判断し、`pad_action_lib.text_actions.get_subtext()`の`"StartOfText"`/
+選ばれていたと判断し、`truestep_actions.text_actions.get_subtext()`の`"StartOfText"`/
 `"EndOfText"`以外の任意の文字列で"カスタム"分岐を選ぶ既定動作を使って変換する。
 
 知見139・142(`ActionSelectorBase`一括列挙監査をText.Actions.dllに適用、VM上で

@@ -26,7 +26,7 @@ class CodegenContext:
     `UIAutomation.IfImage.ExistsOnScreen`の`imgrepo['<表示名>']`参照を、実際にキャプチャ
     されたPNGバイナリ(`ImageRepositoryEntry`)へ解決するために使う(`pad_codegen.actions.
     conditions`参照)——`generate_python()`自体は純粋関数のままとし、実際にPNGファイルを
-    ディスクへ書き出す副作用は呼び出し側(imperative shell、`pad2py_cli.py`)の責務とする。
+    ディスクへ書き出す副作用は呼び出し側(imperative shell、`truestep.cli`)の責務とする。
     """
 
     repository: dict[str, dict[str, ControlRepositoryEntry]] = field(default_factory=dict)

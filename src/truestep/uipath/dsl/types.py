@@ -7,7 +7,7 @@
 PADのDSLと違い、UiPathの`.xaml`はただのXMLなので、PAD側のような
 「フラットなトークン列→indentベースでブロック木に組み立て直す」という
 2段階パース(`tokens.py`/`line_parser.py`/`block_tree.py`)は不要——XMLの
-親子関係がそのままブロック構造になる。そのため`uipath_dsl`は`pad_dsl`より
+親子関係がそのままブロック構造になる。そのため`truestep.uipath.dsl`は`truestep.pad.dsl`より
 シンプルな1段階構成(`xaml_tree.py`がXML木を直接このモジュールの型へ変換する)
 になっている。
 
@@ -28,7 +28,7 @@ class VbExpr:
     """`[...]`角括弧で囲まれたVB.NET式テキスト(design/uipath_xaml_findings.md
     知見2・13)。角括弧を除いた中身の生テキストのみを保持する——VB.NET式
     パーサー自体(design/uipath_transpiler_roadmap.md Phase 3)は別モジュールの
-    範囲で、ここでは文字列のまま持ち越す(`pad_dsl.RawExpr`と同じ「でっち上げず
+    範囲で、ここでは文字列のまま持ち越す(`truestep.pad.dsl.RawExpr`と同じ「でっち上げず
     テキストを失わない」方針)。
     """
 
@@ -1986,7 +1986,7 @@ class ReadPdfTextNode:
     ——知見193で確認済み)。
 
     `pypdf`(`pyproject.toml`で既に確認済みの依存——本リポジトリの
-    PAD側`pad_action_lib/pdf_actions.py`の`extract_text_from_pdf()`で
+    PAD側`truestep_actions/pdf_actions.py`の`extract_text_from_pdf()`で
     既に実戦投入済みの同じライブラリ)の`PdfReader.pages[i].
     extract_text()`が直接対応する。単一ページ番号の1始まり規約
     (`Range="2"`→`pages[1]`)は、同じPAD側`extract_text_from_pdf()`の
@@ -2020,7 +2020,7 @@ class GetPdfPageCountNode:
     (知見129の既存の限界、本活動固有の問題ではない)。
 
     `len(pypdf.PdfReader(FileName).pages)`(`pyproject.toml`で既に確認
-    済みの依存、PAD側`pad_action_lib/pdf_actions.py`の
+    済みの依存、PAD側`truestep_actions/pdf_actions.py`の
     `extract_pages_to_new_pdf()`内で`len(reader.pages)`として既に
     使われている同じイディオム)が直接対応する。"""
 
@@ -2039,7 +2039,7 @@ class ExtractPdfPageRangeNode:
     `ExtractPDFPageRange`で独立に確認できていないため、`N-M`形以外は
     `# TODO`へ倒す、別製品の文法を安易に輸入しない判断)。
 
-    `pypdf.PdfReader`+`pypdf.PdfWriter`(`pad_action_lib/pdf_actions.py`
+    `pypdf.PdfReader`+`pypdf.PdfWriter`(`truestep_actions/pdf_actions.py`
     の`extract_pages_to_new_pdf()`と同じ1始まりページ番号の変換)で
     該当ページを新しいPDFへ書き出す。"""
 
@@ -2062,7 +2062,7 @@ class JoinPdfNode:
     知見195・pad_todo.mdの既存メモで保留していたが、実際には既に動く
     ことが分かった)。
 
-    `pypdf.PdfWriter`(`pad_action_lib/pdf_actions.py`の
+    `pypdf.PdfWriter`(`truestep_actions/pdf_actions.py`の
     `merge_pdf_files()`と同じ`writer.append(reader)`イディオム)で
     `FileList`の各パスを順に結合する。"""
 

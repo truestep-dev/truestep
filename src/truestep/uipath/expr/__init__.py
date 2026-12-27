@@ -1,4 +1,4 @@
-"""UiPath XAML中の`[...]`角括弧式(`uipath_dsl.types.VbExpr`の中身)をLarkで
+"""UiPath XAML中の`[...]`角括弧式(`truestep.uipath.dsl.types.VbExpr`の中身)をLarkで
 構文解析するモジュール。design/uipath_vb_expression_mapping.mdで実機確認
 (知見2・5・14・30・32・36)した構文の範囲——フルVB.NET文法ではなく、実機で
 受理されると確認できた演算子・関数呼び出し・リテラルのみ——をカバーする。
@@ -693,7 +693,7 @@ def _prescan_interpolated_strings(text: str) -> tuple[str, dict[str, str]]:
 
 
 def parse_vb_expr(text: str) -> tuple[ExprNode | None, str]:
-    """`uipath_dsl.types.VbExpr.text`(`[...]`角括弧を除いた中身)をパースする。
+    """`truestep.uipath.dsl.types.VbExpr.text`(`[...]`角括弧を除いた中身)をパースする。
 
     戻り値は`(構文木, テキスト)`。構文解析に成功した場合は`render_expr()`で
     再構成したテキストを返す(空白の挿入を除き元のテキストと意味的に

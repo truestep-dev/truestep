@@ -1,4 +1,4 @@
-"""`uipath_dsl`のIR(`Node`) → Pythonソース文字列を生成する codegen core。
+"""`truestep.uipath.dsl`のIR(`Node`) → Pythonソース文字列を生成する codegen core。
 
 `generate_python()`が単一ファイル用の公開エントリポイント。`pad_codegen`と
 同じ設計方針(値・条件式の文字列化は`render.py`に分離、未対応の構文は架空の
@@ -649,7 +649,7 @@ def generate_python(
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
     *, web_workflow_functions: frozenset[str] | None = None,
 ) -> str:
-    """`WorkflowFile`(`uipath_dsl.parse_workflow_file()`の戻り値)から
+    """`WorkflowFile`(`truestep.uipath.dsl.parse_workflow_file()`の戻り値)から
     スタンドアロンのPython関数定義ソースを生成する(末尾改行付き)。
 
     ワークフロー引数(`workflow.arguments`)をそのまま関数の仮引数にする。
@@ -1085,7 +1085,7 @@ def _collect_imports(body: list[str]) -> list[str]:
         (("io.StringIO(",), "import io"),
         # `pypdf`(`ReadPDFText`→`pypdf.PdfReader(...).pages[...].
         # extract_text()`変換先、知見199)。`pyproject.toml`で既に確認済み
-        # の依存(PAD側`pad_action_lib/pdf_actions.py`で既に実戦投入済み)。
+        # の依存(PAD側`truestep_actions/pdf_actions.py`で既に実戦投入済み)。
         (("pypdf.PdfReader(",), "import pypdf"),
         # `pymupdf`(`ExportPDFPageAsImage`→`pymupdf.open(...).get_pixmap(
         # dpi=...).save(...)`変換先、知見209)。`pyproject.toml`の
@@ -2482,7 +2482,7 @@ def _generate_try_catch_body(
 
 
 # `Switch`の`x:TypeArguments`がこれらの数値型の場合、`x:Key`属性値
-# (常に文字列として取得される、`uipath_dsl.xaml_tree._parse_switch`参照)を
+# (常に文字列として取得される、`truestep.uipath.dsl.xaml_tree._parse_switch`参照)を
 # クォート無しの数値リテラルとして出力する——`x:Object`等そのほかの型は
 # 安全側に倒して文字列リテラル扱いのままにする(実機で非数値キーの実例が
 # まだ無いため、過剰に賢い推測はしない)。
@@ -6159,7 +6159,7 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
 
 # 知見199: `ui:ReadPDFText`。`pypdf.PdfReader(...).pages[i].
 # extract_text()`(`pyproject.toml`で既に確認済みの依存、PAD側
-# `pad_action_lib/pdf_actions.py`で既に実戦投入済みの同じライブラリ)
+# `truestep_actions/pdf_actions.py`で既に実戦投入済みの同じライブラリ)
 # が直接対応する。単一ページ番号は1始まり(PAD側`extract_text_from_pdf`
 # の`page_number - 1`という既存の確認済み変換を踏襲、UiPath Studio
 # での独立確認はできていない合理的な推論)。
@@ -6221,7 +6221,7 @@ def _generate_read_pdf_text_body(node: ReadPdfTextNode, indent: int) -> list[str
 # 知見200: `GetPDFPageCount`(`upap:`名前空間、知見193で発見した
 # `clr-namespace:UiPath.PDF.Activities.PDF;assembly=UiPath.PDF.
 # Activities`)。`len(pypdf.PdfReader(...).pages)`——PAD側
-# `pad_action_lib/pdf_actions.py`の`extract_pages_to_new_pdf()`内で
+# `truestep_actions/pdf_actions.py`の`extract_pages_to_new_pdf()`内で
 # 既に使われている同じイディオム——が直接対応する。
 def _generate_get_pdf_page_count(node: GetPdfPageCountNode, indent: int) -> list[str]:
     prefix = INDENT * indent
@@ -6298,7 +6298,7 @@ def _generate_extract_pdf_page_range_body(
 
 
 # 知見201: `JoinPDF`(`GetPDFPageCount`/`ExtractPDFPageRange`知見200と
-# 同じ`upap:`名前空間)。`pypdf.PdfWriter`(`pad_action_lib/
+# 同じ`upap:`名前空間)。`pypdf.PdfWriter`(`truestep_actions/
 # pdf_actions.py`の`merge_pdf_files()`と同じ`writer.append(reader)`
 # イディオム)で`FileList`の各パスを順に結合する。実機の`FileList`は
 # VB.NET配列リテラル構文だが、`render_expr`が既に`ArrayLiteral`→
@@ -10429,7 +10429,7 @@ def _generate_excel_application_scope(
     `openpyxl`(ファイルベース、Excelプロセス不要)への実コード生成に
     対応した——`openpyxl.load_workbook(workbook_path)`でスコープ先頭に
     開き、スコープ末尾で`.save(workbook_path)`する(PAD側の
-    `pad_action_lib.excel_actions.launch_excel`/`save_excel`と同じ
+    `truestep_actions.excel_actions.launch_excel`/`save_excel`と同じ
     「ファイルを開く→操作→保存」モデル、ライブマクロ実行や開いたまま
     の対話操作は再現できないという同じ既知の限界を引き継ぐ)。
 
@@ -12955,7 +12955,7 @@ def _project_entry(project_dir: str | Path) -> Path:
 
     v1スコープ(design/uipath_transpiler_roadmap.md Phase 1)はProcess
     プロジェクトのみのため、`designOptions.outputType`が`"Process"`以外
-    (例: `"Library"`、知見26の`ActivityBuilder`形は`uipath_dsl`が未対応)
+    (例: `"Library"`、知見26の`ActivityBuilder`形は`truestep.uipath.dsl`が未対応)
     の場合は`ValueError`で明示的に拒否する——`parse_workflow_file`が
     State Machineルート(知見100以降、Flowchartは対応済み)を拒否するのと
     同じ、スコープ外を黙って誤変換しない方針。

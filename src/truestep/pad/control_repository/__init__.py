@@ -3,8 +3,8 @@
 PADのクリップボードコピーで、フロー(サブフロー)内のアクション群を一括選択してコピーすると、
 クリップボードテキストの末尾に`# [ControlRepository][PowerAutomateDesktop]`という区切り行に
 続けて、参照先のUI要素リポジトリ全体(`appmask`シンボルの中身)がJSONとしてまるごと含まれる
-(知見44で実機確認済み)。`pad_dsl`側のDSLテキスト解析とは完全に独立したフォーマットであり、
-このモジュールは`pad_dsl`パッケージの型に一切依存しない。
+(知見44で実機確認済み)。`truestep.pad.dsl`側のDSLテキスト解析とは完全に独立したフォーマットであり、
+このモジュールは`truestep.pad.dsl`パッケージの型に一切依存しない。
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .types import (
 
 # design/dsl_format_findings.md 知見44(実機検証済み)——フロー内のアクション群を一括選択して
 # コピーすると、クリップボードテキストの末尾にこの区切り行から始まるUI要素リポジトリ全体の
-# JSONが同梱される。`pad_dsl.parse_dsl()`はこの行以降を通常のDSLレコード列から除外し
+# JSONが同梱される。`truestep.pad.dsl.parse_dsl()`はこの行以降を通常のDSLレコード列から除外し
 # (除外しないとJSON各行がデタラメな`RawRecord`の山になってしまう)、こちらの
 # `parse_control_repository()`で別途パースする。
 _CONTROL_REPOSITORY_MARKER = "# [ControlRepository][PowerAutomateDesktop]"

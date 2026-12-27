@@ -1,9 +1,9 @@
 """`Display.ShowMessageDialog`/`Display.SelectFolder`のcodegen。
-`pad_action_lib.display_actions`へ委譲する。
+`truestep_actions.display_actions`へ委譲する。
 
 design/dsl_format_findings.md 知見184/185: `ShowMessage`(`CloseAutomatically=False`
 固定)は実装済み。`ShowMessageWithTimeout`(`CloseAutomatically=True`固定)は
-`pad_action_lib.display_actions.show_message_dialog_with_timeout()`側で
+`truestep_actions.display_actions.show_message_dialog_with_timeout()`側で
 `NotImplementedError`に委ねるため、ここでは分岐を追加しない(安全にTODOへ倒れる)。
 
 知見185追補: `Display.SelectFolder`(`SelectFolderDialog`、兄弟セレクタの無い

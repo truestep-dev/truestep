@@ -1,12 +1,12 @@
-"""Tier1/Tier2(`pad_action_lib`)系アクションのcodegen横断ヘルパー。
+"""Tier1/Tier2(`truestep_actions`)系アクションのcodegen横断ヘルパー。
 
-`pad_action_lib`の各関数はこのcodegenとは独立に実装された純粋関数レイヤーで、
+`truestep_actions`の各関数はこのcodegenとは独立に実装された純粋関数レイヤーで、
 `design/dsl_format_findings.md`で実機確認したaction_id・パラメータ名を使って
 呼び出す側(この`pad_codegen.actions`配下の各ファミリーモジュール)がそれぞれ
 結線する。
 
 パーサーには知見72で確認した3つの既知の制限があったが、知見74で空のバックティック
-文字列` `` `・空の`{ }`配列リテラルの2つは解消した(`pad_dsl.line_parser`が
+文字列` `` `・空の`{ }`配列リテラルの2つは解消した(`truestep.pad.dsl.line_parser`が
 それぞれ空文字列`""`・空リスト`[]`として正しく解釈する——いずれも実機データが
 「空の場合のみ」確認済みで、非空の場合の表現は未確認のため対応しない)。
 `P'<base64>'`形式のDPAPI保護値は、知見112で`DpapiSensitiveLiteral`型として

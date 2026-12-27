@@ -1,8 +1,8 @@
-"""`Cmd.*`のcodegen。`pad_action_lib.cmd_actions`へ委譲する。
+"""`Cmd.*`のcodegen。`truestep_actions.cmd_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見72で実機キャプチャした
 `tests/fixtures/tier1_cmd_batch9.txt`から確認済み。`Session`変数は
-`pad_action_lib.cmd_actions.CmdSession`インスタンスを保持する想定で、
+`truestep_actions.cmd_actions.CmdSession`インスタンスを保持する想定で、
 `Open`以外のアクションはそのインスタンスのメソッド呼び出しに変換する
 (`cmd_actions`モジュール自体の再importは不要)。
 
@@ -21,7 +21,7 @@
 `OpenWithCodePage`(`ChangeCodePage: Boolean`/`Encoding: Encoding`という型付き列挙の
 組み合わせ)を新規結線した。`Encoding`は`Microsoft.Flow.RPA.Desktop.Robin.Shared.
 Runtime.Enums.Encoding`という専用の列挙型で、各メンバーの基底値がWindowsのコードページ
-番号そのもの(`utf_8=65001`等)——`pad_action_lib.cmd_actions.open_cmd_session()`の
+番号そのもの(`utf_8=65001`等)——`truestep_actions.cmd_actions.open_cmd_session()`の
 `_ENCODING_CODEPAGES`で列挙名→コードページ番号→Python`cp<N>`コーデック/`chcp <N>`
 コマンド引数への変換を行う。
 """

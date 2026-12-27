@@ -1,4 +1,4 @@
-"""`DateTime.*`のcodegen。`pad_action_lib.datetime_actions`へ委譲する。
+"""`DateTime.*`のcodegen。`truestep_actions.datetime_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見66で実機キャプチャした
 `tests/fixtures/tier1_datetime_folder_clipboard_batch2.txt`から確認済み。

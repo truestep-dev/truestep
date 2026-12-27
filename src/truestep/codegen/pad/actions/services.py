@@ -1,4 +1,4 @@
-"""`Services.Start`/`Stop`/`Pause`/`Resume`のcodegen。`pad_action_lib.services_actions`へ委譲する。
+"""`Services.Start`/`Stop`/`Pause`/`Resume`のcodegen。`truestep_actions.services_actions`へ委譲する。
 
 design/dsl_format_findings.md 知見187: `Microsoft.Flow.RPA.Desktop.Modules.
 Services.Actions.dll`に`[Action(Name = "Start"/"Stop"/"Pause"/"Resume")]`で

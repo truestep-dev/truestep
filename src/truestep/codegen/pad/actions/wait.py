@@ -67,7 +67,7 @@ def generate(node: WaitActionRecord, indent: int, ctx: CodegenContext) -> list[s
     timeout_desc = f"{render_value(node.timeout_seconds)}s" if node.timeout_seconds is not None else "none"
     if node.action_id in ("File.WaitForFile.Created", "File.WaitForFile.Deleted") and node.timeout_seconds is None:
         # design/dsl_format_findings.md 知見69(実機確認済み): `File.WaitForFile.Created`は
-        # `IfFile.Exists`と同じ存在チェック(`pad_action_lib.file_actions.if_file_exists()`)を
+        # `IfFile.Exists`と同じ存在チェック(`truestep_actions.file_actions.if_file_exists()`)を
         # 無期限ポーリングするだけ——pywinautoのセレクタは不要。
         # `File.WaitForFile.Deleted`は知見136(`ActionSelectorBase`一括列挙の監査で発見)で
         # 追加した兄弟セレクタ——`FileCreatedSelector`/`FileDeletedSelector`はいずれも

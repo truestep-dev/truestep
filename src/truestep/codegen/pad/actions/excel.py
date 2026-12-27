@@ -1,6 +1,6 @@
 """`Excel.*`のcodegen。
 
-`pad_action_lib.excel_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
+`truestep_actions.excel_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
 自身の検索結果`TreeItem`のUIA `AutomationId`を直接読んで「`Excel.ReadFromExcel`等の
 14アクションが存在する」ことまでは確認していたが、これはアクション**グループ**の
 AutomationIdであり、他の全モジュール(知見139以降のWeb/XML/Cmd/Text/Cryptography/
@@ -22,7 +22,7 @@ TODOフォールバックへ落ちていた**(知見155で発見・修正)。`Ad
 
 ライブExcel COM専用の機能(`LaunchInNewInstance=False`での既存プロセスアタッチ・
 `ReadMode`/`WriteMode`の`Selection`/`ActiveCell`等)は、知見155のセレクタ監査で
-各セレクタが固定する`Prop<>.ShouldBe()`値から判別し、`pad_action_lib.excel_actions`
+各セレクタが固定する`Prop<>.ShouldBe()`値から判別し、`truestep_actions.excel_actions`
 側のスコープ外(docs-local/pad_excel_findings.md)と一致する場合のみ`None`を返して
 TODOフォールバックへ委ねる。各セレクタが固定する列挙値(`ReadMode`/`WriteMode`/
 `SaveMode`/`CloseMode`/`FindWorksheetBy`/`LaunchExcelMode`等)は、でっち上げではなく

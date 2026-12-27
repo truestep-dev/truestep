@@ -15,9 +15,9 @@ design/dsl_format_findings.md 知見112(decompile+実機確認済み): `decrypt_
 (`win32crypt.CryptUnprotectData`)で復号する。PAD自身の`Microsoft.Flow.RPA.Desktop.Robin.Core.dll`
 内の`DPApi`クラス(`EntropyBytes`という固定20バイトのentropy定数+`DataProtectionScope`の
 `CurrentUser`スコープ)をリフレクションで直接読み取り、同じentropy・スコープで実際に復号できる
-ことを実機確認した——`pad_action_lib`層としては初めての「PAD内部の秘密情報を使って
+ことを実機確認した——`truestep_actions`層としては初めての「PAD内部の秘密情報を使って
 でっち上げではなく本物の復号を行う」実装。**ただし復号できるのはこの値を作成した
-Windowsユーザー自身のマシンでのみ**(DPAPI CurrentUserスコープの原理上)で、`pad2py`が
+Windowsユーザー自身のマシンでのみ**(DPAPI CurrentUserスコープの原理上)で、`truestep`が
 主眼とする「自分の既存フローを自分のマシンでPythonへ移行する」用途とは整合するが、
 他人のフローのエクスポートを無関係なマシンで変換する場合は実行時に例外になる
 (でっち上げではなく、DPAPIの正しい挙動)。entropy定数は本プロジェクトが調査時点で

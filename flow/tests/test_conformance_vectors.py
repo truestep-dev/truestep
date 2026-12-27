@@ -1,4 +1,4 @@
-"""Golden vectors: schema validity, replay against pad_action_lib, and no drift."""
+"""Golden vectors: schema validity, replay against truestep_actions, and no drift."""
 from __future__ import annotations
 
 import copy
