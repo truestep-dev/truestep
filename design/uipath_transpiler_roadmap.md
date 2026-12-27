@@ -7,6 +7,7 @@
 | `uipath_dsl`・`uipath_expr`・`uipath_selector` | `src/truestep/uipath/` 配下の `dsl`・`expr`・`selector` |
 | `uipath_codegen` | `src/truestep/codegen/uipath` |
 | `uipath_codegen_coverage.py` | `src/truestep/codegen/uipath_coverage.py` |
+| `pad_dsl`・`pad_expr`・`pad_codegen`・`pad_action_lib`・`codegen_coverage.py` | [common_rpa_framework_roadmap.md](common_rpa_framework_roadmap.md) 冒頭の対応を参照 |
 
 本ドキュメントは「研究フェーズ(知見1〜36の実機確認)」から「実装フェーズ」へ
 移行するための全体像を整理したもの。[design/uipath_xaml_findings.md](uipath_xaml_findings.md)・
@@ -136,8 +137,8 @@ PAD側の`codegen_coverage.py`のようなカバレッジ計測ツールを作�
 `# TODO`を出す(`pad_codegen`・`raw_fallback.py`と同じ正直さの方針)。
 
 **カバレッジ計測ツール: 完了(2026-11-05、知見70)**。
-`src/truestep/codegen/uipath_coverage.py`（truestep をインストールした環境で
-`python3 -m truestep.codegen.uipath_coverage` を実行）が実機確認済みXAMLフィクスチャ
+`src/truestep/codegen/uipath_coverage.py`（リポジトリの作業ツリーで
+`uv run python3 -m truestep.codegen.uipath_coverage` を実行）が実機確認済みXAMLフィクスチャ
 (`Main.xaml`/`Sub1.xaml`)を対象に測定し、現状**72%(21/29分岐点)**。
 残り8件のうち3件(`DoWhileNode`無条件・`InvokeWorkflowFileNode`単体呼び
 出し・Libraryの`UnknownActivityNode`)は仕様通り、残る5件

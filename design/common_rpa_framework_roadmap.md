@@ -11,7 +11,7 @@ truestep（truestep-dev/truestep）の変換処理は次の2系統に分かれ�
 
 生成された Python コードは `pywinauto` と `truestep_actions`（`packages/truestep-actions`）を直接使う。`packages/truestep-pywinauto` はフローの IR（`truestep.flow`）を実行する runner と、UI 操作の MCP サーバーを提供する。
 
-過去の記録では移行前の名前を残した。`dump_daemon/` 配下の `pad_dsl`・`uipath_dsl`、`pad_codegen`・`uipath_codegen` は上表の各 DSL とコード生成の場所に読み替える。`rpa_ir` は `src/truestep/pad/rpa_ir`、`codegen_coverage.py` は `src/truestep/codegen/pad_coverage.py` に移った。
+過去の記録には移行前の名前が残るもの（一部は新しい名前に直したもの）がある。`dump_daemon/` 配下の `pad_dsl`・`uipath_dsl`、`pad_codegen`・`uipath_codegen` は上表の各 DSL とコード生成の場所に読み替える。`rpa_ir` は `src/truestep/pad/rpa_ir`、`codegen_coverage.py` は `src/truestep/codegen/pad_coverage.py` に移った。
 
 両者は設計思想(FCIS的なcore分割、「でっち上げない」方針、knowledge.mdへの実機確認ログ蓄積)を**独立に収束させて同じ結論に達した**——つまりこの設計思想自体はツール依存ではなく本質的に汎用であることが、2回の独立実装によって実証されている。しかし現状、この汎用性は**各トラックが同じパターンを別々に再実装している**という形でしか表れておらず、共有されたコード・共有された規約として結晶化していない。
 
