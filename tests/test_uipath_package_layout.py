@@ -464,6 +464,21 @@ def test_package_layout_keeps_the_while_when_a_variable_hides_a_type_name(tmp_pa
     _run_package_count(project, tmp_path / "out")
 
 
+def test_package_layout_runs_a_flowchart_nested_in_the_root_sequence(tmp_path):
+    """入れ子の Flowchart(レビュー): 根の Sequence の中でも while のまま回り、Out 引数を返す。"""
+    project = _flowchart_project(tmp_path / "Flow")
+    xaml = project / "Main.xaml"
+    text = xaml.read_text(encoding="utf-8")
+    xaml.write_text(
+        text.replace("</x:Members><Flowchart>", "</x:Members><Sequence><Flowchart>")
+        .replace("</Flowchart></Activity>", "</Flowchart></Sequence></Activity>"),
+        encoding="utf-8",
+    )
+    main = generate_project_package(project, "pkg")["pkg/Main.py"]
+    assert "_flow == 1" in main and 'return {"out_count": ' in main
+    _run_package_count(project, tmp_path / "out")
+
+
 def _run_package_count(project, out):
     write_project_package(project, out, "pkg")
     run = subprocess.run([sys.executable, "-m", "pkg"], capture_output=True, text=True, timeout=60, cwd=out)

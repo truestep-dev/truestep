@@ -4799,7 +4799,7 @@ def _resolve_flow_target(
     子要素形、プロパティ要素+ネストした本体定義形)のいずれにも対応する。
     本体定義形の場合、中身は(`_flow_prescan_names`で登録済みの)
     プレースホルダを返すだけで、実際の内容埋めは`_parse_flowchart`の
-    ブランケット2パス目(`iter()`)がその要素を独立に処理する時に行う
+    2パス目(`_flow_prescan_names`が返した要素の列)がその要素を独立に処理する時に行う
     ——ここで再帰的にパースすると同じノードを2回処理してしまう。"""
     ref_name = _flow_attr_reference(elem, prop_name)
     if ref_name is not None:
