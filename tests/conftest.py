@@ -56,15 +56,18 @@ def notepad_window():
 
     window = Desktop(backend="uia").window(handle=raw_window.handle)
 
-    # 内部コントロールツリーが構築され切るまで、子要素数が増え続けていないことを
-    # 確認してから返す(最大5秒)。
+    # 内部コントロールツリーが構築され切るまで待つ(最大10秒)。子要素数が一時的に止まっても、
+    # ステータスバーだけで本文の欄がまだ無いことがある(2026-12-27 の CI で 2 回続けて起きた)ので、
+    # 本文の欄(Edit/Document)が現れ、そのうえで子要素数が増えなくなるまで待つ。
     previous_count = -1
-    for _ in range(25):
+    for _ in range(50):
         try:
-            current_count = len(window.descendants())
+            descendants = window.descendants()
+            current_count = len(descendants)
+            has_text_area = any(d.element_info.control_type in ("Edit", "Document") for d in descendants)
         except Exception:
-            current_count = previous_count
-        if current_count == previous_count and current_count > 1:
+            current_count, has_text_area = previous_count, False
+        if has_text_area and current_count == previous_count:
             break
         previous_count = current_count
         time.sleep(0.2)
