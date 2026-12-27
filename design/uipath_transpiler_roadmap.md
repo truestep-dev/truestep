@@ -93,7 +93,7 @@ PAD側は段階的にTier1→Tier2→Tier3とアクション範囲を広げた�
 
 ## Phase 2: ランタイム方針の確認
 
-[[pad2py_runtime_direction]](メモ)の「generator関数+replayジャーナル」
+メモ`pad2py_runtime_direction`の「generator関数+replayジャーナル」
 方針をUiPath側にも適用できるか検討する。制御フロー構造(Sequence/If/
 ForEach/TryCatch/Switch/Parallel/While/DoWhile)は、知見5・6・9・11・14・
 18〜21で確認済みの通りPADの`BlockNode`/`ConditionalNode`と同形のIRに
@@ -442,7 +442,7 @@ VB式の変換規則は非常に手厚く検証済み(UiPath関連テスト271�
 ### D. 意図的に残した既知の限界(現状では「完成」の障害にしない)
 
 でっち上げを避けるため安全側に`# TODO`/`# WARNING`へ倒した設計判断で、
-実データでの需要が出るまで対応を見送ってよいもの:
+実データでの需要が出るまで対応を見送った項目。対応済みのものには日付を付けた。
 - セレクタ属性は`cls`/`title`/`automationid`/`name`の4つのみ対応
   (`role`は実機で`KeyError`を確認したため意図的に未対応、知見38)
 - 配列/コレクション/`DataTable`行アクセス`識別子(引数)`構文の言語レベルの
@@ -450,10 +450,10 @@ VB式の変換規則は非常に手厚く検証済み(UiPath関連テスト271�
 - `Append Line`/`Read Text File`の相対パス解決基準(知見82、公式情報が
   相互に矛盾し確定できない)
 - 文字列補間の書式指定子・フィールド幅(知見65)、`&B`2進リテラル文字列
-- `ui:Click`の`AlterIfDisabled`/`CursorMotionType`/`DelayBefore`/
+- `ui:Click`の`AlterIfDisabled`/`CursorMotionType`/
   `DelayMS`/`SendWindowMessages`/`SimulateClick`(知見73)
-- ワークフロー引数`Out`/`InOutArgument`の実際の値書き戻し(`return`への
-  変換、知見78・87で警告のみ実装、変換自体は見送り)
+- 【済、2026-11-05、知見106】`ui:Click` の `DelayBefore` はミリ秒を秒に換算し、クリック前に `time.sleep()` で待機する。
+- 【済、2026-12-20、知見341・342】`Invoke Workflow File` は呼び出し先が正常終了したときだけ、`OutArgument`・`InOutArgument` の値を呼び出し元の変数に書き戻す。
 
 ### 優先順位の提案【2026-11-05更新、A・B完了】
 

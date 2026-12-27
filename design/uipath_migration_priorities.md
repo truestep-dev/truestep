@@ -1,5 +1,9 @@
 # UiPath→Python移行: 調査・リバースエンジニアリング項目の優先順位と進捗
 
+最終更新：2026-12-27
+
+現在の移行の進み具合は [design/uipath_todo_metric.md](uipath_todo_metric.md) の指標で測る。
+
 PADで使った手法(実機キャプチャ+pytest検証+知見ドキュメント化)を踏まえて整理した、
 UiPath→Python化に向けた調査項目の一覧。実データによる検証状況は
 [design/uipath_xaml_findings.md](uipath_xaml_findings.md)の知見1〜11を参照。
@@ -25,7 +29,7 @@ Studioが吐く暗黙のデフォルト値を確認する程度)」で済む—�
 | 2 | VB.NET式 → Python式の変換ルール | **完了**: [design/uipath_vb_expression_mapping.md](uipath_vb_expression_mapping.md)に変換表を整理。`<Literal>`要素/生テキスト/`[...]`角括弧式の使い分けは知見13で実機確定(`x:TypeArguments`が`x:Object`かどうかが本質)。主要演算子9種(知見32)・`IsNot`/`Nothing`/三項`If`/`CInt`/`CDbl`/`CBool`/`IsNothing`/文字列補間`$"..."`/`String.IsNullOrEmpty`/クォートエスケープ`""`(知見36)を実機コンパイル確認済み。`And`/`Or`非短絡評価の安全な変換アルゴリズムも2026-11-05に設計・Python実挙動で検証し確定(`&`/`\|`ビット演算子への変換、両オペランドを必ず括弧で囲む)。残る個別API挙動差(`String.IsNullOrWhiteSpace`との区別等)はコード化時に都度確認で足りる |
 | 3 | Variables/Argumentsの正式宣言のXAML形 | **完了**: Variablesは知見8(`<Container.Variables>`配下、`Variable.Default`は`<Literal>`要素)、Argumentsは知見12(ファイル先頭の`<x:Members><x:Property Name="..." Type="InArgument(x:String)" /></x:Members>`) |
 | 4 | project.jsonの全体スキーマ(Process/Library/Test、`targetFramework`) | **Process/Library完了**(知見1・知見25)。LibraryはProcessと4点の構造差分(`main`の既定ファイル名、`dependencies`バージョン記法の角括弧有無、`designOptions.outputType`、`entryPoints`キーの有無)を確定。`targetFramework`は**知見30でPortable側の実例を確認完了**(`"Legacy"`=知見28/`.NETFramework4.6.1`、`"Portable"`=知見30/UI表記「Cross-platform」、`System.Private.CoreLib`名前空間を使用)。Studio UI自体に切替箇所が無いのは変わらず(REFrameworkテンプレート等、テンプレート側が指定する形でのみ実例を確認できた)。Testプロジェクトのみ未着手 |
-| 5 | 捕獲用ツールの内製化(pywinauto操作のスクリプト化) | **着手**: 繰り返し使った操作パターンを[dump_daemon/uipath_ui_helpers.py](../dump_daemon/uipath_ui_helpers.py)に関数として切り出した(`pad_ui_helpers.py`のUiPath版)。`pad_dsl_parser.py`/`codegen_coverage.py`に相当する本格的なキャプチャ自動化ツール(アクティビティ名を渡すだけで単独ワークフロー生成→XAML差分取得)はまだ無い |
+| 5 | 捕獲用ツールの内製化(pywinauto操作のスクリプト化) | **着手**: 繰り返し使った操作パターンを[packages/truestep-actions/src/truestep_actions/uipath_ui_helpers.py](../packages/truestep-actions/src/truestep_actions/uipath_ui_helpers.py)に関数として切り出した(同じディレクトリの`pad_ui_helpers.py`のUiPath版)。`src/truestep/pad/dsl/`/`src/truestep/codegen/pad_coverage.py`に相当する本格的なキャプチャ自動化ツール(アクティビティ名を渡すだけで単独ワークフロー生成→XAML差分取得)はまだ無い |
 
 ## P1: 実務フローのカバレッジに必須
 
@@ -72,23 +76,23 @@ Studioが吐く暗黙のデフォルト値を確認する程度)」で済む—�
 1. **(完了)** `And`/`Or`変換アルゴリズム設計。`&`/`|`ビット演算子への
    変換、両オペランド括弧必須、をPython実挙動で検証し確定
    (design/uipath_vb_expression_mapping.md参照)
-2. **(完了)** Phase 2〜3: `dump_daemon/uipath_dsl/`パッケージを新設し、
+2. **(完了)** Phase 2〜3: `src/truestep/uipath/dsl/`パッケージを新設し、
    Tier1アクティビティ一式に対応するXAMLツリーウォーカーを実装
    (`tests/test_uipath_dsl.py`、19件全通過)
-3. **(完了)** Phase 3: `dump_daemon/uipath_expr/`でVB.NET式パーサーを実装
+3. **(完了)** Phase 3: `src/truestep/uipath/expr/`でVB.NET式パーサーを実装
    (`tests/test_uipath_expr.py`、14件全通過、知見32・36の実機確認済み式を
-   全網羅)。`uipath_dsl`とは意図的に疎結合のまま(IR事前埋め込みはせず)
-4. **(完了)** Phase 4: `dump_daemon/uipath_codegen/`でIR→Pythonのコード生成
+   全網羅)。`src/truestep/uipath/dsl`とは意図的に疎結合のまま(IR事前埋め込みはせず)
+4. **(完了)** Phase 4: `src/truestep/codegen/uipath/`でIR→Pythonのコード生成
    を実装(`tests/test_uipath_codegen.py`、16件全通過)。制御フロー一式・
    単純な入出力系・Click(セレクタ解決込み)は実コード生成、複数ファイル
-   結線等が未解決の活動は`# TODO`へ正直に倒す。実装過程で`uipath_expr`の
+   結線等が未解決の活動は`# TODO`へ正直に倒す。実装過程で`src/truestep/uipath/expr`の
    配列リテラル`{a,b,c}`未対応(知見5で確認済みだが実装漏れ)を発見・追加した
-5. **(完了)** `dump_daemon/uipath_selector/`でClassic Selectorの
+5. **(完了)** `src/truestep/uipath/selector/`でClassic Selectorの
    pywinautoマッピングを実装(`tests/test_uipath_selector.py`、5件全通過)。
    知見37の未検証点(属性名対応・role値の語彙一致)を踏まえ、生成コードには
    常に`# WARNING`を付す
 6. **(完了)** Phase 6: 複数ファイル結線。`generate_project_python()`を
-   `dump_daemon/uipath_codegen/`に追加し、`Invoke Workflow File`で
+   `src/truestep/codegen/uipath/`に追加し、`Invoke Workflow File`で
    参照されるサブワークフローを実際にBFSで解決、Python関数呼び出しへ
    変換(`tests/test_uipath_codegen.py`に5件追加)。詳細は
    design/uipath_transpiler_roadmap.mdのPhase 6節参照
@@ -98,7 +102,7 @@ Studioが吐く暗黙のデフォルト値を確認する程度)」で済む—�
    `tests/test_uipath_codegen.py`に3件追加、全606件通過。詳細は
    design/uipath_transpiler_roadmap.mdのPhase 5節参照
 8. **(完了、2026-11-05)** セレクタマッピングの実機検証(VM使用)。
-   pad2py-pad-host VMの実Notepadで`uipath_selector`の生成チェーンを実際に
+   pad2py-pad-host VMの実Notepadで`src/truestep/uipath/selector`の生成チェーンを実際に
    実行し、`cls`→`class_name`・`name`→`title`は正しいと確認、
    `role`→`control_type`は実機`KeyError`を起こすと判明したため削除
    (知見38)。`tests/test_uipath_selector.py`を更新、全607件通過。

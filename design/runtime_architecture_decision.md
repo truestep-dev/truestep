@@ -1,6 +1,8 @@
 # ランタイム設計: generator関数+リプレイジャーナル方式への移行判断
 
-`design/pad_todo.md` C節の項目。現状の`pad_codegen`が生成するPythonコードの**出力形状そのもの**を
+> 状態：置き換え済み。後継は [design/adr-fcis-runtime.md](adr-fcis-runtime.md)（逐次 DSL と再生可能な UI ランタイム）。本書は判断の経緯として残す。
+
+`design/pad_todo.md` C節の項目。現状の`src/truestep/codegen/pad`が生成するPythonコードの**出力形状そのもの**を
 変えるかどうかの判断と、変えるとしたらいつ・どう移行するかを整理する。**本ドキュメントは判断・設計の
 記録であり、実装そのものはまだ行っていない**(Tier1/2の116アクション全体の結線をやり直す規模の
 変更になるため、着手前にユーザーの合意を得る)。
@@ -12,18 +14,18 @@
 
 - **リプレイ/レジューム**: 各`yield`地点で`(step_index, ローカル変数スナップショット)`を
   追記専用ジャーナルに記録する。レジューム時はgeneratorに再入し、`.send()`で完了済みステップを
-  早送りする。既存の`trace_compare.py`(複数トレース比較)の自然な拡張になる。
+  早送りする。既存の`tools/capture/trace_compare.py`(複数トレース比較)の自然な拡張になる。
 - **実行中のREPL的な状態確認**: 各`yield`地点がすでに自然な一時停止点なので、そこで
   `code.interact(local=gen.gi_frame.f_locals)`的なことをすればよく、専用のデバッガ/状態機械エンジンを
   新規に作る必要が無い。
 - **明示的に却下した案**: 任意のPython制御フロー(ループ・早期脱出・ネストした条件分岐)を汎用的に
   扱うAST→状態機械コンパイラ(CPS変換)。これは研究レベルの難問(generator/asyncが言語レベルで
-  既にやっていることを再発明するだけ)であり、`pad_codegen`は自分でブロック木IRを構築・制御できる
+  既にやっていることを再発明するだけ)であり、`src/truestep/codegen/pad`は自分でブロック木IRを構築・制御できる
   立場にあるため不要。
 
 ## 現状のcodegenの出力形状(移行対象)
 
-`dump_daemon/pad_codegen/__init__.py`の`generate_python()`は、`pad_dsl.build_block_tree()`が
+`src/truestep/codegen/pad/__init__.py`の`generate_python()`は、`truestep.pad.dsl.build_block_tree()`が
 組み立てたブロック木(`BlockNode`/`ConditionalNode`/`SwitchNode`/`GuardedNode`等の`Node`列)を
 `_generate_block_body(nodes, indent, ctx)`で再帰的に歩き、各ノードを**フラットな文字列の行リスト**
 に変換してから`"\n".join(...)`で1本のスクリプト文字列にする、という設計(素朴な再帰下降コード
