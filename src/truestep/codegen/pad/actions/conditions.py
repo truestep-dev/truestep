@@ -24,7 +24,7 @@ _IF_WINDOW_CONTAINS_ELEMENT_MODES = {
 
 # design/dsl_format_findings.md 知見68/69(実機確認済み): `File.IfFile.Exists`/
 # `Folder.IfFolderExists.Exists`はUI要素セレクタを一切使わない単純な存在チェックで、
-# `pad_action_lib`の対応する関数呼び出し1つに素直に変換できる(`IfImage`/
+# `truestep_actions`の対応する関数呼び出し1つに素直に変換できる(`IfImage`/
 # `IfWindowContains`のような複数の設定可能なサブモードが無い)。
 # `File.IfFile.DoesNotExist`/`Folder.IfFolderExists.DoesNotExist`は知見136・137
 # (`ActionSelectorBase`一括列挙の監査で発見)で追加した兄弟セレクタ——`Exists`の単純な

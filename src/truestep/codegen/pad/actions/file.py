@@ -1,12 +1,12 @@
 """`File.*`(単一ファイル操作)のcodegen。
 
-`pad_action_lib.file_actions`へ委譲する。パラメータ名は design/
+`truestep_actions.file_actions`へ委譲する。パラメータ名は design/
 dsl_format_findings.md 知見69で実機キャプチャした`tests/fixtures/
 tier1_file_batch6.txt`・知見70の`tier1_crypto_database_batch7.txt`から確認済み。
 
 `Files`パラメータ(Copy/Move/RenameFiles)は実機で単一パスのサンプル値しか
 確認できておらず、複数ファイル(リスト変数)を渡すケースの実際の型は未確認
-——`pad_action_lib.file_actions`側の関数は`list[str]`を要求するため、生成コードは
+——`truestep_actions.file_actions`側の関数は`list[str]`を要求するため、生成コードは
 実行時に`isinstance`で単一文字列/リストどちらでも動くよう正規化する(でっち上げた
 一方だけの型を仮定しない)。
 
@@ -24,7 +24,7 @@ tier1_file_batch6.txt`・知見70の`tier1_crypto_database_batch7.txt`から確�
 `ReadCSVWithFixedColumnWidths`は知見132で`CSVUtilities.TryParseColumnWidths()`の
 VM上の直接呼び出しにより`FixedColumnWidths`文字列の正確な構文・固定長パースの
 全エッジケース(行が短いとエラー・長いと余りを無視・ヘッダー行も同じ幅で切り出し)を
-確認し、`pad_action_lib.datatable.datatable_from_fixed_width_csv()`へ結線した。
+確認し、`truestep_actions.datatable.datatable_from_fixed_width_csv()`へ結線した。
 """
 from __future__ import annotations
 

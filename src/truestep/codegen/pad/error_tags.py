@@ -4,7 +4,7 @@
 design/dsl_format_findings.md 知見36で確認済みの通り、PADの名前付きエラーケースは
 .NET/Pythonの例外**型**への対応表ではなく、アクションクラスごとに固定された文字列
 タグそのもの。`truestep_actions`の各モジュールはこのタグ名と同じクラス名で
-`PadActionError`を継承した例外を定義している(`pad_action_lib/errors.py`参照)ため、
+`PadActionError`を継承した例外を定義している(`truestep_actions/errors.py`参照)ため、
 `ON ERROR <TagName>`のタグ名がこのクラス名のいずれかと一致する場合に限り、安全に
 `except`節の型として使える。
 
@@ -179,7 +179,7 @@ KNOWN_ERROR_TAG_REFS: dict[str, tuple[str, ...]] = {
 def resolve_error_tag(tag_name: str) -> tuple[str, ...] | None:
     """`ON ERROR <tag_name>`の`except`節に使う型参照(複数あればタプル全部)。未知なら`None`。
 
-    参照は`"{pad_action_libのモジュール短縮名}.{クラス名}"`の形の文字列(例:
+    参照は`"{truestep_actionsのモジュール短縮名}.{クラス名}"`の形の文字列(例:
     `"file_actions.CopyFileError"`)——生成コード側で`from truestep_actions import
     file_actions`済みの前提でそのまま埋め込める。既存の`generate_python()`の自動import検出
     (`f"{module_name}." in line`)がこの形をそのまま検出するため、追加のimport機構は不要。

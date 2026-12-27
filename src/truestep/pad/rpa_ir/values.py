@@ -1,19 +1,19 @@
 """複数のRPAツールが共有する「DSL上の値」の表現(`rpa_ir`の核、FCISのFunctional Core)。
 
 このモジュールは純粋なデータ構造のみを持ち、いかなるパース処理にも依存しない。
-元は`pad_dsl.types`に`VarRef`/`RawExpr`/`EnumRef`として個別に定義されていたが、
+元は`truestep.pad.dsl.types`に`VarRef`/`RawExpr`/`EnumRef`として個別に定義されていたが、
 design/common_rpa_framework_roadmap.md 層1の方針に基づきここへ集約した
-(`pad_dsl.types`は後方互換のため同名で再公開している——`from __future__ import
+(`truestep.pad.dsl.types`は後方互換のため同名で再公開している——`from __future__ import
 annotations`環境なので型チェック上も問題は無い)。
 
 `Literal`は元々PAD側には存在しなかった型——PADは`VarRef`/`RawExpr`/`EnumRef`で
 ラップされていない値を素のPython `str`/`int`/`float`/`bool`としてそのまま表現でき、
-`Literal`相当のラッパーが無くても曖昧さが生じない(`pad_dsl.line_parser`がトークンの
+`Literal`相当のラッパーが無くても曖昧さが生じない(`truestep.pad.dsl.line_parser`がトークンの
 見た目だけで`VarRef`/`EnumRef`/素のリテラルを判別できる)。一方UiPathの
-`uipath_dsl.VbExpr`/`Literal`はいずれもPython上`str`型のテキストを保持するため、
+`truestep.uipath.dsl.VbExpr`/`Literal`はいずれもPython上`str`型のテキストを保持するため、
 「これは角括弧式(`VbExpr`)か、それとも角括弧で囲まれていない生のリテラルテキストか」を
 型で区別する必要がある——`Literal`はその区別のための最小限のラッパー。両ツールの
-将来の統合(`uipath_dsl.types`の移行、Phase 2で意図的に見送り中)に備えてここに置くが、
+将来の統合(`truestep.uipath.dsl.types`の移行、Phase 2で意図的に見送り中)に備えてここに置くが、
 PAD側は現状このまま`Literal`を使わなくてよい(素のPython値で表現を続ける)。
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ class RawExpr:
     現れる場合の安全なTODOフォールバックに使われる。
 
     UiPath側: `[...]`角括弧で囲まれたVB.NET式テキスト(design/uipath_xaml_findings.md
-    知見2・13、旧`uipath_dsl.VbExpr`に相当)。角括弧を除いた中身の生テキストを保持する
+    知見2・13、旧`truestep.uipath.dsl.VbExpr`に相当)。角括弧を除いた中身の生テキストを保持する
     ——VB.NET式パーサー自体(`uipath_expr`)は別モジュールの範囲で、ここでは文字列の
     まま持ち越す。
 

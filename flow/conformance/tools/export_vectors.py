@@ -1,4 +1,4 @@
-"""Export golden vectors from the pad_action_lib reference implementation.
+"""Export golden vectors from the truestep_actions reference implementation.
 
 Usage (from flow/):  uv run python conformance/tools/export_vectors.py [--check] [--reconfirm <id>]... [--reconfirmed-at <commit>]
 

@@ -1,9 +1,9 @@
-"""`XML.*`のcodegen。`pad_action_lib.xml_actions`へ委譲する。
+"""`XML.*`のcodegen。`truestep_actions.xml_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見71で実機キャプチャした
 `tests/fixtures/tier1_web_xml_batch8.txt`から確認済み。
 
-`pad_action_lib.xml_actions`の各setter/mutator系関数(`set_xml_element_value()`等)
+`truestep_actions.xml_actions`の各setter/mutator系関数(`set_xml_element_value()`等)
 は新しいXML文字列を**返す**(文字列はイミュータブルなため)。一方、実機DSLでは
 これらのアクションに`=>`出力変数が付かず、`Document`に渡した変数自体が書き換わる
 ——そのため生成コードは戻り値を`Document`に渡したのと同じ変数名へ再代入する

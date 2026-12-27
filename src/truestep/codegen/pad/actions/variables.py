@@ -1,6 +1,6 @@
 """`Variables.*`(数値・リスト・DataTable・JSON)のcodegen。
 
-`pad_action_lib.variables_actions`へ委譲する。パラメータ名は design/
+`truestep_actions.variables_actions`へ委譲する。パラメータ名は design/
 dsl_format_findings.md 知見66で実機キャプチャした`tests/fixtures/
 tier1_variables_list_datatable_batch3.txt`・`tier1_text_variables_batch1.txt`・
 `tier1_text_variables_batch4.txt`から確認済み。
@@ -225,7 +225,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
 
     if action_id == "Variables.GenerateRandomNumber.ListOfRandomNumbers":
         # design/dsl_format_findings.md 知見122(decompile確認済み): `GenerateRandomNumber`の
-        # 兄弟セレクタ(`GenerateMultipleNumbers: True`固定)。`pad_action_lib.variables_actions.
+        # 兄弟セレクタ(`GenerateMultipleNumbers: True`固定)。`truestep_actions.variables_actions.
         # generate_random_number()`は元から`count`/`allow_duplicates`引数を持ち複数生成に
         # 対応済みだったため、結線を追加するだけで済む(新規実装は不要)。
         minimum = safe_render(p.get("MinimumValue"))

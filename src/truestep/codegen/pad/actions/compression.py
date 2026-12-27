@@ -1,4 +1,4 @@
-"""`Compression.*`のcodegen。`pad_action_lib.compression_actions`へ委譲する。
+"""`Compression.*`のcodegen。`truestep_actions.compression_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見66/知見71で実機キャプチャした
 `tests/fixtures/tier1_datetime_folder_clipboard_batch2.txt`・

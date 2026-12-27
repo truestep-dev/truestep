@@ -1,6 +1,6 @@
 """フラットな`indent`付き`Record`列から、ブロック木(`Node`)を組み立てる。
 
-`pad_dsl.types`の型定義のみに依存する(エスケープ処理・行単位パースのいずれにも
+`truestep.pad.dsl.types`の型定義のみに依存する(エスケープ処理・行単位パースのいずれにも
 依存しない、疎結合な純粋関数)。
 """
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""`Cryptography.*`のcodegen。`pad_action_lib.cryptography_actions`へ委譲する。
+"""`Cryptography.*`のcodegen。`truestep_actions.cryptography_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見70で実機キャプチャした
 `tests/fixtures/tier1_crypto_database_batch7.txt`から確認済み。
@@ -10,7 +10,7 @@
 である場合の結線を用意し、知見112で`P'<base64>'`自体も`DpapiSensitiveLiteral`型経由で
 `cryptography_actions.decrypt_dpapi_sensitive_value()`へ結線されるようになった
 (元の値を作成したWindowsユーザー自身が生成スクリプトを実行する場合のみ実際に
-復号できる)。`pad_action_lib.cryptography_actions`(AES-CBC・HMAC実装、decompile調査で
+復号できる)。`truestep_actions.cryptography_actions`(AES-CBC・HMAC実装、decompile調査で
 確認済みの弱い既定動作も忠実に再現)へそのまま委譲するだけで、でっち上げは発生しない。
 
 知見139・143(`ActionSelectorBase`一括列挙監査をCryptography.Actions.dllに適用、VM上で

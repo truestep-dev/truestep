@@ -1,7 +1,7 @@
-"""UiPath `.xaml`(WFアクティビティ木のXML)を`uipath_dsl.types`のIRへ変換する
+"""UiPath `.xaml`(WFアクティビティ木のXML)を`truestep.uipath.dsl.types`のIRへ変換する
 ツリーウォーカー。
 
-`pad_dsl`のような「テキスト→トークン列→indentベースでブロック木」という
+`truestep.pad.dsl`のような「テキスト→トークン列→indentベースでブロック木」という
 2段階パースは不要——XMLなので`lxml`で直接パースし、XML要素の親子関係を
 そのままIRの親子関係に写す1段階変換になっている
 (`src/truestep/uipath/dsl/types.py`のモジュールdocstring参照)。
@@ -5032,7 +5032,7 @@ _DISPATCH = {
 
 
 def parse_activity(elem: etree._Element) -> Node:
-    """1つのアクティビティ要素を`uipath_dsl.types.Node`へ変換する。
+    """1つのアクティビティ要素を`truestep.uipath.dsl.types.Node`へ変換する。
 
     注意: `sap2010:WorkflowViewState.IdRef`属性の値(例: `"ForEach`1_1"`,
     `"Switch`1_1"`)にはWF標準のジェネリック型引数個数を表す`` `1``が付くが、

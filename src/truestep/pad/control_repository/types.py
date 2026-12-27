@@ -1,7 +1,7 @@
 """UI要素リポジトリJSON(`# [ControlRepository][PowerAutomateDesktop]`節)の値の型。
 
-PADクリップボードDSLのテキスト構文(`pad_dsl`)とは完全に独立したJSONフォーマットの
-データ構造(知見44で実機確認済み)。`pad_dsl`側はこのJSON節をテキストから切り離すだけで
+PADクリップボードDSLのテキスト構文(`truestep.pad.dsl`)とは完全に独立したJSONフォーマットの
+データ構造(知見44で実機確認済み)。`truestep.pad.dsl`側はこのJSON節をテキストから切り離すだけで
 中身は一切パースしない(両coreの結合点は`_CONTROL_REPOSITORY_MARKER`という区切り文字列
 定数のみ)。
 """

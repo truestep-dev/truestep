@@ -1,6 +1,6 @@
-"""DSLテキストの行(`pad_dsl.tokens`でプレースホルダ化済み)1行分を`Record`へ変換する。
+"""DSLテキストの行(`truestep.pad.dsl.tokens`でプレースホルダ化済み)1行分を`Record`へ変換する。
 
-`pad_dsl.tokens`(エスケープ解除)と`pad_dsl.types`(構築先の値・Record型)にのみ依存する。
+`truestep.pad.dsl.tokens`(エスケープ解除)と`truestep.pad.dsl.types`(構築先の値・Record型)にのみ依存する。
 複合式の構文木化は`pad_expr`core(Lark文法)に委譲するが、`pad_expr`側が本モジュールの
 `_resolve_value`/`_stringify_resolved_expr_token`を参照する向きの依存があるため、循環を
 避けて呼び出し時に遅延importする(`_render_raw_expr`参照)。
@@ -230,7 +230,7 @@ def _restore_strings(line: str, placeholders: dict[str, str | tuple[str, ...]]) 
 
 
 def _render_raw_expr(tokens: list[str], placeholders: dict[str, str | tuple[str, ...]]) -> RawExpr:
-    # pad_exprコアがpad_dsl.line_parser側のヘルパー(_resolve_value等)を参照する向きの
+    # pad_exprコアがtruestep.pad.dsl.line_parser側のヘルパー(_resolve_value等)を参照する向きの
     # 依存があるため、モジュール読み込み順の循環を避けて呼び出し時に遅延importする。
     from truestep.pad.expr import parse_expr
 

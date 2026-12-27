@@ -1,4 +1,4 @@
-"""`uipath_dsl.types.Expr`(`VbExpr`/`Literal`/`None`)をPython式のソース文字列へ
+"""`truestep.uipath.dsl.types.Expr`(`VbExpr`/`Literal`/`None`)をPython式のソース文字列へ
 変換する。`pad_codegen.render`と同じ関心事の切り出し(値・条件式の文字列化、
 副作用無し)。
 
@@ -2308,7 +2308,7 @@ def render_expr(expr: Expr) -> str:
     """`Expr`(`VbExpr`/`Literal`/`None`)をPython式のソース文字列に変換する。
 
     `VbExpr`は`uipath_expr.parse_vb_expr()`でその場で構文解析する
-    (`uipath_dsl`とは意図的に疎結合——design/uipath_transpiler_roadmap.md
+    (`truestep.uipath.dsl`とは意図的に疎結合——design/uipath_transpiler_roadmap.md
     Phase 3の「次にやること」参照)。構文解析自体が失敗した場合、または
     構文解析には成功したがこの関数がまだ対応していない構文(文字列補間の
     中身・未対応の関数呼び出し等)だった場合は、いずれも`NotImplementedError`

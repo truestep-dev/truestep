@@ -1,6 +1,6 @@
 """`PowerPoint.*`のcodegen。
 
-`pad_action_lib.powerpoint_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
+`truestep_actions.powerpoint_actions`へ委譲する。知見80では、action_id文字列はPADデザイナー
 自身の検索結果`TreeItem`のUIA `AutomationId`で「アクションが存在する」ことまでは
 確認していたが、これはアクション**グループ**のAutomationIdであり、知見155-157
 (Excel/PDF/Word)と同じ`ActionSelectorBase`一括列挙監査を知見158でPowerPointにも
@@ -18,7 +18,7 @@ PAD側では不透明な参照だがPythonコード生成の観点では他の�
 `MovePowerPointSlide`の`SourceInstance`/`DestinationInstance`も同様。
 
 ライブPowerPoint COM専用の機能(`AttachToRunningPowerPoint`・クロスプレゼンテーションの
-コピー&ペースト/移動・レガシー形式への変換保存)は`pad_action_lib.powerpoint_actions`側で
+コピー&ペースト/移動・レガシー形式への変換保存)は`truestep_actions.powerpoint_actions`側で
 最初からスコープ外(docs-local/pad_powerpoint_findings.md)——クロスプレゼンテーション移動は
 Python側が実行時に`NotImplementedError`を投げる(`SourceInstance`/`DestinationInstance`は
 常に変数参照でコード生成時点では判定できないため、呼び出し自体は生成し実行時の判定に委ねる)。

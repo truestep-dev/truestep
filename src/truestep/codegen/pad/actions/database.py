@@ -1,4 +1,4 @@
-"""`Database.*`のcodegen。`pad_action_lib.database_actions`へ委譲する。
+"""`Database.*`のcodegen。`truestep_actions.database_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見70/知見71で実機キャプチャした
 `tests/fixtures/tier1_crypto_database_batch7.txt`・`tier1_web_xml_batch8.txt`から
@@ -13,7 +13,7 @@
 プロパティ一覧で確認)。`ExecuteSqlStatement`クラス(Name=""、型名がそのままCategory)も
 同様に`ExecuteSelector`(既存結線)に加え`ConnectAndExecuteSelector`/
 `ConnectAndExecuteOracleSelector`の兄弟セレクタを持ち、同一クラスが`ConnectionString`/
-`Statement`/`Timeout`/`Result`を共有する——`pad_action_lib.database_actions.
+`Statement`/`Timeout`/`Result`を共有する——`truestep_actions.database_actions.
 connect_and_execute()`は既に実装済み(おそらく当初から用意されていたが未結線だった)
 だったため、そのまま新規結線できた。Oracle版は選択した時点でモードが固定される
 (`DatabaseType`パラメータ自体はDSL上に現れない——知見71の実機キャプチャが

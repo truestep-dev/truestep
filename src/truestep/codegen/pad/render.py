@@ -1,6 +1,6 @@
 """値・条件式のPython文字列への変換。
 
-`pad_dsl`の値型(`VarRef`/`EnumRef`)のみに依存する純粋関数の集まり——`CodegenContext`も
+`truestep.pad.dsl`の値型(`VarRef`/`EnumRef`)のみに依存する純粋関数の集まり——`CodegenContext`も
 `Node`木も一切知らない、codegen全体の中で最も低レベルな依存の少ないモジュール。
 """
 from __future__ import annotations
@@ -108,7 +108,7 @@ def render_value(value: object) -> str:
         return render_text_template(value)
     if isinstance(value, list):
         # design/dsl_format_findings.md 知見66・74(実機検証済み、空の場合のみ)——
-        # `{ }`空の2次元配列リテラルは`pad_dsl.line_parser._resolve_param_token()`で
+        # `{ }`空の2次元配列リテラルは`truestep.pad.dsl.line_parser._resolve_param_token()`で
         # 空のPythonリスト`[]`に変換される。要素を再帰的にrender_value()へ通すのは
         # 将来非空の配列リテラルが実機確認された場合に備えた一般化で、現状は空リストの
         # みが実際に生成される。

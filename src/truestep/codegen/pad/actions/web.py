@@ -1,4 +1,4 @@
-"""`Web.*`のcodegen。`pad_action_lib.web_actions`へ委譲する。
+"""`Web.*`のcodegen。`truestep_actions.web_actions`へ委譲する。
 
 パラメータ名は design/dsl_format_findings.md 知見71で実機キャプチャした
 `tests/fixtures/tier1_web_xml_batch8.txt`から確認済み。`Encoding:
@@ -38,7 +38,7 @@ httpxの既定`follow_redirects=False`のままPADの既定`True`と食い違っ
 `ClearCookies`は依然意図的に未対応としてフォールバックに委ねる(でっち上げを
 避ける): 知見96のdecompileで`CompiledJob.CookieContainer`というフロー実行
 全体で共有される永続的なCookieジャーの存在を確認した(`ClearCookies: True`で
-リセットし、各レスポンスのCookieは常にこのジャーへ蓄積される)。`pad_action_lib`
+リセットし、各レスポンスのCookieは常にこのジャーへ蓄積される)。`truestep_actions`
 側は呼び出し毎に新規`httpx.Client`を作る設計のためこのような永続化が無く、
 対応するには`CodegenContext`へセッション状態を持たせる等の設計変更を伴う
 大きな決定になるため、意味論が判明した今でも後回しにする。

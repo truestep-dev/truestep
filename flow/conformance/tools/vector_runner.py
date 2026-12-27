@@ -1,4 +1,4 @@
-"""Run one golden vector against the Python reference implementation (pad_action_lib).
+"""Run one golden vector against the Python reference implementation (truestep_actions).
 
 Shared by `export_vectors.py` (which records the observed behaviour as the
 expectation) and by the replay test (which checks that the recorded vectors

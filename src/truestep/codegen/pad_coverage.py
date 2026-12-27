@@ -1,8 +1,8 @@
 """`pad_codegen`がどこまで実コードを生成できているかを実測するカバレッジ測定ツール。
 
-design/dsl_format_findings.md 知見50以降、パーサー(`pad_dsl`core)側は`[WaitAction]`/
+design/dsl_format_findings.md 知見50以降、パーサー(`truestep.pad.dsl`core)側は`[WaitAction]`/
 `[ConditionAction]`カテゴリ等の構文を正しく構造化できるようになった。`pad_codegen`側は
-知見62〜74のTier1/2実機キャプチャと知見73の`pad_action_lib`結線を経て大半の`action`分岐点が
+知見62〜74のTier1/2実機キャプチャと知見73の`truestep_actions`結線を経て大半の`action`分岐点が
 実コード生成に対応し(`WaitActionRecord`も`actions/wait.py`で全件対応済み)、現時点の主な
 TODO/`NotImplementedError`は「でっち上げを避けるための正直な未対応」(DPAPI暗号化・
 DataTableスキーマ未確認・外部NLPライブラリ未導入等、design/pad_todo.md A節参照)に絞られている。
