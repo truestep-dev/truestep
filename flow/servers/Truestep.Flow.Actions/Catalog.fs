@@ -106,4 +106,4 @@ let catalog (actions: Action list) : JsonObject =
     let codes = JsonArray(unverifiableCodes |> List.map (fun (c, m) -> Json.reply [ "code", Json.str (unverifiableCodeName c); "meaning", Json.str m ] :> JsonNode) |> Array.ofList)
     Json.reply [ "schemaVersion", Json.int 6L; "unverifiableReasonCodes", (codes :> JsonNode); "actions", (arr :> JsonNode) ]
 
-let toJson (o: JsonNode) = o.ToJsonString(JsonSerializerOptions(WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping))
+let toJson (o: JsonNode) = o.ToJsonString(JsonSerializerOptions(WriteIndented = true, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping))
