@@ -92,6 +92,8 @@ from truestep.uipath.dsl.types import (
     CopyFolderXNode,
     MoveFolderXNode,
     StartProcessNode,
+    GetRobotAssetNode,
+    GetRobotCredentialNode,
     GetSecureCredentialNode,
     AddCredentialNode,
     RequestCredentialNode,
@@ -1282,6 +1284,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_LOG_FIELDS_SUFFIX_HELPER_NAME}(",),
             (_LOG_FIELDS_SUFFIX_HELPER_SOURCE.rstrip("\n"),),
         ),
+        (("_read_robot_asset(",), (runtime_block("assets", "_read_robot_asset").rstrip("\n"),)),
         # `_win32_cred_read`(`GetSecureCredential`→`win32cred.
         # CredRead(...)`の「見つからない」例外を`None`へ変換する先、
         # 知見248)。
@@ -1707,6 +1710,12 @@ def _generate_node(
         return _generate_get_attribute(node, indent)
     if isinstance(node, GetPasswordNode):
         return _generate_get_password(node, indent)
+    if isinstance(node, (GetRobotAssetNode, GetRobotCredentialNode)):
+        prefix = INDENT * indent
+        lines = _generate_robot_read(node, indent)
+        if node.folder_path is not None:
+            lines.insert(0, f"{prefix}# WARNING: FolderPath is ignored. Folders are not distinguished.")
+        return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, GetSecureCredentialNode):
         return _generate_get_secure_credential(node, indent)
     if isinstance(node, AddCredentialNode):
@@ -4818,6 +4827,21 @@ _CREDENTIAL_TYPE_CONSTANTS = {"Generic": "win32cred.CRED_TYPE_GENERIC"}
 _PERSISTANCE_TYPE_CONSTANTS = {"Enterprise": "win32cred.CRED_PERSIST_ENTERPRISE"}
 
 
+def _generate_robot_read(node: GetRobotAssetNode | GetRobotCredentialNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    if node.asset_name is None:
+        return [f"{prefix}# TODO: missing AssetName"]
+    if isinstance(node, GetRobotCredentialNode):
+        credential = GetSecureCredentialNode(target=node.asset_name, username=node.username, password=node.password)
+        return _generate_get_secure_credential_body(credential, indent, required=True)
+    todo: list[str] = []
+    name = _render_value_or_todo(node.asset_name, prefix, todo)
+    assignment = ""
+    if node.value is not None:
+        assignment = _render_target_or_todo(node.value, prefix, todo) + " = "
+    return todo or [f"{prefix}{assignment}_read_robot_asset({VB_CSTR_HELPER_NAME}({name}))"]
+
+
 def _generate_get_secure_credential(node: GetSecureCredentialNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_get_secure_credential_body(node, indent)
@@ -4825,7 +4849,7 @@ def _generate_get_secure_credential(node: GetSecureCredentialNode, indent: int) 
 
 
 def _generate_get_secure_credential_body(
-    node: GetSecureCredentialNode, indent: int
+    node: GetSecureCredentialNode, indent: int, *, required: bool = False
 ) -> list[str]:
     """知見248: `ui:GetSecureCredential`——`win32cred.CredRead()`に
     対応する(`pywin32`、本プロジェクト既存の確認済み依存)。
@@ -4873,7 +4897,10 @@ def _generate_get_secure_credential_body(
         lines.append(f"{inner}{targets['password']} = _cred['CredentialBlob'].decode('utf-16-le')")
     if len(lines) == 2:
         lines.append(f"{inner}pass")
-    if "result" in targets:
+    if required:
+        lines.append(f"{prefix}else:")
+        lines.append(f"{inner}raise LookupError('Windows credential not found')")
+    elif "result" in targets:
         lines.append(f"{prefix}else:")
         lines.append(f"{inner}{targets['result']} = False")
     return lines

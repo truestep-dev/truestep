@@ -38,24 +38,26 @@
       変換できない VB 式に元の式を添える、未知の活動の属性からデザイナーの配置を外す、解決できない Invoke に理由を書く、
       C# 式のワークフローに「C# は読まない」と書く。
 
-## 3. Orchestrator の機能を無料のものに置き換える（未実装。まず要否を決める）
+## 3. Orchestrator の機能を無料のものに置き換える
 
 | Orchestrator | 置き換え先 |
 |---|---|
 | スケジュール | Windows のタスク スケジューラ |
-| 資格情報（Get Credential など） | Windows の資格情報マネージャー（`keyring`） |
+| アセット（GetRobotAsset） | ローカルの JSON ファイル（実装済み） |
+| 資格情報（GetRobotCredential） | Windows の資格情報マネージャー（win32cred、実装済み） |
 | ログ | `logging` でファイルへ |
-| キュー | ファイルか SQLite |
+| キュー | SQLite（未実装） |
 
 コーパスでの使用（ファイル / プロジェクト）: Get Robot Asset 32 / 17、Get Robot Credential 26 / 12、
-Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。生成器ではどれも
-unknown activity（Get Robot Asset は含む 29・だけ 1）。どれも単独では変換し終える単位をほとんど増やさない。
+Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
 
-- [x] 置き換えるか決める（ユーザーの判断）。置き換え先の挙動は設計で決めるもので、実機の測定は要らない。
-      Orchestrator の実物で測るなら Orchestrator への接続が要る（無料で使えるかは未確認）。
-      決定（2026-12-20、ユーザー）: 3 つとも置き換える。アセット → ローカルの設定ファイル（JSON など）、
-      資格情報 → Windows の資格情報マネージャー（keyring）、キュー → SQLite。未実装。
-- [ ] 上の置き換えを実装する。
+- [x] 置き換え先を決める（2026-12-20、ユーザーの決定）。
+- [x] GetRobotAsset は環境変数 `TRUESTEP_ASSETS_FILE` が指すファイルを読む。未設定なら実行時の
+      カレントディレクトリの `assets.json` を読む。UTF-8 の JSON オブジェクトで、キーはアセット名。
+      例 `{"Site": "example.com", "Retries": 3, "Enabled": true}`。ファイルやキーがなければ例外になる。
+- [x] GetRobotCredential はアセット名をターゲット名にして Windows の汎用資格情報を読む。
+      見つからなければ例外になる。どちらもフォルダーを区別せず、FolderPath があれば生成コードに警告を残す。
+- [ ] キューを SQLite で実装する。
 
 ロボットのカルチャ（2026-12-20、ユーザーの決定）: ja-JP を前提にする。日付の書式の `/`・`:`・`tt` を含むもの
 （知見345 で TODO にしたもの、含む 19 単位）は ja-JP の形で変換してよい。未実装。
