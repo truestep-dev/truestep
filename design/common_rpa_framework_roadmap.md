@@ -2,12 +2,16 @@
 
 ## この文書の位置づけ
 
-本リポジトリは現在、**完全に独立した2つのトラック**として実装されている。
+truestep（truestep-dev/truestep）の変換処理は次の2系統に分かれる。実装パスは移行後の配置を示し、以下の課題・判断・進捗は各記録時点のものとする。
 
 | トラック | 対象 | 実装 |
 |---|---|---|
-| PAD | Power Automate Desktop(クリップボードDSL) | `pad_dsl`/`pad_expr`/`pad_codegen`/`pad_action_lib` |
-| UiPath | UiPath Studio(`.xaml`) | `uipath_dsl`/`uipath_expr`/`uipath_codegen`/`uipath_selector` |
+| PAD | Power Automate Desktop(クリップボードDSL) | `src/truestep/pad/dsl`/`src/truestep/pad/expr`/`src/truestep/codegen/pad` |
+| UiPath | UiPath Studio(`.xaml`) | `src/truestep/uipath/dsl`/`src/truestep/uipath/expr`/`src/truestep/codegen/uipath`/`src/truestep/uipath/selector` |
+
+生成された Python コードは `pywinauto` と `truestep_actions`（`packages/truestep-actions`）を直接使う。`packages/truestep-pywinauto` はフローの IR（`truestep.flow`）を実行する runner と、UI 操作の MCP サーバーを提供する。
+
+過去の記録には移行前の名前が残るもの（一部は新しい名前に直したもの）がある。`dump_daemon/` 配下の `pad_dsl`・`uipath_dsl`、`pad_codegen`・`uipath_codegen` は上表の各 DSL とコード生成の場所に読み替える。`rpa_ir` は `src/truestep/pad/rpa_ir`、`codegen_coverage.py` は `src/truestep/codegen/pad_coverage.py` に移った。
 
 両者は設計思想(FCIS的なcore分割、「でっち上げない」方針、knowledge.mdへの実機確認ログ蓄積)を**独立に収束させて同じ結論に達した**——つまりこの設計思想自体はツール依存ではなく本質的に汎用であることが、2回の独立実装によって実証されている。しかし現状、この汎用性は**各トラックが同じパターンを別々に再実装している**という形でしか表れておらず、共有されたコード・共有された規約として結晶化していない。
 
@@ -15,7 +19,7 @@
 
 **追記(2026-11-05、ユーザー方針確認後)**: 本プロジェクトはまだ外部ユーザーが存在しないOSSのため、**後方互換性を気にする必要は無い**(API・IRの形を破壊的に変更してよい)。これにより下記Phase 2・3の「移行コスト」に関する懸念は後退する。ただし**互換性の制約が無いこと**と**複数セッションが同じgit作業ツリーを共有している状態での衝突リスク**は別の軸であり、後者は引き続き有効な制約——UiPathトラックのソースに触れる変更は、互換性維持のためではなく「他セッションの作業中のコードを書き換えて衝突・破壊しないため」に調整が必要、という理由に変わる。
 
-調査根拠: `pad_dsl/types.py` ↔ `uipath_dsl/types.py`、`pad_codegen/__init__.py` ↔ `uipath_codegen/__init__.py`、各`actions/*.py`のTODO生成箇所を実際に読み比べた結果に基づく(2026-11-05時点)。
+調査根拠: `src/truestep/pad/dsl/types.py` ↔ `src/truestep/uipath/dsl/types.py`、`src/truestep/codegen/pad/__init__.py` ↔ `src/truestep/codegen/uipath/__init__.py`、各`actions/*.py`のTODO生成箇所を実際に読み比べた結果に基づく(2026-11-05時点)。
 
 ---
 
@@ -99,7 +103,7 @@ ConversionResult = Converted | Unsupported
 **目指す形**: 今回の監査で使った「`ActionSelectorBase`を継承する全型をリフレクションで列挙し、既存codegenの`action_id`マッピングと突き合わせる」手順を、**コミットされたスクリプト+コマンド**にする。
 
 ✅ **PAD側は実装完了(2026-11-06、知見159・知見179で完結)**: `tools/pad_selector_audit.py`
-(AST走査で`pad_codegen/actions/<module>.py`からwire済みaction_id集合を抽出し、VM
+(AST走査で`src/truestep/codegen/pad/actions/<module>.py`からwire済みaction_id集合を抽出し、VM
 リフレクションdumpと突き合わせる)を実装し、`tools/selector_dumps/{Excel,Word,
 PowerPoint,PDF,...}.txt`(知見139のテンプレート形式でコミット、decompile結果自体は
 非追跡のまま)で実際に運用した。知見155-158で発見したExcel/PDF/Word/PowerPointの
@@ -156,8 +160,8 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 | 対象 | 何を確認したいか | シミュレータ化の可否 |
 |---|---|---|
 | (a) **PAD自身の実行時意味論**(例: 列インデックスは0始まりか、`Destination`パラメータの挙動) | 「PADは実際にどう動くか」という事実そのもの | **原理的に不可**。シミュレータ自身が推測で作られていたら「シミュレータで確認した」は実機確認の代わりにならない——でっち上げ禁止の方針に直接反する。ここに投資すべきは模擬ではなく**record/replay**(後述) |
-| (b) **生成されたPythonコード自体の実行**(pywinauto越しのUI Automation操作) | 「pad_codegenが正しい形の呼び出し列を組み立てているか」——PAD/pywinautoの実際の挙動の模倣では無い | **安全かつ高ROI**。本セッションで最初の実装を済ませた(後述) |
-| (c) **pad_codegen/pad_action_libのOS依存コード**(`win32timezone`/`win32crypt`/`win32gui`等pywin32の薄いラッパー、および`MouseAndKeyboard.*`が委譲する`pyautogui`) | 「正しい引数でOS依存APIを呼んでいるか」——(b)と同種、呼び出し側のロジック検証 | **安全かつ高ROI**。一般的なテストダブル手法で対応可能 |
+| (b) **生成されたPythonコード自体の実行**(pywinauto越しのUI Automation操作) | 「`truestep.codegen.pad`が正しい形の呼び出し列を組み立てているか」——PAD/pywinautoの実際の挙動の模倣では無い | **安全かつ高ROI**。本セッションで最初の実装を済ませた(後述) |
+| (c) **`truestep.codegen.pad` と `truestep_actions`のOS依存コード**(`win32timezone`/`win32crypt`/`win32gui`等pywin32の薄いラッパー、および`MouseAndKeyboard.*`が委譲する`pyautogui`) | 「正しい引数でOS依存APIを呼んでいるか」——(b)と同種、呼び出し側のロジック検証 | **安全かつ高ROI**。一般的なテストダブル手法で対応可能 |
 | (d) **模擬対象アプリ**(例: 模擬Notepad) | (b)より高い再現度(実UIAプロトコル越しの通信まで)で検証したい場合 | 価値はあるが、UIA自体がWindows OS機能のため「Windowsが丸ごと不要になる」わけではない。(b)と違う軸の投資であり優先度は低い |
 
 **(b)の実装(完了)**: `tests/fake_pywinauto.py`に、生成コードが実際に呼び出す最小限のpywinauto API表面(`Desktop(backend="uia")`/`.window()`/`.child_window()`/`.exists()`/`.wrapper_object()`/`.click_input()`/`.set_focus()`/`.type_keys()`/`.wait()`/`.wait_not()`)だけをフェイク実装した。`pywinauto.Desktop`をこのフェイクに差し替えてから生成コードを`exec()`すれば、実Windows・実アプリ無しで「正しいセレクタ・正しい操作列で呼ばれたか」をアサートできる。未知の呼び出し形は素直に`AttributeError`になる(でっち上げて成功させることはしない)。`test_generate_python_from_click_click_actually_clicks_against_fake_pywinauto`で、既存の「文字列として生成コードを検査するだけ」のテストを「実際に`exec()`して動作を検証する」テストへ格上げする実例を示した。現状Linux上でこの種のテストは0件だった(pywinautoを要する生成コードは一切`exec()`されていなかった)ので、新規にカバレッジが生まれた形。
@@ -179,7 +183,7 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 
 | 層 | 現状 | 評価 |
 |---|---|---|
-| 1. 共通IR | `Value`系(`Literal`/`VarRef`/`RawExpr`/`EnumRef`)は`rpa_ir`へ移行済み(PAD側、UiPath側は見送り中)。`SwitchNode`は見た目ほど同形ではないと判明(PADは比較演算子付き`CASE`、UiPathは等価専用)——共通`Arm`型に`operator: str | None`を加える設計は決定済みだが実装は未着手。`ConditionalNode`(N-ary)↔`IfNode`(binary)は**統合しない方針で確定**(構築コストが非対称、どちらのcodegenも得をしないため)。`GuardedNode`(遡及付与、判別子は任意ラベル`case_name`)↔`TryCatchNode`(先頭包含、判別子は実際の.NET型`exception_type`、`finally_body`/`variables`はUiPath専用)も`ConditionalNode`/`IfNode`と同じ理由で**統合しない方針で確定**。`ActionCallNode`相当はPAD側のみ汎用化済み、UiPathは活動ごとの専用dataclass(未着手)。 | **Value系は着手済み、他は「統合しない」決定を含めて設計が進んだ** |
+| 1. 共通IR | `Value`系(`Literal`/`VarRef`/`RawExpr`/`EnumRef`)は`truestep.pad.rpa_ir`へ移行済み(PAD側、UiPath側は見送り中)。`SwitchNode`は見た目ほど同形ではないと判明(PADは比較演算子付き`CASE`、UiPathは等価専用)——共通`Arm`型に`operator: str | None`を加える設計は決定済みだが実装は未着手。`ConditionalNode`(N-ary)↔`IfNode`(binary)は**統合しない方針で確定**(構築コストが非対称、どちらのcodegenも得をしないため)。`GuardedNode`(遡及付与、判別子は任意ラベル`case_name`)↔`TryCatchNode`(先頭包含、判別子は実際の.NET型`exception_type`、`finally_body`/`variables`はUiPath専用)も`ConditionalNode`/`IfNode`と同じ理由で**統合しない方針で確定**。`ActionCallNode`相当はPAD側のみ汎用化済み、UiPathは活動ごとの専用dataclass(未着手)。 | **Value系は着手済み、他は「統合しない」決定を含めて設計が進んだ** |
 | 2. 型での契約強制 | 両トラックとも`return None`→汎用TODO、という同じ「規約」を持つが、PAD側は1箇所に集約されたTODOレンダラ、UiPath側は呼び出し箇所ごとに手書きの自由文字列。理由コードは両方とも無し(自由文字列のみ) | **部分的**。規約はあるが型で強制されていない、理由の構造化なし |
 | 3. 発見ツール | `tools/pad_selector_audit.py`(Python側、AST走査)と`tools/pad_selector_audit.ps1`(VM側、`ActionSelectorBase`列挙)の両方がコミット済み(知見159・179)。既存のコミット済みdumpと出力が完全一致することを実機確認済み | **完了**。両トラック(Python/PowerShell)とも再現可能な資産になった |
 | 4. 実行結果検証 | 知見129以降、新しく書くテストでは出力値を必ずアサートする運用が確立している。`tools/check_exec_assertions.py`で慣習をツール化済み(手動実行のレビュー補助、CI gateではない)——`tests/test_pad_codegen.py`全件への初回実行で実際に1件の見逃しを発見・修正した。ただし既存テストの遡及棚卸しは(今回の1件を除き)まだ実施していない | **部分的だが前進**。新規分は良い状態、ツールで能動的に見逃しを探せるようになった |
@@ -338,7 +342,7 @@ def assert_generated(dsl: str, expected_vars: dict[str, object]) -> None:
 
 ### Phase 1: 追加のみ(既存の出力形式は変えずに内部だけ型を強化)
 
-- [ ] `pad_codegen`に理由コード付き`Unsupported`型を導入し、既存の`# TODO`コメント文字列はこの型からの射影として**同じ見た目を保ったまま**生成するようにリファクタ(層2)。外部から見た生成コードは変わらないので低リスク
+- [ ] `src/truestep/codegen/pad`に理由コード付き`Unsupported`型を導入し、既存の`# TODO`コメント文字列はこの型からの射影として**同じ見た目を保ったまま**生成するようにリファクタ(層2)。外部から見た生成コードは変わらないので低リスク
 - [x] 層4の規約をlint化する(`exec(code, namespace)`の後に`namespace[...]`へのアサートが続いているかを検出する簡易チェック)。
   **2026-11-05実施**: `tools/check_exec_assertions.py`を新設(AST解析で`test_*`関数内の
   `exec()`呼び出しを検出し、後続に`namespace[...]`/`.calls`/`eval(`/ファイル読み返し系

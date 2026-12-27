@@ -1,5 +1,14 @@
 # UiPath→Python トランスパイラ完成までのロードマップ
 
+過去の記録は各時点の名称で残した。実装パスは次のように移行後の場所に読み替える。
+
+| 旧名（`dump_daemon/` 配下） | 現在の場所 |
+|---|---|
+| `uipath_dsl`・`uipath_expr`・`uipath_selector` | `src/truestep/uipath/` 配下の `dsl`・`expr`・`selector` |
+| `uipath_codegen` | `src/truestep/codegen/uipath` |
+| `uipath_codegen_coverage.py` | `src/truestep/codegen/uipath_coverage.py` |
+| `pad_dsl`・`pad_expr`・`pad_codegen`・`pad_action_lib`・`codegen_coverage.py` | [common_rpa_framework_roadmap.md](common_rpa_framework_roadmap.md) 冒頭の対応を参照 |
+
 本ドキュメントは「研究フェーズ(知見1〜36の実機確認)」から「実装フェーズ」へ
 移行するための全体像を整理したもの。[design/uipath_xaml_findings.md](uipath_xaml_findings.md)・
 [design/uipath_migration_priorities.md](uipath_migration_priorities.md)・
@@ -93,7 +102,7 @@ PAD側は段階的にTier1→Tier2→Tier3とアクション範囲を広げた�
 
 ## Phase 2: ランタイム方針の確認
 
-[[pad2py_runtime_direction]](メモ)の「generator関数+replayジャーナル」
+メモ`pad2py_runtime_direction`の「generator関数+replayジャーナル」
 方針をUiPath側にも適用できるか検討する。制御フロー構造(Sequence/If/
 ForEach/TryCatch/Switch/Parallel/While/DoWhile)は、知見5・6・9・11・14・
 18〜21で確認済みの通りPADの`BlockNode`/`ConditionalNode`と同形のIRに
@@ -128,8 +137,8 @@ PAD側の`codegen_coverage.py`のようなカバレッジ計測ツールを作�
 `# TODO`を出す(`pad_codegen`・`raw_fallback.py`と同じ正直さの方針)。
 
 **カバレッジ計測ツール: 完了(2026-11-05、知見70)**。
-`dump_daemon/uipath_codegen_coverage.py`(`uv run python3 -m
-dump_daemon.uipath_codegen_coverage`で実行)が実機確認済みXAMLフィクスチャ
+`src/truestep/codegen/uipath_coverage.py`（リポジトリの作業ツリーで
+`uv run python3 -m truestep.codegen.uipath_coverage` を実行）が実機確認済みXAMLフィクスチャ
 (`Main.xaml`/`Sub1.xaml`)を対象に測定し、現状**72%(21/29分岐点)**。
 残り8件のうち3件(`DoWhileNode`無条件・`InvokeWorkflowFileNode`単体呼び
 出し・Libraryの`UnknownActivityNode`)は仕様通り、残る5件
@@ -444,16 +453,16 @@ VB式の変換規則は非常に手厚く検証済み(UiPath関連テスト271�
 でっち上げを避けるため安全側に`# TODO`/`# WARNING`へ倒した設計判断で、
 実データでの需要が出るまで対応を見送ってよいもの:
 - セレクタ属性は`cls`/`title`/`automationid`/`name`の4つのみ対応
-  (`role`は実機で`KeyError`を確認したため意図的に未対応、知見38)
+  (`role`は実機で`KeyError`を確認したため意図的に未対応、知見38) →【一部済、知見310】Web では `_WEB_ENGINE_ATTRIBUTES` で `aria-role` などにも対応。デスクトップの `role` は未対応。
 - 配列/コレクション/`DataTable`行アクセス`識別子(引数)`構文の言語レベルの
   曖昧性(知見74、静的型追跡が無いと解決不可能)
 - `Append Line`/`Read Text File`の相対パス解決基準(知見82、公式情報が
   相互に矛盾し確定できない)
 - 文字列補間の書式指定子・フィールド幅(知見65)、`&B`2進リテラル文字列
 - `ui:Click`の`AlterIfDisabled`/`CursorMotionType`/`DelayBefore`/
-  `DelayMS`/`SendWindowMessages`/`SimulateClick`(知見73)
+  `DelayMS`/`SendWindowMessages`/`SimulateClick`(知見73) →【済、2026-11-05、知見106】`DelayBefore` はクリック前に指定時間だけ待機する。→【一部済】Web の Classic Click は `SimulateClick=True` に対応（知見307。ページ送りでの扱いは知見316・318）。Web の Click・Type Into は `DelayMS` を操作後の待機に変換する（知見340）。デスクトップの `SimulateClick`・`DelayMS` は TODO のまま。
 - ワークフロー引数`Out`/`InOutArgument`の実際の値書き戻し(`return`への
-  変換、知見78・87で警告のみ実装、変換自体は見送り)
+  変換、知見78・87で警告のみ実装、変換自体は見送り) →【済、2026-12-20、80eb5ac、知見341・342】`Invoke Workflow File` は呼び出し先が正常終了したときだけ、呼び出し元の変数に値を書き戻す。
 
 ### 優先順位の提案【2026-11-05更新、A・B完了】
 
