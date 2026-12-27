@@ -14,21 +14,21 @@ flowchart LR
 
     subgraph direct["直接の道"]
         CODEGEN["truestep.codegen"] --> PY["Python のスクリプト<br/>（pywinauto / pyautogui）"]
-        PY --> ACT["truestep-actions を<br/>使って動く"]
+        PY --> ACT["truestep-actions（PAD）か<br/>pad2py-runtime（UiPath）で動く"]
     end
 
     subgraph ir["IR の道"]
         FLOW["truestep.flow<br/>（pad2flow / uipath2flow）"] --> PROG["flow のプログラム<br/>（JSON、flow/spec）"]
         PROG --> RUN["truestep-pywinauto で<br/>動く"]
-        REC["truestep-record<br/>（操作の記録）"] -.->|"画面の期待値<br/>（truestep-expect）"| PROG
+        REC["truestep-record<br/>（操作の記録）"] -.->|"画面の期待値（任意）<br/>（truestep-expect）"| RUN
     end
 
     PARSE --> CODEGEN
     PARSE --> FLOW
 ```
 
-- **直接の道。** フローを普通の Python のスクリプトに変えます。読めて、直せて、git で管理できます。動かすときに要るのは、生成したコードが import する `truestep-actions` と pywinauto だけです。
-- **IR の道。** フローを flow IR のプログラムに変えます。flow IR は仕様（`flow/spec/`）のある JSON の形式です。実行役が 1 手ずつ解釈し、手本の実行から取った期待値と画面を照らし合わせます。画面が思った状態でないときに次の操作をしてはいけない場合は、こちらの道を使います。
+- **直接の道。** フローを普通の Python のスクリプトに変えます。読めて、直せて、git で管理できます。PAD から作ったスクリプトを動かすには、スクリプトが import する `truestep-actions` が要ります。アクションによっては、その追加の依存（pyautogui を入れる `desktop-input` など）も要ります。UiPath から作ったスクリプトは、代わりに `pad2py-runtime` を使います。これは、既定ではスクリプトの隣に書き出されます。
+- **IR の道。** フローを flow IR のプログラムに変えます。flow IR は仕様（`flow/spec/`）のある JSON の形式です。実行役が 1 手ずつ解釈します。手本の実行から取った期待値（`truestep-expect derive`）を binding で渡すと、画面をそれと照らし合わせます。画面が思った状態でないときに次の操作をしてはいけない場合は、こちらの道を使います。
 
 2 本の道が共有するのは読み込みの部分だけです。`truestep.codegen` は `truestep.flow` を import しません（テストで確かめています）。
 
@@ -38,7 +38,7 @@ flowchart LR
 |---|---|---|
 | `truestep` | 読み込み、Python のコードの書き出し、flow IR への変換。依存は lark と lxml だけ。 | どこでも |
 | `truestep-actions` | 生成したスクリプトが呼ぶ部品（ウィンドウ、UI 要素、Excel、ファイル、クリップボードなど）。 | Windows |
-| `truestep-pywinauto` | flow の実行役と、汎用の UI 操作をまとめた MCP サーバー。 | Windows |
+| `truestep-pywinauto` | flow の実行役と、実行役が使う、汎用の UI 操作をまとめた MCP サーバー。 | 実行役はどこでも、UI のサーバーは Windows |
 
 関連するリポジトリ：[truestep-record](https://github.com/truestep-dev/truestep-record) は、人が Windows でした操作を記録します。その記録が IR の道の期待値になります。
 
@@ -62,11 +62,16 @@ uv run truestep codegen --strict flow.txt -o converted.py   # 変換できなか
 uv run truestep codegen --check flow.txt                     # 検査だけして何も書き出さない
 ```
 
-変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
+画像を含むフローを変換して、スクリプトの隣の `images/` に画像を書き出すには、`images` の追加の依存が要ります（`uv sync --extra images`）。変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
 
 ### 直接の道（UiPath）
 
-UiPath の変換は、今はライブラリとして使います。`truestep.uipath.dsl.parse_workflow_file()` で読み込み、`truestep.codegen.uipath.generate_python()` で書き出します。プロジェクト全体なら `truestep.codegen.uipath.package.write_project_package()` を使います。
+```bash
+uv run python -m truestep.codegen.uipath <project_dir> -o converted.py
+uv run python -m truestep.codegen.uipath <project_dir> --layout package -o <out_dir> [--runtime vendor|package]
+```
+
+生成したコードは `pad2py_runtime` を使います。`--runtime vendor`（既定）なら出力の中にコピーします。`--runtime package` なら、出力が `runtime/` の `pad2py-runtime` パッケージを入れます。
 
 ### IR の道
 
@@ -81,6 +86,7 @@ Windows では `python -m truestep_pywinauto.runner program.json --binding <bind
 
 - `src/truestep/` — `truestep` パッケージ。`pad/` と `uipath/`（読み込み）、`codegen/`（直接の道）、`flow/`（IR の道）。
 - `packages/truestep-actions/`、`packages/truestep-pywinauto/` — Windows 用のパッケージ。
+- `runtime/` — `pad2py-runtime`。UiPath から作ったスクリプトが動くときに使う部品。
 - `flow/` — IR の仕様、カタログ、適合テストのデータ、F# の参照用サーバー。
 - `tools/` — 開発で使う取得用の道具（配布しない）。
 - `design/`、`research_notes/`、`reports/`、`experiments/` — 設計の記録と実験。
@@ -161,7 +167,7 @@ xclip -o -selection clipboard | uv run pad2py > converted.py   # Linux
 
 CI などで出力せず検査するには `uv run pad2py --check flow_snippet.txt` を使う。Python の構文、未変換の操作、埋め込み画像を検査する。成功時は何も出力せず終了コード0を返す。
 
-### 画像条件を含む出力
+#### 画像条件を含む出力
 
 `-o` でファイルに出力すると、PAD の埋め込み画像はスクリプトの隣の `images/` に保存される。生成スクリプトは起動時の作業ディレクトリにかかわらず、この画像を参照する。 出力先がシンボリックリンクの場合は、リンク先のスクリプトと同じディレクトリに画像を置く。 同じ画像ディレクトリに別プロセスが書き出している間は、出力を変更せずロックのエラーを返す。画面キャプチャには PyAutoGUI と Pillow が必要。Windows では `desktop-input` を指定すると PyAutoGUI が入り、Pillow は pad2py の基本依存に含まれる。
 

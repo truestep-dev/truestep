@@ -14,21 +14,21 @@ flowchart LR
 
     subgraph direct["Direct path"]
         CODEGEN["truestep.codegen"] --> PY["Python script<br/>(pywinauto / pyautogui)"]
-        PY --> ACT["runs with<br/>truestep-actions"]
+        PY --> ACT["runs with truestep-actions (PAD)<br/>or pad2py-runtime (UiPath)"]
     end
 
     subgraph ir["IR path"]
         FLOW["truestep.flow<br/>(pad2flow / uipath2flow)"] --> PROG["flow program<br/>(JSON, flow/spec)"]
         PROG --> RUN["runs with<br/>truestep-pywinauto"]
-        REC["truestep-record<br/>(recordings)"] -.->|"UI expectations<br/>(truestep-expect)"| PROG
+        REC["truestep-record<br/>(recordings)"] -.->|"optional UI expectations<br/>(truestep-expect)"| RUN
     end
 
     PARSE --> CODEGEN
     PARSE --> FLOW
 ```
 
-- **Direct path.** The flow becomes a plain Python script. You can read it, edit it and keep it in version control. At run time it needs only `truestep-actions` (the helpers the generated code imports) and pywinauto.
-- **IR path.** The flow becomes a program in the flow IR, a JSON format with a written specification (`flow/spec/`). A runner interprets it step by step and checks the screen against expectations taken from reference runs. Use this path when a step must not be taken unless the screen is in the expected state.
+- **Direct path.** The flow becomes a plain Python script. You can read it, edit it and keep it in version control. At run time, PAD scripts need `truestep-actions` (the helpers they import, plus its extras for some actions, such as `desktop-input` for pyautogui). UiPath scripts need `pad2py-runtime` instead, which the generator copies next to the script by default.
+- **IR path.** The flow becomes a program in the flow IR, a JSON format with a written specification (`flow/spec/`). A runner interprets it step by step. It can also check the screen against expectations taken from reference runs (`truestep-expect derive`), given in the binding. Use this path when a step must not be taken unless the screen is in the expected state.
 
 The two paths share the parsers and nothing else: `truestep.codegen` does not import `truestep.flow` (a test checks this).
 
@@ -38,7 +38,7 @@ The two paths share the parsers and nothing else: `truestep.codegen` does not im
 |---|---|---|
 | `truestep` | Parsers, the Python code generator, the flow IR converters. Depends only on lark and lxml. | any |
 | `truestep-actions` | Helpers the generated scripts call (windows, UI elements, Excel, files, clipboard, ...). | Windows |
-| `truestep-pywinauto` | The flow runner and an MCP server of generic UI tools. | Windows |
+| `truestep-pywinauto` | The flow runner, and an MCP server of generic UI tools that the runner drives. | the runner: any; the UI server: Windows |
 
 Related repositories: [truestep-record](https://github.com/truestep-dev/truestep-record) records what a person does on Windows; its recordings feed the IR path's expectations.
 
@@ -62,11 +62,16 @@ uv run truestep codegen --strict flow.txt -o converted.py   # fail if anything w
 uv run truestep codegen --check flow.txt                     # check only, write nothing
 ```
 
-Anything the converter cannot translate is left as a `# TODO` comment, never as an invented API call. `pad2py` is kept as another name for the same command.
+Flows with embedded images need the `images` extra (`uv sync --extra images`) to write `images/` next to the script. Anything the converter cannot translate is left as a `# TODO` comment, never as an invented API call. `pad2py` is kept as another name for the same command.
 
 ### Direct path (UiPath)
 
-UiPath conversion is a library API for now: parse with `truestep.uipath.dsl.parse_workflow_file()`, then generate with `truestep.codegen.uipath.generate_python()`, or a whole project with `truestep.codegen.uipath.package.write_project_package()`.
+```bash
+uv run python -m truestep.codegen.uipath <project_dir> -o converted.py
+uv run python -m truestep.codegen.uipath <project_dir> --layout package -o <out_dir> [--runtime vendor|package]
+```
+
+The generated code uses `pad2py_runtime`. With `--runtime vendor` (the default) it is copied into the output; with `--runtime package` the output installs the `pad2py-runtime` package from `runtime/`.
 
 ### IR path
 
@@ -81,6 +86,7 @@ On Windows, run the program with `python -m truestep_pywinauto.runner program.js
 
 - `src/truestep/` - the `truestep` package: `pad/`, `uipath/` (parsers), `codegen/` (direct path), `flow/` (IR path).
 - `packages/truestep-actions/`, `packages/truestep-pywinauto/` - the Windows packages.
+- `runtime/` - `pad2py-runtime`, the helpers UiPath scripts use at run time.
 - `flow/` - the IR specification, catalogs, conformance vectors and F# reference servers.
 - `tools/` - capture tools used during development (not distributed).
 - `design/`, `research_notes/`, `reports/`, `experiments/` - design notes and experiments, mostly in Japanese.
