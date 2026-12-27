@@ -37,20 +37,32 @@ flowchart LR
 | パッケージ | 中身 | 動く環境 |
 |---|---|---|
 | `truestep` | 読み込み、Python のコードの書き出し、flow IR への変換。依存は lark と lxml だけ。 | どこでも |
-| `truestep-actions` | 生成したスクリプトが呼ぶ部品（ウィンドウ、UI 要素、Excel、ファイル、クリップボードなど）。 | Windows |
+| `truestep-actions` | 生成したスクリプトが呼ぶ部品（ウィンドウ、UI 要素、Excel、ファイル、クリップボードなど）。 | Windows（テキスト、日付、ファイル、Excel、Word、PDF などは Linux でも動作） |
 | `truestep-pywinauto` | flow の実行役と、実行役が使う、汎用の UI 操作をまとめた MCP サーバー。 | 実行役はどこでも、UI のサーバーは Windows |
 
 関連するリポジトリ：[truestep-record](https://github.com/truestep-dev/truestep-record) は、人が Windows でした操作を記録します。その記録が IR の道の期待値になります。
 
-どのパッケージも、まだ PyPI に出していません。このリポジトリから [uv](https://docs.astral.sh/uv/) で入れてください。
+## インストール
 
-## すぐ試す
+```bash
+pip install truestep "truestep-actions[desktop-input]"
+```
+
+フローの実行役や UI サーバーが必要なら、`pip install truestep-pywinauto` も実行してください。
+
+### リポジトリから入れる
+
+開発する場合や最新のソースを使う場合は、[uv](https://docs.astral.sh/uv/) で環境を用意します。
 
 ```bash
 git clone https://github.com/truestep-dev/truestep.git
 cd truestep
 uv sync
 ```
+
+## すぐ試す
+
+以下はリポジトリから入れた場合の例です。pip で入れた場合は、各コマンドの先頭の `uv run` を省いてください。
 
 ### 直接の道（PAD）
 
@@ -62,7 +74,7 @@ uv run truestep codegen --strict flow.txt -o converted.py   # 変換できなか
 uv run truestep codegen --check flow.txt                     # 検査だけして何も書き出さない
 ```
 
-画像を含むフローを変換して、スクリプトの隣の `images/` に画像を書き出すには、`images` の追加の依存が要ります（`uv sync --extra images`）。変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
+画像を含むフローを変換して、スクリプトの隣の `images/` に画像を書き出すには、`images` の追加の依存が要ります（`pip install "truestep[images]"`。リポジトリでは `uv sync --extra images`）。変換できないものは `# TODO` のコメントとして残します。ありもしない API の呼び出しを作ることはしません。`pad2py` は同じコマンドの別名として残しています。
 
 ### 直接の道（UiPath）
 

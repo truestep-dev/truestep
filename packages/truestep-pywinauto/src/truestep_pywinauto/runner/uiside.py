@@ -21,9 +21,9 @@ import pathlib
 import re
 
 from . import position
+from ._spec import spec_path
 from .errors import BEFORE, FlowError
 
-SPEC = pathlib.Path(__file__).resolve().parents[5] / "flow" / "spec"
 FLOOR_DEFAULT_MS = 5000
 STATES = ("approved", "none", "proposed", "rejected", "absent")
 
@@ -77,7 +77,7 @@ def _schemas():
     try:
         import jsonschema
         from referencing import Registry, Resource
-        schemas = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (SPEC / "schema").glob("*.schema.json")}
+        schemas = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in spec_path("schema").glob("*.schema.json")}
     except (ImportError, OSError):
         return None, None
     reg = Registry().with_resources((u, Resource.from_contents(s)) for n, s in schemas.items() for u in (n, s["$id"]))
@@ -87,9 +87,12 @@ def _schemas():
 def _validate(kind, doc):
     jsonschema, bundle = _schemas()
     if jsonschema is None:
-        return []          # installed without the spec: structural validation is skipped
+        return ["cannot load UI schemas"]
     schemas, reg = bundle
-    v = jsonschema.Draft202012Validator(schemas[f"{kind}.schema.json"], registry=reg)
+    name = f"{kind}.schema.json"
+    if name not in schemas:
+        return [f"missing UI schema: {name}"]
+    v = jsonschema.Draft202012Validator(schemas[name], registry=reg)
     return [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}" for e in list(v.iter_errors(doc))[:6]]
 
 

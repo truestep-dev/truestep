@@ -1,0 +1,108 @@
+# PyPI 側で 3 パッケージそれぞれに trusted publisher（このリポジトリ、release.yml、
+# environment pypi）を設定するまでは publish job は失敗する。設定とタグの push は owner が行う。
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # 作り方や入れ方が変わる PR では build job（smoke まで）だけ走らせる。publish はタグのときだけ
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "pyproject.toml"
+      - "packages/*/pyproject.toml"
+      - "packages/truestep-pywinauto/hatch_build.py"
+      - "runtime/src/pad2py_runtime/**"
+      - "flow/spec/data/**"
+      - "src/**"
+      - "packages/*/src/**"
+      - "flow/spec/schema/**"
+      - "flow/spec/examples/ui/valid/**"
+      - "experiments/gauntlet/flow-from-designer.txt"
+      - "design/evidence/uipath_invoke_probe/**"
+      - "uv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check tag against all package versions
+        if: github.ref_type == 'tag'
+        run: |
+          uv run --no-project python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          for root in (".", "packages/truestep-actions", "packages/truestep-pywinauto"):
+              path = Path(root) / "pyproject.toml"
+              version = tomllib.loads(path.read_text(encoding="utf-8"))["project"]["version"]
+              if tag != f"v{version}":
+                  raise SystemExit(f"{path} expects v{version}, got {tag}")
+          PY
+
+      - name: Build wheels and source distributions
+        run: |
+          uv build --package truestep -o dist
+          uv build --package truestep-actions -o dist
+          uv build --package truestep-pywinauto -o dist
+
+      - name: Smoke test installed wheels
+        run: |
+          uv venv smoke
+          uv pip install dist/*.whl --python smoke
+          smoke/bin/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('smoke').resolve()), truestep.__file__"
+          smoke/bin/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
+          smoke/bin/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
+          smoke/bin/python -c "import truestep_actions.text_actions, truestep_actions.datetime_actions, truestep_pywinauto"
+          smoke/bin/python -c 'from truestep_pywinauto.runner import expr; assert expr._case("upper", "abc") == "ABC"; assert expr._case("lower", "ABC") == "abc"'
+          smoke/bin/python - <<'PYTHON'
+          import json
+          from pathlib import Path
+          from truestep_pywinauto.runner import check, uiside
+
+          for kind in ("selectors", "expectations"):
+              path = Path(f"flow/spec/examples/ui/valid/gauntlet.{kind}.json")
+              problems = uiside._validate(kind, json.loads(path.read_text(encoding="utf-8")))
+              assert not problems, problems
+          problems = check._schema_problems({})
+          assert problems and not any("cannot load" in p for p in problems), problems
+          PYTHON
+          for schema in flow/spec/schema/*.schema.json; do
+            cmp "$schema" smoke/lib/python*/site-packages/truestep_pywinauto/runner/schema/"${schema##*/}"
+          done
+          for table in flow/spec/data/unicode-15.1.0-case-{upper,lower}.txt; do
+            cmp "$table" smoke/lib/python*/site-packages/truestep_pywinauto/runner/data/"${table##*/}"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # 一部の配布物だけ公開された後でも、残りを再実行で公開できるようにする。
+          skip-existing: true

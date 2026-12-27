@@ -468,10 +468,29 @@ def test_uia_backend_refuses_to_start_off_windows():
             UiaBackend()
 
 
+def test_packaged_schemas_equal_the_spec_schemas():
+    from truestep_pywinauto.runner import uiside
+
+    _, (schemas, _) = uiside._schemas()
+    assert schemas == {p.name: json.loads(p.read_text(encoding="utf-8"))
+                       for p in (SPEC / "schema").glob("*.schema.json")}
+
+
 def test_packaged_data_tables_equal_the_spec_tables():
+    from truestep_pywinauto.runner import expr
     from truestep_pywinauto.ui_server.data import load_table
     for n in ("pad-keys.json", "pad-element-tags.json"):
         assert load_table(n) == json.loads((SPEC / "data" / n).read_text(encoding="utf-8"))
+    for kind in ("upper", "lower"):
+        name = f"unicode-15.1.0-case-{kind}.txt"
+        spec = SPEC / "data" / name
+        packaged = Path(expr.__file__).parent / "data" / name
+        if packaged.is_file():  # Only wheels and sdists carry a copy.
+            assert packaged.read_bytes() == spec.read_bytes()
+        assert expr._load_table(name) == {
+            int(a, 16): int(b, 16)
+            for a, b in (line.split(">") for line in spec.read_text(encoding="utf-8").splitlines() if line)
+        }
 
 
 def test_self_check_compares_the_typed_text_not_the_notation(app):

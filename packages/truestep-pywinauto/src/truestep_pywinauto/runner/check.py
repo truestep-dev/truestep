@@ -17,12 +17,11 @@ Returns (problems, warnings); a non-empty `problems` means: refuse to run.
 from __future__ import annotations
 
 import json
-import pathlib
 
 from . import adapters, expr, uiside
+from ._spec import spec_path
 from .errors import UNCATCHABLE_TERMINAL, FlowError
 
-SPEC = pathlib.Path(__file__).resolve().parents[5] / "flow" / "spec"
 SUPPORTED_VERSION = "0.1"
 KINDS = {"assign", "call", "callFlow", "if", "forEach", "forRange", "while", "break", "continue", "try",
          "retry", "rethrow", "throw", "return", "stop", "wait", "log", "unsupported"}
@@ -31,9 +30,9 @@ KINDS = {"assign", "call", "callFlow", "if", "forEach", "forRange", "while", "br
 def _schema_problems(prog):
     try:
         import jsonschema
-        schema = json.loads((SPEC / "schema" / "program.schema.json").read_text(encoding="utf-8"))
-    except (ImportError, OSError):
-        return []        # installed without the spec: structural validation is skipped
+        schema = json.loads((spec_path("schema", "program.schema.json")).read_text(encoding="utf-8"))
+    except (ImportError, OSError) as exc:
+        return [f"schema: cannot load program schema: {exc}"]
     v = jsonschema.Draft202012Validator(schema)
     return [f"schema: {'/'.join(map(str, e.absolute_path))}: {e.message[:120]}" for e in list(v.iter_errors(prog))[:10]]
 

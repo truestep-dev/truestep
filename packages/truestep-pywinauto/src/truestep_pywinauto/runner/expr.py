@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import base64
 import binascii
-import pathlib
 import re
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_DOWN, Decimal, localcontext
 
+from ._spec import spec_path
 from .errors import FlowError
 
 INT_MIN, INT_MAX = -(2 ** 63), 2 ** 63 - 1
@@ -105,7 +105,7 @@ def _u16len(s):
 
 
 def _load_table(name):
-    p = pathlib.Path(__file__).resolve().parents[5] / "flow" / "spec" / "data" / name
+    p = spec_path("data", name)
     t = {}
     for line in p.read_text(encoding="utf-8").splitlines():
         if line:

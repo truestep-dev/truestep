@@ -16,18 +16,28 @@ You can print the tool catalog without Windows.
 
 ## Install
 
-None of these packages is on PyPI yet. Install from this repository with [uv](https://docs.astral.sh/uv/).
+```bash
+pip install truestep-pywinauto
+```
 
-From the repository root, sync the workspace. The default development
+### Install from the repository
+
+For development or the latest source, use [uv](https://docs.astral.sh/uv/).
+
+The default development
 group includes `truestep-pywinauto`.
 
 ```bash
+git clone https://github.com/truestep-dev/truestep.git
+cd truestep
 uv sync
 ```
 
 ## Quick start
 
-Given a flow program and its binding (see [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) for how to make them), run the program from the repository root. The runner itself works on any OS; a binding that drives the UI server needs Windows.
+The examples use `uv run` from the repository. If you installed with pip, omit `uv run`.
+
+Given a flow program and its binding (see [flow/README.md](https://github.com/truestep-dev/truestep/blob/main/flow/README.md) for how to make them), run the program. The runner itself works on any OS; a binding that drives the UI server needs Windows.
 
 ```bash
 uv run python -m truestep_pywinauto.runner program.json --binding binding.json

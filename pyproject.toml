@@ -2,6 +2,7 @@
 name = "truestep"
 version = "0.1.0"
 description = "Power Automate Desktop / UiPath のフローを Python(pywinauto など)のコードに書き出す"
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
@@ -10,6 +11,9 @@ dependencies = [
     "lark>=1.3.1",
     "lxml>=6.1.3",
 ]
+
+[project.urls]
+Repository = "https://github.com/truestep-dev/truestep"
 
 [project.optional-dependencies]
 # PAD の画像リポジトリの画像を確かめて images/ に書き出す(画像入りのフローを -o・--check・--strict で変換するとき)

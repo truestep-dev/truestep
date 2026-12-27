@@ -14,16 +14,28 @@ run the script on Windows with an interactive desktop.
 
 ## Install
 
-None of these packages is on PyPI yet. Install from this repository with [uv](https://docs.astral.sh/uv/).
+```bash
+pip install "truestep-actions[desktop-input]"
+```
 
-From the repository root, sync the workspace. The default development
+The `desktop-input` extra adds pyautogui, which the keyboard and image-on-screen helpers need on Windows. Matching a multicolor image with a tolerance also needs `opencv-python`.
+
+### Install from the repository
+
+For development or the latest source, use [uv](https://docs.astral.sh/uv/).
+
+The default development
 group includes `truestep-actions` with the `desktop-input` extra for pyautogui.
 
 ```bash
+git clone https://github.com/truestep-dev/truestep.git
+cd truestep
 uv sync
 ```
 
 ## Quick start
+
+The examples use `uv run` from the repository. If you installed with pip, omit `uv run`.
 
 Convert a PAD flow, then run the script on Windows.
 
