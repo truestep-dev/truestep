@@ -524,8 +524,8 @@ def _render_node_uncached(node: ExprNode) -> str:
             parts = node.name.split(".")
             scope = _ACTIVE_SCOPE.get()
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.queue_item_vars
-                    and parts[1].lower() == "reference"):
-                return f"{_canonical_name(parts[0])}.Reference"
+                    and parts[1].lower() in ("reference", "progress")):
+                return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
                 scope is not None

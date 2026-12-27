@@ -55,6 +55,8 @@ from .types import (
     AddQueueItemNode,
     GetQueueItemNode,
     SetTransactionStatusNode,
+    SetTransactionProgressNode,
+    GetQueueItemsNode,
     GetRobotAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
@@ -685,9 +687,18 @@ def _queue_property_has_content(elem: etree._Element, name: str) -> bool:
     )
 
 
-def _parse_queue_activity(elem: etree._Element) -> AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode:
+def _parse_queue_activity(
+    elem: etree._Element,
+) -> AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode | SetTransactionProgressNode | GetQueueItemsNode:
     activity = _split_tag(elem.tag)[1]
-    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode
+    node: AddQueueItemNode | GetQueueItemNode | SetTransactionStatusNode | SetTransactionProgressNode | GetQueueItemsNode
+
+    def argument(name: str) -> Expr:
+        prop = _find_property_element(elem, name)
+        if prop is not None and not _direct_children(prop):
+            return _parse_expr((prop.text or "").strip() or None)
+        return _robot_argument(elem, name)
+
     if activity == "AddQueueItem":
         content = _queue_arguments(elem, "ItemInformation")
         node = AddQueueItemNode(queue_type=_robot_argument(elem, "QueueType"), content=content or {},
@@ -699,6 +710,28 @@ def _parse_queue_activity(elem: etree._Element) -> AddQueueItemNode | GetQueueIt
     elif activity == "GetQueueItem":
         node = GetQueueItemNode(queue_type=_robot_argument(elem, "QueueType"),
                                 transaction_item=_robot_argument(elem, "TransactionItem"))
+    elif activity == "SetTransactionProgress":
+        node = SetTransactionProgressNode(transaction_item=argument("TransactionItem"),
+                                          progress=argument("Progress"))
+    elif activity == "GetQueueItems":
+        node = GetQueueItemsNode(queue_name=argument("QueueName"),
+                                 reference=argument("Reference"), result=argument("Result"),
+                                 skip=argument("Skip"), top=argument("Top"))
+        states = argument("QueueItemStates")
+        if isinstance(states, Literal) and states.value != "All":
+            node.states = tuple(part.strip() for part in states.value.split(","))
+            if set(node.states) - {"New", "InProgress", "Failed", "Successful", "Abandoned", "Retried", "Deleted"}:
+                node.unsupported = "QueueItemStates"
+        elif states is not None and not isinstance(states, Literal):
+            node.unsupported = "QueueItemStates"
+        strategy = argument("FilterStrategy")
+        if isinstance(strategy, Literal) and strategy.value in ("Equals", "StartsWith"):
+            node.filter_strategy = strategy.value
+        elif strategy is not None:
+            node.unsupported = "FilterStrategy"
+        for name, limit in (("Skip", node.skip), ("Top", node.top)):
+            if isinstance(limit, Literal) and not limit.value.isdecimal():
+                node.unsupported = name
     else:
         output = _queue_arguments(elem, "Output")
         node = SetTransactionStatusNode(
@@ -710,14 +743,19 @@ def _parse_queue_activity(elem: etree._Element) -> AddQueueItemNode | GetQueueIt
         for name in ("Details", "Analytics", "OutputCollection"):
             if _queue_property_has_content(elem, name):
                 node.unsupported = name
-    node.folder_path = _robot_argument(elem, "FolderPath")
+    node.folder_path = argument("FolderPath")
     node.display_name = _attr(elem, "DisplayName")
-    # 絞り込み・期日・別の Orchestrator の指定はローカルのキューで再現しないので、値があれば TODO にする
-    ignored = {"AddQueueItem": ("DeferDate", "DueDate"), "GetQueueItem": ("Reference",)}.get(activity, ())
-    for name in (*ignored, "ServiceBaseAddress"):
-        if _robot_argument(elem, name) is not None:
+    # ローカルで再現できない絞り込みや期日などは、値があれば TODO にする。
+    unsupported = {
+        "AddQueueItem": ("DeferDate", "DueDate", "ServiceBaseAddress"),
+        "GetQueueItem": ("Reference", "ServiceBaseAddress"),
+        "SetTransactionStatus": ("ServiceBaseAddress",),
+        "GetQueueItems": ("Priority", "From", "To", "Duration"),
+    }
+    for name in unsupported.get(activity, ()):
+        if argument(name) is not None or _queue_property_has_content(elem, name):
             node.unsupported = name
-    if _attr_or_none(elem, "ContinueOnError") is not None or _find_property_element(elem, "ContinueOnError") is not None:
+    if argument("ContinueOnError") is not None or _queue_property_has_content(elem, "ContinueOnError"):
         node.unsupported = "ContinueOnError"
     return node
 
@@ -5002,6 +5040,8 @@ _DISPATCH = {
     (UI_NS, "GetAttribute"): _parse_get_attribute,
     (UI_NS, "GetPassword"): _parse_get_password,
     (UI_NS, "AddQueueItem"): _parse_queue_activity,
+    (UI_NS, "GetQueueItems"): _parse_queue_activity,
+    (UI_NS, "SetTransactionProgress"): _parse_queue_activity,
     (UI_NS, "GetQueueItem"): _parse_queue_activity,
     (UI_NS, "SetTransactionStatus"): _parse_queue_activity,
     (UI_NS, "GetRobotAsset"): _parse_get_robot_asset,
