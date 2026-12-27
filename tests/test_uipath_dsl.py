@@ -54,6 +54,7 @@ from truestep.uipath.dsl import (
     GetProcessesNode,
     ReadRangeNode,
     WriteRangeNode,
+    AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
     ReadColumnNode,
@@ -1468,6 +1469,34 @@ def test_read_range_with_dynamic_sheet_name_and_null_range():
     assert node.add_headers == "True"
     assert node.range is None
     assert node.data_table == VbExpr(text="configTable")
+
+
+def test_append_range_properties():
+    xml = (
+        f"<ui:AppendRange {_UI_XMLNS} "
+        'WorkbookPath="[in_pathExcel]" SheetName="[sheet]" DataTable="[dt_x]" '
+        'DisplayName="Append Range" Password="{x:Null}" WorkbookPathResource="{x:Null}" />'
+    )
+    assert parse_activity(etree.fromstring(xml)) == AppendRangeNode(
+        workbook_path=VbExpr(text="in_pathExcel"),
+        sheet_name=VbExpr(text="sheet"),
+        data_table=VbExpr(text="dt_x"),
+        display_name="Append Range",
+    )
+
+
+def test_append_range_literals_and_nested_data_table():
+    xml = (
+        f"<ui:AppendRange {_UI_XMLNS} "
+        r'WorkbookPath="Data\LREROBOT\Variables.xlsx" SheetName="結果">'
+        "<ui:AppendRange.DataTable><InArgument>[dt]</InArgument></ui:AppendRange.DataTable>"
+        "</ui:AppendRange>"
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, AppendRangeNode)
+    assert node.workbook_path == Literal(value=r"Data\LREROBOT\Variables.xlsx")
+    assert node.sheet_name == Literal(value="結果")
+    assert node.data_table == VbExpr(text="dt")
 
 
 def test_write_range_properties():

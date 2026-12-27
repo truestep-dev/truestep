@@ -5645,6 +5645,16 @@ class WriteRangeNode:
 
 
 @dataclass
+class AppendRangeNode:
+    """Workbook の Append Range。指定シートの末尾に見出しなしで追記する。"""
+
+    workbook_path: Expr = None
+    sheet_name: Expr = None
+    data_table: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
 class ReadCellNode:
     """`<ui:ReadCell WorkbookPath="..." SheetName="..." Cell="..." />`
     (知見259、`ReadRangeNode`/`WriteRangeNode`(知見256/257)と同じ
@@ -6462,6 +6472,7 @@ Node = (
     | ExcelCopySheetNode
     | ReadRangeNode
     | WriteRangeNode
+    | AppendRangeNode
     | ReadCellNode
     | WriteCellNode
     | ReadColumnNode

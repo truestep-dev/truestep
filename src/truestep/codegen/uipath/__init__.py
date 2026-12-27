@@ -133,6 +133,7 @@ from truestep.uipath.dsl.types import (
     ExcelCopySheetNode,
     ReadRangeNode,
     WriteRangeNode,
+    AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
     ReadColumnNode,
@@ -1867,6 +1868,8 @@ def _generate_node(
         return _generate_read_range(node, indent)
     if isinstance(node, WriteRangeNode):
         return _generate_write_range(node, indent)
+    if isinstance(node, AppendRangeNode):
+        return _generate_append_range(node, indent)
     if isinstance(node, ReadCellNode):
         return _generate_read_cell(node, indent)
     if isinstance(node, WriteCellNode):
@@ -11719,6 +11722,35 @@ def _generate_write_range_body(node: WriteRangeNode, indent: int) -> list[str]:
     return [
         f"{prefix}_wb, _ws = {_WORKBOOK_FOR_WRITE_HELPER_NAME}({workbook_path}, {VB_CSTR_HELPER_NAME}({sheet_name}))",
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, {start_row}, {start_col}, {add_headers})",
+        f"{prefix}_wb.save({workbook_path})",
+    ]
+
+
+def _generate_append_range(node: AppendRangeNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    lines = _generate_append_range_body(node, indent)
+    return _with_scope_child_display_name(node, lines, prefix)
+
+
+def _generate_append_range_body(node: AppendRangeNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    if node.workbook_path is None:
+        return [f"{prefix}# TODO: Append Range with no WorkbookPath captured"]
+    if node.data_table is None:
+        return [f"{prefix}# TODO: Append Range with no input DataTable captured"]
+    if node.sheet_name is None:
+        return [f"{prefix}# TODO: Append Range with no SheetName captured"]
+    todo: list[str] = []
+    workbook_path = _render_value_or_todo(node.workbook_path, prefix, todo)
+    sheet_name = _render_value_or_todo(node.sheet_name, prefix, todo)
+    rows = _render_value_or_todo(node.data_table, prefix, todo)
+    if todo:
+        return todo
+    return [
+        f"{prefix}_wb, _ws = {_WORKBOOK_FOR_WRITE_HELPER_NAME}({workbook_path}, {VB_CSTR_HELPER_NAME}({sheet_name}))",
+        f"{prefix}_last_row = _ws.max_row",
+        f"{prefix}_start_row = 1 if _last_row == 1 and all(c.value is None for c in _ws[1]) else _last_row + 1",
+        f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, _start_row, 1, False)",
         f"{prefix}_wb.save({workbook_path})",
     ]
 

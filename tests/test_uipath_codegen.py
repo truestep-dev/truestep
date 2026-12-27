@@ -79,6 +79,7 @@ from truestep.uipath.dsl import (
     GetProcessesNode,
     ReadRangeNode,
     WriteRangeNode,
+    AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
     ReadColumnNode,
@@ -13617,6 +13618,40 @@ def test_read_range_display_name_becomes_a_comment():
     code = generate_python(wf)
     assert "# Read Range" in code
     _compiles(code)
+
+
+@pytest.mark.parametrize("initial", ["data", "only_b1", "empty", "missing_sheet", "missing_book"])
+def test_workbook_append_range_exec(tmp_path, initial):
+    import openpyxl
+
+    path = tmp_path / "append.xlsx"
+    existing = []
+    if initial != "missing_book":
+        wb = openpyxl.Workbook()
+        if initial != "missing_sheet":
+            wb.active.title = "結果"
+        if initial == "data":
+            existing = [("a", 1), ("b", 2)]
+        elif initial == "only_b1":
+            existing = [(None, 1)]
+        for row in existing:
+            wb.active.append(row)
+        wb.save(path)
+
+    node = AppendRangeNode(
+        workbook_path=Literal(value=str(path)),
+        sheet_name=Literal(value="結果"),
+        data_table=VbExpr(text="dt"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    ns = {}
+    exec(code.replace("def Test():", "def Test(dt):"), ns)  # noqa: S102
+    ns["Test"]([{"名前": "x", "数": 3}, {"名前": "y", "数": 4}])
+
+    result = openpyxl.load_workbook(path)
+    assert list(result["結果"].values) == existing + [("x", 3), ("y", 4)]
+    result.close()
 
 
 def test_write_range_with_headers_overwrites_in_place_exec(tmp_path):
