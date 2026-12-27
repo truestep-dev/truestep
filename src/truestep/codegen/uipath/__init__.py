@@ -11970,6 +11970,8 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     is_draft = node.is_draft if node.is_draft is not None else "False"
     if (
         None in node.files
+        # 添付・送信元を変える属性を黙って捨てない(レビュー)
+        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("Account", "MailMessage"))
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
         or is_body_html not in _OUTLOOK_BOOL_VALUES
@@ -11983,6 +11985,10 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     cc = _render_value_or_todo(node.cc, prefix, todo) if node.cc is not None else None
     bcc = _render_value_or_todo(node.bcc, prefix, todo) if node.bcc is not None else None
     files = [_render_value_or_todo(path, prefix, todo) for path in node.files]
+    collection = (
+        _render_value_or_todo(node.attachments_collection, prefix, todo)
+        if node.attachments_collection is not None else None
+    )
     if todo:
         return todo
     body_prop = "HTMLBody" if _OUTLOOK_BOOL_VALUES[is_body_html] else "Body"
@@ -12002,6 +12008,9 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     # Outlook COM の作業ディレクトリに依存せず、ロボットの実行時の作業ディレクトリから解決する。
     for path in files:
         lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}({path})))")
+    if collection is not None:  # shortcut: Files の後に足す順は実機未確認、順が要るなら実機で確かめる
+        lines.append(f"{prefix}for _attachment in {collection}:")
+        lines.append(f"{prefix}{INDENT}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}(_attachment)))")
     send_method = "Save" if _OUTLOOK_BOOL_VALUES[is_draft] else "Send"
     lines.append(f"{prefix}_mail.{send_method}()")
     return lines
@@ -12823,6 +12832,8 @@ def _generate_unresolved_activity(node, indent: int) -> list[str]:
             f"Bcc={_describe_expr_for_comment(node.bcc)}, "
             f"Importance={node.importance!r}, Sensitivity={node.sensitivity!r}, "
             f"IsBodyHtml={node.is_body_html!r}, IsDraft={node.is_draft!r}"
+            f"{', AttachmentsCollection=' + _describe_expr_for_comment(node.attachments_collection) if node.attachments_collection is not None else ''}"
+            f"{', Files=[' + ', '.join('(unreadable)' if f is None else _describe_expr_for_comment(f) for f in node.files) + ']' if node.files else ''}"
             f"{f', ExtraAttrs={extra!r}' if extra else ''})"
         )
     elif isinstance(node, HttpClientNode):

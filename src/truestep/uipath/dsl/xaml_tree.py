@@ -4492,6 +4492,7 @@ def _parse_word_replace_picture(elem: etree._Element) -> WordReplacePictureNode:
 
 _SEND_OUTLOOK_MAIL_KNOWN_ATTRS = {
     "To", "Subject", "Body", "Cc", "Bcc", "Importance", "Sensitivity", "IsBodyHtml", "IsDraft",
+    "AttachmentsCollection",
 }
 
 
@@ -4563,6 +4564,7 @@ def _parse_send_outlook_mail(elem: etree._Element) -> SendOutlookMailNode:
         is_body_html=_attr(elem, "IsBodyHtml"),
         is_draft=_attr(elem, "IsDraft"),
         files=files,
+        attachments_collection=_attr_expr(elem, "AttachmentsCollection"),
         extra_attrs=extra,
     )
 

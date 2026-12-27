@@ -1331,6 +1331,8 @@ class UiPathConverter:
             fields["bind"] = bind
         st = self.stmt("call", path, act, **fields)
         notes = ["capability name and argument directions are conventions until a catalog defines them"]
+        if c == "SendOutlookMailNode" and n.files:
+            notes.append(f"{len(n.files)} attachment(s) (Files) are not carried into the flow IR")
         if guessed:
             notes.append("treated as results: " + ", ".join(sorted(guessed)))
         if as_input:

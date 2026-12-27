@@ -334,11 +334,13 @@ GetRobotCredential が 5 / 24 → 0 / 0。
 
 ## Send Outlook Mail の添付（2026-12-27）
 
-単位 976、変換し終えた 238 → 243、拒否 58、TODO 680 → 675。
+単位 976、変換し終えた 238 → 240、拒否 58、TODO 680 → 678。
 
 | TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
 |---|---:|---:|
-| `unsupported in v… codegen: SendOutlookMailNode (…)` | 5 / 8 | 0 / 1 |
+| `unsupported in v… codegen: SendOutlookMailNode (…)` | 5 / 8 | 4 / 10 |
 
-残る 1 単位は `MalikaRPA__MGMotors_Process_Cars_and_Cables/PROCESSUS/OUTLOOK/17.Envoie_Mail_Client.xaml`。
-添付リストに値のない `<InArgument x:TypeArguments="x:String" />` があるため、送信を TODO に残した。
+Files（知見382）と AttachmentsCollection を添付するようにした。一方で、`Account`・`MailMessage` に値がある Send Outlook Mail は
+今まで黙って既定のアカウントで送るコードになっていた（レビューで発見）ので TODO にした。残る 4 単位はすべて `Account` を持つ
+（TestGit221994 の 3 つは ContinueOnError="True" も）。`MalikaRPA…/17.Envoie_Mail_Client.xaml` は Files に値の無い
+`<InArgument x:TypeArguments="x:String" />` があり、実機での扱いが分からないので TODO のまま。

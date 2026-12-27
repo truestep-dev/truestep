@@ -5776,6 +5776,7 @@ class SendOutlookMailNode:
     is_body_html: str | None = None
     is_draft: str | None = None
     files: list[Expr] = field(default_factory=list)
+    attachments_collection: Expr = None  # 添付のパスの列(IEnumerable(Of String))の式
     extra_attrs: dict[str, str] = field(default_factory=dict)
 
 

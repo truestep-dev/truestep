@@ -10429,7 +10429,7 @@ def test_convert_dotnet_date_pattern_helper():
                 files=[None],
             ),
             "(To='a@b.com', Subject='Hi', Body='x', Cc=(not set), Bcc=(not set), "
-            "Importance=None, Sensitivity=None, IsBodyHtml=None, IsDraft=None)",
+            "Importance=None, Sensitivity=None, IsBodyHtml=None, IsDraft=None, Files=[(unreadable)])",
         ),
         (
             # 知見96・104: 単純な構成(コレクション全て空)はもはや
@@ -11191,6 +11191,35 @@ def test_send_outlook_mail_attaches_files_in_order(tmp_path, monkeypatch, method
     ns["Test"]()
     paths = ["tmp/signoff.docx", "[image.jpg]", "log.txt", "last.pdf"]
     assert events == [os.path.abspath(path) for path in paths] + [method]
+
+
+def test_send_outlook_mail_attaches_attachments_collection_after_files():
+    """レビュー: AttachmentsCollection(パスの列)も添付する。黙って捨てると添付なしで送ってしまう。"""
+    node = SendOutlookMailNode(
+        to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),
+        files=[Literal(value="a.txt")], attachments_collection=VbExpr(text="paths"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    assert (
+        "_mail.Attachments.Add(os.path.abspath(_vb_cstr('a.txt')))\n"
+        "    for _attachment in paths:\n"
+        "        _mail.Attachments.Add(os.path.abspath(_vb_cstr(_attachment)))\n"
+        "    _mail.Send()"
+    ) in code
+
+
+@pytest.mark.parametrize("attr", ["Account", "MailMessage"])
+def test_send_outlook_mail_with_account_or_mail_message_falls_back_to_todo(attr):
+    """レビュー: 送信元のアカウント・元のメールを無視して既定のアカウントで送らない。"""
+    node = SendOutlookMailNode(
+        to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),
+        files=[Literal(value="a.txt")], extra_attrs={attr: "[x]"},
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code
+    assert "Files=['a.txt']" in code and "_mail." not in code
+    assert generate_python(_wrap([SendOutlookMailNode(to=node.to, subject=node.subject, body=node.body, extra_attrs={attr: "{x:Null}"})])).count("_mail.Send()") == 1
 
 
 @pytest.mark.parametrize(
