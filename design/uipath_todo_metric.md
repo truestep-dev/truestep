@@ -331,3 +331,16 @@ GetRobotCredential が 5 / 24 → 0 / 0。
 | unknown activity の Flowchart | 5 / 14 | 0 / 0 |
 
 以前は Flowchart だけが残っていた 5 単位すべてで、中の AnchorBase、OrchestratorHttpRequest や未対応の VB 式などが新たに TODO になった。
+
+## Send Outlook Mail の添付（2026-12-27）
+
+単位 976、変換し終えた 238 → 240、拒否 58、TODO 680 → 678。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unsupported in v… codegen: SendOutlookMailNode (…)` | 5 / 8 | 4 / 10 |
+
+Files（知見382）と AttachmentsCollection を添付するようにした。一方で、`Account`・`MailMessage` に値がある Send Outlook Mail は
+今まで黙って既定のアカウントで送るコードになっていた（レビューで発見）ので TODO にした。残る 4 単位はすべて `Account` を持つ
+（TestGit221994 の 3 つは ContinueOnError="True" も）。`MalikaRPA…/17.Envoie_Mail_Client.xaml` は Files に値の無い
+`<InArgument x:TypeArguments="x:String" />` があり、実機での扱いが分からないので TODO のまま。

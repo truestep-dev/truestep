@@ -468,3 +468,19 @@ def test_cli_entry_points(tmp_path):
     assert uipath2flow.main([str(d), "-o", str(out), "--report", str(rep)]) == 0
     gp, gr = golden_paths("uipath", d)
     assert out.read_text(encoding="utf-8") == gp.read_text(encoding="utf-8")
+
+
+def test_uipath_outlook_attachments_are_reported_not_dropped_silently(tmp_path):
+    """Files を flow IR に載せないことは、報告に出す(レビュー)。"""
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x"><ui:SendOutlookMail.Files>'
+        '<scg:List x:TypeArguments="InArgument(x:String)" Capacity="4"><InArgument x:TypeArguments="x:String">a.txt</InArgument>'
+        '</scg:List></ui:SendOutlookMail.Files></ui:SendOutlookMail></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    _, report = uipath2flow.convert_path(tmp_path / "Main.xaml")
+    assert "1 attachment(s) (Files) are not carried into the flow IR" in json.dumps(report)

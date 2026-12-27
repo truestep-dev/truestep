@@ -9198,6 +9198,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "attachmentsCollection": {},
           "bcc": {},
           "body": {},
           "cc": {},
