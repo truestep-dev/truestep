@@ -142,12 +142,14 @@ module Platform =
 module Fio =
     let shareAll = FileShare.ReadWrite ||| FileShare.Delete
 
-    /// Linux only: with .NET's locking switched off no open is ever refused, so nothing would prove an owner dead.
-    let lockingIsOn () =
+    /// With .NET's locking switched off (Unix only) no open is ever refused, so nothing would prove an owner dead.
+    let lockingOn (envValue: string) (switchOff: bool) =
         OperatingSystem.IsWindows()
-        || (let on = function | null -> false | v -> v = "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase)
-            not (on (Environment.GetEnvironmentVariable "DOTNET_SYSTEM_IO_DISABLEFILELOCKING"))
-            && (match AppContext.TryGetSwitch "System.IO.DisableFileLocking" with | true, true -> false | _ -> true))
+        || (not switchOff && not (envValue = "1" || String.Equals(envValue, "true", StringComparison.OrdinalIgnoreCase)))
+
+    let lockingIsOn () =
+        lockingOn (Environment.GetEnvironmentVariable "DOTNET_SYSTEM_IO_DISABLEFILELOCKING")
+                  (match AppContext.TryGetSwitch "System.IO.DisableFileLocking" with | true, true -> true | _ -> false)
 
     let private isRefused (e: IOException) = not (e :? FileNotFoundException) && not (e :? DirectoryNotFoundException)
 

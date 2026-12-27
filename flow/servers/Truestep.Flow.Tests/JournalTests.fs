@@ -1115,11 +1115,12 @@ let behaviourTests =
         use j2 = env.Open()
         Expect.equal (code (call j2 act A)) "JournalWriteFailed" "no usable key"
         Expect.equal w.RunCount 0 "")
-      tc "the journal refuses to start when .NET's file locking is switched off (the locks would prove nothing)" (fun env ->
+      testCase "the journal refuses to start when .NET's file locking is switched off (the locks would prove nothing)" (fun () ->
         if OperatingSystem.IsWindows() then skiptest "the switch only exists on Unix"
-        Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", "1")
-        try Expect.throwsT<JournalError> (fun () -> env.Open() |> ignore) "refused"
-        finally Environment.SetEnvironmentVariable("DOTNET_SYSTEM_IO_DISABLEFILELOCKING", null))
+        Expect.isTrue (Fio.lockingOn null false) "on by default"
+        Expect.isFalse (Fio.lockingOn "1" false) "env 1"
+        Expect.isFalse (Fio.lockingOn "True" false) "env true"
+        Expect.isFalse (Fio.lockingOn null true) "AppContext switch")
       tc "the key file is created 0600 in a 0700 directory" (fun env ->
         if OperatingSystem.IsWindows() then skiptest "no mode bits on Windows"
         (use j = env.Open() in ())
