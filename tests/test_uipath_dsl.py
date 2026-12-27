@@ -6496,3 +6496,13 @@ def test_wf_loop_control_inside_explicit_body(tag):
     else:
         assert isinstance(node, UnknownActivityNode)
         assert "Break/Continue" in node.reason
+
+
+def test_condition_in_argument_literal_without_brackets():
+    from truestep.uipath.dsl.types import Literal
+
+    node = _parse_wf_fragment(
+        '<If><If.Condition><InArgument x:TypeArguments="x:Boolean" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">False</InArgument></If.Condition></If>'
+    )
+    assert node.condition == Literal(value="False")
