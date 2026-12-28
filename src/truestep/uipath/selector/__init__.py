@@ -101,7 +101,14 @@ def _map_node(node: SelectorNode) -> MappedNode:
     unmapped: dict[str, str] = {}
     for key, value in node.attrs.items():
         mapped_key = table.get(key)
-        if mapped_key is not None:
+        if mapped_key is not None and mapped_key != "auto_id" and any(c in value for c in "*?"):
+            # 公式 Wildcards: * は 0 文字以上、? は 1 文字。実例(`title='* - Paint'`)から値全体の照合。
+            # pywinauto の *_re は先頭からの re.match なので末尾を \Z で止める。大文字小文字は
+            # 今までの完全一致(title=)と同じく区別する。
+            kwargs[mapped_key + "_re"] = "(?s)" + "".join(
+                {"*": ".*", "?": "."}.get(c, re.escape(c)) for c in value
+            ) + r"\Z"
+        elif mapped_key is not None:
             kwargs[mapped_key] = value
         else:
             unmapped[key] = value
@@ -142,6 +149,9 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
     expr = 'Desktop(backend="uia")'
     warnings: list[str] = []
     for i, mn in enumerate(mapped_nodes):
+        if any(c in mn.kwargs.get("auto_id", "") for c in "*?"):
+            # pywinauto に auto_id の正規表現は無い。文字どおりに照合する(合わなければ見つからずに止まる)
+            warnings.append(f"node {i} ({mn.source_tag}): wildcard in automationid is matched literally")
         if mn.unmapped:
             unmapped_str = ", ".join(f"{k}={v!r}" for k, v in mn.unmapped.items())
             warnings.append(

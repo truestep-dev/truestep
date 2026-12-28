@@ -9,6 +9,8 @@
 """
 from __future__ import annotations
 
+import re
+
 from truestep.uipath.selector import (
     MappedNode,
     SelectorNode,
@@ -79,3 +81,25 @@ def test_empty_selector_list_returns_bare_desktop():
     result = render_pywinauto_chain([])
     assert result.expr == 'Desktop(backend="uia")'
     assert result.warnings == []
+
+
+def test_desktop_wildcards_become_anchored_regexes():
+    """公式 Wildcards: * は 0 文字以上、? は 1 文字。値全体を大文字小文字を区別して照合する。"""
+    wnd, ctrl = map_selector_nodes(
+        parse_selector("<wnd cls='HwndWrapper*' title='* - Paint' /><ctrl name='Restore pages?' />")
+    )
+    assert set(wnd.kwargs) == {"class_name_re", "title_re"} and set(ctrl.kwargs) == {"title_re"}
+    # pywinauto は re.compile(…).match で照合する
+    title, cls, name = (re.compile(p).match for p in (wnd.kwargs["title_re"], wnd.kwargs["class_name_re"], ctrl.kwargs["title_re"]))
+    assert title("x - Paint") and title(" - Paint") and title("a\nb - Paint")
+    assert not title("x - Paint2") and not title("x - paint")
+    assert cls("HwndWrapper[App;;1]") and not cls("XHwndWrapper")
+    assert name("Restore pages?") and name("Restore pagesX")
+    assert not name("Restore pages") and not name("Restore pages??")
+    assert "title_re=" in selector_text_to_pywinauto("<wnd title='a*' />").expr
+
+
+def test_wildcard_in_automationid_is_kept_literal_with_a_warning():
+    rendered = selector_text_to_pywinauto("<wnd title='A' /><ctrl automationid='*' />")
+    assert rendered.expr == "Desktop(backend=\"uia\").window(title='A').child_window(auto_id='*')"
+    assert rendered.warnings == ["node 1 (ctrl): wildcard in automationid is matched literally"]

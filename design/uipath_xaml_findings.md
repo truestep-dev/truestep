@@ -17690,3 +17690,25 @@ codegen：
 - 追記（PR #62）：Get IMAP Mail Messages の本文も `_imap_msg_data[0][1]` でなく、literal を持つ最初の応答から取る
   （`_ImapMailMessage(None, 応答, フォルダー)`）。前に別のメールの FETCH の知らせが混ざると [0] が bytes になり落ちていた。
   literal が無ければ ValueError。
+
+## 知見414: デスクトップのセレクターのワイルドカード（2026-12-28）
+
+今まで wnd・ctrl の title・cls・name の `*`・`?` を文字どおりの値として `title=`・`class_name=` に渡していた（PR #55 の気付き）。
+pywinauto は完全一致で比べるので、`title='* - Paint'` のような値は実行時に見つからずに止まっていた。コーパスでは 50 ファイルが
+デスクトップのセレクターの title・cls・name・automationid に `*`・`?` を持つ（`title='*Notepad'`・`cls='HwndWrapper*'`・
+`name='Restore pages?'` など）。
+
+- [公式 Wildcards](https://docs.uipath.com/activities/other/latest/ui-automation/selectors-with-wildcards)：`*` は 0 文字以上、
+  `?` は 1 文字。エスケープの書き方と、値全体か部分一致かは書いていない。値全体の照合とみなすのは実例による
+  （`title='* - Paint'`・`title='*Notepad'`・`title='TestLog*'` は部分一致なら `*` が要らない）。
+- [公式 Case-sensitive selectors](https://docs.uipath.com/activities/other/latest/ui-automation/case-sensitive-selectors)は
+  `casesensitive:` の既定が true だとだけ書き、デスクトップの Classic のセレクターに当てはまるかは書いていない。今までの完全一致
+  （`title=`）も大文字小文字を区別していたので、それに合わせる（区別する側は、区別しない UiPath が見つける窓の一部だけを見つける。
+  外れても見つからずに止まる）。
+
+codegen（`truestep.uipath.selector._map_node`）：`*`・`?` を含む title・name・cls は `title_re`・`class_name_re` に
+`(?s)` と `.*`・`.`・`re.escape` と末尾の `\Z` で写す（pywinauto の `*_re` は `re.compile(…).match`、先頭だけ止まる）。
+- pywinauto に automationid の正規表現は無いので、automationid の `*`・`?` は今までどおり文字どおりに照合し、WARNING を出す。
+- 一致する窓が複数あると pywinauto は ElementAmbiguousError（UiPath は先に見つけたもの、知見171 の気付きと同じ）。
+- ContinueOnError True のときにワイルドカードを TODO にする経路（`_with_continue_on_error`）は変えていない。
+- shortcut：UiPath にリテラルの `*`・`?` を書く方法があるかは未確認（あれば、こちらはワイルドカードとして扱う）。
