@@ -3742,6 +3742,24 @@ def _build_data_table_columns(table_info: str | None) -> list[str]:
     return [name for el in elements if (name := el.get("name")) is not None]
 
 
+def _build_data_table_column_types(table_info: str | None) -> list[str | None]:
+    """列ごとの XSD の型(`type` 属性か `xs:restriction` の `base`、無ければ None)。並びは `_build_data_table_columns` と同じ。"""
+    if not table_info:
+        return []
+    try:
+        root = etree.fromstring(table_info.encode())
+    except etree.XMLSyntaxError:
+        return []
+    elements = root.findall(".//xs:complexType/xs:sequence/xs:element", _XS_NS)
+    types: list[str | None] = []
+    for el in elements:
+        if el.get("name") is None:
+            continue
+        restriction = el.find("xs:simpleType/xs:restriction", _XS_NS)
+        types.append(el.get("type") or (restriction.get("base") if restriction is not None else None))
+    return types
+
+
 def _build_data_table_has_rows(table_info: str | None) -> bool:
     try:
         root = etree.fromstring(table_info.encode()) if table_info else None
@@ -3757,6 +3775,7 @@ def _parse_build_data_table(elem: etree._Element) -> BuildDataTableNode:
     return BuildDataTableNode(
         data_table=_attr_expr(elem, "DataTable"),
         columns=_build_data_table_columns(table_info),
+        column_types=_build_data_table_column_types(table_info),
         has_rows=_build_data_table_has_rows(table_info),
         display_name=_attr(elem, "DisplayName"),
     )

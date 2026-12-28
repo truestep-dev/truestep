@@ -213,6 +213,7 @@ from truestep.uipath.dsl.types import (
     LookupDataTableNode,
     SortDataTableNode,
     FilterDataTableNode,
+    FilterOperationArgument,
     JoinDataTablesNode,
     RemoveDuplicateRowsNode,
     ExportPdfPageAsImageNode,
@@ -550,6 +551,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
 
     data_row_vars: set[str] = set()
     data_table_columns: dict[str, list[str] | None] = {}
+    data_table_column_types: dict[str, dict[str, str | None]] = {}
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -626,6 +628,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             if isinstance(obj.output, VbExpr) and obj.columns and not obj.modern_target.unsupported_options:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
+                data_table_column_types[obj.output.text.lower()] = {}  # 型は分からない
         elif isinstance(obj, ReadCsvFileNode):
             # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
             if (
@@ -641,6 +644,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         elif isinstance(obj, BuildDataTableNode):
             if isinstance(obj.data_table, VbExpr):
                 register_name(obj.data_table.text)
+                # 同じ名前に別の表も書くなら、どの型の表か分からない。
+                data_table_column_types[obj.data_table.text.lower()] = (
+                    {} if obj.data_table.text.lower() in data_table_columns
+                    else dict(zip(obj.columns, obj.column_types))
+                )
                 data_table_columns[obj.data_table.text.lower()] = list(obj.columns)
         elif isinstance(obj, CatchArm):
             if obj.var_name:
@@ -666,6 +674,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         other_declared_names=frozenset(other_declared_names),
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
+        data_table_column_types=data_table_column_types,
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -5494,6 +5503,46 @@ _FILTER_DATA_TABLE_BINARY_OPERATORS = {"EQ": "==", "GTE": ">="}
 _FILTER_DATA_TABLE_UNARY_OPERATORS = {"EMPTY"}
 
 
+# XSD の型 → GTE で許す行の値の Python の型。DataColumn は格納時に値を列の型へ変換する(59.6 → 60 など)が、
+# AddDataRow の生成コードは変換しないので、実行時に値の型を確かめる。float・decimal の列は丸めが違うので入れない。
+_FILTER_GTE_XSD_VALUE_TYPES = {"xs:int": "int", "xs:long": "int", "xs:short": "int", "xs:double": "int, float"}
+_FILTER_GTE_OPERAND_TYPES = (None, "x:Object", "x:Int32", "x:Int64", "x:Double")
+
+
+def _filter_gte_column_type(
+    filt: FilterOperationArgument, columns: list[str], types: dict[str, str | None]
+) -> str | None:
+    """列がリテラル(列名か列番号)なら、BuildDataTable の XSD の型を返す。分からなければ None。"""
+    col = filt.column
+    text = col.value if isinstance(col, Literal) else col.text.strip() if isinstance(col, VbExpr) else None
+    if text is None:
+        return None
+    if filt.column_type == "x:Int32":
+        if not re.fullmatch(r"\d+", text, re.ASCII) or int(text) >= len(columns):
+            return None
+        name = columns[int(text)]
+    elif filt.column_type == "x:String":
+        if isinstance(col, VbExpr):
+            m = re.fullmatch(r'"((?:[^"]|"")*)"', text)
+            if m is None:
+                return None
+            text = m.group(1).replace('""', '"')
+        name = text
+    else:
+        return None
+    return types.get(name)
+
+
+def _filter_gte_operand_is_number(filt: FilterOperationArgument) -> bool:
+    """Operand が VB の数値のリテラルなら True(ComparableOperation は Boolean などの型の違う Operand で偽)。
+    Literal は .NET でも文字列のまま。x:Int32・x:Int64 の小数は CInt で丸められるので整数だけ。"""
+    op = filt.operand
+    if not isinstance(op, VbExpr) or filt.operand_type not in _FILTER_GTE_OPERAND_TYPES:
+        return False
+    pattern = r"-?\d+" if filt.operand_type in ("x:Int32", "x:Int64") else r"-?\d+(\.\d+)?"
+    return re.fullmatch(pattern, op.text.strip(), re.ASCII) is not None
+
+
 def _generate_filter_data_table(node: FilterDataTableNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_filter_data_table_body(node, indent)
@@ -5551,6 +5600,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
         ]
     todo: list[str] = []
     conditions: list[str] = []
+    gte_guards: list[tuple[str, str]] = []
     for filt in node.filters:
         if filt.boolean_operator not in _FILTER_DATA_TABLE_BOOLEAN_OPERATORS:
             return [
@@ -5584,6 +5634,23 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                     f"{filt.operand_type!r} — refusing to guess"
                 )
             ]
+        gte_value_types = None
+        if not from_csv and filt.operator == "GTE":
+            gte_value_types = _FILTER_GTE_XSD_VALUE_TYPES.get(
+                _filter_gte_column_type(
+                    filt, columns or [], scope.data_table_column_types.get(node.data_table.text.lower(), {}) if scope else {}
+                )
+                or ""
+            )
+            # 知見420: ComparableOperation.Validate は文字列の列や型の違う Operand で偽(どの行も一致しない)。
+            if gte_value_types is None or not _filter_gte_operand_is_number(filt):
+                return [
+                    (
+                        f"{prefix}# TODO: FilterDataTable with Operator 'GTE' on a column "
+                        "not known to be numeric from BuildDataTable or a non-numeric "
+                        "Operand — refusing to guess"
+                    )
+                ]
         if filt.column_type == "x:Int32":
             col_index = _render_value_or_todo(filt.column, prefix, todo)
             # `Literal`は常に文字列として保持されるため、知見182の
@@ -5612,6 +5679,8 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                 conditions.append(f"(_frow[{col_access}] is not None and _frow[{col_access}] {op_py} {operand})")
             else:
                 conditions.append(f"(_frow[{col_access}] {op_py} {operand})")
+            if gte_value_types is not None:
+                gte_guards.append((col_access, gte_value_types))
     if todo:
         return todo
     data_table = _render_value_or_todo(node.data_table, prefix, todo)
@@ -5626,6 +5695,12 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
         f"{prefix}if not all(isinstance(_frow, dict) for _frow in {data_table}):",
         f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: rows are not the dict rows of Read CSV')",
     ] if from_csv else []
+    for col_access, value_types in gte_guards:
+        # bool・None(DBNull)・列の型に変換されるはずの値は UiPath と結果が違いうるので止める。
+        guard += [
+            f"{prefix}if not all(type(_frow[{col_access}]) in ({value_types},) for _frow in {data_table}):",
+            f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: GTE on a value not of the column type')",
+        ]
     return [*guard,
         # ImportRow で行を写すので、出力の行を書き換えても元の表は変わらない。
         f"{prefix}{output_data_table} = [dict(_frow) for _frow in {data_table} "

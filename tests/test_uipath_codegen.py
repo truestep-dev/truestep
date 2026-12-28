@@ -4917,7 +4917,9 @@ def test_filter_data_table_multiple_and_filters_with_string_columns_keeps_matchi
     wf = _wrap(
         [
             BuildDataTableNode(
-                data_table=VbExpr(text="dt"), columns=["Name", "Age", "Salary"]
+                data_table=VbExpr(text="dt"),
+                columns=["Name", "Age", "Salary"],
+                column_types=["xs:string", "xs:int", "xs:int"],
             ),
             AddDataRowNode(
                 array_row=VbExpr(text='{"Alice", 65, 80000}'),
@@ -4956,6 +4958,111 @@ def test_filter_data_table_multiple_and_filters_with_string_columns_keeps_matchi
     namespace: dict[str, object] = {}
     exec(code + "\n    return dt2", namespace)  # noqa: S102 - 信頼できる自作コード
     assert namespace["Test"]() == [{"Name": "Alice", "Age": 65, "Salary": 80000}]
+
+
+def _filter_gte_wf(
+    column: object,
+    column_type: str,
+    column_types: list[str | None],
+    operand: object = None,
+    operand_type: str | None = None,
+    rows: tuple[str, ...] = (),
+) -> object:
+    return _wrap(
+        [
+            BuildDataTableNode(data_table=VbExpr(text="dt"), columns=["Name", "Age"], column_types=column_types),
+            *(AddDataRowNode(array_row=VbExpr(text=r), data_table=VbExpr(text="dt")) for r in rows),
+            FilterDataTableNode(
+                data_table=VbExpr(text="dt"),
+                output_data_table=VbExpr(text="dt2"),
+                filter_rows_mode="Keep",
+                filters=[
+                    FilterOperationArgument(
+                        boolean_operator="And",
+                        operator="GTE",
+                        column=column,
+                        column_type=column_type,
+                        operand=operand or VbExpr(text="60.0"),
+                        operand_type=operand_type,
+                    )
+                ],
+            ),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("column", "column_type", "column_types"),
+    [
+        (VbExpr(text='"Name"'), "x:String", ["xs:string", "xs:int"]),  # 文字列の列は UiPath で常に偽
+        (VbExpr(text='"Age"'), "x:String", [None, None]),  # 型の分からない列
+        (VbExpr(text='"Age"'), "x:String", []),  # column_types が無い
+        (VbExpr(text='"age"'), "x:String", ["xs:string", "xs:int"]),  # 大文字小文字の違い(.NET は区別せずに探す)
+        (VbExpr(text="colName"), "x:String", ["xs:string", "xs:int"]),  # リテラルでない列名
+        (Literal(value="0"), "x:Int32", ["xs:string", "xs:int"]),
+        (Literal(value="2"), "x:Int32", ["xs:string", "xs:int"]),  # 範囲の外の列番号
+    ],
+)
+def test_filter_data_table_gte_declines_column_not_known_numeric(
+    column: object, column_type: str, column_types: list[str | None]
+) -> None:
+    """知見420: GTE(ComparableOperation)は文字列の列では常に偽。数値の列と分かるときだけ変換する。"""
+    code = generate_python(_filter_gte_wf(column, column_type, column_types))
+    assert "# TODO: FilterDataTable with Operator 'GTE' on a column not known to be numeric" in code
+    _compiles(code)
+
+
+@pytest.mark.parametrize(
+    ("column", "column_type"),
+    [(VbExpr(text='"Age"'), "x:String"), (Literal(value="Age"), "x:String"), (Literal(value="1"), "x:Int32")],
+)
+def test_filter_data_table_gte_converts_numeric_column(column: object, column_type: str) -> None:  # Operand は 60.0
+    code = generate_python(_filter_gte_wf(column, column_type, ["xs:string", "xs:long"], rows=('{"A", 65}', '{"B", 30}')))
+    assert "# TODO" not in code
+    ns: dict[str, object] = {}
+    exec(code + "\n    return dt2", ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]() == [{"Name": "A", "Age": 65}]
+
+
+@pytest.mark.parametrize(
+    ("operand", "operand_type", "column_types"),
+    [
+        (VbExpr(text="True"), "x:Boolean", ["xs:string", "xs:int"]),  # bool は IsNumeric でないので UiPath は偽
+        (Literal(value="60"), "x:String", ["xs:string", "xs:int"]),  # 型の違う Operand
+        (Literal(value="60"), None, ["xs:string", "xs:int"]),  # Literal は .NET でも文字列
+        (VbExpr(text="60.4"), "x:Int32", ["xs:string", "xs:int"]),  # CInt で 60 になる
+        (VbExpr(text="threshold"), None, ["xs:string", "xs:int"]),  # 数値のリテラルでない
+        (VbExpr(text="60.0"), None, ["xs:string", "xs:float"]),  # float32 の丸めが違う
+        (VbExpr(text="60.0"), None, ["xs:string", "xs:decimal"]),
+    ],
+)
+def test_filter_data_table_gte_declines_unconfirmed_operand_or_column_type(
+    operand: object, operand_type: str | None, column_types: list[str | None]
+) -> None:
+    code = generate_python(_filter_gte_wf(VbExpr(text='"Age"'), "x:String", column_types, operand, operand_type))
+    assert "# TODO: FilterDataTable with Operator 'GTE'" in code
+
+
+@pytest.mark.parametrize(
+    ("row", "column_type"),
+    [('{"A", 59.6}', "xs:int"), ('{"A", True}', "xs:double"), ('{"A", Nothing}', "xs:int"), ('{"A", "65"}', "xs:long")],
+)
+def test_filter_data_table_gte_stops_on_value_not_of_column_type(row: str, column_type: str) -> None:
+    """DataColumn は値を列の型に変換して格納する(59.6 → 60)。生成コードは変換しないので止める。"""
+    code = generate_python(_filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", column_type], rows=(row,)))
+    assert "# TODO" not in code
+    ns: dict[str, object] = {}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(TypeError, match="GTE on a value not of the column type"):
+        ns["Test"]()
+
+
+def test_filter_data_table_gte_declines_table_also_written_by_another_build_data_table() -> None:
+    """同じ名前に 2 つの BuildDataTable が書くと、どちらの型の表か分からない。"""
+    wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", "xs:int"])
+    wf.root.body.insert(0, BuildDataTableNode(data_table=VbExpr(text="dt"), columns=["Name", "Age"], column_types=["xs:string", "xs:string"]))
+    code = generate_python(wf)
+    assert "not known to be numeric" in code
 
 
 def test_filter_data_table_declines_select_columns():

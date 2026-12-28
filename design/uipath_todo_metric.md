@@ -800,3 +800,8 @@ Read CSV の出力の表への Filter Data Table（列名の EQ・EMPTY）を変
 ## 知見419 空の CSV ファイルの Read CSV
 
 空のファイルで Read CSV を止める（実行時の検査だけ）。TODO は増減しないので指標は動かない（974 / 301 / 58 / 615 のまま）。
+
+## 知見420 BuildDataTable の表の Filter Data Table の GTE
+
+数値の列と分かる GTE だけを変換し、ほかは TODO にした。コーパスに BuildDataTable の表への GTE は無いので指標は動かない
+（974 / 301 / 58 / 615 のまま）。

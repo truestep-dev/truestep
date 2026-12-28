@@ -17823,7 +17823,7 @@ Filter Data Table（知見207）は BuildDataTable で列が分かる表だけ�
   列名の大文字小文字（.NET の DataColumnCollection.IndexOf は完全一致が無ければ大文字小文字を区別せずに探す。生成コードは
   KeyError）。1 行目の列名が空・重複（UiPath は空なら Column1 などの名前を付け、重複なら DuplicateNameException。DictReader は
   そのまま・後の列が勝つ。前から）。CsvHelper（2.13.5・15.0.5）と DictReader の崩れた引用符・空行の解析の差。BuildDataTable の String の列への GTE は
-  Python の文字列の比較のまま（UiPath は常に偽。前から）。
+  Python の文字列の比較のまま（UiPath は常に偽。前から。知見420 で TODO にした）。
 
 ## 知見419: 空の CSV ファイルの Read CSV（2026-12-28）
 
@@ -17837,3 +17837,29 @@ UiPath.Excel.Activities 2.8.6 と 2.24.3 の CSVHelper.ReadCSV（知見418 と�
   ファイルで、CsvHelper が空行を飛ばす（例外になる）か 1 列の見出しにするかを確かめていないので止める（先頭が空行で後ろに
   行があるものは、前から知見418 の欄の数の検査で止まっていた）。見出しの行だけのファイルは前のまま空の表（UiPath と同じ）。
 - 生成コードの変数は `_rcsv_reader`（ほかの活動の `_rpt_reader` などに倣う）。
+
+## 知見420: BuildDataTable の表の Filter Data Table の GTE（2026-12-28）
+
+知見418 の逆コンパイル（UiPath.System.Activities 19.4.0・25.12.2）のとおり、GTE（ComparableOperation）は文字列の列では
+Validate が偽で、どの行も一致しない。生成コードは BuildDataTable の表（知見207）の GTE を Python の `>=` にしていたので、
+文字列の列では文字列の大小で行を残していた（前からの差、知見418 に記録）。
+
+- 逆コンパイル（GreaterThanOrEqualOperation は /home/cuzic/tmp/claude-1002/s/966337914992/scratchpad/r57/sa5/
+  UiPath.Core.Activities/）：`ComparableOperation.Validate` は Operand が null・欄が DBNull なら偽、型が違えば両方が数値
+  （sbyte・byte・short・int・long・float・double・decimal。bool は入らない）のときだけ真、型が同じでも文字列なら偽。
+  `OperationComparer.Compare` は数値の優先度の低い側を高い側へ変換して `CompareTo(…) >= 0`。
+- パーサーが BuildDataTable の TableInfo の XSD から列ごとの型（`type` 属性、無ければ `xs:simpleType/xs:restriction` の
+  `base`、どちらも無ければ None）を `BuildDataTableNode.column_types` に読む。コーパスの型は xs:string・xs:int・xs:long・
+  xs:boolean・xs:dateTime・xs:anyType など。
+- GTE は、列がリテラル（列名の文字列か、列の数の範囲の列番号）でその型が xs:int・xs:long・xs:short・xs:double、かつ
+  Operand が VB の数値のリテラル（Operand の型が無いか x:Object・x:Int32・x:Int64・x:Double。x:Int32・x:Int64 は CInt で
+  丸められるので整数だけ。Literal は .NET でも文字列なので TODO）のときだけ変換する。文字列の列
+  （常に偽を写すこともできるが TODO にした）・型の分からない列・xs:float と xs:decimal（.NET の格納時の丸めが Python と違う）・
+  大文字小文字の違う列名（.NET は区別せずに探す）・式の列・Boolean などの Operand・同じ名前に別の BuildDataTable や Extract
+  Table も書く表は TODO。Assign・Read Range・Invoke の Out 引数など、ほかの活動が同じ名前に書く場合は見ていない（前から）。
+- DataColumn は値を列の型に変換して格納する（xs:int の列の 59.6 は 60）が、AddDataRow の生成コードは値をそのまま置く。
+  生成コードは GTE の前に、その列の値がすべて int（xs:double の列は int か float）かを確かめ、違えば TypeError で止める
+  （bool・None（DBNull）・文字列も止まる。UiPath は DBNull の行を除くが、止める方に倒した）。
+- 確かめていないこと：xs:int・xs:short の範囲を超える int（.NET は AddDataRow で OverflowException、生成コードは進む）。
+  xs:long と xs:double の比較で 2^53 を超える値（.NET は double にする）。DateTime などの列の GTE は
+  TODO のまま。EQ も行の値を列の型に変換しない差を持つ（前から）。コーパスに該当は無い。

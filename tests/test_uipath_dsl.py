@@ -5695,6 +5695,9 @@ def test_build_data_table_extracts_column_names_from_embedded_schema():
         '<xs:element name="TableName"><xs:complexType><xs:sequence>'
         '<xs:element name="Column1" minOccurs="0" />'
         '<xs:element name="Column2" type="xs:int" minOccurs="0" />'
+        '<xs:element name="Column3" minOccurs="0"><xs:simpleType>'
+        '<xs:restriction base="xs:string"><xs:maxLength value="10" /></xs:restriction>'
+        "</xs:simpleType></xs:element>"
         "</xs:sequence></xs:complexType></xs:element>"
         "</xs:choice></xs:complexType></xs:element>"
         "</xs:schema></NewDataSet>"
@@ -5707,11 +5710,12 @@ def test_build_data_table_extracts_column_names_from_embedded_schema():
     node = parse_activity(etree.fromstring(xml))
     assert isinstance(node, BuildDataTableNode)
     assert node.data_table == VbExpr(text="checklogTable")
-    assert node.columns == ["Column1", "Column2"]
+    assert node.columns == ["Column1", "Column2", "Column3"]
+    assert node.column_types == [None, "xs:int", "xs:string"]
     assert node.has_rows is False
     with_rows = table_info.replace("</NewDataSet>", "<TableName><Column1>a</Column1></TableName></NewDataSet>")
     node = parse_activity(etree.fromstring(xml.replace(html.escape(table_info), html.escape(with_rows))))
-    assert node.columns == ["Column1", "Column2"] and node.has_rows is True
+    assert node.columns == ["Column1", "Column2", "Column3"] and node.has_rows is True
 
 
 def test_build_data_table_with_unparseable_table_info_returns_empty_columns():

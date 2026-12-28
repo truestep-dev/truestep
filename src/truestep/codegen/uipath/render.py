@@ -90,6 +90,8 @@ class ScopeInfo:
     other_declared_names: frozenset[str] = frozenset()  # ForEach の項目・Catch の変数など(見えるかを追わない)
     data_row_vars: frozenset[str] = frozenset()
     data_table_columns: dict[str, list[str] | None] = field(default_factory=dict)
+    # BuildDataTable の列名 → XSD の型(分からなければ None)。小文字の表の名前がキー。
+    data_table_column_types: dict[str, dict[str, str | None]] = field(default_factory=dict)
     has_log_fields: bool = False
     json_object_vars: frozenset[str] = frozenset()
     # 宣言型が Dictionary / List / 配列の変数・引数(小文字)。`name(key)` を添字として読む。
