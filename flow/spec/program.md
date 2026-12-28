@@ -108,8 +108,8 @@ Loop limits:
 - `max` is a positive integer literal (≤ 10 000 000), not an expression. When an iteration would
   exceed `max`, the runner raises `LoopLimitExceeded` (BeforeEffect, **terminal and uncatchable**,
   §4.1). The limit exists so that a converted `while` cannot spin forever and so that resume
-  positions stay bounded; a converter that cannot infer a limit uses a documented default and
-  lists it in the report.
+  positions stay bounded; a converter that cannot infer a limit uses a documented default (the
+  converters' `--loop-max`, 100 000) and lists it in the report. There is no program-level default.
 - `forEach` evaluates `in` once, before the first iteration. A table yields each row as a record
   whose fields are the column names.
 - `forRange` evaluates `from`, `to`, `step` once. Iterations: `from, from+step, ...` while
