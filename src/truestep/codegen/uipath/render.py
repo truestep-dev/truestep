@@ -1137,6 +1137,10 @@ def _split_interpolated_string(raw: str) -> list[tuple[str, str]]:
             buf.append("}")
             i += 2
             continue
+        if c == '"' and i + 1 < n and body[i + 1] == '"':  # リテラルの部分の "" は " 1 文字(VB のコンパイルで確認)
+            buf.append('"')
+            i += 2
+            continue
         if c == "{":
             if buf:
                 segments.append(("text", "".join(buf)))

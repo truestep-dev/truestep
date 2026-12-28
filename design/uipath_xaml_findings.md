@@ -18234,3 +18234,15 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 DoubleQuoteCharacter の表には U+FF02 が無いが、UiPath の VB 式は Roslyn でコンパイルされるので実装に合わせる。
 `VB_DOUBLE_QUOTES`・変数名の前処理（`_IDENT_OR_STRING_RE`）・C# の Sheet の TODO の判定に U+FF02 を足した。
 コーパスに U+FF02 の例は無い（指標は動かない）。
+根拠のソースは Roslyn の src/Compilers/VisualBasic/Portable/Scanner/CharacterInfo.vb の `IsDoubleQuote`（`"`・U+201C・U+201D・U+FF02、
+IME が貼り付ける文字への対応とコメントにある）で、文字リテラル（`＂a＂c`）と補間（`$＂…＂`）の判定にも同じ関数を使う。
+UiPath の Windows-Legacy（.NET Framework の System.Activities のコンパイラ）でも同じかは実機で確かめていない（知見395 と同じ前提）。
+
+レビューで、知見395 の「生の `[...]` を読む経路は全角の引用符で構文解析に失敗して TODO に倒れる（誤った変換にはならない）」は
+誤りと分かった。`"a“”b"` のように ASCII の `"` で囲んだ文字列の中の全角の引用符は 1 つの文字列リテラルの中身として読まれ、
+Classic のセレクタ（`_target_selector`）や flow の `[...]` の属性（`WorkbookPath` など）で黙って別の値になっていた。
+そこで読み替えを `parse_vb_expr` の入口に移した（1 文字を 1 文字に置き換えるので位置はずれない）。定数 `VB_DOUBLE_QUOTES` は
+truestep.uipath.expr に置き、dsl/types.py はそれを読み込む。
+あわせて、codegen の文字列補間で、リテラルの部分の `""` が 1 文字に戻っていなかった（`$"u""v"` が `u""v`、VB は `u"v`。
+flow は正しかった）のを直した。
+全角の `Ｃ`・`ｃ` の文字リテラルの接尾辞や全角の演算子（`＆`）は Roslyn では正しい式だが、今の文法は読まないので TODO になる。

@@ -885,6 +885,16 @@ def test_uipath_curly_double_quotes_delimit_strings(tmp_path):
     assert flow["body"][-1]["message"] == {"op": "concat", "args": ["yy", 'a"b']}
 
 
+@pytest.mark.parametrize("q", ["\u201c", "\uff02"])
+def test_uipath_raw_bracket_attribute_reads_curly_quotes(tmp_path, q):
+    # 生の [...] を読む属性も全角の引用符を区切りにする(知見442 のレビュー。前は固定のパスになっていた)
+    p, _ = _ui(tmp_path, f'<ui:ExcelApplicationScope WorkbookPath="[&quot;a{q} &amp; srv &amp; {q}.xlsx&quot;]">'
+                         '<ui:ExcelApplicationScope.Body><ActivityAction><Sequence /></ActivityAction>'
+                         '</ui:ExcelApplicationScope.Body></ui:ExcelApplicationScope>')
+    text = json.dumps(p, ensure_ascii=False)
+    assert '"workbookPath": {"op": "concat"' in text and q not in text
+
+
 def test_uipath_retry_scope_omitted_options_use_uipath_defaults(tmp_path):
     # 知見403: UiPath.System.Activities の RetryScope は省略時 3 回・5 秒
     p, r = _ui(tmp_path, '<ui:RetryScope><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'

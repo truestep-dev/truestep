@@ -22712,3 +22712,16 @@ def test_stopwatch_unsupported_format(fmt):
 
 def test_stopwatch_unknown_type():
     assert "# TODO" in _stopwatch_code('watch.Elapsed.ToString("hh")', None)
+
+
+@pytest.mark.parametrize("q", ['"', "\u201c", "\uff02"])
+def test_vb_raw_parse_and_interpolation_read_doubled_quotes(q):
+    # 生の [...] を直接読む経路(セレクタなど)も全角の引用符を区切りにし、補間のリテラルの "" は " 1 文字(知見442)
+    from truestep.uipath.expr import StringLiteral, parse_vb_expr
+    tree, _ = parse_vb_expr(f'"a{q}{q}b"')
+    assert isinstance(tree, StringLiteral) and tree.value == 'a"b'
+    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        AssignNode(target=VbExpr(text="x"), value=VbExpr(text=f'$"u{q}{q}v{{1}}"'))])))
+    ns = {}
+    exec(code + "\n    return x", ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]() == 'u"v1'
