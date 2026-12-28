@@ -18323,3 +18323,14 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 既知の差（前から）：ExcelWriteCell などは UiPath では `SetSheet(sheetName, CreateNew)` でシートが無ければ作るが、生成コードの `wb[sheet]` は KeyError。
 
 指標は done 320 → 321（todo 596 → 595）。
+
+## 知見447: スコープの中の Write Range の StartingCell が範囲（2026-12-28）
+
+- 実例：MalikaRPA__MGMotors_Process_Cars_and_Cables の 12.Création_Facture_Cable.xaml（UiPath.Excel.Activities 2.11.4）の ExcelWriteRange が `StartingCell="A10:A11"`・`"A15:A21"`。これまでは「unparseable StartingCell」の TODO だった。
+- 逆コンパイル（UiPath.Excel.Activities 2.11.4 の net461 と 2.24.3。どちらも同じ）：ExcelWriteRange は StartingCell（空なら "A1"）をそのまま `WorkbookApplication.WriteRange(range, …)` に渡す。WriteRange は `Worksheet.Range(range)` を取り、`.Row` を開始の行、`WriteDataTable` で `.Column` を開始の列にして表の大きさの範囲に書く。範囲の大きさは書く量に関係しない（はみ出しても、足りなくても表の全体を書く）。Excel の Range の `.Row`・`.Column` は範囲の左上。
+- 可視のセルの検査（`EnsureAllCellsAreVisibleOrThrow`）も Range を左上から表の大きさに Resize するので、範囲と 1 つのセルで差は無い。
+- 生成：スコープの中の Write Range（ExcelWriteRange）で、`:` で区切った 2 つのセル番地が左上・右下の順なら、前の番地を開始のセルにする。逆向き（`C11:B10` など。Excel が揃えるかを確かめていない）・3 つ以上・空の番地・`A:A` のような列だけ・名前付きの範囲は TODO のまま。
+- 確かめた版は 2.11.4 と 2.24.3 だけ（コーパスで StartingCell が範囲の例は上の実例の 2 つだけ）。生成は版を見ない。
+- スコープの外の Write Range（WriteRange、WorkbookFile 経由で ClosedXML の `Range(range).FirstCell()`）は確かめていないので変えていない。
+
+指標は done 321 → 322（todo 595 → 594）。
