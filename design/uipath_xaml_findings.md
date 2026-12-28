@@ -17828,10 +17828,12 @@ Filter Data Table（知見207）は BuildDataTable で列が分かる表だけ�
 ## 知見419: 空の CSV ファイルの Read CSV（2026-12-28）
 
 UiPath.Excel.Activities 2.8.6 と 2.24.3 の CSVHelper.ReadCSV（知見418 と同じ逆コンパイル）は、最初に `val.Read()` で見出しの行を
-読み、`array.Count()` で列の数を数える。空のファイル（BOM だけのファイルも、StreamReader が BOM を外すので空）では CsvHelper の
-`Read()` が null を返し、`Count()` が ArgumentNullException になる。生成コードは空の表（`[]`）を作って続けていた。
+読み、null の検査をせずに `array.Count()` で列の数を数える。ファイルの終わりで `Read()` が null を返すことは、同じメソッドの
+行を読むループが `== null` で抜けていることから分かる（CsvHelper 2.13.5・15.0.5 の dll は見ていない）。したがって空のファイル
+（BOM だけのファイルも、StreamReader が BOM を外すので空）では `Count()` が ArgumentNullException になり、ReadCsvFile は
+それを投げ直す。生成コードは空の表（`[]`）を作って続けていた。
 
-- 生成コードの Read CSV は `csv.DictReader` の `fieldnames` が None（読む行が無い）なら ValueError で止める。見出しの行だけの
-  ファイルは前のまま空の表。
-- 確かめていないこと：先頭が空行のファイル（CsvHelper 2.13.5・15.0.5 が空行を飛ばすか）。DictReader は先頭の空行を空の見出し
-  （`[]`）にするので、続く行は欄が多い行として知見418 の検査で止まる（空行だけのファイルは空の表のまま）。
+- 生成コードの Read CSV は `csv.DictReader` の `fieldnames` が空（None か `[]`）なら ValueError で止める。`[]` は先頭が空行の
+  ファイルで、CsvHelper が空行を飛ばす（例外になる）か 1 列の見出しにするかを確かめていないので止める（先頭が空行で後ろに
+  行があるものは、前から知見418 の欄の数の検査で止まっていた）。見出しの行だけのファイルは前のまま空の表（UiPath と同じ）。
+- 生成コードの変数は `_rcsv_reader`（ほかの活動の `_rpt_reader` などに倣う）。

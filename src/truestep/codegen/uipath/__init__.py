@@ -6504,11 +6504,12 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
     return [
         # 知見418: 既定は UTF8 で、StreamReader が BOM を判別して外し、正しくないバイトは U+FFFD(2.8.6・2.24.3)。
         f'{prefix}with open({file_path}, newline="", encoding="utf-8-sig", errors="replace") as _f:',
-        f"{inner}_reader = csv.DictReader(_f)",
+        f"{inner}_rcsv_reader = csv.DictReader(_f)",
         # 空のファイルは CsvParser.Read() が null で、どちらの版も Count() で例外(知見419)。
-        f"{inner}if _reader.fieldnames is None:",
+        # 先頭が空行(fieldnames が [])も、CsvHelper が空行を飛ばすか確かめていないので止める。
+        f"{inner}if not _rcsv_reader.fieldnames:",
         f"{INDENT * (indent + 2)}raise ValueError('Read CSV: the file has no header line')",
-        f"{inner}{target} = [dict(_row) for _row in _reader]",
+        f"{inner}{target} = [dict(_row) for _row in _rcsv_reader]",
         # 欄が多い行はどちらの版も例外。足りない行は 2.8.6 が例外、2.24.3 が DBNull で、版で違うので止める。
         f"{prefix}if any(None in _row or None in _row.values() for _row in {target}):",
         f"{inner}raise ValueError('Read CSV: a row has a different number of fields than the header')",
