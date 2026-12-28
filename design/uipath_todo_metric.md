@@ -1031,3 +1031,7 @@ MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/12.Création_Fac
 ## 知見448 スコープの中の Excel の活動のシートの探し方と作り方
 
 スコープの中の Write Cell・Write Range・Append Range で無いシートを作る（これまでは KeyError）。誤変換の修正で、指標は変わらない（974 / 322 / 58 / 594）。
+
+## 知見449 Math.Round
+
+`Math.Round(x)`・`Math.Round(x, digits)` を変換した。Uipathtutorials__Usecases の PercentageOfDataMatched.xaml と MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/WEB/7.Enregistrer_factures_sur_serveur.xaml が done になった。974 / 324 / 58 / 592（done +2）。

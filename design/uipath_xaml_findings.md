@@ -18350,3 +18350,19 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - Activate で選ばれるのは 1 枚だけなので、`tabSelected` もそのシートだけにする（openpyxl は `wb.active` を変えても前のシートの印を残す）。
 - 確かめた版は 2.11.4 と 2.24.3 の WorkbookApplication.SetSheet だけ（WorkbookFile・ClosedXML の SetSheet は別物）。生成は版を見ない（知見447 と同じ）。
 - 追っていない差：ExcelCopySheet など、アクティブなシートを変えるほかの活動（生成は `wb[シート名]` のまま、または TODO）の後に作るシートの位置。Write Cell は Python の代入の順でシートを作ってからセルの式を評価する（UiPath は引数を先に評価する）。
+
+## 知見449: Math.Round（2026-12-28）
+
+- `Math.Round(x)`・`Math.Round(x, digits)`（`System.Math.Round` も）を runtime の `_vb_math_round`（vb.py）にする。既定の MidpointRounding.ToEven だけ。MidpointRounding を渡す 3 引数の形は TODO のまま。
+- Double の版：.NET Framework（reference source の `InternalRound`）と .NET 8（dotnet/runtime v8.0.0 の Math.cs）は、`|x| < 1e16` なら `x * 10^digits` を Round(Double)（偶数丸め、符号を残す）で丸めて `10^digits` で割る。1e16 以上・NaN・無限大はそのまま。digits が 0〜15 の外は ArgumentOutOfRangeException。
+- 手元の .NET 10.0.16（VB）で 9056 個の値（中点・乱数・任意のビット列・-0.0・非正規化数など）を丸め、上の方式の Python とビット単位で全件一致した。
+- **.NET 11.0.1（pwsh 7.7.1）は正確な 10 進丸めに変わっていて**（Python の `round(x, digits)` と全件一致）、上の方式と 159 件食い違う（例：`Math.Round(710.85, 1)` は .NET 10 で 710.8、.NET 11 で 710.9）。UiPath の実行環境（Windows - Legacy の .NET Framework 4.6.1、Windows・クロスプラットフォームの .NET 6/8）に合わせて .NET 10 までの方式にした。生成は版を見ない。.NET Framework は reference source の `InternalRound` を読んだだけで、偶数丸めの本体の `Round(Double)` は extern（ネイティブ）なので見ていない。実機でも確かめていない（x87 の 32 ビットの JIT の精度も）。
+- **Double の版だけを変換する**。生成コードは Decimal・Single を float で持つ（知見366）ので、Decimal の変数を Double の丸めにしてしまう（.NET 10 で `Math.Round(1.015D, 2)` は 1.02、Double の 1.015 は 1.01）。
+  Integer・Long は VB では Decimal の版が選ばれ（.NET 10 で `Math.Round(i).GetType()` は Decimal）、その結果を Double と計算すると Python の Decimal では TypeError・桁の違いになるので、これも TODO のまま。
+- そこで丸める値は、宣言型が 1 つだけで Double・Int32・Int64・Int16・Byte の変数・引数と型文字の無い数値リテラルを `+ - * /`・単項の `-`・括弧でつなぎ、VB の型が Double になる式（Double の変数か小数のリテラルを含む、または `/`）だけを変換する。
+  Decimal・Single・Object の変数、関数の呼び出し、`Mod` などを含む式と、整数だけの式は TODO のまま。
+- Assign は値を変数の型に変換しないので Double の変数に Python の int が入りうる。helper は int を float にしてから丸める（VB の Long → Double と同じく最近接の偶数に丸める）。None（Double の変数への Nothing）・Boolean などは下の BaseException で止める。
+- digits が Integer でない・値が float でないときは、VB の変換を再現しないので Catch に捕まらない BaseException で止める（Random.Next と同じ）。digits が 0〜15 の外は ValueError（ArgumentOutOfRangeException）。
+- 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
+
+指標は done 322 → 324（todo 594 → 592）。

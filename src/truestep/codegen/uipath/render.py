@@ -1410,6 +1410,8 @@ VB_RANDOM_NEXT_HELPER_NAME = "_vb_random_next"
 VB_RANDOM_NEXT_HELPER_SOURCE = runtime_block("vb", "_vb_random_next")
 VB_FLOOR_HELPER_NAME = "_vb_math_floor"
 VB_FLOOR_HELPER_SOURCE = runtime_block("vb", "_vb_math_floor")
+VB_ROUND_HELPER_NAME = "_vb_math_round"
+VB_ROUND_HELPER_SOURCE = runtime_block("vb", "_vb_math_round")
 
 
 # Char.IsX(c) の Unicode の分類(Microsoft Learn、実機 run 56 で BMP の全文字を .NET 10 と比べた)。IsWhiteSpace は下の制御文字も
@@ -1430,6 +1432,32 @@ def _renders_as_chars(node: ExprNode) -> bool:
         return _render_node(node).startswith("_vb_str_chars(")
     except NotImplementedError:
         return False
+
+
+_INTEGER_TYPES = frozenset({"int32", "int64", "int16", "byte"})
+
+
+def _double_or_integer_kind(node: ExprNode) -> str | None:
+    """宣言型が Double・整数の変数、型文字の無い数値リテラルと、その `+ - * /`・単項の `-`・括弧だけの式の VB の型
+    ("double" か "integer")。ほかは None。"""
+    if isinstance(node, Paren):
+        return _double_or_integer_kind(node.inner)
+    if isinstance(node, UnaryOp):
+        return _double_or_integer_kind(node.operand) if node.op == "-" else None
+    if isinstance(node, BinOp):
+        if node.op not in ("+", "-", "*", "/"):
+            return None
+        kinds = {_double_or_integer_kind(node.left), _double_or_integer_kind(node.right)}
+        if None in kinds:
+            return None
+        return "double" if node.op == "/" or "double" in kinds else "integer"
+    if isinstance(node, NumberLiteral):
+        return None if node.type_char else "integer" if isinstance(node.value, int) else "double"
+    if isinstance(node, Ident):
+        scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+        declared = _normalized_type(scope.single_declared_types.get(node.name.lower(), ""), xaml=True)
+        return "double" if declared == "double" else "integer" if declared in _INTEGER_TYPES else None
+    return None
 
 
 def _is_stopwatch_start_new(name: str) -> bool:
@@ -1507,6 +1535,14 @@ def _render_func_call(node: FuncCall) -> str:
         if len(args) != 1:
             raise NotImplementedError("Math.Floor expects exactly 1 argument")
         return f"{VB_FLOOR_HELPER_NAME}({args[0]})"
+    if key in ("math.round", "system.math.round"):
+        # Math.Round(x)・Math.Round(x, digits) だけ(MidpointRounding を渡す 3 引数は TODO、知見449)
+        if len(args) not in (1, 2):
+            raise NotImplementedError("Math.Round expects 1 or 2 arguments")
+        if _double_or_integer_kind(node.args[0]) != "double":
+            # Double の版だけ。生成コードは Decimal を float で持ち(知見366)、整数は VB では Decimal の版になる(知見449)
+            raise NotImplementedError("Math.Round of a value not known to be a Double")
+        return f"{VB_ROUND_HELPER_NAME}({', '.join(args)})"
     if key == "cstr":
         if len(args) != 1:
             raise NotImplementedError("CStr expects exactly 1 argument")
