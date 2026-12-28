@@ -202,7 +202,7 @@ def _coerce_row(table: DataTable, row: Row | list[object]) -> Row:
     result = dict(row)
     if isinstance(table, DataTable):
         table.columns.extend(key for key in result if key not in table.columns)
-        # 行のキー順を列順に揃える(列番号での検索やCSVのヘッダーが先頭行の順に依存するため)。
+        # 行のキー順を列順に揃える(列番号での検索が行のキー順に依存するため)。
         result = {key: result[key] for key in table.columns if key in result}
     return result
 
@@ -456,11 +456,13 @@ def sort_datatable(table: DataTable, column: str | int, descending: bool = False
 
 
 def merge_datatables(target: DataTable, other: DataTable) -> None:
-    # 先に写しを取る(`target is other`のとき、伸びる自分自身を走査して止まらなくなる)。
-    other_columns, other_rows = list(columns_of(other)), list(other)
+    if target is other:
+        # 以前は伸びる自分自身を走査して止まらなかった。PADが行を倍にするのか何もしないのかは
+        # 未確認なので、どちらかを決め打ちせずに止める(design/pad_todo.md)。
+        raise NotImplementedError("merging a DataTable into itself: PAD behavior is unverified")
     if isinstance(target, DataTable):
-        target.columns.extend(name for name in other_columns if name not in target.columns)
-    target.extend(_coerce_row(target, row) for row in other_rows)
+        target.columns.extend(name for name in columns_of(other) if name not in target.columns)
+    target.extend(_coerce_row(target, row) for row in other)
 
 
 def _filter_column_type(table: DataTable, column: str) -> type | None:
