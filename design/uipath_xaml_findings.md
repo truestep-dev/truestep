@@ -18305,3 +18305,18 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 型（`str`）はパーサーで変えていない。ほかに生の文字列を `!r` で描いている所はコーパスの生成コードを `'[` で探して見つからなかった（残りはリテラル・TODO のコメント・CSS セレクター）。
 
 指標は変わらない（974 / 320 / 58 / 596）。
+
+## 知見446: ExcelApplicationScope の直下でない Excel の活動（2026-12-28）
+
+- ExcelApplicationScope の中でも If・For Each などの中にある ExcelWriteCell などは「unsupported in v1 codegen」の TODO だった（直下の子だけを描いていた）。
+- 逆コンパイルした UiPath.Excel.Activities 2.24.3 の `ExcelInteropActivity.BeginExecute` は `context.DataContext.GetWorkbookApplication()` でブックを得る。
+  `WorkflowDataContextExtensions.GetWorkbookApplication` は DataContext のプロパティから、型が IWorkbookQuickHandle の DelegateInArgument
+  （スコープの `ExcelWorkbookScope`）か `WorkbookScopePropertyTag` の名前のものを探す。DataContext は囲むスコープの変数・引数が見えるので、深さを問わずスコープのブックを使う。
+- codegen は ContextVar `_excel_scope_vars` に囲むスコープの変数を積み、`_generate_node` で `_EXCEL_IN_SCOPE_GENERATORS` の活動を直下と同じ関数で描く。
+  Excel のスコープが 2 重のときの直下でない子は TODO（どちらの DelegateInArgument が先に見つかるかは確かめていない。直下の子は前から内側のスコープ）。
+  スコープの外は前と同じ unsupported。Invoke Workflow の先は別の関数なので DataContext は届かない（UiPath でも別のワークフロー）。
+- 型の解析（Read Range の表を辞書の行として扱うか）も、スコープの子孫の ExcelReadRange をスコープで読むものとして数える。
+  知見423 のテストの「If の中の Read Range はスコープで読まないので RemoveDuplicateRows は TODO」は前提が変わり、TODO でなくなった。
+- 既知の差（前から）：ExcelWriteCell などは UiPath では `SetSheet(sheetName, CreateNew)` でシートが無ければ作るが、生成コードの `wb[sheet]` は KeyError。
+
+指標は done 320 → 321（todo 596 → 595）。

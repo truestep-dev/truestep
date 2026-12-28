@@ -1019,3 +1019,7 @@ ExcelApplicationScope などのパスの `[式]` が角括弧ごとの固定の�
 ## 知見445 スコープの中の Excel の活動の SheetName の `[式]`
 
 スコープの中の Excel の活動の SheetName の `[式]` が角括弧ごとのシート名になっていた誤変換を直した（flow も同じ）。指標は変わらない（974 / 320 / 58 / 596）。flow では式を読めない 17 件の呼び出しが approximated から unsupported になった。
+
+## 知見446 ExcelApplicationScope の直下でない Excel の活動
+
+スコープの中の If・For Each などの中の Excel の活動もスコープのブックで描く。974 / 321 / 58 / 595（done +1）。

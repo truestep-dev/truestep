@@ -5608,7 +5608,7 @@ def test_remove_duplicate_rows_on_an_excel_table_also_written_by_build_data_tabl
 
 
 def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo():
-    """知見423 のレビュー: 同じ名前に PreserveFormat の Read Range も書く・If の中の Read Range(scope_var で読まない)。"""
+    """知見423 のレビュー: 同じ名前に PreserveFormat の Read Range も書く。If の中の Read Range は知見446 からスコープのブックで読む。"""
     other = ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True",
                                data_table=VbExpr(text="input"), preserve_format="True")
     assert "# TODO: RemoveDuplicateRows" in generate_python(_excel_read_then_dedupe(extra=[other]))
@@ -5617,7 +5617,7 @@ def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo()
             ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True", data_table=VbExpr(text="t"))]),
         RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t")),
     ])])
-    assert "# TODO: RemoveDuplicateRows" in generate_python(wf)
+    assert "# TODO" not in generate_python(wf)
 
 
 def test_remove_duplicate_rows_with_missing_properties_is_todo():
@@ -22813,3 +22813,40 @@ def test_excel_scope_child_escaped_sheet_name_is_literal():
         ]
     )
     assert "ExcelWorkbookScope['[Data]']['A1'] = _vb_cstr('hi')" in generate_python(wf)
+
+
+def test_excel_activity_nested_below_scope_uses_scope_workbook():
+    """知見446: UiPath の Excel の活動は DataContext からスコープの WorkbookApplication を探すので、直下でなくても同じブックを使う。"""
+    wf = _wrap(
+        [
+            ExcelApplicationScopeNode(
+                workbook_path="wb.xlsx",
+                body=[
+                    IfNode(condition=VbExpr(text="True"), then_body=[
+                        ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi")),
+                    ]),
+                ],
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "        ExcelWorkbookScope['S']['A1'] = _vb_cstr('hi')" in code
+    assert "# TODO" not in code
+    _compiles(code)
+
+
+def test_excel_activity_nested_in_two_scopes_is_todo():
+    inner = ExcelApplicationScopeNode(
+        workbook_path="b.xlsx", scope_var="Inner",
+        body=[IfNode(condition=VbExpr(text="True"), then_body=[
+            ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])],
+    )
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[inner])]))
+    assert "# TODO: Excel activity nested in more than one ExcelApplicationScope" in code
+    assert "['A1'] =" not in code
+    _compiles(code)
+
+
+def test_excel_activity_outside_scope_is_still_unsupported():
+    wf = _wrap([ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])
+    assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in generate_python(wf)

@@ -656,8 +656,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             ):
                 csv_data_tables.add(obj.data_table.text.lower())
         elif isinstance(obj, ExcelApplicationScopeNode):
-            # _generate_excel_application_scope が scope_var で読むのは直接の子だけ
-            direct_excel_reads.update(id(c) for c in _unwrap_scope_body(obj.body)[1] if isinstance(c, ExcelReadRangeNode))
+            # 直下でない子もスコープのブックで読む(知見446)
+            _walk_scope_sources(obj.body, set(), lambda c: isinstance(c, ExcelReadRangeNode) and direct_excel_reads.add(id(c)))
         elif isinstance(obj, ExcelReadRangeNode):
             if isinstance(obj.data_table, VbExpr):
                 # _generate_excel_read_range_in_scope が dict 行にする形だけ。ほかの Read Range も同じ名前に書くなら除く
@@ -1621,6 +1621,12 @@ def _generate_node(
             )
         finally:
             _classic_web_selector.reset(token)
+    excel_scopes = _excel_scope_vars.get()
+    if excel_scopes and type(node) in _EXCEL_IN_SCOPE_GENERATORS:
+        if len(excel_scopes) > 1:  # どのスコープの DataContext が先に見つかるかは確かめていない
+            return [f"{prefix}# TODO: Excel activity nested in more than one ExcelApplicationScope — refusing to guess"]
+        lines = _EXCEL_IN_SCOPE_GENERATORS[type(node)](node, indent, excel_scopes[0])
+        return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, FlowchartNode):
         return _generate_flowchart(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, (SequenceNode, SequenceXNode)):
@@ -7489,6 +7495,9 @@ def _generate_retry_scope_body(
 
 
 _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
+# 囲む ExcelApplicationScope の Workbook の変数(外から順)。直下でない子の Excel の活動も、UiPath は DataContext から
+# スコープの WorkbookApplication を探して使う(知見446)
+_excel_scope_vars: ContextVar[tuple[str, ...]] = ContextVar("_excel_scope_vars", default=())
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
@@ -11386,52 +11395,15 @@ def _generate_excel_application_scope(
     lines += [f"{prefix}{var} = openpyxl.load_workbook({path})", *_generate_variable_inits(variables, indent)]
     with vars_in_scope(variables):  # 包みの Sequence の変数(知見354)
         for child in children:
-            if isinstance(child, ExcelWriteCellNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_write_cell_in_scope(child, indent, var), prefix
-                    )
-                )
-            elif isinstance(child, ExcelReadCellNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_read_cell_in_scope(child, indent, var), prefix
-                    )
-                )
-            elif isinstance(child, ExcelReadRangeNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_read_range_in_scope(child, indent, var), prefix
-                    )
-                )
-            elif isinstance(child, ExcelWriteRangeNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_write_range_in_scope(child, indent, var), prefix
-                    )
-                )
-            elif isinstance(child, ExcelAppendRangeNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_append_range_in_scope(child, indent, var), prefix
-                    )
-                )
-            elif isinstance(child, ExcelGetWorkbookSheetsNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child,
-                        _generate_excel_get_workbook_sheets_in_scope(child, indent, var),
-                        prefix,
-                    )
-                )
-            elif isinstance(child, ExcelCopySheetNode):
-                lines.extend(
-                    _with_scope_child_display_name(
-                        child, _generate_excel_copy_sheet_in_scope(child, indent, var), prefix
-                    )
-                )
-            else:
+            generate = _EXCEL_IN_SCOPE_GENERATORS.get(type(child))
+            if generate is not None:
+                lines.extend(_with_scope_child_display_name(child, generate(child, indent, var), prefix))
+                continue
+            token = _excel_scope_vars.set((*_excel_scope_vars.get(), var))
+            try:
                 lines.extend(_generate_node(child, indent, invoke_resolver, out_arg_resolver))
+            finally:
+                _excel_scope_vars.reset(token)
         lines.append(f"{prefix}{var}.save({path})")
         return lines
 
@@ -12436,6 +12408,17 @@ def _generate_excel_append_range_in_scope(
         f"{prefix}for _row in _rows:",
         f"{inner}_ws.append(list(_row.values()))",
     ]
+
+
+_EXCEL_IN_SCOPE_GENERATORS = {
+    ExcelWriteCellNode: _generate_excel_write_cell_in_scope,
+    ExcelReadCellNode: _generate_excel_read_cell_in_scope,
+    ExcelReadRangeNode: _generate_excel_read_range_in_scope,
+    ExcelWriteRangeNode: _generate_excel_write_range_in_scope,
+    ExcelAppendRangeNode: _generate_excel_append_range_in_scope,
+    ExcelGetWorkbookSheetsNode: _generate_excel_get_workbook_sheets_in_scope,
+    ExcelCopySheetNode: _generate_excel_copy_sheet_in_scope,
+}
 
 
 # 知見256: `ui:ReadRange`——`ExcelApplicationScope`/`ExcelReadRange`
