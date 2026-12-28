@@ -484,3 +484,22 @@ def test_uipath_outlook_attachments_are_reported_not_dropped_silently(tmp_path):
     )
     _, report = uipath2flow.convert_path(tmp_path / "Main.xaml")
     assert "1 attachment(s) (Files) are not carried into the flow IR" in json.dumps(report)
+
+
+def test_uipath_input_dialog_is_password_is_a_flag_not_a_secret(tmp_path):
+    """IsPassword は入力を伏せるかどうかの真偽値で、秘密の値ではない。"""
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="n" /></Sequence.Variables>'
+        '<ui:InputDialog Label="L" IsPassword="False" Title="T"><ui:InputDialog.Result>'
+        '<OutArgument x:TypeArguments="x:String">[n]</OutArgument></ui:InputDialog.Result></ui:InputDialog>'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    program, report = uipath2flow.convert_path(tmp_path / "Main.xaml")
+    (st,) = [s for s in all_statements(program) if s.get("capability") == "uipath.inputDialog"]
+    assert st["args"] == {"title": "T", "label": "L", "isPassword": False}
+    assert st["bind"] == {"n": "result"}
+    assert not program.get("secrets") and not report["secrets"]
