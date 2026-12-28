@@ -22231,8 +22231,8 @@ def test_add_to_dictionary_reads_property_elements(tmp_path):
 
 @pytest.mark.parametrize(("attrs", "types", "todo"), [
     # 読めない Value を Nothing と取り違えない
-    ('Key="a"><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String"><CSharpValue>v</CSharpValue>'
-     '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><Sequence', "x:String, x:String",
+    (('Key="a"><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String"><CSharpValue>v</CSharpValue>'
+      '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><Sequence'), "x:String, x:String",
      "# TODO: AddToDictionary with no Dictionary, Key or Value captured"),
     ('Value="[v]"', "x:String, x:String", "# TODO: AddToDictionary with no Dictionary, Key or Value captured"),
     ('Key="a" Value="5"', "x:String, x:Object", "# TODO: AddToDictionary with a literal Object Value"),
