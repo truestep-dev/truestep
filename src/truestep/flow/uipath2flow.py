@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .convert_common import (
-    CONVERTER_VERSION, DEFAULT_LOOP_MAX, loop_max_arg, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
+    CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, loop_max_arg, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
@@ -983,15 +983,15 @@ class UiPathConverter:
                 return int(v["$int"])
             raise Unsupported("RetryScope count is not a literal")
         retries = lit(n.number_of_retries, 3)
-        if not 1 <= retries <= 100:
-            raise Unsupported("RetryScope count outside 1..100")
+        if not 1 <= retries <= MAX_RETRY_MAX:
+            raise Unsupported(f"RetryScope count outside 1..{MAX_RETRY_MAX}")
         delay = self.timespan_ms(n.retry_interval) if n.retry_interval is not None else 5000
         # 知見403: UiPath.System.Activities の既定。プロジェクト設定による上書きは読まない。
         if n.number_of_retries is None:
             self.report.assume("uipath-default", path, "RetryScope NumberOfRetries not set: UiPath default 3 used", 3)
         if n.retry_interval is None:
             self.report.assume("uipath-default", path, "RetryScope RetryInterval not set: UiPath default 5 s used", 5000)
-        st = self.stmt("retry", path, "RetryScope", max=retries, delayMs=min(delay, 3_600_000), on=["*"],
+        st = self.stmt("retry", path, "RetryScope", max=retries, delayMs=min(delay, MAX_RETRY_DELAY_MS), on=["*"],
                        body=self.block(n.body, f"{path}/body"))
         self.report.assume("catch-before-effect-only", path,
                            "MaybeAfterEffect errors are not retried (program.md section 4.2); the source retried all errors", ["*"])

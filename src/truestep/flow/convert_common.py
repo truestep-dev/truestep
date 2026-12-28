@@ -22,6 +22,9 @@ CONVERTER_VERSION = "0.1.0"
 
 DEFAULT_LOOP_MAX = 100_000
 MAX_LOOP_MAX = 10_000_000
+# retry.max and retry.delayMs bounds in program.schema.json
+MAX_RETRY_MAX = 100
+MAX_RETRY_DELAY_MS = 3_600_000
 
 MAYBE_AFTER_EFFECT_NOTE = ("MaybeAfterEffect errors are not handled (program.md section 4.1: an arm or retry handles "
                            "only BeforeEffect errors unless it opts in); the source handled all errors")

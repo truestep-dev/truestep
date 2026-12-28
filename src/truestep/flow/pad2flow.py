@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .convert_common import (
-    CONVERTER_VERSION, DEFAULT_LOOP_MAX, int_range_arg, loop_max_arg, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
+    CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, int_range_arg, loop_max_arg, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
     lit_int, lit_number, loop_bound, lst, op, safe_name, slug_secret_id, valid_name, var,
 )
 from .convert_common import MAYBE_AFTER_EFFECT_NOTE
@@ -1356,10 +1356,10 @@ class PadConverter:
                 repeat_block = h.block
                 if any(not isinstance(b, CommentRecord) for b in body):
                     raise Unsupported("ON ERROR REPEAT with statements before the next arm or END is not supported")
-                if not 1 <= h.count <= 100:
-                    raise Unsupported(f"ON ERROR REPEAT count {h.count} is outside 1..100")
-                if not 0 <= h.wait_seconds <= 3600:
-                    raise Unsupported(f"ON ERROR REPEAT wait {h.wait_seconds} s is outside 0..3600 s")
+                if not 1 <= h.count <= MAX_RETRY_MAX:
+                    raise Unsupported(f"ON ERROR REPEAT count {h.count} is outside 1..{MAX_RETRY_MAX}")
+                if not 0 <= h.wait_seconds * 1000 <= MAX_RETRY_DELAY_MS:
+                    raise Unsupported(f"ON ERROR REPEAT wait {h.wait_seconds} s is outside 0..{MAX_RETRY_DELAY_MS // 1000} s")
                 for i, b in enumerate(body):
                     if isinstance(b, CommentRecord):
                         self.report.item(f"{ep}/arm{k}/{i}", "#", "comment", "ignored", "none",
@@ -1542,9 +1542,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-o", "--output", required=True, help="program JSON to write")
     ap.add_argument("--report", required=True, help="conversion report JSON to write")
     ap.add_argument("--loop-max", type=loop_max_arg, default=DEFAULT_LOOP_MAX, help="max iterations for loops without a literal count (default %(default)s)")
-    # retry.max and retry.delayMs bounds in program.schema.json
-    ap.add_argument("--repeat-max", type=int_range_arg(1, 100), default=3)
-    ap.add_argument("--repeat-delay-ms", type=int_range_arg(0, 3_600_000), default=1000)
+    ap.add_argument("--repeat-max", type=int_range_arg(1, MAX_RETRY_MAX), default=3,
+                    help=f"attempts for REPEAT ACTION, 1..{MAX_RETRY_MAX} (default %(default)s)")
+    ap.add_argument("--repeat-delay-ms", type=int_range_arg(0, MAX_RETRY_DELAY_MS), default=1000,
+                    help=f"delay between REPEAT ACTION attempts in ms, 0..{MAX_RETRY_DELAY_MS} (default %(default)s)")
     ap.add_argument("--local-time-zone", default="UTC")
     ap.add_argument("--selectors", help="selectors JSON to write when the flow text has a control repository "
                     "(default: next to the program, <program stem>.selectors.json)")
