@@ -21673,15 +21673,16 @@ def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):
         ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
         '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="Yy" /></Sequence.Variables>'
         '<WriteLine Text="[Cint(\u201c12\u201d) + 1 &amp; \u201cyy\u201d &amp; \u201ca\u201c\u201db&quot;]" />'
+        '<WriteLine Text="[\uff02yy\uff02 &amp; \uff02a\uff02\uff02b\u201d]" />'  # U+FF02 も引用符(Roslyn で確認)
         '<WriteLine Text="\u201cliteral\u201d" /></Sequence></Activity>', encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
     namespace = {}
     exec(compile(code, "<quotes>", "exec"), namespace)
     namespace["Quotes"]()
-    assert capsys.readouterr().out == '13yya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
+    assert capsys.readouterr().out == '13yya"b\nyya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
 
 
-@pytest.mark.parametrize("sheet", ["a\u201c\u201cb", "\u201cQ1\u201d"])
+@pytest.mark.parametrize("sheet", ["a\u201c\u201cb", "\u201cQ1\u201d", "a\uff02\uff02b"])
 def test_csharp_sheet_with_curly_quotes_is_todo(tmp_path, sheet):
     # C# では全角の引用符は文字列の中の文字。VB として読み替えると別のシート名になるので読まない(知見395)。
     xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace(
@@ -22711,3 +22712,16 @@ def test_stopwatch_unsupported_format(fmt):
 
 def test_stopwatch_unknown_type():
     assert "# TODO" in _stopwatch_code('watch.Elapsed.ToString("hh")', None)
+
+
+@pytest.mark.parametrize("q", ['"', "\u201c", "\uff02"])
+def test_vb_raw_parse_and_interpolation_read_doubled_quotes(q):
+    # 生の [...] を直接読む経路(セレクタなど)も全角の引用符を区切りにし、補間のリテラルの "" は " 1 文字(知見442)
+    from truestep.uipath.expr import StringLiteral, parse_vb_expr
+    tree, _ = parse_vb_expr(f'"a{q}{q}b"')
+    assert isinstance(tree, StringLiteral) and tree.value == 'a"b'
+    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        AssignNode(target=VbExpr(text="x"), value=VbExpr(text=f'$"u{q}{q}v{{1}}"'))])))
+    ns = {}
+    exec(code + "\n    return x", ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]() == 'u"v1'

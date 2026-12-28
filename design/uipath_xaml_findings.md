@@ -17262,8 +17262,8 @@ TODO・Unsupported の文言に出る式は置き換えた後の文字列で、�
 文字列の区切りとして扱い、文字列の中の語を変数名に書き換えない。`[...]` でないリテラルの値
 （Literal）は VB 式ではないので置き換えない。
 
-全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱う（レビューの指摘）が、仕様書で確かめて
-いないので置き換えていない。構文解析に失敗して TODO になる。コーパスにも見当たらない。
+全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱う（レビューの指摘）。この段落を書いた時点では仕様書で確かめて
+いないので置き換えていなかった（TODO になると書いたが、実際は `"a＂＂b"` が `a＂＂b` として黙って通っていた）。知見442 で置き換えるようにした。コーパスにも見当たらない。
 
 ## 知見397: Check App State の Exists 出力（2026-12-28）
 
@@ -18225,3 +18225,24 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - 再レビューの気付き：`New System.Diagnostics.Stopwatch`（miyaichi__* の変数の既定値）は計測していない状態で作られるので `_Timer()`（作った時点から計測中）にしてはいけない（今は TODO）。
   miyaichi__* の InvokeMethod `Start`・`Stop` も今は TODO で、StartNew の後の Stop を飛ばすと計測が止まらないまま値が出る（文の TODO は残るので単位は todo）。将来 InvokeMethod を `_Timer` に対応付けるときは、New の状態と Stop をまとめて扱う。
   型も名前も Stopwatch の変数（RunAllTests の `stopwatch`）があるスコープでは、`Stopwatch.StartNew()` を安全側に倒して TODO にしている（VB では共有メソッドとして呼ばれる。vbt で確認）。
+
+## 知見442: 全角の二重引用符 U+FF02（2026-12-28）
+
+知見395 の続き。Roslyn（.NET 10 の VB コンパイラ）は U+FF02（＂）も文字列の区切りとして扱う。手元の
+`dotnet new console -lang VB` で `Dim a = ＂ab＂`・`Dim b = "x＂＂y"`・`Dim c = ＂p""q＂` をコンパイルして実行し、
+`ab`・`x"y`（重ねた U+FF02 は U+0022 の 1 文字、AscW 34）・`p"q` になることを確かめた。言語仕様の
+DoubleQuoteCharacter の表には U+FF02 が無いが、UiPath の VB 式は Roslyn でコンパイルされるので実装に合わせる。
+`VB_DOUBLE_QUOTES`・変数名の前処理（`_IDENT_OR_STRING_RE`）・C# の Sheet の TODO の判定に U+FF02 を足した。
+コーパスに U+FF02 の例は無い（指標は動かない）。
+根拠のソースは Roslyn の src/Compilers/VisualBasic/Portable/Scanner/CharacterInfo.vb の `IsDoubleQuote`（`"`・U+201C・U+201D・U+FF02、
+IME が貼り付ける文字への対応とコメントにある）で、文字リテラル（`＂a＂c`）と補間（`$＂…＂`）の判定にも同じ関数を使う。
+UiPath の Windows-Legacy（.NET Framework の System.Activities のコンパイラ）でも同じかは実機で確かめていない（知見395 と同じ前提）。
+
+レビューで、知見395 の「生の `[...]` を読む経路は全角の引用符で構文解析に失敗して TODO に倒れる（誤った変換にはならない）」は
+誤りと分かった。`"a“”b"` のように ASCII の `"` で囲んだ文字列の中の全角の引用符は 1 つの文字列リテラルの中身として読まれ、
+Classic のセレクタ（`_target_selector`）や flow の `[...]` の属性（`WorkbookPath` など）で黙って別の値になっていた。
+そこで読み替えを `parse_vb_expr` の入口に移した（1 文字を 1 文字に置き換えるので位置はずれない）。定数 `VB_DOUBLE_QUOTES` は
+truestep.uipath.expr に置き、dsl/types.py はそれを読み込む。
+あわせて、codegen の文字列補間で、リテラルの部分の `""` が 1 文字に戻っていなかった（`$"u""v"` が `u""v`、VB は `u"v`。
+flow は正しかった）のを直した。
+全角の `Ｃ`・`ｃ` の文字リテラルの接尾辞や全角の演算子（`＆`）は Roslyn では正しい式だが、今の文法は読まないので TODO になる。

@@ -63,6 +63,9 @@ from typing import Union
 from lark import Lark, Transformer
 from lark.exceptions import LarkError
 
+# VB の文字列の区切り(知見395・442)。Roslyn の IsDoubleQuote は " と U+201C・U+201D・U+FF02 を同じに扱う
+VB_DOUBLE_QUOTES = str.maketrans({"\u201c": '"', "\u201d": '"', "\uff02": '"'})
+
 _GRAMMAR = r"""
 ?expr: xor_expr
 
@@ -750,6 +753,7 @@ def parse_vb_expr(text: str) -> tuple[ExprNode | None, str]:
     Larkに渡す前に`_prescan_interpolated_strings()`で`$"..."`区間を
     プレースホルダへ置き換える(知見66、モジュールdocstring点4参照)。
     """
+    text = text.translate(VB_DOUBLE_QUOTES)  # 生の [...] を直接読む経路も揃える(1 文字ずつなので位置は変わらない)
     processed_text, interp_placeholders = _prescan_interpolated_strings(text)
     try:
         parse_tree = _PARSER.parse(processed_text)
