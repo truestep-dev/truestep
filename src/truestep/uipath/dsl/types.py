@@ -165,11 +165,9 @@ class InputDialogNode:
     まさに同じ意味論(テキストを促し、文字列を返す)を持つ——これは
     代替・妥協ではなく直接対応する変換。
 
-    実機確認済みの範囲: `IsPassword="False"`(2件とも確認)・`Options`
-    未設定(2件とも`{x:Null}`)の組み合わせのみ安全な変換対象とする。
     `IsPassword="True"`(パスワード入力、`getpass.getpass()`が対応先と
-    推測されるが実機未確認)・`Options`設定済み(選択肢付きダイアログに
-    変わると推測されるが実機未確認)は、推測せず`# TODO`へ倒す。
+    推測されるが実機未確認)は、推測せず`# TODO`へ倒す。選択肢(Options・
+    OptionsString)は知見406。
     """
 
     title: Expr = None
@@ -177,7 +175,9 @@ class InputDialogNode:
     is_password: str | None = None
     options: Expr = None
     options_string: Expr = None  # 知見406: ";" で区切った選択肢
+    unread_options: bool = False  # 知見406: 選択肢が読めない要素の形で書かれている
     result: Expr = None
+    result_type: str | None = None  # Result の OutArgument の x:TypeArguments
     display_name: str | None = None
 
 

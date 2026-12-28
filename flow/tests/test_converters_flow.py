@@ -503,3 +503,20 @@ def test_uipath_input_dialog_is_password_is_a_flag_not_a_secret(tmp_path):
     assert st["args"] == {"title": "T", "label": "L", "isPassword": False}
     assert st["bind"] == {"n": "result"}
     assert not program.get("secrets") and not report["secrets"]
+
+
+def test_uipath_input_dialog_options_string_is_an_argument(tmp_path):
+    """知見406: OptionsString は Options とは別の引数。"""
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="n" /></Sequence.Variables>'
+        '<ui:InputDialog Label="L" IsPassword="False" OptionsString="a;b" Title="T"><ui:InputDialog.Result>'
+        '<OutArgument x:TypeArguments="x:String">[n]</OutArgument></ui:InputDialog.Result></ui:InputDialog>'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    program, _ = uipath2flow.convert_path(tmp_path / "Main.xaml")
+    (st,) = [s for s in all_statements(program) if s.get("capability") == "uipath.inputDialog"]
+    assert st["args"] == {"title": "T", "label": "L", "isPassword": False, "optionsString": "a;b"}

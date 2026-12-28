@@ -647,21 +647,21 @@ def _outlook_find_folder(root: Any, name: Any):
 
 
 def _ui_input_dialog(prompt: Any, options: Any) -> str:
-    """知見406: 選択肢のある Input Dialog。1 個はその文字を入れた文字入力、2 個以上は選ぶ(結果は選んだ文字)。"""
+    """知見406: 選択肢のある Input Dialog。1 個はその文字を入れた文字入力、2 個以上は番号で選ぶ(結果は選んだ文字)。"""
     options = [] if options is None else list(options)
     if not options:
         return input(prompt)
     if len(options) == 1:
         # shortcut: 空の入力は初期値のままとみなす(UiPath では消して空も返せる)、要るなら区別する
-        return input(f"{prompt} [{options[0]}] ") or options[0]
+        return input(f"{prompt} [{options[0]}] ".lstrip()) or options[0]
     for i, option in enumerate(options, 1):
         print(f"{i}. {option}")
     while True:
-        answer = input(prompt)
+        # 選択肢が数字のこともあるので、番号だけを受け付ける
+        answer = input(prompt).strip()
         if not answer:
-            return ""  # 何も選ばずに OK を押したときと同じ
-        if answer in options:
-            return answer
+            # shortcut: 選ばずに OK と同じ空文字(21.4 以降。20.10 以前は Nothing)、古い版が要るなら版で分ける
+            return ""
         if answer.isdigit() and 1 <= int(answer) <= len(options):
             return options[int(answer) - 1]
 
