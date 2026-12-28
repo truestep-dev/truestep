@@ -17436,8 +17436,8 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
   SendUsingAccount を入れるのは添付・宛先を設定したあと、`Send` の直前。
 - 下書き（IsDraft=True）では Account を `CreateRecipient` で解決して共有の下書きフォルダに作る（解決できなければ既定の下書き）。
   こちらは変換しない（TODO のまま）。
-- 1.9.3 以前（1.3.0・1.4.0・1.5.0・1.7.2・1.8.6・1.9.3 で確認）は `Session.Accounts[account]`（COM の Item に名前を渡す）で、
-  大文字小文字の扱いは未確認。DLL に `GetAccountIgnoreCase` が現れるのは 1.10.5 から。
+- 1.9.6 以前（1.3.0・1.4.0・1.5.0・1.7.2・1.8.6・1.9.3・1.9.6 で確認）は `Session.Accounts[account]`（COM の Item に名前を渡す）で、
+  大文字小文字の扱いは未確認。`GetAccountIgnoreCase` は 1.10.0-preview から（1.10.0-preview・1.10.4 もレビューで確認）。
 
 codegen は IsDraft=False のとき、Account を `_vb_cstr` で文字にし、空白でなければ DisplayName を casefold で比べて
 （InvariantCultureIgnoreCase の近似）見つけたアカウントを入れ、無ければ ArgumentException を出す。
