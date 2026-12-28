@@ -5747,6 +5747,17 @@ class InvokeMethodNode:
 
 
 @dataclass
+class AddToDictionaryNode:
+    """`<maes:AddToDictionary>`(知見428、Microsoft.Activities.Extensions 2.0.6.9)。`IDictionary.Add(Key, Value)`。"""
+
+    dictionary: Expr = None
+    key: Expr = None
+    value: Expr = None
+    type_arguments: str | None = None
+    display_name: str | None = None
+
+
+@dataclass
 class AddToCollectionNode:
     collection: Expr = None
     item: Expr = None
@@ -6627,6 +6638,7 @@ Node = (
     | ReadRangeNode
     | WriteRangeNode
     | AddToCollectionNode
+    | AddToDictionaryNode
     | InvokeMethodNode
     | BuildDictionaryNode
     | ClearCollectionNode

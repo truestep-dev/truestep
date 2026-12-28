@@ -22142,3 +22142,94 @@ def test_delete_outside_the_confirmed_form_is_todo(tmp_path, attrs, version, tod
     code = _delete_code(tmp_path, attrs, version)
     assert todo in code
     assert "rmtree" not in code
+
+
+def _add_to_dictionary_code(tmp_path, attrs='Key="[k]" Value="[v]"', dependency="[2.0.6.9]",
+                            types="x:String, x:String", value_type="x:String"):
+    """知見428: `maes:AddToDictionary`。project.json の Microsoft.Activities.Extensions の依存を見る。"""
+    import json
+
+    deps = {} if dependency is None else {"Microsoft.Activities.Extensions": dependency}
+    (tmp_path / "project.json").write_text(json.dumps({"main": "Test.xaml", "dependencies": deps}), encoding="utf-8")
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
+        'xmlns:maes="clr-namespace:Microsoft.Activities.Extensions.Statements;assembly=Microsoft.Activities.Extensions">'
+        '<x:Members><x:Property Name="d" Type="InArgument(scg:Dictionary(x:String, x:String))" />'
+        '<x:Property Name="k" Type="InArgument(x:String)" />'
+        f'<x:Property Name="v" Type="InArgument({value_type})" /></x:Members><Sequence>'
+        f'<maes:AddToDictionary x:TypeArguments="{types}" Dictionary="[d]" DisplayName="Add" {attrs} />'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    return generate_project_python(path)
+
+
+def _add_to_dictionary_run(code, *args):
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    return ns["Test"](*args)
+
+
+@pytest.mark.parametrize("dependency", ["[2.0.6.9]", "2.0.6.9"])
+def test_add_to_dictionary_adds_a_new_key(tmp_path, dependency):
+    """知見428: 2.0.6.9 の Execute は `dictionary.Add(key, value)`。「2.0.6.9 以上」も nuget.org の最後の版に決まる。"""
+    code = _add_to_dictionary_code(tmp_path, dependency=dependency)
+    assert "# TODO" not in code
+    d = {"a": "1"}
+    _add_to_dictionary_run(code, d, "b", "2")
+    _add_to_dictionary_run(code, d, "c", None)  # Value の Nothing はそのまま
+    assert d == {"a": "1", "b": "2", "c": None}
+
+
+@pytest.mark.parametrize(("args", "message"), [
+    (({"a": "1"}, "a", "2"), "duplicate Key"),  # .NET は ArgumentException。型と文言は .NET の版で違うので止める
+    (({"a": "1"}, "A", "2"), None),  # 既定の比較は大文字小文字を区別する(Python の dict と同じ)
+    ((None, "a", "2"), "unconverted type"),  # 2.0.6.9 は InvalidOperationException
+    (({}, None, "2"), "unconverted type"),  # Dictionary は ArgumentNullException
+    (({}, "a", 2), "unconverted type"),  # Value の暗黙の型変換は確かめていない
+])
+def test_add_to_dictionary_stops_where_dotnet_throws(tmp_path, args, message):
+    code = _add_to_dictionary_code(tmp_path, value_type="x:Object")
+    if message is None:
+        _add_to_dictionary_run(code, *args)
+        assert args[0] == {"a": "1", "A": "2"}
+        return
+    with pytest.raises(BaseException, match=message):
+        _add_to_dictionary_run(code, *args)
+
+
+def test_add_to_dictionary_object_values_and_literals(tmp_path):
+    """TValue が Object なら値の型は見ない。角括弧の無い Key・Value は文字列、Value の {x:Null}・省略は Nothing。"""
+    code = _add_to_dictionary_code(
+        tmp_path, 'Key="car" Value="[v]" /><maes:AddToDictionary x:TypeArguments="x:String, x:Object" '
+        'Dictionary="[d]" Key="n" Value="{x:Null}" /><maes:AddToDictionary x:TypeArguments="x:String, x:Object" '
+        'Dictionary="[d]" Key="m"', types="x:String, x:Object", value_type="x:Object")
+    assert "# TODO" not in code
+    d: dict[str, object] = {}
+    _add_to_dictionary_run(code, d, "unused", 5)
+    assert d == {"car": 5, "n": None, "m": None}
+
+
+def test_add_to_dictionary_reads_property_elements(tmp_path):
+    code = _add_to_dictionary_code(
+        tmp_path, '><maes:AddToDictionary.Key><InArgument x:TypeArguments="x:String">[k]</InArgument>'
+        '</maes:AddToDictionary.Key><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String">[v]'
+        '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><Sequence')
+    assert "# TODO" not in code
+    d: dict[str, object] = {}
+    _add_to_dictionary_run(code, d, "k", "v")
+    assert d == {"k": "v"}
+
+
+@pytest.mark.parametrize(("dependency", "types", "todo"), [
+    (None, "x:String, x:String", "# TODO: AddToDictionary with Microsoft.Activities.Extensions None"),
+    ("[2.0.6.7]", "x:String, x:String", "# TODO: AddToDictionary with Microsoft.Activities.Extensions '[2.0.6.7]'"),
+    ("2.0.6.7", "x:String, x:String", "# TODO: AddToDictionary with Microsoft.Activities.Extensions '2.0.6.7'"),
+    ("[2.0.6.9]", "x:String, x:Int32", "# TODO: AddToDictionary with type arguments 'x:String, x:Int32'"),
+    ("[2.0.6.9]", "x:Int32, x:String", "# TODO: AddToDictionary with type arguments 'x:Int32, x:String'"),
+])
+def test_add_to_dictionary_unconfirmed_is_todo(tmp_path, dependency, types, todo):
+    assert todo in _add_to_dictionary_code(tmp_path, dependency=dependency, types=types)
