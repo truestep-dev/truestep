@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import logging
 import os
 import tempfile
@@ -11556,55 +11557,108 @@ def test_send_outlook_mail_attaches_attachments_collection_after_files():
 
 
 def _send_with_account(monkeypatch, account, names, draft="False"):
+    """送ったか・選んだアカウント(PROPERTYPUTREF で入れたもの)・出来事の順・例外を返す。"""
     import sys
     from types import SimpleNamespace
 
     node = SendOutlookMailNode(
         to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),
-        is_draft=draft, account=account,
+        files=[Literal(value="a.txt")], is_draft=draft, account=account,
     )
     code = generate_python(_wrap([node]))
     if "# TODO" in code:
-        return code, None
-    accounts = [SimpleNamespace(DisplayName=name) for name in names]
-    mail = SimpleNamespace(Session=SimpleNamespace(Accounts=accounts), SendUsingAccount=None, sent=False)
-    mail.Send = lambda: setattr(mail, "sent", True)
+        return code, None, None
+    events = []
+
+    class Broken:
+        @property
+        def DisplayName(self):
+            raise OSError("unreadable")
+
+    accounts = [Broken(), SimpleNamespace(DisplayName=None)] + [SimpleNamespace(DisplayName=n) for n in names]
+    mail = SimpleNamespace(
+        Session=SimpleNamespace(Accounts=accounts),
+        Attachments=SimpleNamespace(Add=lambda path: events.append("attach")),
+        _oleobj_=SimpleNamespace(Invoke=lambda *args: events.append(("putref", args[:4], args[4].DisplayName))),
+        Send=lambda: events.append("send"),
+    )
     client = SimpleNamespace(Dispatch=lambda name: SimpleNamespace(CreateItem=lambda kind: mail))
     monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=client))
     monkeypatch.setitem(sys.modules, "win32com.client", client)
     ns = {"__name__": "generated", "acct": "Me@Example.com"}
-    exec(code, ns)
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
     try:
         ns["Test"]()
-    except ValueError as exc:
-        return code, exc
-    return code, mail
+    except Exception as exc:  # noqa: BLE001 - 例外の型を確かめる
+        return code, events, exc
+    return code, events, None
 
 
 def test_send_outlook_mail_account_selects_display_name_ignoring_case(monkeypatch):
-    """知見405: UiPath.Mail.Activities 1.12.3〜2.13.11 は Accounts の DisplayName を大文字小文字無視で探す。"""
-    _, mail = _send_with_account(monkeypatch, VbExpr(text="acct"), ["other@example.com", "me@example.com"])
-    assert mail.sent and mail.SendUsingAccount.DisplayName == "me@example.com"
+    """知見405: UiPath.Mail.Activities 1.10.5〜2.13.11 は Accounts の DisplayName を大文字小文字無視で探し、
+    読めないアカウントは飛ばす。SendUsingAccount は添付のあと、Send の直前に入れる。"""
+    _, events, exc = _send_with_account(
+        monkeypatch, VbExpr(text="acct"), ["other@example.com", "me@example.com", "ME@example.com"]
+    )
+    assert exc is None
+    assert events == ["attach", ("putref", (64209, 0, 8, 0), "me@example.com"), "send"]
 
 
-def test_send_outlook_mail_account_not_found_raises_before_send(monkeypatch):
-    _, exc = _send_with_account(monkeypatch, Literal(value="nobody@example.com"), ["me@example.com"])
-    assert isinstance(exc, ValueError) and "nobody@example.com" in str(exc)
+@pytest.mark.parametrize("name", ["nobody@example.com", "None"])
+def test_send_outlook_mail_account_not_found_raises_before_send(monkeypatch, name):
+    _, events, exc = _send_with_account(monkeypatch, Literal(value=name), ["me@example.com"])
+    assert type(exc).__name__ == "ArgumentException" and name in str(exc)
+    assert "send" not in events
 
 
 def test_send_outlook_mail_blank_account_uses_default(monkeypatch):
-    _, mail = _send_with_account(monkeypatch, Literal(value="  "), ["me@example.com"])
-    assert mail.sent and mail.SendUsingAccount is None
+    _, events, exc = _send_with_account(monkeypatch, Literal(value="  "), ["me@example.com"])
+    assert exc is None and events == ["attach", "send"]
 
 
 def test_send_outlook_mail_account_with_draft_stays_todo(monkeypatch):
     """知見405: 下書きは Account の共有の下書きフォルダに作るので未対応。"""
-    code, _ = _send_with_account(monkeypatch, Literal(value="me@example.com"), [], draft="True")
+    code, _, _ = _send_with_account(monkeypatch, Literal(value="me@example.com"), [], draft="True")
     assert "# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code
 
 
+def test_send_outlook_mail_account_attribute_is_parsed(tmp_path):
+    path = tmp_path / "Test.xaml"
+    xaml = (
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x" IsDraft="False" Account="[sender]" />'
+        "</Sequence></Activity>"
+    )
+    path.write_text(xaml, encoding="utf-8")
+    node = parse_workflow_file(path).root.body[0]
+    assert node.account == VbExpr(text="sender") and "Account" not in node.extra_attrs
+    path.write_text(xaml.replace('"[sender]"', '"{x:Null}"'), encoding="utf-8")
+    node = parse_workflow_file(path).root.body[0]
+    assert node.account is None and "Account" not in node.extra_attrs
+
+
+@pytest.mark.parametrize(("version", "todo"), [("[1.9.3]", True), ("1.1.6562.21018", True), ("[1.10.5]", False), (None, False)])
+def test_send_outlook_mail_account_is_todo_for_old_mail_activities(tmp_path, version, todo):
+    """知見405: 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認。"""
+    deps = {"UiPath.Mail.Activities": version} if version else {}
+    (tmp_path / "project.json").write_text(json.dumps({"main": "Main.xaml", "dependencies": deps}), encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x" IsDraft="False" Account="me@example.com" />'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_project_from_json(tmp_path)
+    assert ("# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code) == todo
+    assert ("_oleobj_.Invoke(64209" in code) != todo
+
+
 @pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo"])
-def test_send_outlook_mail_with_account_or_mail_message_falls_back_to_todo(attr):
+def test_send_outlook_mail_with_mail_message_or_reply_to_falls_back_to_todo(attr):
     """レビュー: 送信元のアカウント・元のメールを無視して既定のアカウントで送らない。"""
     node = SendOutlookMailNode(
         to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),

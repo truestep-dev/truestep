@@ -7151,6 +7151,17 @@ def _generate_retry_scope_body(
 _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
+# 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
+_old_mail_activities: ContextVar[bool] = ContextVar("_old_mail_activities", default=False)
+
+
+def _mail_activities_before_1_10(project_dir: Path) -> bool:
+    try:
+        deps = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("dependencies", {})
+    except (OSError, ValueError, AttributeError):
+        return False
+    m = re.match(r"\[?(\d+)\.(\d+)", str(deps.get("UiPath.Mail.Activities", "")))
+    return bool(m) and (int(m[1]), int(m[2])) < (1, 10)
 
 
 # 知見169: `ui:KillProcess`(GitHub code searchで1514件ヒット——
@@ -12219,7 +12230,7 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         None in node.files
         # 添付・送信元を変える属性を黙って捨てない(レビュー)
         or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("MailMessage", "ReplyTo"))
-        or (node.account is not None and is_draft != "False")
+        or (node.account is not None and (is_draft != "False" or _old_mail_activities.get()))
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
@@ -12262,16 +12273,22 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         lines.append(f"{prefix}for _attachment in {collection}:")
         lines.append(f"{prefix}{INDENT}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}(_attachment)))")
     if account is not None:
-        # shortcut: InvariantCultureIgnoreCase を casefold で近似(ß などで違いうる)、問題が出たら合わせる
+        # shortcut: InvariantCultureIgnoreCase(言語的な比較)を casefold で近似、ASCII でないアドレスで問題が出たら合わせる
+        i1, i2, i3 = INDENT, INDENT * 2, INDENT * 3
         lines += [
             f"{prefix}_account = {VB_CSTR_HELPER_NAME}({account})",
             f"{prefix}if _account.strip():",
-            f"{prefix}{INDENT}for _acc in _mail.Session.Accounts:",
-            f"{prefix}{INDENT * 2}if str(_acc.DisplayName).casefold() == _account.casefold():",
-            f"{prefix}{INDENT * 3}_mail.SendUsingAccount = _acc",
-            f"{prefix}{INDENT * 3}break",
-            f"{prefix}{INDENT}else:",
-            f"{prefix}{INDENT * 2}raise ValueError('Outlook account not found: ' + _account)",
+            f"{prefix}{i1}for _acc in _mail.Session.Accounts:",
+            f"{prefix}{i2}try:",
+            f"{prefix}{i3}_acc_name = _acc.DisplayName",
+            f"{prefix}{i2}except Exception:  # UiPath も読めないアカウントは飛ばす",
+            f"{prefix}{i3}continue",
+            f"{prefix}{i2}if _acc_name is not None and str(_acc_name).casefold() == _account.casefold():",
+            # pywin32 の `=` は PROPERTYPUT になり、オブジェクトの SendUsingAccount(DispId 64209)が黙って効かない
+            f"{prefix}{i3}_mail._oleobj_.Invoke(64209, 0, 8, 0, _acc)  # 8 = DISPATCH_PROPERTYPUTREF",
+            f"{prefix}{i3}break",
+            f"{prefix}{i1}else:",
+            f"{prefix}{i2}raise ArgumentException('Outlook account not found: ' + _account)",
         ]
     send_method = "Save" if _OUTLOOK_BOOL_VALUES[is_draft] else "Send"
     lines.append(f"{prefix}_mail.{send_method}()")
@@ -13294,9 +13311,11 @@ def _render_project(
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
     retry_settings = activity_settings_mention(root, "RetryScope")
+    old_mail = _mail_activities_before_1_10(root)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
+        mail_token = _old_mail_activities.set(old_mail)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13307,6 +13326,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
+            _old_mail_activities.reset(mail_token)
             _retry_settings.reset(token)
 
     rendered = {p: render_file(p, frozenset()) for p in order}

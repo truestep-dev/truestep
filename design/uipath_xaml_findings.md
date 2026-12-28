@@ -17426,17 +17426,23 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
 コーパスで `ui:SendOutlookMail` に Account があるのは 5 か所（リテラルのメールアドレス 1、`[in_SupportMailID]` 3、`[SenderAddress]` 1）。
 どれも IsDraft="False"。公式資料は Account を「メールを送るアカウント」とだけ書き、照合の規則と見つからないときを書いていない。
 知見403 と同じく公開 NuGet フィードの UiPath.Mail.Activities を `ilspycmd` で読んだ（結果はコミットしない）。
-1.12.3・1.23.1・1.24.2・2.13.11（net6.0-windows7.0）で、以下は同じだった。
+1.10.5・1.12.3・1.23.1・1.24.2・2.13.11（net6.0-windows7.0）で、以下は同じだった。
 
 - 活動は `OutlookAPI.SendMail` を呼ぶ。送るとき（IsDraft=False）は `SendMailHelpers.SendMailItem` が、Account が
   `string.IsNullOrWhiteSpace` でなければ `Session.Accounts` を順に回して `DisplayName.Equals(account, InvariantCultureIgnoreCase)` の
-  最初のものを `MailItem.SendUsingAccount` に入れ、無ければ ArgumentException（AccountNotFound + 名前）。空白だけなら既定のアカウントで送る。
+  最初のものを `MailItem.SendUsingAccount` に入れ、無ければ ArgumentException（AccountNotFound + 名前）。DisplayName を読めない
+  アカウント（例外・null）は飛ばす。空白だけなら既定のアカウントで送る。
   照合はメールアドレス（SmtpAddress）ではなく DisplayName（Outlook では多くの場合アドレスと同じ文字）。
   SendUsingAccount を入れるのは添付・宛先を設定したあと、`Send` の直前。
 - 下書き（IsDraft=True）では Account を `CreateRecipient` で解決して共有の下書きフォルダに作る（解決できなければ既定の下書き）。
   こちらは変換しない（TODO のまま）。
-- 1.3.0（Rotomator が使う版）は `Session.Accounts[account]`（COM の Item に名前を渡す）で、大文字小文字の扱いは未確認。
-  下書きでは Account を見ない。今の実装は 1.12.3 以降の挙動に合わせる。
+- 1.9.3 以前（1.3.0・1.4.0・1.5.0・1.7.2・1.8.6・1.9.3 で確認）は `Session.Accounts[account]`（COM の Item に名前を渡す）で、
+  大文字小文字の扱いは未確認。DLL に `GetAccountIgnoreCase` が現れるのは 1.10.5 から。
 
 codegen は IsDraft=False のとき、Account を `_vb_cstr` で文字にし、空白でなければ DisplayName を casefold で比べて
-SendUsingAccount に入れ、無ければ ValueError を出す（InvariantCultureIgnoreCase を casefold で近似）。
+（InvariantCultureIgnoreCase の近似）見つけたアカウントを入れ、無ければ ArgumentException を出す。
+pywin32 の動的 Dispatch では `_mail.SendUsingAccount = acc` が PROPERTYPUT になり黙って効かないことが知られているので
+（レビューで指摘。実機未確認）、DispId 64209（Outlook の相互運用アセンブリの `_MailItem.SendUsingAccount`）を
+`_oleobj_.Invoke(64209, 0, 8, 0, acc)`（8 = DISPATCH_PROPERTYPUTREF）で入れる。
+プロジェクトの変換で project.json の UiPath.Mail.Activities が 1.10 より前なら Account のある活動は TODO のまま
+（コーパスでは Rotomator の 1.3.0）。単体のファイルの変換では版が分からないので新しい版として扱う。
