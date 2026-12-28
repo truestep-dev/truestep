@@ -19955,3 +19955,19 @@ def test_modern_excel_guard_without_sequence_x(tmp_path, monkeypatch, process):
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
     namespace["ModernRead"]()
+
+
+def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):
+    # VB 言語仕様の DoubleQuoteCharacter は " と U+201C・U+201D。変数 Yy は文字列の中の yy を改名しない。
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        '<Activity x:Class="Quotes" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+        ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
+        '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="Yy" /></Sequence.Variables>'
+        '<WriteLine Text="[Cint(\u201c12\u201d) + 1 &amp; \u201cyy\u201d &amp; \u201ca\u201c\u201db&quot;]" />'
+        '</Sequence></Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    namespace = {}
+    exec(compile(code, "<quotes>", "exec"), namespace)
+    namespace["Quotes"]()
+    assert capsys.readouterr().out == '13yya"b\n'

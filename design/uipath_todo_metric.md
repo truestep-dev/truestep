@@ -530,3 +530,12 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 268 | 58 | 648 | 2 / 48 |
 | 変更後 | 974 | 269 | 58 | 647 | 1 / 42 |
+
+## VB 式の全角の二重引用符（2026-12-28）
+
+知見395。`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再集計した。
+
+| 時点 | units | done | refused | todo | `Cint(…)` の構文解析失敗 / 配列の `{“…”}` だけ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 269 | 58 | 647 | 2 / 2 |
+| 変更後 | 974 | 273 | 58 | 643 | 0 / 0 |

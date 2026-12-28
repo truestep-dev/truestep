@@ -17230,3 +17230,19 @@ codegen では `Split(a & b, ":")` の第 1 引数全体を括弧で囲む。浮
 
 flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず、区切りが文字リテラルか
 1 文字の文字列リテラルの場合だけ扱う。Split の結果の添字と Rows の行番号は int 型に限る。
+
+## 知見395: VB 式の全角の二重引用符（2026-12-28）
+
+VB 言語仕様の字句では、文字列の区切り（DoubleQuoteCharacter）は `"` と U+201C（“）・U+201D（”）で、
+互いに区別しない。`""` のエスケープも同じで、`“a“”b"` は `a"b` になる。コーパスでは
+`Cint(Now.ToString(“yy”))` や `{“apples”, “lemons”, …}` のように、ワープロから貼り付けたと
+見られる式がある（MalikaRPA__MGMotors_Process_Cars_and_Cables、HarshadRanganathan__uipath-learning、
+upenbendre__UiPath-projects）。
+
+`VbExpr` を作るときに 2 文字を `"` に置き換える。codegen と flow はどちらも `VbExpr` から式を読むので
+揃って変わる。変数名の大文字小文字を揃える前処理（`_IDENT_OR_STRING_RE`）も全角の引用符を
+文字列の区切りとして扱い、文字列の中の語を変数名に書き換えない。`[...]` でないリテラルの値
+（Literal）は VB 式ではないので置き換えない。
+
+全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱うとされるが、仕様書で確かめていないので
+置き換えていない。コーパスにも見当たらない。

@@ -23,6 +23,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+VB_DOUBLE_QUOTES = str.maketrans({"\u201c": '"', "\u201d": '"'})
+
+
 @dataclass(frozen=True)
 class VbExpr:
     """`[...]`角括弧で囲まれたVB.NET式テキスト(design/uipath_xaml_findings.md
@@ -30,9 +33,15 @@ class VbExpr:
     パーサー自体(design/uipath_transpiler_roadmap.md Phase 3)は別モジュールの
     範囲で、ここでは文字列のまま持ち越す(`truestep.pad.dsl.RawExpr`と同じ「でっち上げず
     テキストを失わない」方針)。
+
+    VB の文字列の区切りは `"` のほか U+201C・U+201D も同じ(VB 言語仕様の
+    DoubleQuoteCharacter)。式の中では区別しないので `"` に揃える。
     """
 
     text: str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "text", self.text.translate(VB_DOUBLE_QUOTES))
 
 
 @dataclass(frozen=True)
