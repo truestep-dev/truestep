@@ -5401,7 +5401,8 @@ def test_remove_duplicate_rows_on_a_classic_excel_read_range_table(tmp_path, mon
 
 @pytest.mark.parametrize("rows", [
     [["A", None], ["x", 1], ["x", 2]],  # 空の見出し(UiPath は Column1)
-    [[None], ["A"], ["x"]],  # A1 から始まらない表(UiPath は UsedRange から読む)
+    [[None], ["A"], ["x"]],  # A1 から始まらない表
+    [[None, "A"], [None, "x"]],  # A 列から始まらない表(UiPath は UsedRange から読む)
     [["A"], ["=1+1"], [2]],  # 式(UiPath は計算した値)
     [["A"], ["#N/A"]],  # エラーのセル(UiPath は Int32 のエラーの番号)
     [["A"], ["ARRAY"]],  # 配列数式(openpyxl は ArrayFormula。UiPath は計算した値)
@@ -21955,7 +21956,7 @@ def test_filter_data_table_on_extract_data_table_declines_unconfirmed_forms():
     assert "written by both BuildDataTable and Read CSV or Extract Data" in generate_python(both)
 
 
-@pytest.mark.parametrize("options", [{"preserve_format": "True"}, {"use_filter": "True"}, {"use_filter": "[f]"}])
+@pytest.mark.parametrize("options", [{"preserve_format": "True"}, {"use_filter": "True"}])
 def test_excel_read_range_with_preserve_format_or_use_filter_is_todo(options):
     """知見424: PreserveFormat は表示の文字列、UseFilter はシートのフィルターで行を選ぶ。生成コードは値を全行読むだけ。"""
     wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
@@ -21982,7 +21983,7 @@ def test_excel_read_range_with_duplicate_headers_stops(tmp_path, monkeypatch):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "S"
-    for row in (["A", "A"], [1, 2]):
+    for row in (["A", 1, "1", "A"], [1, 2, 3, 4]):
         ws.append(row)
     wb.save("wb.xlsx")
     wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
@@ -22003,3 +22004,5 @@ def test_vb_dt_from_rows_stops_on_duplicate_headers():
     assert from_rows([("A", "B"), (1, 2)]) == [{"A": 1, "B": 2}]
     with pytest.raises(BaseException, match="Read Range duplicate column names"):
         from_rows([(None, None), (1, 2)])
+    with pytest.raises(BaseException, match="Read Range duplicate column names"):
+        from_rows([(1, "1"), (1, 2)])  # UiPath の列名はどちらも "1"

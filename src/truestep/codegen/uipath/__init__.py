@@ -2821,8 +2821,8 @@ def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: b
     lines.append(f"{prefix}_rows = list({rows})")
     if add_headers == "True":
         return [*lines,
-                # 知見424: 辞書行は同じ見出しの列を黙ってまとめる。UiPath の DataTable は同じ列名を許さない
-                f"{prefix}if _rows and len(set(_rows[0])) != len(_rows[0]):",
+                # 知見424: 辞書行は同じ見出しの列を黙ってまとめ、UiPath は文字列にした列名の重複で例外
+                f"{prefix}if _rows and (len(set(_rows[0])) != len(_rows[0]) or len(set(map(str, _rows[0]))) != len(_rows[0])):",
                 f"{prefix}{INDENT}_unresolved_vb_expr('Read Range duplicate column names')",
                 f"{prefix}{target} = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []"]
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
