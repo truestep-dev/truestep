@@ -17852,12 +17852,14 @@ Validate が偽で、どの行も一致しない。生成コードは BuildDataT
   `base`、どちらも無ければ None）を `BuildDataTableNode.column_types` に読む。コーパスの型は xs:string・xs:int・xs:long・
   xs:boolean・xs:dateTime・xs:anyType など。
 - GTE は、列がリテラル（列名の文字列か、列の数の範囲の列番号）でその型が xs:int・xs:long・xs:short・xs:double、かつ
-  Operand が数値のリテラル（Operand の型が無いか x:Object・x:Int32・x:Int64・x:Double）のときだけ変換する。文字列の列
+  Operand が VB の数値のリテラル（Operand の型が無いか x:Object・x:Int32・x:Int64・x:Double。x:Int32・x:Int64 は CInt で
+  丸められるので整数だけ。Literal は .NET でも文字列なので TODO）のときだけ変換する。文字列の列
   （常に偽を写すこともできるが TODO にした）・型の分からない列・xs:float と xs:decimal（.NET の格納時の丸めが Python と違う）・
   大文字小文字の違う列名（.NET は区別せずに探す）・式の列・Boolean などの Operand・同じ名前に別の BuildDataTable や Extract
   Table も書く表は TODO。Assign・Read Range・Invoke の Out 引数など、ほかの活動が同じ名前に書く場合は見ていない（前から）。
 - DataColumn は値を列の型に変換して格納する（xs:int の列の 59.6 は 60）が、AddDataRow の生成コードは値をそのまま置く。
   生成コードは GTE の前に、その列の値がすべて int（xs:double の列は int か float）かを確かめ、違えば TypeError で止める
   （bool・None（DBNull）・文字列も止まる。UiPath は DBNull の行を除くが、止める方に倒した）。
-- 確かめていないこと：xs:long と xs:double の比較で 2^53 を超える値（.NET は double にする）。DateTime などの列の GTE は
+- 確かめていないこと：xs:int・xs:short の範囲を超える int（.NET は AddDataRow で OverflowException、生成コードは進む）。
+  xs:long と xs:double の比較で 2^53 を超える値（.NET は double にする）。DateTime などの列の GTE は
   TODO のまま。EQ も行の値を列の型に変換しない差を持つ（前から）。コーパスに該当は無い。

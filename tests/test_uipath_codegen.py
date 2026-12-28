@@ -5016,7 +5016,7 @@ def test_filter_data_table_gte_declines_column_not_known_numeric(
     ("column", "column_type"),
     [(VbExpr(text='"Age"'), "x:String"), (Literal(value="Age"), "x:String"), (Literal(value="1"), "x:Int32")],
 )
-def test_filter_data_table_gte_converts_numeric_column(column: object, column_type: str) -> None:
+def test_filter_data_table_gte_converts_numeric_column(column: object, column_type: str) -> None:  # Operand は 60.0
     code = generate_python(_filter_gte_wf(column, column_type, ["xs:string", "xs:long"], rows=('{"A", 65}', '{"B", 30}')))
     assert "# TODO" not in code
     ns: dict[str, object] = {}
@@ -5029,6 +5029,8 @@ def test_filter_data_table_gte_converts_numeric_column(column: object, column_ty
     [
         (VbExpr(text="True"), "x:Boolean", ["xs:string", "xs:int"]),  # bool は IsNumeric でないので UiPath は偽
         (Literal(value="60"), "x:String", ["xs:string", "xs:int"]),  # 型の違う Operand
+        (Literal(value="60"), None, ["xs:string", "xs:int"]),  # Literal は .NET でも文字列
+        (VbExpr(text="60.4"), "x:Int32", ["xs:string", "xs:int"]),  # CInt で 60 になる
         (VbExpr(text="threshold"), None, ["xs:string", "xs:int"]),  # 数値のリテラルでない
         (VbExpr(text="60.0"), None, ["xs:string", "xs:float"]),  # float32 の丸めが違う
         (VbExpr(text="60.0"), None, ["xs:string", "xs:decimal"]),

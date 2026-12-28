@@ -5534,14 +5534,13 @@ def _filter_gte_column_type(
 
 
 def _filter_gte_operand_is_number(filt: FilterOperationArgument) -> bool:
-    """Operand が数値のリテラルなら True(ComparableOperation は Boolean などの型の違う Operand で偽)。"""
+    """Operand が VB の数値のリテラルなら True(ComparableOperation は Boolean などの型の違う Operand で偽)。
+    Literal は .NET でも文字列のまま。x:Int32・x:Int64 の小数は CInt で丸められるので整数だけ。"""
     op = filt.operand
-    text = op.value if isinstance(op, Literal) else op.text.strip() if isinstance(op, VbExpr) else None
-    return (
-        text is not None
-        and filt.operand_type in _FILTER_GTE_OPERAND_TYPES
-        and re.fullmatch(r"-?\d+(\.\d+)?", text, re.ASCII) is not None
-    )
+    if not isinstance(op, VbExpr) or filt.operand_type not in _FILTER_GTE_OPERAND_TYPES:
+        return False
+    pattern = r"-?\d+" if filt.operand_type in ("x:Int32", "x:Int64") else r"-?\d+(\.\d+)?"
+    return re.fullmatch(pattern, op.text.strip(), re.ASCII) is not None
 
 
 def _generate_filter_data_table(node: FilterDataTableNode, indent: int) -> list[str]:
