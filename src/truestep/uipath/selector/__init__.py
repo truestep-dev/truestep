@@ -67,6 +67,11 @@ class MappedNode:
     source_tag: str
 
 
+def _wildcard_regex(value: str) -> str:
+    """UiPath のワイルドカード（* は 0 文字以上、? は 1 文字）を、ほかの文字は文字どおりの正規表現にする。"""
+    return "".join({"*": ".*", "?": "."}.get(char, re.escape(char)) for char in value)
+
+
 _OMIT_NS = "urn:uipath-selector-omit"
 _MATCHING_NS = "urn:uipath-selector-matching"
 
@@ -105,9 +110,7 @@ def _map_node(node: SelectorNode) -> MappedNode:
             # 公式 Wildcards: * は 0 文字以上、? は 1 文字。実例(`title='* - Paint'`)から値全体の照合。
             # pywinauto の *_re は先頭からの re.match なので末尾を \Z で止める。大文字小文字は
             # 今までの完全一致(title=)と同じく区別する。
-            kwargs[mapped_key + "_re"] = "(?s)" + "".join(
-                {"*": ".*", "?": "."}.get(c, re.escape(c)) for c in value
-            ) + r"\Z"
+            kwargs[mapped_key + "_re"] = "(?s)" + _wildcard_regex(value) + r"\Z"
         elif mapped_key is not None:
             kwargs[mapped_key] = value
         else:
@@ -243,7 +246,7 @@ def _page_condition(value: str | None, *, url: bool = False) -> str:
         return repr(value)
     if url:
         value = _normalize_url_pattern(value)
-    pattern = "".join({"*": ".*", "?": "."}.get(char, re.escape(char)) for char in value)
+    pattern = _wildcard_regex(value)
     return f"_web_re.compile({pattern!r}, _web_re.DOTALL)"
 
 
@@ -257,7 +260,7 @@ def _dynamic_page_pattern(value: str, bindings: dict[str, str]) -> str:
     start = 0
     for match in [*re.finditer(pattern, value), None]:
         end = match.start() if match else len(value)
-        literal = "".join({"*": ".*", "?": "."}.get(char, re.escape(char)) for char in value[start:end])
+        literal = _wildcard_regex(value[start:end])
         if literal:
             chunks.append(repr(literal))
         if match:
