@@ -17113,7 +17113,8 @@ TargetObject の InArgument にある `x:TypeArguments` の接頭辞をその場
 `System.Collections.Generic.List(Of T)` の引数 1 個の Add だけを AddToCollection と同じ
 `collection.append(item)` に変換する。汎用の VB 式変換では同名の String メソッドと取り違える
 おそれがある。List の Remove は要素がないと False を返し、Sort は文字列の比較がカルチャに
-依存するため、どちらも TODO に残す。型のない属性形も TODO。実機未確認。
+依存するため、どちらも TODO に残す。型のない属性形と、式のない InArgument（default(T)）も TODO。VB 式の引数を宣言型へ変換すること
+（例：String の引数に `[1]`）は AddToCollection と同じくしていない。実機未確認。
 
 コーパスの 42 件を個別に生成すると、List の Add 4 件（文字列 1、メール 3）が変換できた。
 型とメソッドを示す TODO は 22 件（Stop 7、AppendChar 5、Start・Enqueue・Remove 各 2、

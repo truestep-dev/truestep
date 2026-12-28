@@ -460,4 +460,4 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 
 知見390。List の Add が変換でき、upenbendre__UiPath-projects の
 `Assignments/Lesson 3 - Data Manipulation - Workflows/Array & List.xaml` の変換が完了した。
-未知の InvokeMethod だけが残るのは `bad_ui_invoke_method.xaml`。
+未知の InvokeMethod だけが残るのは `bad_ui_invoke_method.xaml`（ここにあるのは ui: 名前空間の別の活動 `ui:InvokeMethod`）。

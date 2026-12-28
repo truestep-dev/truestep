@@ -6615,7 +6615,7 @@ def test_wf_invoke_method():
 @pytest.mark.parametrize("attrs, body", [
     ('TargetType="ZipFile"', ""), ('GenericTypeArguments="T"', ""), ('Result="[x]"', ""),
     ('RunAsynchronously="True"', ""), ("", "<OutArgument/>"), ("", "<InOutArgument/>"),
-    ("", "<InvokeMethod.Result/>"),
+    ("", "<InvokeMethod.Result/>"), ("", "<InArgument/>"),
 ])
 def test_wf_invoke_method_unsupported(attrs, body):
     from truestep.uipath.dsl import UnknownActivityNode

@@ -632,8 +632,8 @@ def _parse_invoke_method(elem: etree._Element) -> InvokeMethodNode | UnknownActi
             match = re.fullmatch(r"([\w.-]+:List)\(.+\)", (target_type or "").strip())
             if match:
                 target_is_list = _qualified_type_name(children[0], match[1]) == "System.Collections.Generic.List"
-        elif child.tag == f"{{{WF_NS}}}InArgument" and not _direct_children(child):
-            raw = child.text or ""
+        elif child.tag == f"{{{WF_NS}}}InArgument" and not _direct_children(child) and child.text is not None:
+            raw = child.text  # 式のない InArgument は default(T)。型ごとの既定値は未対応なので unknown に
             arguments.append(VbExpr(text="Nothing") if raw == "{x:Null}" else _parse_expr(raw, _arg_type(child)))
         else:
             return unknown
