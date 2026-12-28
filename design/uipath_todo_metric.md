@@ -772,3 +772,13 @@ MalikaRPA の Close_SAP・CloseAllApplications の 2 単位が通る。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 296 | 58 | 620 |
 | 変更後 | 974 | 298 | 58 | 618 |
+
+## 知見416 LINQ のクエリ構文の Regex.Matches
+
+`(From m In Regex.Matches(s, "…") Select m.Value).ToList()` を `re.finditer` の一致の文字列のリストにした（知見416）。
+Silamir-RPA の VerifierExistenceNumero・VerifierMultiNumSocietaires の 2 単位が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 298 | 58 | 618 |
+| 変更後 | 974 | 300 | 58 | 616 |

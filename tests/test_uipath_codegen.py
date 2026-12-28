@@ -704,6 +704,58 @@ def test_regex_replace_renders_as_re_sub():
     _compiles(code)
 
 
+def test_regex_matches_query_select_value_to_list():
+    """知見416: `(From m In Regex.Matches(s, "パターン") Select m.Value).ToList()`
+    (Silamir-RPA の VerifierExistenceNumero)は一致した文字列のリスト。"""
+    wf = _wrap([AssignNode(
+        target=VbExpr(text="x"),
+        value=VbExpr(text='(From m In System.Text.RegularExpressions.Regex.Matches(s, "\\d{2} ?[A-Z]") Select m.Value).ToList()'),
+    )])
+    code = generate_python(wf)
+    assert "x = list(_vb_regex_matches('\\\\d{2} ?[A-Z]', s))" in code
+    assert "import re" in code  # 埋め込んだ _vb_regex_matches が使う
+    assert "# TODO" not in code
+    _compiles(code)
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    ns = {"_vb_regex_matches": vb["_vb_regex_matches"], "s": "a12 B 34C 5D 67"}
+    assert eval(code.split("x = ", 1)[1].splitlines()[0], ns) == ["12 B", "34C"]
+    with pytest.raises(vb["UnresolvedVbExpression"]):  # .NET は UTF-16 の単位で照合する
+        list(vb["_vb_regex_matches"](".", "x\U0001F600"))
+
+
+@pytest.mark.parametrize("text", [
+    '(From m In Regex.Matches(s, "(?<y>\\d+)") Select m.Value).ToList()',  # 名前付きグループ
+    '(From m In Regex.Matches(s, "\\p{L}") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a\\Z") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "[a-z-[aeiou]]") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "(") Select m.Value).ToList()',  # Python で compile できない
+    '(From m In Regex.Matches(s, "\\d{,3}") Select m.Value).ToList()',  # .NET では {,3} は文字どおり
+    '(From m In Regex.Matches(s, "a++") Select m.Value).ToList()',  # .NET ではエラー、Python 3.11 以上は所有
+    '(From m In Regex.Matches(s, "\\_") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "\\w+") Select m.Value).ToList()',  # \w・\s・\b は Unicode の範囲が違う
+    '(From m In Regex.Matches(s, "[[:alpha:]]") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "^*") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a*?") Select m.Value).ToList()',  # 空の一致の後の進め方が違う
+    '(From m In Regex.Matches(s, "|a") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a{3000000000}") Select m.Value).ToList()',  # .NET は Int32 を超えるとエラー
+    '(From m In Regex.Matches(s, "a{99999999999999999999}") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, pattern) Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a") Select m.Index).ToList()',
+    '(From m In Regex.Matches(s, "a") Select n.Value).ToList()',
+    '(From m In Regex.Matches(s, "a", RegexOptions.IgnoreCase) Select m.Value).ToList()',
+    '(From m In items Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a") Select m.Value)',  # 遅延のまま
+    'From m In Regex.Matches(s, "a") Select m.Value',
+])
+def test_regex_matches_query_other_forms_stay_todo(text):
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))])
+    code = generate_python(wf)
+    assert "# TODO" in code
+    assert "_vb_regex_matches" not in code
+    _compiles(code)
+
+
 def test_bare_variable_substring_one_arg_checks_the_range():
     """知見144: `String.Substring(startIndex)`は末尾まで切り出す。範囲の外は例外(知見360)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="y.Substring(2)"))])

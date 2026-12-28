@@ -17741,3 +17741,32 @@ codegen：デスクトップの Use Application が開始時に窓を捕まえ�
 - shortcut：XAML で送り先（Main window・Element）がどの属性に入るかは見ていない。コーパスの Target の無い例には知らない属性が
   Version しか無いものがあり、それを既定の Main window とみなした。実機では試していない。
 - MalikaRPA の Close_SAP（Alt+F4 で SAP を閉じる）と、それを呼ぶ CloseAllApplications の 2 単位が通る。
+
+## 知見416: LINQ のクエリ構文の Regex.Matches（2026-12-28）
+
+`(From m In System.Text.RegularExpressions.Regex.Matches(txtString, "…") Select m.Value).ToList()`（Silamir-RPA の
+VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を式の文法が読めず「VB expression failed to parse」の TODO
+になっていた（その 2 単位の TODO はこれだけ）。
+
+- 文法：`From 名前 In 式 Select 式` を `Query` にした（From・Select の 1 句ずつだけ。Where・Order By・複数の From などは構文
+  エラーのまま）。クエリの From は直後が `名前 In` のときだけで、変数名の `From`（知見371）・`In`・`Select` はそのまま読む。
+- [Regex.Matches](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.matches)：入力を左から
+  走査し、重ならない一致をすべて返す。[Capture.Value](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.capture.value)
+  は一致した部分の文字列。Python の `re.finditer` と `Match.group(0)` に当たる。
+- codegen：`(From m In Regex.Matches(入力, "リテラル") Select m.Value)` を `_vb_regex_matches(パターン, 入力)`
+  （`re.finditer` の `group(0)` の遅延の列）にし、`.ToList()`・`.ToArray()` で list にする（既存の LINQ の扱い、遅延のまま
+  使うと TODO）。それ以外（Regex.Matches 以外の元、3 引数の RegexOptions、Select が `.Value` 以外、パターンが変数）は TODO。
+- パターンの方言：.NET と Python の re で意味が同じ字句だけを通す（`_is_plain_regex` の許可リスト）。文字・`\d`・`\D`・`.`・
+  記号のエスケープ・`[…]`（中に `[` を含まない）・`(…)`（`(?` は不可）・`|`・`^`・`$`・量指定子 `*`・`+`・`?`・`{n}`・`{n,}`・
+  `{n,m}`（後ろの `?` の最短一致も）。`\d` はどちらも Unicode の Nd。ほかは TODO：`\w`・`\s`・`\b`（Unicode の範囲が違う。
+  レビューで `\w+` と `"e\u0301"`、`\s` と `"\x1c"` が違った）、`{,n}`（.NET は文字どおり、Python は `{0,n}`）、`a++`
+  （.NET はエラー、Python 3.11 以上は所有量指定子）、`\_`（.NET はエラー）、`[[:alpha:]]`・`-[`（文字クラスの差）、名前付き
+  グループ・`\p`・`\Z` など。そのうえで Python で compile できないものも TODO。Regex.Replace・IsMatch（知見144・213）は前の
+  まま（同じ方言の差がある）。
+- 空に一致しうるパターン（`re.fullmatch(パターン, "")` が一致する）は TODO。空の一致の後、.NET は 1 文字進めて探し、Python は
+  同じ位置で空でない一致を探し直す（レビューで pwsh（.NET）と比べた：`a*?` と `"a1a"` は .NET が空 4 件、Python は 6 件。
+  `|a`・`(|a)+` も違う）。`{n}` の回数は 9 桁まで（.NET は Int32 を超えるとエラー）。
+- 実行時：`_vb_regex_matches`（runtime の vb.py）が入力に BMP の外の文字（サロゲートペア）があれば止める
+  （UnresolvedVbExpression）。.NET は UTF-16 の単位で照合するので `.`・`\D`・`[^…]` の一致が違い、`\d` は U+1D7CE（Nd）に
+  一致しない（レビューで pwsh と比べた）。String.Chars・Substring（知見360）と同じ扱い。実機の UiPath では試していない。
+- 確かめていないこと：`\d` の Nd の範囲の Unicode の版の差（Python と .NET で BMP の中の Nd が違うか）。

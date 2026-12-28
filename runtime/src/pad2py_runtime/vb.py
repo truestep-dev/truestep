@@ -994,6 +994,14 @@ def _vb_str_chars(s: Any, i: Any):
     return s[i]
 
 
+def _vb_regex_matches(pattern: str, s: Any):
+    # Regex.Matches(s, pattern) の一致の Value の遅延の列(知見416)。.NET は UTF-16 の単位で照合するので、
+    # BMP の外の文字(サロゲートペア)があると `.`・`\D`・`[^…]` などの一致が Python と違う
+    if isinstance(s, str) and any(ord(ch) > 0xFFFF for ch in s):
+        _unresolved_vb_expr("Regex.Matches of a string with characters outside the BMP")
+    return (m.group(0) for m in re.finditer(pattern, s))
+
+
 def _net_char_is(kind: Any, c: Any):
     import unicodedata
 
@@ -1450,6 +1458,7 @@ str_remove = _vb_str_remove
 str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars
+regex_matches = _vb_regex_matches
 net_char_is = _net_char_is
 intdiv = _vb_intdiv
 net_to_double = _net_to_double
