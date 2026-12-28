@@ -135,6 +135,7 @@ comp_op: EQ | NE | LE | GE | LT | GT | IS | ISNOT
      | "{" arglist "}"       -> array_lit
      | _NEW IDENT "(" ")" "{" arglist "}" -> new_array_lit
      | _NEW IDENT "(" expr ("," expr)* ")" -> new_object
+     | _NEW IDENT "(" ")"                  -> new_object
      | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" -> new_generic
      | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" _FROM "{" arglist "}" -> new_generic_from
 
@@ -334,9 +335,7 @@ class NewObject:
     `New Integer() {...}`配列構築構文とは別の、未確認だった構文領域。
     `class_name`は完全修飾でない場合もある生のクラス名の文字列
     (ドット区切りの完全修飾名もそのまま保持、分解しない)。少なくとも
-    1個の引数を要求する(`uipath_expr`文法上、引数無し`New X()`は
-    知見125の配列構築構文の空括弧部分と構文的に区別できないため——
-    実機確認済みの範囲でも常に1個以上の引数を持つため実害は無い)。
+    引数無しの `New X()` も読む(後ろに `{` が続けば知見125の配列構築、知見430)。
     どのクラス名が安全に変換できるかは`uipath_codegen`側の確認済み
     許可リストに委ねる(でっち上げた任意クラスの変換はしない)。"""
 

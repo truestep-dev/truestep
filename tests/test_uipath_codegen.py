@@ -1352,6 +1352,40 @@ def test_network_credential_password_is_the_password_string():
         assert lines[0].startswith("# TODO") and not any("_vb_cstr" in line for line in lines), expr
 
 
+def test_new_random_next_is_randrange_of_int32_arguments():
+    def assigned(expr):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=expr))]))
+        return [line.strip() for line in code.splitlines() if line.strip().startswith(("x =", "# TODO"))], code
+
+    lines, code = assigned("new Random().Next(0,50)")
+    assert lines == ["x = _vb_random_next(0, 50)"]
+    _compiles(code)
+    assert assigned("New System.Random().next(a, b)")[0] == ["x = _vb_random_next(a, b)"]
+    # 後ろに { があれば今までどおり配列の構築。引数の無いほかのクラスは TODO のまま。
+    assert assigned("New Integer() {1, 2}")[0] == ["x = [1, 2]"]
+    for expr in ("New Exception()", "New FileInfo()"):
+        assert assigned(expr)[0][0].startswith("# TODO"), expr
+    # 種のある Random・ほかのメンバー・引数の数が違うものは変換しない。
+    for expr in ("New Random(1).Next(0, 50)", "New Random().Next(50)", "New Random().NextDouble()", "New Foo().Next(0, 5)"):
+        lines, _ = assigned(expr)
+        assert lines[0].startswith("# TODO"), expr
+
+    namespace = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は自作のコード
+    nxt = namespace["_vb_random_next"]
+    assert {nxt(0, 3) for _ in range(200)} == {0, 1, 2}
+    assert nxt(5, 5) == 5
+    with pytest.raises(ValueError, match="ArgumentOutOfRangeException"):
+        nxt(5, 4)
+    # VB が Int32 に変換して通す型は、生成した TryCatch(except Exception)に捕まらずに止める。
+    for bad in ((0.5, 3), (True, 3), ("10", 3), (None, 3)):
+        with pytest.raises(BaseException) as info:
+            nxt(*bad)
+        assert not isinstance(info.value, Exception), bad
+    with pytest.raises(OverflowError):
+        nxt(0, 2**31)
+
+
 def test_unix_time_milliseconds_is_epoch_ms():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="DateTimeOffset.UtcNow.ToUnixTimeMilliseconds.ToString"))])
     code = generate_python(wf)

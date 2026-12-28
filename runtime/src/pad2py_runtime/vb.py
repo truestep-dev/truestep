@@ -465,6 +465,23 @@ class BusinessRuleException(Exception):
     pass
 
 
+def _vb_random_next(min_value: Any, max_value: Any):
+    # System.Random.Next(Int32, Int32): min 以上 max 未満、min == max なら min、min > max は ArgumentOutOfRangeException
+    import random
+
+    class _VbUnconvertedRandomArgument(BaseException):  # VB は Double・String などを Int32 に変換して通す。Catch に捕まらずに止める
+        pass
+
+    for value in (min_value, max_value):
+        if type(value) is not int:
+            raise _VbUnconvertedRandomArgument("Random.Next with an argument that is not an Int32: " + type(value).__name__)
+        if not -(2**31) <= value < 2**31:
+            raise OverflowError("Arithmetic operation resulted in an overflow. (OverflowException in .NET)")
+    if min_value > max_value:
+        raise ValueError("'minValue' cannot be greater than maxValue. (ArgumentOutOfRangeException in .NET)")
+    return min_value if min_value == max_value else random.randrange(min_value, max_value)
+
+
 def _vb_math_floor(value: Any):
     import math
     from decimal import ROUND_FLOOR, Decimal
@@ -1436,6 +1453,7 @@ cbool = _vb_bool
 VbUnconverted = _VbUnconverted
 VbException = _VbException
 exception_type_name = _vb_exception_type_name
+random_next = _vb_random_next
 math_floor = _vb_math_floor
 unresolved_vb_expr = _unresolved_vb_expr
 pywinauto_set_toggle_state = _pywinauto_set_toggle_state

@@ -898,7 +898,13 @@ def _render_chained_access(node: ChainedAccess) -> str:
     credential = _render_network_credential_password(node)
     if credential is not None:
         return credential
-    base = _render_node(node.target)
+    target = node.target
+    if (isinstance(target, NewObject) and target.class_name.lower() in ("random", "system.random") and not target.args
+            and not target.type_args and target.from_items is None and len(node.members) == 1 and node.members[0].lower() == "next"
+            and node.args is not None and len(node.args) == 2):
+        # 知見430: 種の無い New Random().Next(min, max)。種のあるものは同じ列を再現できないので TODO
+        return f"{VB_RANDOM_NEXT_HELPER_NAME}({_render_node(node.args[0])}, {_render_node(node.args[1])})"
+    base = _render_node(target)
     members = list(node.members)
     if node.args is None:
         for member in members:
@@ -1387,6 +1393,8 @@ def _render_new_object(node: NewObject) -> str:
     )
 
 
+VB_RANDOM_NEXT_HELPER_NAME = "_vb_random_next"
+VB_RANDOM_NEXT_HELPER_SOURCE = runtime_block("vb", "_vb_random_next")
 VB_FLOOR_HELPER_NAME = "_vb_math_floor"
 VB_FLOOR_HELPER_SOURCE = runtime_block("vb", "_vb_math_floor")
 
