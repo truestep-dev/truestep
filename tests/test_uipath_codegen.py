@@ -6336,7 +6336,7 @@ def test_filter_data_table_on_list_rows_stops_instead_of_guessing(tmp_path):
     (tmp_path / "in.csv").write_text("firstName\nMike\n", encoding="utf-8")
     ns: dict[str, object] = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
-    with pytest.raises(TypeError, match="not the dict rows of Read CSV"):
+    with pytest.raises(TypeError, match="not the dict rows of Read CSV or Extract Data"):
         ns["Test"](str(tmp_path / "in.csv"))
 
 
@@ -21783,3 +21783,58 @@ def test_imap_mail_message_reads_the_body_from_the_literal_response():
     assert (message.Subject, message._uid, message._folder) == ("s", "42", "INBOX")
     with pytest.raises(ValueError, match="no message"):
         message_type(None, [b"7 (UID 42)"], "INBOX")
+
+
+def _extract_filter_workflow(filters, *before):
+    return _wrap(
+        [
+            *before,
+            ExtractDataNode(data_table=VbExpr(text="dt")),
+            FilterDataTableNode(
+                data_table=VbExpr(text="dt"), output_data_table=VbExpr(text="dt2"), filter_rows_mode="Keep", filters=filters
+            ),
+        ]
+    )
+
+
+def _run_extract_filter(filters, rows):
+    """Extract Structured Data の行の代わりに引数の表を渡して、Filter Data Table の部分だけを動かす。"""
+    code = generate_python(_extract_filter_workflow(filters))
+    assert "# TODO: FilterDataTable" not in code
+    body = code.split("def Test():\n", 1)[1].splitlines()
+    ns: dict[str, object] = {}
+    exec("def f(dt):\n" + "\n".join(line for line in body if "# TODO" not in line) + "\n    return dt2", ns)  # noqa: S102 - テスト対象は自作のコード
+    return ns["f"](rows)
+
+
+def test_filter_data_table_on_extract_data_table_compares_strings():
+    """知見421: Uipathtutorials の DsTablesUsecase 相当。Extract Structured Data の表は dict 行(セルの文字列)。"""
+    rows = [{"Name": "A", "Position": "Software Engineer"}, {"Name": "B", "Position": "software engineer"}]
+    assert _run_extract_filter([_eq_filter("Position", "Software Engineer")], rows) == [rows[0]]
+    with pytest.raises(TypeError, match="not the dict rows of Read CSV or Extract Data"):
+        _run_extract_filter([_eq_filter("Position", "Software Engineer")], [["A", "Software Engineer"]])
+
+
+def test_filter_data_table_on_empty_extract_data_table_stops():
+    """ContinueOnError で列の無い表のまま進むと UiPath は例外。空の dict 行の表では列の有無が分からない。"""
+    with pytest.raises(ValueError, match="may have no columns"):
+        _run_extract_filter([_eq_filter("Position", "x")], [])
+
+
+def test_filter_data_table_on_extract_data_table_with_empty_operand_stops():
+    """欠けたセルは ""。UiPath が DBNull にするなら "" の Operand と一致しない(未確認)。"""
+    with pytest.raises(ValueError, match="empty Operand"):
+        _run_extract_filter([_eq_filter("Position", "")], [{"Position": ""}])
+
+
+def test_filter_data_table_on_extract_data_table_declines_unconfirmed_forms():
+    gte = _eq_filter("Age", "30")
+    gte.operator = "GTE"
+    assert "# TODO: FilterDataTable on a Read CSV table (or Extract Data)" in generate_python(_extract_filter_workflow([gte]))
+    non_string = _eq_filter("Age", "30")
+    non_string.operand_type = "x:Int32"
+    assert "# TODO: FilterDataTable on a Read CSV table (or Extract Data)" in generate_python(
+        _extract_filter_workflow([non_string])
+    )
+    both = _extract_filter_workflow([_eq_filter("Name", "A")], BuildDataTableNode(data_table=VbExpr(text="dt"), columns=["Name"]))
+    assert "written by both BuildDataTable and Read CSV or Extract Data" in generate_python(both)

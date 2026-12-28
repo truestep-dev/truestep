@@ -17863,3 +17863,24 @@ Validate が偽で、どの行も一致しない。生成コードは BuildDataT
 - 確かめていないこと：xs:int・xs:short の範囲を超える int（.NET は AddDataRow で OverflowException、生成コードは進む）。
   xs:long と xs:double の比較で 2^53 を超える値（.NET は double にする）。DateTime などの列の GTE は
   TODO のまま。EQ も行の値を列の型に変換しない差を持つ（前から）。コーパスに該当は無い。
+
+## 知見421: Extract Structured Data の表の Filter Data Table（2026-12-28）
+
+知見418 の Read CSV の表と同じ形（列名の EQ（String の Operand）・EMPTY）を、Extract Structured Data（ExtractDataNode、
+`ScopeInfo.extract_data_tables`）の出力先の表にも変換する。Uipathtutorials の DsTablesUsecase が通る。
+
+- 根拠：生成コードの `_web_extract_data`（web.py、知見315〜321）の行は、列名をキーとし、セルの innerText（文字列）を値と
+  する dict で、欠けたセルは ""（`_web_extract_data_merge`）。知見418 のとおり、String の Operand の EQ と EMPTY は、値が
+  文字列か型の違う値なら UiPath と同じ結果になる。list 行なら実行時の検査で TypeError で止まる（同じ名前にほかの活動が
+  書く場合）。SelectColumns が `<x:Null/>` 1 個の List（DsTablesUsecase）は、25 版が null を除いて空なら表全体を返し、
+  パーサーも除くので、投影なしと同じ。
+- 生成コードが止めるもの：
+  - 空の表。ContinueOnError で要素が見つからないと UiPath は列の無い表のまま進み（知見316）、Filter Data Table は列が
+    無いので例外（`GetColumnIndex(…, throwIfNotFound: true)`）。dict 行の空の表では列の有無が分からないので止める
+    （見出しだけの表を読んだ場合も止まる）。ExtractData が TODO になる形で変数の初期値 `[]` のまま来た場合もここで止まる。
+  - EQ の Operand が ""。欠けたセル（既にある表に足すときの前の行に無かった列、行の欄の不足、リストの抽出の要素の無い列）
+    を生成コードは "" にするが、UiPath が DBNull にするなら EqualsOperation.Validate は偽になる（未確認）。EMPTY は DBNull も
+    "" も真なので変えない。
+- 確かめていないこと：UiPath の Extract Structured Data の出力の列の型（String のはず）と欠けたセルの値。Read Range などの
+  型の付いた既にある表に Extract で足す場合、UiPath は新しい値を列の型に変換するか Merge で例外になるはずだが、生成コードは
+  文字列のまま足す（前から、実行時の部品の制限）。知見418 と同じこと（列名の大文字小文字、表に無い列名）。
