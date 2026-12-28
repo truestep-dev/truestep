@@ -741,3 +741,32 @@ def test_uipath_data_table_row_count(tmp_path, expr):
     p, r = uipath2flow.convert_path(tmp_path)
     assert "table.rowCount" in json.dumps(p)
     assert not [i for i in r["items"] if i["status"] == "unsupported"]
+
+
+def test_uipath_invoke_results():
+    c = uipath2flow.UiPathConverter("Main.xaml", {})
+    c.scopes.append({})
+    for name, ty in (("s", "string"), ("dt", "table"), ("i", "int"), ("x", "any")):
+        c.declare(name, ty, ty, flow_level=False)
+
+    def convert(expr):
+        return c.vb(expr, "Main")
+
+    op, var, integer = uipath2flow.op, uipath2flow.var, uipath2flow.lit_int
+    assert convert('New LIST(Of String)({"a", "b"})') == (uipath2flow.lst("a", "b"), "list")
+    for expr in ('Split(s, ":")(i)', 's.Split(":")(i)'):
+        assert convert(expr) == (op("list.item", op("text.split", var("s"), ":"), var("i")), "string")
+    assert convert('Split(s, ":")(-1)')[0]["args"][1] == op("neg", integer(1))
+    assert convert('dt.Rows(i)("k")') == (op("table.cell", var("dt"), var("i"), "k"), "any")
+    col = op("list.item", op("table.columns", var("dt")), integer(1))
+    assert convert('dt.Rows(0)(1)') == (op("table.cell", var("dt"), integer(0), col), "any")
+    assert convert('s.Split(":"c)') == (op("text.split", var("s"), ":"), "list")
+    for t in ("Integer", "Int32", "Long"):
+        assert convert(f"New List(Of {t})({{1}})") == (uipath2flow.lst(integer(1)), "list")
+    for expr in ('New List(Of String)({1})', 'New List(Of String)({s})', 'New List(Of Integer)({"1"})',
+                 'New List(Of Object)({1})', 's.Split("ab")', 's.Split("ab")(i)', 's.Split(s)',
+                 'Split(s, ":")(s)', 's.Split(":")(1.5)', 's.Split(":")(1F)', 'dt.Rows(1D)(0)', 'dt.Rows(s)("k")', 'dt.Rows(x)(0)',
+                 'New List(Of String)(3)', 'x.Rows(0)("k")', 'Directory.GetFiles(s)(0)',
+                 'User("a")("b")', 'dt.Select("x")(0)', 'x.First()("c")', 'dt.Rows.Find(1)("ID")'):
+        with pytest.raises(uipath2flow.Unsupported):
+            convert(expr)

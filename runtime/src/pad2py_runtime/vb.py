@@ -718,6 +718,14 @@ def _vb_add_days(d: Any, n: Any):
     return d + _dt.timedelta(days=int(n))
 
 
+def _vb_array_index(index: Any) -> int:
+    if isinstance(index, bool) or not isinstance(index, int):
+        _unresolved_vb_expr("Expected an Integer array index")
+    if index < 0:
+        raise IndexError("Array index is negative")
+    return index
+
+
 def _vb_dt_row(table: Any, index: Any) -> dict[str, Any]:
     if not (isinstance(table, list) and all(isinstance(row, dict) for row in table)):
         _unresolved_vb_expr("DataTable.Rows(i) of a DataTable that is not a list of dict rows")
@@ -1269,6 +1277,7 @@ trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 to_datetime = _vb_to_datetime
 add_days = _vb_add_days
+array_index = _vb_array_index
 dt_row = _vb_dt_row
 dt_rows = _vb_dt_rows
 split = _vb_split

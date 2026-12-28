@@ -38,6 +38,7 @@ from truestep.uipath.expr import (
     Paren,
     StringLiteral,
     UnaryOp,
+    invoke_kind,
     parse_vb_expr,
 )
 
@@ -489,12 +490,38 @@ def _render_node(node: ExprNode) -> str:
 
 
 def _render_node_uncached(node: ExprNode) -> str:
-    if isinstance(node, (FuncCall, ChainedAccess, Invoke, Ident)):
+    if isinstance(node, Invoke):
+        kind = invoke_kind(node)
+        if kind == "list":
+            return _render_node(node.args[0])
+        if kind == "split":
+            index = node.args[0]
+            literal = index.operand if isinstance(index, UnaryOp) else index
+            if isinstance(literal, NumberLiteral) and not isinstance(literal.value, int):
+                raise NotImplementedError("floating-point array index")
+            subscript = _render_node(index)
+            if not (isinstance(index, NumberLiteral) and isinstance(index.value, int) and index.value >= 0):
+                subscript = f"_vb_array_index({subscript})"
+            return f"({_render_node(node.target)})[{subscript}]"
+        if kind == "cell" and isinstance(node.target, FuncCall):
+            scope = _ACTIVE_SCOPE.get()
+            table = node.target.name.split(".")[0]
+            col = node.args[0]
+            if scope and table.lower() in scope.confirmed_data_tables and not isinstance(col, NumberLiteral):
+                row = f"_vb_dt_row({_canonical_name(table)}, {_render_node(node.target.args[0])})"
+                return f"_vb_dt_cell({row}, {_render_node(col)})"
+        # 既存の DataRow 列挙の First/Last だけは LINQ 側で行型を確認できる。
+        if kind is None and len(node.args) == 1:
+            _, steps = _chain_of(node.target)
+            if steps and steps[-1][0].lower() in ("first", "last"):
+                result = _eval_chain(node.target)
+                if result and result[0] == "row":
+                    return f"_vb_dt_cell({result[1]}, {_render_node(node.args[0])})"
+        raise NotImplementedError("unsupported call of a call result: (...)(...)")
+    if isinstance(node, (FuncCall, ChainedAccess, Ident)):
         special = _render_net_special(node)
         if special is not None:
             return special
-    if isinstance(node, Invoke):
-        raise NotImplementedError("unsupported call of a call result: (...)(...)")
     if isinstance(node, Lambda):
         raise NotImplementedError("lambda (Function ...) outside a confirmed LINQ call")
     if isinstance(node, Ident):
@@ -1648,7 +1675,7 @@ def _render_func_call(node: FuncCall) -> str:
                 "delimiter, or Limit/Compare overloads) is not confirmed — "
                 "refusing to guess"
             )
-        return f"{args[0]}.split({args[1]})"
+        return f"({args[0]}).split({args[1]})"
     if key == "if" and len(args) == 3:
         # 三項演算子`If(cond, whenTrue, whenFalse)`(知見36)。`cond`は
         # `If...Then`文と同じく「True/Falseに評価できるか、暗黙的に
@@ -1921,6 +1948,7 @@ VB_NET_HELPERS: dict[str, str] = {
     **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start")},
     "_vb_to_datetime": runtime_block("vb", "_vb_to_datetime"),
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
+    "_vb_array_index": runtime_block("vb", "_vb_array_index"),
     "_vb_dt_row": runtime_block("vb", "_vb_dt_row"),
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
     "_vb_split": runtime_block("vb", "_vb_split"),
@@ -1976,14 +2004,11 @@ _INVARIANT_CULTURE = {"cultureinfo.invariantculture", "system.globalization.cult
 
 
 def _chain_of(node: ExprNode) -> tuple[ExprNode, list[tuple[str, tuple[ExprNode, ...] | None]]]:
-    """`a.b(x).c` を (先頭, [(メンバー, 引数), ...]) に分ける。`()` の呼び出し(Invoke)はメンバー名 ""。"""
+    """`a.b(x).c` を (先頭, [(メンバー, 引数), ...]) に分ける。Invoke は型判定を飛ばさないよう先頭に残す。"""
     if isinstance(node, ChainedAccess):
         head, steps = _chain_of(node.target)
         steps += [(m, None) for m in node.members[:-1]] + [(node.members[-1], node.args)]
         return head, steps
-    if isinstance(node, Invoke):
-        head, steps = _chain_of(node.target)
-        return head, steps + [("", node.args)]
     if isinstance(node, FuncCall) and "." in node.name:
         first, *rest = node.name.split(".")
         return Ident(name=first), [(m, None) for m in rest[:-1]] + [(rest[-1], node.args)]
@@ -2051,7 +2076,9 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
         if code is None:
             if lower in ("today", "now") and _render_node(head) in ("datetime.date.today()", "datetime.datetime.now()"):
                 kind = "datetime"
-            elif scope is not None and lower in scope.data_table_vars:
+            elif scope is not None and lower in scope.data_table_vars | scope.confirmed_data_tables:
+                if lower not in scope.confirmed_data_tables:
+                    return None  # DataTable かもしれない名前は、別の型の形にも変換しない(知見394 のレビュー)
                 kind = "table"
             elif scope is not None and lower in scope.datetime_vars:
                 kind = "datetime"
@@ -2081,7 +2108,7 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                 kind, code, special = "row", f"_vb_dt_row({code}, {_render_node(args[0])})", True
             elif kind == "table" and m == "asenumerable" and not args:
                 kind, code, lazy, special = "rowseq", f"_vb_dt_rows({code})", True, True
-            elif kind == "row" and m in ("", "item") and args is not None and len(args) == 1:
+            elif kind == "row" and m == "item" and args is not None and len(args) == 1:
                 kind, code, special = "other", f"_vb_dt_cell({code}, {_render_node(args[0])})", True
             elif kind in ("seq", "rowseq") and m == "select" and args is not None and len(args) == 1 \
                     and isinstance(args[0], Lambda):

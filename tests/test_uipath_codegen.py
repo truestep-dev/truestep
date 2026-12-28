@@ -1118,7 +1118,7 @@ def test_split_with_two_args_renders_as_str_split():
     `str.split(delimiter)`へ対応させる。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='Split(y, ",")'))])
     code = generate_python(wf)
-    assert "x = y.split(',')" in code
+    assert "x = (y).split(',')" in code
     assert "# TODO" not in code
     _compiles(code)
 
