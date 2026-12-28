@@ -1639,9 +1639,16 @@ def _render_func_call(node: FuncCall) -> str:
         # `os.path.join(*paths)`も同じ可変長引数の連結ユーティリティで、
         # 後続の引数が絶対パスの場合にそれ以前を無視する挙動も共通して
         # いる(.NET公式ドキュメント確認済み)ため、引数個数による
-        # 意味論の違いが無く2個以上なら安全に対応できる。
-        if len(args) < 2:
-            raise NotImplementedError("Path.Combine expects at least 2 arguments")
+        # 意味論の違いが無く2個以上は対応できる。
+        # 知見435: String 1個は`params`配列版に解決され、それをそのまま返す(`os.path.join(p)`も同じ)。
+        # String() を1個渡すと全要素を連結するので、String と読める形(リテラル・連結)だけにする。
+        if len(args) == 1 and not (
+            (isinstance(node.args[0], StringLiteral) and not node.args[0].char)
+            or (isinstance(node.args[0], BinOp) and node.args[0].op in ("&", "+"))
+        ):
+            raise NotImplementedError("Path.Combine with one argument that may not be a String")
+        if not args:  # .NET は ""、os.path.join() は TypeError
+            raise NotImplementedError("Path.Combine expects at least 1 argument")
         joined = ", ".join(args)
         return f"os.path.join({joined})"
     if key == "directory.exists":

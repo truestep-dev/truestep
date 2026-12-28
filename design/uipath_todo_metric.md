@@ -934,3 +934,13 @@ DeleteFileX を黙って飛ばすように直した。新しく TODO になっ�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 313 | 58 | 603 |
 | 変更後 | 974 | 313 | 58 | 603 |
+
+## 知見435 引数 1 個の `Path.Combine(p)`
+
+引数 1 個の `Path.Combine` を `os.path.join(p)` に変換した。TestGit221994__RPA---HR_GreetingCardsProcess の CreateLog.xaml が
+done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 313 | 58 | 603 |
+| 変更後 | 974 | 314 | 58 | 602 |
