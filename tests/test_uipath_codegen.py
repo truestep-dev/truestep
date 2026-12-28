@@ -40,6 +40,7 @@ from truestep.codegen.uipath import (
     _TYPE_KEYS_ESCAPE_HELPER_SOURCE,
     _mail_activities_exact_version,
     _mail_activities_version,
+    _system_activities_version,
     _testing_activities_version,
     generate_project_from_json,
     generate_project_python,
@@ -8373,76 +8374,186 @@ def test_folder_exists_x_with_missing_properties_is_todo():
     _compiles(code2)
 
 
-def test_delete_file_calls_os_remove():
-    """知見189: `ui:DeleteFileX`(GitHub code searchで508件ヒット)。
-    `os.remove()`が直接対応する。"""
-    wf = _wrap([DeleteFileNode(path=Literal(value="a.txt"))])
-    code = generate_python(wf)
-    assert "os.remove('a.txt')" in code
-    assert "import os" in code
+def _delete_x_code(node, version=(22, 4, 5)):
+    """知見434: DeleteFileX・DeleteFolderX は UiPath.System.Activities の版を見る。"""
+    token = _system_activities_version.set(version)
+    try:
+        return generate_python(_wrap([node]))
+    finally:
+        _system_activities_version.reset(token)
+
+
+def _delete_x_run(node, version=(22, 4, 5)):
+    code = _delete_x_code(node, version)
     assert "# TODO" not in code
-    _compiles(code)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+
+    def run(path):
+        ns["p"] = path  # 生成コードの p はモジュールの名前として引かれる
+        ns["Test"]()
+    return run
+
+
+def test_delete_file_removes_the_file(tmp_path):
+    """知見189・434: `ui:DeleteFileX` の Execute は `File.Delete(Path)`。"""
+    (tmp_path / "a.txt").write_text("x")
+    _delete_x_run(DeleteFileNode(path=VbExpr(text="p")))(str(tmp_path / "a.txt"))
+    assert not (tmp_path / "a.txt").exists()
+
+
+def test_delete_file_skips_a_missing_file_but_not_a_missing_folder(tmp_path):
+    """知見434: File.Delete は無いファイルを黙って飛ばし、親のフォルダーが無ければ DirectoryNotFoundException。"""
+    run = _delete_x_run(DeleteFileNode(path=VbExpr(text="p")))
+    run(str(tmp_path / "missing.txt"))
+    with pytest.raises(FileNotFoundError):
+        run(str(tmp_path / "nodir" / "missing.txt"))
+    (tmp_path / "f").write_text("x")
+    with pytest.raises(OSError):  # 親がファイル(Win32 は ERROR_PATH_NOT_FOUND)
+        run(str(tmp_path / "f" / "missing.txt"))
+    with pytest.raises(FileNotFoundError):  # .NET は ArgumentException
+        run("  ")
+
+
+def test_delete_file_stops_on_a_folder(tmp_path):
+    """知見434: File.Delete はフォルダー(フォルダーのリンクも)で UnauthorizedAccessException。os.remove は Windows でフォルダーの
+    リンクを消してしまうので止める。"""
+    run = _delete_x_run(DeleteFileNode(path=VbExpr(text="p")))
+    (tmp_path / "d").mkdir()
+    with pytest.raises(BaseException, match="DeleteFileX of a folder"):
+        run(str(tmp_path / "d"))
+    assert (tmp_path / "d").is_dir()
+
+
+def test_delete_file_stops_on_a_broken_folder_link(tmp_path, monkeypatch):
+    """Windows の壊れたフォルダーのリンクは isdir が偽でも FILE_ATTRIBUTE_DIRECTORY を持ち、File.Delete は
+    UnauthorizedAccessException。Linux では st_file_attributes が無いので lstat を差し替えて試す。"""
+    import types
+
+    run = _delete_x_run(DeleteFileNode(path=VbExpr(text="p")))
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(tmp_path / "gone", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    monkeypatch.setattr(os, "lstat", lambda _p: types.SimpleNamespace(st_file_attributes=0x10))
+    with pytest.raises(BaseException, match="DeleteFileX of a folder"):
+        run(str(link))
+    assert link.is_symlink()
+    monkeypatch.setattr(os, "lstat", lambda _p: types.SimpleNamespace(st_file_attributes=0x20))
+    run(str(link))  # ファイルの壊れたリンクは File.Delete もリンクを消す
+    assert not link.is_symlink()
 
 
 def test_delete_file_display_name_becomes_a_comment():
-    wf = _wrap([DeleteFileNode(path=Literal(value="a.txt"), display_name="Delete File")])
-    code = generate_python(wf)
+    code = _delete_x_code(DeleteFileNode(path=Literal(value="a.txt"), display_name="Delete File"))
     assert "# Delete File" in code
-    assert "os.remove(" in code
+    assert "os.remove(_delete_path)" in code
     _compiles(code)
 
 
 def test_delete_file_with_no_path_is_todo():
-    wf = _wrap([DeleteFileNode(path=None)])
-    code = generate_python(wf)
+    code = _delete_x_code(DeleteFileNode(path=None))
     assert "# TODO: DeleteFile with no Path captured" in code
     _compiles(code)
 
 
-def test_delete_folder_recursive_true_calls_shutil_rmtree():
-    """知見189: `ui:DeleteFolderX`(GitHub code searchで173件ヒット)。
-    `Recursive="True"`は`shutil.rmtree()`が直接対応する。"""
-    wf = _wrap([DeleteFolderNode(path=Literal(value="d"), recursive="True")])
-    code = generate_python(wf)
-    assert "shutil.rmtree('d')" in code
-    assert "import shutil" in code
-    assert "# TODO" not in code
-    _compiles(code)
+def test_delete_folder_recursive_true_removes_the_contents(tmp_path):
+    """知見189・434: `ui:DeleteFolderX` の Execute は `Directory.Delete(Path, Recursive)`。"""
+    (tmp_path / "d" / "e").mkdir(parents=True)
+    (tmp_path / "d" / "e" / "g.txt").write_text("x")
+    run = _delete_x_run(DeleteFolderNode(path=VbExpr(text="p"), recursive="True"))
+    run(str(tmp_path / "d"))
+    assert not (tmp_path / "d").exists()
+    with pytest.raises(FileNotFoundError):  # DirectoryNotFoundException
+        run(str(tmp_path / "d"))
 
 
-def test_delete_folder_recursive_false_calls_os_rmdir():
-    """`Recursive="False"`は`os.rmdir()`(空のフォルダのみ削除)が
-    直接対応する。"""
-    wf = _wrap([DeleteFolderNode(path=Literal(value="d"), recursive="False")])
-    code = generate_python(wf)
-    assert "os.rmdir('d')" in code
-    assert "import os" in code
-    assert "# TODO" not in code
-    _compiles(code)
+def test_delete_folder_recursive_stops_on_a_folder_link(tmp_path):
+    """知見434: Directory.Delete はリンクだけを消し、rmtree はリンクで例外になるので止める(ui:Delete と同じ)。"""
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "g.txt").write_text("x")
+    try:
+        (tmp_path / "link").symlink_to(tmp_path / "d", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    run = _delete_x_run(DeleteFolderNode(path=VbExpr(text="p"), recursive="True"))
+    with pytest.raises(BaseException, match="DeleteFolderX of a symbolic link or junction"):
+        run(str(tmp_path / "link"))
+    assert (tmp_path / "d" / "g.txt").exists()
+
+
+def test_delete_folder_recursive_false_removes_only_an_empty_folder(tmp_path):
+    """`Recursive="False"`は`os.rmdir()`。Directory.Delete(Path, False) は空でないフォルダー・無いフォルダーで IOException・
+    DirectoryNotFoundException。"""
+    run = _delete_x_run(DeleteFolderNode(path=VbExpr(text="p"), recursive="False"))
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "g.txt").write_text("x")
+    with pytest.raises(OSError):
+        run(str(tmp_path / "d"))
+    assert (tmp_path / "d" / "g.txt").exists()
+    (tmp_path / "d" / "g.txt").unlink()
+    run(str(tmp_path / "d"))
+    assert not (tmp_path / "d").exists()
+    with pytest.raises(FileNotFoundError):
+        run(str(tmp_path / "d"))
 
 
 def test_delete_folder_display_name_becomes_a_comment():
-    wf = _wrap(
-        [DeleteFolderNode(path=Literal(value="d"), recursive="True", display_name="Delete Folder")]
-    )
-    code = generate_python(wf)
+    code = _delete_x_code(DeleteFolderNode(path=Literal(value="d"), recursive="True", display_name="Delete Folder"))
     assert "# Delete Folder" in code
-    assert "shutil.rmtree(" in code
+    assert "shutil.rmtree(_delete_path)" in code
     _compiles(code)
 
 
 def test_delete_folder_with_no_path_is_todo():
-    wf = _wrap([DeleteFolderNode(path=None, recursive="True")])
-    code = generate_python(wf)
+    code = _delete_x_code(DeleteFolderNode(path=None, recursive="True"))
     assert "# TODO: DeleteFolder with no Path captured" in code
     _compiles(code)
 
 
 def test_delete_folder_with_unrecognized_recursive_is_todo_not_guessed():
-    wf = _wrap([DeleteFolderNode(path=Literal(value="d"), recursive=None)])
-    code = generate_python(wf)
+    code = _delete_x_code(DeleteFolderNode(path=Literal(value="d"), recursive=None))
     assert "# TODO: DeleteFolder with unrecognized/unset Recursive" in code
     _compiles(code)
+
+
+@pytest.mark.parametrize("node", [
+    DeleteFileNode(path=Literal(value="a.txt")),
+    DeleteFolderNode(path=Literal(value="d"), recursive="True"),
+    DeleteFolderNode(path=Literal(value="d"), recursive="False"),
+])
+@pytest.mark.parametrize("version", [None, (19, 10, 1), (21, 10, 3), (24, 3, 1), (26, 2, 0)])
+def test_delete_x_outside_the_confirmed_versions_is_todo(node, version):
+    """知見434: 逆コンパイルで Execute を確かめた版だけ(確かめた版の間の版も TODO)。"""
+    code = _delete_x_code(node, version)
+    activity = "DeleteFile" if isinstance(node, DeleteFileNode) else "DeleteFolder"
+    assert f"# TODO: {activity} with UiPath.System.Activities {version!r}" in code
+    assert "os.r" not in code and "rmtree" not in code
+    _compiles(code)
+
+
+@pytest.mark.parametrize("version", ["[21.10.2]", "[24.10.6]"])
+def test_delete_file_x_reads_the_project_version(tmp_path, version):
+    """コーパスの MGMotors(Legacy、[21.10.2])・Silamir(Windows、[24.10.6])の形。「以上」の版は TODO。"""
+    import json
+
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities">'
+        '<x:Members><x:Property Name="p" Type="InArgument(x:String)" /></x:Members><Sequence>'
+        '<ui:DeleteFileX DisplayName="Delete File" Path="[p]" />'
+        '<ui:DeleteFolderX DisplayName="Delete Folder" Path="[p]" Recursive="True" /></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    for dep, todo in ((version, False), (version.strip("[]"), True)):
+        (tmp_path / "project.json").write_text(
+            json.dumps({"main": "Test.xaml", "dependencies": {"UiPath.System.Activities": dep}}), encoding="utf-8")
+        code = generate_project_python(path)
+        assert ("# TODO: DeleteFile with UiPath.System.Activities None" in code) is todo
+        assert ("# TODO: DeleteFolder with UiPath.System.Activities None" in code) is todo
 
 
 def test_for_each_file_non_recursive_uses_scandir():
