@@ -901,3 +901,13 @@ def test_uipath_retry_scope_unreadable_option_or_continue_on_error_is_unsupporte
                          '</ui:RetryScope.ActivityBody></ui:RetryScope>')
     assert not any(s["kind"] == "retry" for f in p["flows"].values() for s in walk_statements(f["body"]))
     assert any(i["status"] == "unsupported" and "RetryScope with" in i["reason"] for i in r["items"])
+
+
+def test_uipath_retry_scope_defaults_are_unsupported_when_project_activity_settings_mention_it(tmp_path):
+    # 知見403: .settings の活動設定が既定値を上書きしうる
+    (tmp_path / ".settings").mkdir()
+    (tmp_path / ".settings" / "x.json").write_text('{"RetryScope.NumberOfRetries": 10}', encoding="utf-8")
+    _, r = _ui(tmp_path, '<ui:RetryScope RetryInterval="00:00:01"><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])

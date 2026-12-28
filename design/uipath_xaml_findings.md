@@ -17388,6 +17388,10 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
   今は Condition と同じ読み方（`_condition_expr`。VisualBasicValue と素の文字は読む）で読み、読めない要素は `unread_properties` に
   残して、codegen は TODO、uipath2flow は Unsupported にする（レビューの指摘）。
 - ContinueOnError はこれまで読んでいなかった。False・省略以外は codegen で TODO、uipath2flow で Unsupported にする（コーパスに使用例は無い）。
-- プロジェクトの活動設定（`ArgumentSetting`）による上書きは、どちらも読まない。設定がどのファイルに保存されるかは確かめておらず、
-  コーパスには隠しフォルダが 1 つも無いので、設定を持つプロジェクトがあるかも分からない。上書きしているプロジェクトでは、
-  回数・待ち時間が UiPath と違ってしまう（残る差）。
+- プロジェクトの活動設定（`ArgumentSetting`）は、[Configuring Activity Project Settings](https://docs.uipath.com/studio/docs/configuring-activity-project-settings)
+  によるとプロジェクトの `.settings` フォルダに保存される（レビューの指摘）。ファイル形式は確かめていないので値は読まず、
+  `.settings` の下のファイルに `RetryScope` の文字があれば、省略を既定値にせず codegen は TODO、uipath2flow は Unsupported にする
+  （`activity_settings_mention`。codegen はプロジェクトとして変換するときだけ、uipath2flow はディレクトリを渡したときだけ見る）。
+  コーパスには隠しフォルダが 1 つも無いので、コーパスでこの判定に掛かるものは無い。
+- 19.x の版では既定値をコンストラクターで入れるので、`NumberOfRetries="{x:Null}"` は既定値を消して 0 回になると思われる（未確認、
+  コーパスに例は無い）。今の実装は `{x:Null}` を省略と同じに扱い、20.10 以降の挙動（3 回）にする。

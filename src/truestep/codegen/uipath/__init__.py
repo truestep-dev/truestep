@@ -305,7 +305,7 @@ from truestep.uipath.dsl.types import (
     WriteLineNode,
 )
 from truestep.uipath.dsl.object_repository import ObjectRepository
-from truestep.uipath.dsl.xaml_tree import _parse_expr, parse_workflow_file
+from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention, parse_workflow_file
 import lxml.etree
 from lxml.etree import XMLSyntaxError
 
@@ -7081,6 +7081,8 @@ def _generate_retry_scope_body(
     if node.continue_on_error not in _CONTINUE_ON_ERROR_SAFE_VALUES:
         # 知見403: True なら最後の失敗の例外を捨てて待ってから抜ける。未対応
         return [_unconfirmed_attr_todo(prefix, "RetryScope", "ContinueOnError", node.continue_on_error)]
+    if _retry_settings.get() and (node.number_of_retries is None or node.retry_interval is None):
+        return [f"{prefix}# TODO: RetryScope with an omitted option that the project's activity settings (.settings) may override"]
     # 知見398・400: RetryInterval は「各リトライの間の時間」(公式資料)。リテラルと変換できる式の TimeSpan を試行の間で待つ。
     interval = interval_expr = None
     if isinstance(node.retry_interval, Literal):
@@ -7147,6 +7149,8 @@ def _generate_retry_scope_body(
 
 
 _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
+# 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
+_retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 
 
 # 知見169: `ui:KillProcess`(GitHub code searchで1514件ヒット——
@@ -13273,15 +13277,21 @@ def _render_project(
 
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
+    retry_settings = activity_settings_mention(root, "RetryScope")
+
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
-        return _workflow_parts(
-            cache[p],
-            invoke_resolver=resolvers[p],
-            func_name=func_names[p],
-            out_arg_resolver=_build_out_arg_resolver(cache[p], func_names, root, cache),
-            web_workflow_functions=web_functions,
-            typed=typed,
-        )
+        token = _retry_settings.set(retry_settings)
+        try:
+            return _workflow_parts(
+                cache[p],
+                invoke_resolver=resolvers[p],
+                func_name=func_names[p],
+                out_arg_resolver=_build_out_arg_resolver(cache[p], func_names, root, cache),
+                web_workflow_functions=web_functions,
+                typed=typed,
+            )
+        finally:
+            _retry_settings.reset(token)
 
     rendered = {p: render_file(p, frozenset()) for p in order}
     # 呼び出しだけを含むカードも、呼び出し先が Web を操作するならページが必要。

@@ -20337,3 +20337,24 @@ def test_modern_check_exists_output(tmp_path, web, found, disabled):
     node.wait_for_disappearance = False
     node.exists = VbExpr(text="state.Value")
     assert "Exists requires a simple variable" in "\n".join(_generate_modern_check_state(node, 0))
+
+
+def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it(tmp_path):
+    """知見403: `.settings` の活動設定が既定値を上書きしうるなら、省略を既定値にしない。"""
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:RetryScope NumberOfRetries="2"><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+        '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+        "</ui:RetryScope.ActivityBody></ui:RetryScope></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    assert "_retry_interval" not in generate_project_from_json(tmp_path)
+    assert "time.sleep(5.0)" in generate_project_from_json(tmp_path)
+    (tmp_path / ".settings").mkdir()
+    (tmp_path / ".settings" / "x.json").write_text('{"RetryScope.RetryInterval": 1000}', encoding="utf-8")
+    code = generate_project_from_json(tmp_path)
+    assert "# TODO: RetryScope with an omitted option that the project's activity settings (.settings) may override" in code
+    assert "_retry_max" not in code
