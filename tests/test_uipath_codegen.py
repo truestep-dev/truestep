@@ -19971,3 +19971,16 @@ def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):
     exec(compile(code, "<quotes>", "exec"), namespace)
     namespace["Quotes"]()
     assert capsys.readouterr().out == '13yya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
+
+
+@pytest.mark.parametrize("sheet", ["a\u201c\u201cb", "\u201cQ1\u201d"])
+def test_csharp_sheet_with_curly_quotes_is_todo(tmp_path, sheet):
+    # C# では全角の引用符は文字列の中の文字。VB として読み替えると別のシート名になるので読まない(知見395)。
+    xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace(
+        '<e:ReadRangeX Range="[Book.Sheet(&quot;Input&quot;)]" SaveTo="[dt]" />',
+        '<e:ReadRangeX SaveTo="[dt]"><e:ReadRangeX.Range><InArgument>'
+        f'<CSharpValue>Book.Sheet("{sheet}")</CSharpValue></InArgument></e:ReadRangeX.Range></e:ReadRangeX>')
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml, encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" in code and "_ws = Book[" not in code

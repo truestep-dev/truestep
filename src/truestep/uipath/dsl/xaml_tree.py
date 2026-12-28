@@ -4482,7 +4482,7 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
         value = nested[0].get("ExpressionText", value).strip()
         return VbExpr(value) if value else None
     if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
-        r'\w+(?:\.Sheet\((?:"[^"\\]*"|\w+)\))?', value
+        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d]*"|\w+)\))?', value  # 全角の引用符は VbExpr が書き換える
     ):
         return VbExpr(value)
     return None

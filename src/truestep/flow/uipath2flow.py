@@ -25,7 +25,7 @@ from .convert_common import (
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
-from truestep.uipath.dsl.types import VbExpr
+from truestep.uipath.dsl.types import VB_DOUBLE_QUOTES
 from truestep.uipath import expr as vb
 
 TOOL = "uipath"
@@ -278,7 +278,7 @@ class UiPathConverter:
     def default_value(self, text: str, ty: str, path: str) -> Any:
         t = text.strip()
         if t.startswith("[") and t.endswith("]"):
-            return self.vb(VbExpr(t[1:-1]).text, path)[0]  # 全角の引用符を揃える(知見395)
+            return self.vb(t[1:-1].translate(VB_DOUBLE_QUOTES), path)[0]  # 全角の引用符を揃える(知見395)
         return self.literal_value(text, ty)
 
     @staticmethod
