@@ -525,36 +525,27 @@ def _vb_math_floor(value: Any):
     raise TypeError("Math.Floor requires a Double, Decimal or integer")
 
 
-def _vb_math_round(value: Any, digits: Any = 0):
+def _vb_math_round(value: Any, digits: Any = 0) -> float:
     import math
-    from decimal import ROUND_HALF_EVEN, Decimal
 
     class _VbUnconvertedRoundArgument(BaseException):  # 型の違う値の VB の変換は再現しない。Catch に捕まらずに止める
         pass
 
-    # Math.Round(x)・Math.Round(x, digits) の既定の MidpointRounding.ToEven だけ。
+    # Math.Round(Double)・Math.Round(Double, Int32) の既定の MidpointRounding.ToEven だけ(生成は Double の式を float で渡す)。
     # digits は VB の Integer。Boolean は数値として扱わない。
     if not isinstance(digits, int) or isinstance(digits, bool):
         raise _VbUnconvertedRoundArgument("Math.Round digits that is not an Integer: " + type(digits).__name__)
-    if isinstance(value, int) and not isinstance(value, bool):
-        value = Decimal(value)  # Floor と同じく Decimal の版が選ばれる
-    if isinstance(value, Decimal) and value.is_finite():
-        if not 0 <= digits <= 28:
-            raise ValueError("Math.Round digits must be between 0 and 28")
-        if value.as_tuple().exponent >= -digits:
-            return value  # .NET の Decimal は桁を増やさない(1.5 → 1.5)
-        return value.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_EVEN)
-    if isinstance(value, float):
-        if not 0 <= digits <= 15:
-            raise ValueError("Math.Round digits must be between 0 and 15")
-        # .NET の Math.Round(Double, Int32) と同じく 10^digits を掛けて偶数丸めし、割り戻す
-        # (|value| が 1e16 以上・NaN・無限大はそのまま)。符号付きゼロも残す。
-        if abs(value) < 1e16:
-            power10 = 10.0 ** digits
-            scaled = value * power10
-            value = math.copysign(float(round(scaled)), scaled) / power10
-        return value
-    raise _VbUnconvertedRoundArgument("Math.Round of a value that is not a Double, Decimal or integer: " + type(value).__name__)
+    if not isinstance(value, float):
+        raise _VbUnconvertedRoundArgument("Math.Round of a value that is not a Double: " + type(value).__name__)
+    if not 0 <= digits <= 15:
+        raise ValueError("Math.Round digits must be between 0 and 15")
+    # .NET Framework・.NET 8・.NET 10 の Math.Round(Double, Int32) と同じく 10^digits を掛けて偶数丸めし、割り戻す
+    # (|value| が 1e16 以上・NaN・無限大はそのまま)。符号付きゼロも残す。.NET 11 は正確な 10 進丸めで違う(知見449)
+    if abs(value) < 1e16:
+        power10 = 10.0 ** digits
+        scaled = value * power10
+        value = math.copysign(float(round(scaled)), scaled) / power10
+    return value
 
 
 class UnresolvedVbExpression(BaseException):

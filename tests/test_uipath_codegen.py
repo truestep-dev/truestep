@@ -22965,8 +22965,7 @@ def test_scope_worksheet_finds_activates_or_creates_like_set_sheet():
     assert wb.sheetnames == ["A", "New", "B", "Chart"]
 
 
-def test_vb_math_round_renders_one_and_two_arguments_and_runs():
-    from decimal import Decimal
+def test_vb_math_round_renders_double_and_runs():
     from math import copysign, inf, isnan, nan
 
     from truestep.codegen.uipath.render import (
@@ -22979,13 +22978,15 @@ def test_vb_math_round_renders_one_and_two_arguments_and_runs():
     types = {"value": "x:double", "v": "x:double", "n": "x:int32", "d": "x:decimal", "s": "x:single", "o": "x:object"}
     with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
                              single_declared_types=types)):
-        assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(value)"
-        assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(value, 2)"
-        assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(v, 2), g=True)"
-        assert render_expr(VbExpr("Math.Round(-(n / 3 * v) + 1.5, n)")).startswith("_vb_math_round(")
-        # 生成コードは Decimal・Single を float で持つ(知見366)。型の分からない値・型文字のあるリテラルも止める
+        assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(float(value))"
+        assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(float(value), 2)"
+        assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(float(v), 2), g=True)"
+        for text in ("Math.Round(-(n * 3 + v) + 1, n)", "Math.Round(n / 3)", "Math.Round(2.5)"):
+            assert render_expr(VbExpr(text)).startswith("_vb_math_round(float(")
+        # 生成コードは Decimal・Single を float で持つ(知見366)。整数は VB では Decimal の版になる。型の分からない値も止める
         for text in ("Math.Round(d, 2)", "Math.Round(v + d)", "Math.Round(s)", "Math.Round(o)", "Math.Round(unknown)",
-                     "Math.Round(1.5D)", "Math.Round(CDbl(n))", "Math.Round(n Mod 2)", "Math.Round()"):
+                     "Math.Round(1.5D)", "Math.Round(CDbl(n))", "Math.Round(v Mod 2)", "Math.Round(n)",
+                     "Math.Round(n * 2 - 1, 1)", "Math.Round(7)", "Math.Round()"):
             with pytest.raises(NotImplementedError):
                 render_expr(VbExpr(text))
     namespace = {}
@@ -22994,16 +22995,13 @@ def test_vb_math_round_renders_one_and_two_arguments_and_runs():
     # .NET Framework 4.x・.NET 8・.NET 10 の 10^digits を掛けて偶数丸めする方式(知見449、.NET 10.0.16 と照合)。
     # 710.85 は .NET 11 と Python の round(710.85, 1) では 710.9 になる
     assert rnd(710.85, 1) == 710.8 and rnd(0.635995, 5) == 0.636 and rnd(358.2585, 3) == 358.258
-    assert rnd(2.5) == 2.0 and rnd(3.5) == 4.0 and type(rnd(2.5)) is float
-    assert copysign(1.0, rnd(-0.4)) == -1.0 and rnd(1e16 + 2, 2) == 1e16 + 2
+    assert rnd(2.5) == 2.0 and rnd(3.5) == 4.0 and type(rnd(2.5)) is float and rnd(-2.5) == -2.0
+    assert copysign(1.0, rnd(-0.4)) == -1.0 and rnd(1e16 + 2, 2) == 1e16 + 2 and rnd(0.1 + 0.2, 15) == 0.3
     assert rnd(inf) == inf and isnan(rnd(nan, 3))
-    assert rnd(Decimal("2.675"), 2) == Decimal("2.68") and str(rnd(Decimal("1.5"), 2)) == "1.5"
-    assert rnd(Decimal("2.5")) == 2 and type(rnd(7, 1)) is Decimal
-    for bad in ((1.5, 16), (1.5, -1), (Decimal("1.5"), 29)):
+    for bad in ((1.5, 16), (1.5, -1)):
         with pytest.raises(ValueError):
             rnd(*bad)
-    for bad in ((True,), (1.5, 2.0), ("1.5",), (None,)):
+    for bad in ((True,), (1.5, 2.0), ("1.5",), (None,), (7,)):
         with pytest.raises(BaseException) as raised:
             rnd(*bad)
         assert not isinstance(raised.value, Exception)  # Catch に捕まらずに止める
-    assert rnd(-2.5) == -2.0 and copysign(1.0, rnd(-0.5)) == -1.0 and rnd(0.1 + 0.2, 15) == 0.3

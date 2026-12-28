@@ -1434,25 +1434,30 @@ def _renders_as_chars(node: ExprNode) -> bool:
         return False
 
 
-_DOUBLE_OR_INTEGER_TYPES = frozenset({"double", "int32", "int64", "int16", "byte"})
+_INTEGER_TYPES = frozenset({"int32", "int64", "int16", "byte"})
 
 
-def _is_double_or_integer_operand(node: ExprNode) -> bool:
-    """宣言型が Double・整数の変数、型文字の無い数値リテラルと、その `+ - * /`・単項の `-`・括弧だけの式か。"""
+def _double_or_integer_kind(node: ExprNode) -> str | None:
+    """宣言型が Double・整数の変数、型文字の無い数値リテラルと、その `+ - * /`・単項の `-`・括弧だけの式の VB の型
+    ("double" か "integer")。ほかは None。"""
     if isinstance(node, Paren):
-        return _is_double_or_integer_operand(node.inner)
+        return _double_or_integer_kind(node.inner)
     if isinstance(node, UnaryOp):
-        return node.op == "-" and _is_double_or_integer_operand(node.operand)
+        return _double_or_integer_kind(node.operand) if node.op == "-" else None
     if isinstance(node, BinOp):
-        return node.op in ("+", "-", "*", "/") and _is_double_or_integer_operand(node.left) \
-            and _is_double_or_integer_operand(node.right)
+        if node.op not in ("+", "-", "*", "/"):
+            return None
+        kinds = {_double_or_integer_kind(node.left), _double_or_integer_kind(node.right)}
+        if None in kinds:
+            return None
+        return "double" if node.op == "/" or "double" in kinds else "integer"
     if isinstance(node, NumberLiteral):
-        return not node.type_char
+        return None if node.type_char else "integer" if isinstance(node.value, int) else "double"
     if isinstance(node, Ident):
         scope = _ACTIVE_SCOPE.get() or ScopeInfo()
-        declared = scope.single_declared_types.get(node.name.lower())
-        return declared is not None and _normalized_type(declared, xaml=True) in _DOUBLE_OR_INTEGER_TYPES
-    return False
+        declared = _normalized_type(scope.single_declared_types.get(node.name.lower(), ""), xaml=True)
+        return "double" if declared == "double" else "integer" if declared in _INTEGER_TYPES else None
+    return None
 
 
 def _is_stopwatch_start_new(name: str) -> bool:
@@ -1534,10 +1539,11 @@ def _render_func_call(node: FuncCall) -> str:
         # Math.Round(x)・Math.Round(x, digits) だけ(MidpointRounding を渡す 3 引数は TODO、知見449)
         if len(args) not in (1, 2):
             raise NotImplementedError("Math.Round expects 1 or 2 arguments")
-        if not _is_double_or_integer_operand(node.args[0]):
-            # 生成コードは Decimal を float で持つので、Decimal.Round を Double の丸めにしてしまう(知見366・449)
-            raise NotImplementedError("Math.Round of a value not known to be a Double or an integer")
-        return f"{VB_ROUND_HELPER_NAME}({', '.join(args)})"
+        if _double_or_integer_kind(node.args[0]) != "double":
+            # Double の版だけ。生成コードは Decimal を float で持ち(知見366)、整数は VB では Decimal の版になる(知見449)
+            raise NotImplementedError("Math.Round of a value not known to be a Double")
+        # Double の変数にも Assign の int が入りうるので float にする(2^53 未満は正確)
+        return f"{VB_ROUND_HELPER_NAME}({', '.join([f'float({args[0]})', *args[1:]])})"
     if key == "cstr":
         if len(args) != 1:
             raise NotImplementedError("CStr expects exactly 1 argument")
