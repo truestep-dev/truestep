@@ -19024,7 +19024,7 @@ def test_modern_card_mit_excerpt_tracks_open_and_keeps_unsupported_desktop_launc
         "with _web_scope(_web_select('Sample Bank', None, 'Chrome', "
         "open_url=lambda: _vb_cstr(bankUrl), track_open=True), close_if_opened=True):\n        pass"
     ) in code
-    assert "CloseMode closes only the bound tab after successful completion" in code
+    assert "CloseMode closes only the bound tab, also when the body fails" in code
     assert "subprocess.Popen(" not in code and "webbrowser.open(" not in code
     _compiles(code)
 

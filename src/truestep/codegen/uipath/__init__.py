@@ -10547,7 +10547,7 @@ def _generate_modern_browser_card(
             page = f"{page[:-1]}, track_open=True)"
             scope_options = ", close_if_opened=True"
     if scope_options:
-        lines.append(f"{prefix}# NOTE: CloseMode closes only the bound tab after successful completion.")
+        lines.append(f"{prefix}# NOTE: CloseMode closes only the bound tab, also when the body fails.")
     # 知見311: InteractionMode の無い Use Browser は HardwareEvents と同じ(trusted)入力だった。
     token = _web_card_interaction_mode.set(node.web_interaction_mode or "(card default)")
     # Classic の部分セレクタが Modern のカードのページに結び付くかは未確認。

@@ -1020,7 +1020,7 @@ def test_w4a_close_mode_leaves_unrelated_pages_open(tmp_path, monkeypatch, close
     code = _workflow(tmp_path, _open(other.as_uri()) + (_open(page.as_uri()) if reuse else "") + card)
     assert "# TODO: Modern Use Browser" not in code
     can_close = not never_open and close_mode != "Never"
-    assert ("CloseMode closes only the bound tab after successful completion" in code) is can_close
+    assert ("CloseMode closes only the bound tab, also when the body fails" in code) is can_close
     run = _run_chromium(tmp_path, monkeypatch, code, entry=(
         "Web(); print(','.join(sorted(p.title() for p in _web_contexts[0].pages)))"
     ))
@@ -1139,7 +1139,8 @@ def test_w4b_card_without_mode_and_simulate_preserve_text_convert(tmp_path):
     assert "# TODO" not in code
 
 
-def test_w4a_body_exception_keeps_bound_tab_open(tmp_path, monkeypatch):
+def test_w4a_body_exception_closes_bound_tab(tmp_path, monkeypatch):
+    """知見407: CloseMode=Always のカードは本体の例外でもタブを閉じてから投げ直す(OnFault → Cleanup)。"""
     page = tmp_path / "exception.html"
     page.write_text("<title>Exception</title>", encoding="utf-8")
     missing = _classic_target("Click", "<html/><webctrl tag='BUTTON' id='missing'/>", timeout=1)
@@ -1153,12 +1154,12 @@ try:
     Web()
 except TimeoutError:
     assert not _web_scopes
-    print(_web_current().title())
+    print([page.title() for context in _web_contexts for page in context.pages])
 else:
     raise AssertionError("Missing target was clicked")
 """)
     assert run.returncode == 0, run.stderr
-    assert run.stdout.strip() == "Exception"
+    assert run.stdout.strip() == "[]"
 
 
 @pytest.mark.parametrize(("indirect", "activity"), [
@@ -3048,3 +3049,56 @@ def test_aaname_wildcard_with_surrounding_spaces_is_todo():
     result = selector_text_to_playwright("<html title='Demo'/><webctrl tableRow='1' aaname='   *   '/>")
     assert not result.expr
     assert "surrounding spaces" in result.warnings[-1]
+
+
+class _FakeScopePage:
+    def __init__(self, fail=False):
+        self.closed, self.fail = False, fail
+
+    def is_closed(self):
+        return self.closed
+
+    def close(self):
+        if self.fail:
+            raise RuntimeError("close failed")
+        self.closed = True
+
+
+@pytest.mark.parametrize("options", [{"close": True}, {"close_if_opened": True}])
+@pytest.mark.parametrize("fail_close", [False, True])
+def test_web_scope_closes_on_body_exception_and_keeps_the_error(options, fail_close):
+    """知見407: 本体の例外でも閉じてから元の例外を投げ直す。閉じる失敗は元の例外を隠さない。"""
+    import runpy
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ns = runpy.run_path(str(RUNTIME_DIR / "web.py"))
+    page = _FakeScopePage(fail=fail_close)
+    arg = (page, True) if "close_if_opened" in options else page
+    with pytest.raises(ValueError, match="body failed"), ns["_web_scope"](arg, **options):
+        raise ValueError("body failed")
+    assert page.closed is not fail_close and not ns["_web_scopes"]
+    ok = _FakeScopePage(fail=fail_close)
+    module = ns["_web_close_page"].__globals__  # run_path の戻り値は写しなので、関数の見る辞書を使う
+    module["_web_page"], module["_web_contexts"] = ok, []
+    with ns["_web_scope"]((ok, True) if "close_if_opened" in options else ok, **options):
+        pass  # 成功のときも閉じる失敗は捨てる
+    assert ok.closed is not fail_close and (module["_web_page"] is None) is not fail_close
+    kept = _FakeScopePage()
+    with pytest.raises(ValueError), ns["_web_scope"]((kept, False), close_if_opened=True):
+        raise ValueError("body failed")  # 開いていたページに結び付いただけなら閉じない
+    assert not kept.closed
+
+
+@pytest.mark.parametrize("error", [NotImplementedError, KeyboardInterrupt])
+def test_web_scope_keeps_tab_when_stopped_unconverted_or_interrupted(error):
+    """知見411: 変換していない所での停止(NotImplementedError)と、Exception でないものでは閉じない。"""
+    import runpy
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ns = runpy.run_path(str(RUNTIME_DIR / "web.py"))
+    page = _FakeScopePage()
+    with pytest.raises(error), ns["_web_scope"](page, close=True):
+        raise error
+    assert not page.closed and not ns["_web_scopes"]
