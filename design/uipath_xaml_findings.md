@@ -17395,3 +17395,28 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
   コーパスには隠しフォルダが 1 つも無いので、コーパスでこの判定に掛かるものは無い。
 - 19.x の版では既定値をコンストラクターで入れるので、`NumberOfRetries="{x:Null}"` は既定値を消して 0 回になると思われる（未確認、
   コーパスに例は無い）。今の実装は `{x:Null}` を省略と同じに扱い、20.10 以降の挙動（3 回）にする。
+
+## 知見404: Excel の Lookup Range（ExcelLookUpRange）は Excel の状態に依存する（2026-12-28）
+
+コーパスの `ui:ExcelLookUpRange` は、それだけが残る単位 2・含む単位 7（Uipathtutorials・Janabank）。
+[公式 LookUp Range](https://docs.uipath.com/activities/other/latest/productivity/excel-look-up-range) は「範囲から値を持つセルの
+座標を探して String で返す」とだけ書き、見つからないとき・一致の規則・番地の形式・探す順は書いていない。
+知見403 と同じく公開 NuGet フィードの UiPath.Excel.Activities 2.24.4 を `ilspycmd` で読んだ（結果はコミットしない）。
+コーパスの 2 プロジェクトが使う 2.12.3 でも、以下の処理は同じだった（レビューで確認）。
+
+- `ExcelLookUpRange` は Excel Application Scope（または Use Excel File）の下の `ExcelInteropActivity`。Value が空なら ArgumentNullException。
+  SheetName の既定は "Sheet1"。
+- 実体は `UiPath.Excel.dll` の `WorkbookApplication.LookupRange`：Range が空なら `UsedRange`、範囲の最後のセルを After にして
+  `Range.Find(value, lastCell, …, XlSearchDirection.xlNext, …)` を呼び、見つかったセルの A1 形式の番地から `$` を外して返す。
+  見つからなければ Nothing（Result は Nothing）。どちらのスコープでもブックは `WorkbookApplication`（Excel を動かす実装）で、
+  `WorkbookFile`・`WorkbookFileXls` の `LookupRange` は未実装（NotImplementedException）だがこの活動からは呼ばれない。
+- LookIn・LookAt・SearchOrder・MatchCase・MatchByte・SearchFormat は Missing のまま渡している。
+  [Range.Find](https://learn.microsoft.com/en-us/office/vba/api/excel.range.find) によると、LookIn・LookAt・SearchOrder・MatchByte は
+  呼ぶたびに保存され、省略すると前回の値が使われる（MatchCase の既定は False）。最初の値はページに書かれていない。
+  After を最後のセルにしているので、範囲が長方形 1 つなら、検索は先頭のセルから始まり、最後のセルは折り返して最後に調べると読める
+  （ページの After と折り返しの説明からの推論。飛び飛びの範囲は未確認、コーパスの Range は空だけ）。
+
+結論：部分一致か完全一致か、値か数式か、行順か列順かが、同じ Excel のセッションで先に行われた Find（利用者の検索ダイアログを含む）
+で変わり、ワークフローの XAML からは決まらない。同じ UiPath.Excel.dll の Find Replace などの処理も規則を明示して Find を
+呼ぶので、先に走った UiPath の活動でも保存された設定は書き換わる。openpyxl で一つの規則を選ぶと推測になるので、変換せず今の TODO（未知の活動）のまま
+にする。変換するなら、規則を明示した Find を呼ぶ COM の実装が要り、それでも UiPath と結果が揃う保証はない。
