@@ -18080,8 +18080,9 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   例外を投げずに成否を返す。null・空・書式の誤り・範囲の外は False。Int64・Int16 も同じで範囲だけが違う。手元の pwsh（.NET）で
   `" 42 \0"` は True、`""`・`"1.0"`・`"2147483648"`・全角の `"１"`・null は False、Int64 の `"2147483648"` は True、Int16 の
   `"32768"` は False を確かめた。
-- コーパスの形はどれも結果を捨てる `X.TryParse(s, Nothing)`（VB は ByRef の引数に Nothing を渡すと一時の変数で受ける）。
+- コーパスの形はどれも結果を捨てる `X.TryParse(s, Nothing)`（Microsoft Learn「Passing Arguments by Value and by Reference」：変更できない要素を ByRef で渡すと、呼び出し側の値は変わらない）。
   `Int32`・`Integer`・`Int64`・`Long`・`Int16`・`Short` の TryParse（`System.` 付きも）で第 2 引数が `Nothing` のものだけを
   `_net_int_parse(s, bits, try_parse=True)`（知見432 の部品に引数を足した）に変換する。ByRef の変数に受ける形、NumberStyles・
   IFormatProvider を渡す形、UInt・Byte・SByte、DateTime.TryParse・TryParseExact は TODO のまま。
+- .NET Framework（UiPath の Windows-Legacy）での確認はしていない（知見431・432 の Parse と同じ前提）。
 - String でない引数（VB は String に変換して通す）は Parse と同じく BaseException の派生で止める（.NET は変換した文字列で判定する）。
