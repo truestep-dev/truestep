@@ -17503,3 +17503,56 @@ codegen：OpenMode=Never で InUiElement・BrowserType の無いデスクトッ�
 （OpenMode が Never 以外か無い）の IfOpenedByAppBrowser・Always、InUiElement・BrowserType のあるカード、セレクターが無いか
 対応づけられない Always、CloseMode が式。CloseMode が無いカードは今までどおり閉じない（活動設定の既定は読んでいない）。
 ブラウザーのカードの CloseMode も例外のときは閉じていない（`OnFault` も閉じるのとは違う。未対応）。
+
+## 知見408: Modern Excel の WriteRangeX の Append と ClearRangeX のシート（2026-12-28）
+
+UiPath.Excel.Activities 2.24.3（lib/net6.0-windows7.0 の UiPath.Excel.Activities.dll・UiPath.Excel.dll）の decompile で確かめた。
+知見393 で「Append でヘッダーを書くか分からない」として TODO にしていた点の答え。
+
+- `WriteRangeX.WriteRangeInternal`：Append なら `WorksheetMetadataOperations.AppendDataTable(source, range, ExcludeHeaders)`。
+  中で `FromDataTableToExcelData(source, !excludeHeaders)` を作るので、**Append でも ExcludeHeaders でなければ列の名前の行を書く**
+  （Classic の Append Range は `WriteRange(…, includeHeaders: false)` でデータ行だけ。ここが違う）。
+- 書く位置（`WorksheetExtensionMethods.GetDestinationAppendRange`、シートのとき）：使用範囲を A1 まで広げた範囲
+  （`GetUsedRangeExtendedTopLeft`、`$A$1:最後の列最後の行`）の行数 + 1 行目の A 列。広げた範囲が `$A$1` だけで A1 の
+  `Value2.ToString()` が空白（IsNullOrWhiteSpace）なら 1 行目。
+- 先に `SetSheet(name, createNew: true)`：シート名は `ToLowerInvariant` で比べ（大文字小文字を区別しない）、無ければ
+  `Sheets.Add()`（引数なし＝作業中のシートの前）で作る。
+- `CheckParams`：IgnoreEmptySource でなく、表が「列も行も 0」か「ExcludeHeaders で行が 0」なら ExcelException。
+- 書いた後は `AutoSaveWorkbook()`（Use Excel File の Save changes＝AutoSave）。Append=False の `WriteRange` は書く範囲に
+  表示されない行・列があると ExcelException（`EnsureAllCellsAreVisibleOrThrow`）。
+- `ClearRangeX.ClearRangeInternal`：シートは `RangeWrapperBuilder` で `UsedRange`（A1 まで広げない）、HasHeaders なら
+  その先頭行を除いた範囲（1 行なら何もしない）を `ClearOperations.ClearRange` → `Range.Clear()`（値と書式）。オートフィルターの
+  範囲と重なれば先に `AutoFilterMode = false`。シートが無ければ（`createNew: false`）ExcelException。
+
+変換（codegen だけ。flow はスコープごと Unsupported のまま）：
+
+- WriteRangeX は Append=True・Destination が直近の Use Excel File の `ハンドル.Sheet(式)`・IgnoreEmptySource 省略か False・
+  ExcludeHeaders が True / False のものだけ。ClearRangeX は TargetRange が `ハンドル.Sheet(式)` で HasHeaders が True / False のもの。
+  どちらもカードが AutoSave（既定）で ReadOnly でないときだけ。活動ごとに `ブック.save(パス)`。
+- 部品 `_append_rows_x`：openpyxl の `max_row`（書式だけのセルも数える。Excel の UsedRange も書式のあるセルを含む）の次の行。
+  `max_row`・`max_column` が 1 で A1 が空白なら 1 行目。辞書行の空の表は列が分からないので止める。
+- 部品 `_clear_sheet_x`：使用範囲の行を `delete_rows` で消す（セルの値・書式・コメント・ハイパーリンクが消え、後の Append の
+  位置も Excel と揃う。行の高さ・非表示は Excel の Clear も変えない）。結合セル・条件付き書式・入力規則・テーブル・オートフィルターが
+  あると `delete_rows` では揃わないので止める。
+- 止めるもの：シートが無い・大文字小文字だけ違う（Excel は作る位置が作業中のシートの前）、.xlsm（openpyxl の保存でマクロが落ちる）、
+  保護されたシート（Excel はロックされたセルへの書き込み・Clear で例外）、Append 先にテーブルがあるシート（Excel のテーブルの自動拡張は未確認）、
+  行がリストの表（HasHeaders=False で読んだ表。列の名前が無い）。
+- レビューで判明：A1 だけのシートの A1 が 0・False のとき、`Value2.ToString()` は "0"・"False" で空白ではないので 2 行目から書く
+  （`str(v or "")` では 1 行目を上書きしていた）。
+- レビューで判明：カードは読み込んだブックを丸ごと保存するので、同じファイルを開く入れ子のカードや Classic の Excel 活動
+  （Write Range など、ディスクから読み直す）があると片方の書き込みが消える。UiPath は `FindExistingWorkbook` で開いているブックを
+  使い回す。そこで、入れ子のカード、Classic の Excel の書き込み・スコープを含むか その中にあるカード、Invoke Workflow File を含む
+  カードの中の書き込みは変換しない（再レビューで、Classic のスコープの中のカードと Invoke を足した）。逆向き（Excel を開いている
+  側から呼ばれたワークフローの中のカードが書く）は、呼ばれる側だけでは見分けられないので見ていない（shortcut）。
+- A1 の空白の判定は .NET の `IsNullOrWhiteSpace` に合わせ、全角スペースなど Unicode の空白も空白とし、Python の `str.strip()` だけが
+  取る `\x1c`〜`\x1f` は空白としない。
+- Clear の後の Append の位置：変換は AutoSave のカードに限るので、Clear の後に必ず `AutoSaveWorkbook` → 保存が走る。
+  Excel の UsedRange は保存で縮むので、Clear の後の Append は使用範囲の残りに影響されない（UsedRange を読むと計算し直されるという
+  一般の知識とも合う。実機未確認）。
+- 実機未確認：文字列の値を `Range.Value` に入れたときの数値・日付への読み替え（Classic の Write Range と同じ差）。openpyxl の
+  `max_row` は行単位の書式（`<row customFormat>`）を数えないが Excel の UsedRange は数えうる。A1 が `=""` のような数式だと openpyxl は
+  式の文字列を値として読むので空白と見ない（Excel は 1 行目に書く）。
+- openpyxl での保存はグラフ・スライサー・フォームコントロールなどを落とす（Classic の Write Range と同じ前からの制約。Modern でも
+  Append 1 回で起きる）。セル単位で書くので、途中の失敗を Try/Catch で続けると後の保存が書きかけの行を残す（Excel は 1 回の
+  `Range.Value =` で書く）。
+- AutoFitX（列の幅・行の高さ）、ForEachSheetX、Append=False は引き続き TODO。

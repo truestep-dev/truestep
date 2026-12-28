@@ -765,14 +765,19 @@ def test_modern_excel_scope_and_read(tmp_path):
     assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
 
 
-@pytest.mark.parametrize("append", ["", 'Append="True"'])
-def test_modern_excel_write_is_unsupported(tmp_path, append):
+@pytest.mark.parametrize(("action", "attrs"), [
+    ("WriteRangeX", 'Source="[dt]"'), ("WriteRangeX", 'Append="True" Source="[dt]"'),  # 知見408 は codegen だけ
+    ("ClearRangeX", ""),
+])
+def test_modern_excel_write_is_unsupported(tmp_path, action, attrs):
     xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text().replace(
         "<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
-    write = f'<e:WriteRangeX {append} Destination="[Book.Sheet(&quot;Input&quot;)]" Source="[dt]" />'
+    ref = "Destination" if action == "WriteRangeX" else "TargetRange"
+    write = f'<e:{action} {attrs} {ref}="[Book.Sheet(&quot;Input&quot;)]" />'
     (tmp_path / "Main.xaml").write_text(xml.replace('<WriteLine Text="[dt]" />', write))
     _, report = uipath2flow.convert_path(tmp_path)
-    assert any(i["status"] == "unsupported" and i["action"] == "WriteRangeX" for i in report["items"])
+    assert any(i["status"] == "unsupported" and i["action"] == action for i in report["items"])
+    assert any(i["status"] == "unsupported" and i["action"] == "ExcelApplicationCard" for i in report["items"])
 
 
 @pytest.mark.parametrize("create", ["", 'CreateNewFile="True"', 'CreateNewFile="False"'])

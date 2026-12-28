@@ -1,7 +1,7 @@
 """Shared traversal for Python and flow conversion of UiPath scopes."""
 import dataclasses
 
-from .types import ExcelApplicationCardNode, Node, ReadRangeXNode, UnknownActivityNode
+from .types import ClearRangeXNode, ExcelApplicationCardNode, Node, ReadRangeXNode, UnknownActivityNode, WriteRangeXNode
 
 
 def iter_descendants(nodes: list[Node], opaque: tuple[type, ...] = (UnknownActivityNode,)):
@@ -33,4 +33,6 @@ def modern_excel_issue(nodes: list[Node], *, flow: bool = False) -> str | None:
             return obj.reason or f"unsupported Modern Excel activity {obj.tag.rsplit('}', 1)[-1]}"
         if flow and isinstance(obj, ReadRangeXNode) and obj.visible_only:
             return "ReadRangeX VisibleOnly requires hidden-row filtering unavailable in excelReadRange"
+        if flow and isinstance(obj, (WriteRangeXNode, ClearRangeXNode)):
+            return f"{type(obj).__name__[:-4]} has no flow equivalent (Excel used-range semantics)"
     return None

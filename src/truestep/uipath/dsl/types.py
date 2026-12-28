@@ -5124,6 +5124,25 @@ class ReadRangeXNode:
 
 
 @dataclass
+class WriteRangeXNode:
+    """Modern の Write DataTable to Excel の Append=True、`ハンドル.Sheet(式)` だけ(知見408)。"""
+    scope_var: str
+    sheet_name: Expr
+    data_table: VbExpr
+    exclude_headers: bool
+    display_name: str | None
+
+
+@dataclass
+class ClearRangeXNode:
+    """Modern の Clear Sheet/Range/Table の `ハンドル.Sheet(式)` だけ(知見408)。"""
+    scope_var: str
+    sheet_name: Expr
+    has_headers: bool
+    display_name: str | None
+
+
+@dataclass
 class ExcelApplicationScopeNode:
     """`<ui:ExcelApplicationScope WorkbookPath="...">...</ui:ExcelApplicationScope>`
     (知見22、`ActivityAction`+`DelegateInArgument`で`ForEach`と同じ構造)。"""
@@ -6534,6 +6553,8 @@ Node = (
     | ExcelProcessScopeXNode
     | ExcelApplicationCardNode
     | ReadRangeXNode
+    | WriteRangeXNode
+    | ClearRangeXNode
     | WordApplicationScopeNode
     | PowerPointApplicationScopeNode
     | FindAndReplaceTextInPresentationNode
