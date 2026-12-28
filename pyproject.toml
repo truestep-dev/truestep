@@ -9,6 +9,7 @@ requires-python = ">=3.10"
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
+    "Natural Language :: English",
     "Natural Language :: Japanese",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
