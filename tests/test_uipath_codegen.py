@@ -1386,6 +1386,35 @@ def test_new_random_next_is_randrange_of_int32_arguments():
         nxt(0, 2**31)
 
 
+def test_int_try_parse_with_nothing_returns_whether_parse_succeeds():
+    def assigned(expr):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=expr))]))
+        return [line.strip() for line in code.splitlines() if line.strip().startswith(("x =", "# TODO"))], code
+
+    lines, code = assigned("Int32.TryParse(s, Nothing)")
+    assert lines == ["x = _net_int_parse(s, 32, try_parse=True)"]
+    _compiles(code)
+    assert assigned("Integer.TryParse(s, Nothing)")[0] == ["x = _net_int_parse(s, 32, try_parse=True)"]
+    assert assigned("System.Int64.TryParse(s, Nothing)")[0] == ["x = _net_int_parse(s, 64, try_parse=True)"]
+    assert assigned("Short.TryParse(s, Nothing)")[0] == ["x = _net_int_parse(s, 16, try_parse=True)"]
+    # ByRef の変数に受ける形・書式を渡す形は変換しない
+    for expr in ("Int32.TryParse(s, n)", "Int32.TryParse(s, NumberStyles.Any, CultureInfo.InvariantCulture, Nothing)",
+                 "UInt32.TryParse(s, Nothing)"):
+        assert assigned(expr)[0][0].startswith("# TODO"), expr
+
+    namespace = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は自作のコード
+    parse = namespace["_net_int_parse"]
+    assert parse(" 42 \x00", 32, try_parse=True) is True
+    for bad in (None, "", "1.0", "2147483648", "1" * 5000, "\uff11"):
+        assert parse(bad, 32, try_parse=True) is False, bad
+    assert parse("2147483648", 64, try_parse=True) is True
+    assert parse("32768", 16, try_parse=True) is False
+    with pytest.raises(BaseException) as info:
+        parse(5, 32, try_parse=True)
+    assert not isinstance(info.value, Exception)
+
+
 def test_int32_parse_follows_number_styles_integer():
     def assigned(expr):
         code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=expr))]))
