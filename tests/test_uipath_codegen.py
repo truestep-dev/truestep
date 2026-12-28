@@ -21287,3 +21287,15 @@ def test_imap_move_message_runtime_failures():
     assert plain_ctor.call_args.args == ("h", 143)
     fake.starttls.assert_not_called()
     assert [c.args[0] for c in fake.uid.call_args_list] == ["COPY", "STORE"]  # UIDPLUS が無ければ CLOSE で消す
+
+
+def test_imap_mail_message_reads_the_body_from_the_literal_response():
+    """前に別のメールの FETCH の知らせ(bytes)が混ざっても、本文と UID は literal を持つ応答から取る。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    message_type = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_ImapMailMessage"]
+    fetched = [b"3 (UID 30 FLAGS (\\Seen))", (b"7 (UID 42 RFC822 {14}", b"Subject: s\r\n\r\nb"), b")"]
+    message = message_type(None, fetched, "INBOX")
+    assert (message.Subject, message._uid, message._folder) == ("s", "42", "INBOX")
+    with pytest.raises(ValueError, match="no message"):
+        message_type(None, [b"7 (UID 42)"], "INBOX")

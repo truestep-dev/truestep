@@ -12800,8 +12800,8 @@ def _generate_get_imap_mail_messages_body(
             f"{prefix}for _imap_uid in _imap_uids:",
             f"{INDENT * (indent + 1)}_typ, _imap_msg_data = _imap.fetch(_imap_uid, '(UID RFC822)')",
             # UID と読んだフォルダーは Move IMAP Mail Message が使う(知見413)
-            f"{INDENT * (indent + 1)}_imap_messages.append({_IMAP_MAIL_MESSAGE_HELPER_NAME}(email.message_from_bytes("
-            f"_imap_msg_data[0][1]), _imap_msg_data, _imap_folder))",
+            f"{INDENT * (indent + 1)}_imap_messages.append("
+            f"{_IMAP_MAIL_MESSAGE_HELPER_NAME}(None, _imap_msg_data, _imap_folder))",
         ]
     )
     if node.mark_as_read == "True":

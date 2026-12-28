@@ -17687,3 +17687,6 @@ codegen：
   Get IMAP Mail Messages 以外のメール（UID の無いもの）は `_unresolved_vb_expr` で止める。存在しない先のフォルダーは UiPath では
   GetFolder の FolderNotFoundException、こちらは MOVE・COPY の NO で `imaplib.IMAP4.error`（例外の型が違う）。
 - 既存の Get IMAP Mail Messages は今も `IMAP4_SSL` だけで、SecureConnection Auto の 993 以外のポートの扱いが MailKit と違う（前から）。
+- 追記（PR #62）：Get IMAP Mail Messages の本文も `_imap_msg_data[0][1]` でなく、literal を持つ最初の応答から取る
+  （`_ImapMailMessage(None, 応答, フォルダー)`）。前に別のメールの FETCH の知らせが混ざると [0] が bytes になり落ちていた。
+  literal が無ければ ValueError。
