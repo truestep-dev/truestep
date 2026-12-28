@@ -96,6 +96,9 @@ def test_desktop_wildcards_become_anchored_regexes():
     assert cls("HwndWrapper[App;;1]") and not cls("XHwndWrapper")
     assert name("Restore pages?") and name("Restore pagesX")
     assert not name("Restore pages") and not name("Restore pages??")
+    (report,) = map_selector_nodes(parse_selector("<wnd title='Report (1).txt*' />"))
+    escaped = re.compile(report.kwargs["title_re"]).match
+    assert escaped("Report (1).txt - Notepad") and not escaped("Report 1Xtxt")
     assert "title_re=" in selector_text_to_pywinauto("<wnd title='a*' />").expr
 
 

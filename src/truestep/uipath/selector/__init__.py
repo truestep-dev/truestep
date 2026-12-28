@@ -150,7 +150,7 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
     warnings: list[str] = []
     for i, mn in enumerate(mapped_nodes):
         if any(c in mn.kwargs.get("auto_id", "") for c in "*?"):
-            # pywinauto に auto_id の正規表現は無い。文字どおりに照合する(合わなければ見つからずに止まる)
+            # pywinauto に auto_id の正規表現は無い。文字どおりに照合する(前から。Element Exists などは黙って False になる)
             warnings.append(f"node {i} ({mn.source_tag}): wildcard in automationid is matched literally")
         if mn.unmapped:
             unmapped_str = ", ".join(f"{k}={v!r}" for k, v in mn.unmapped.items())

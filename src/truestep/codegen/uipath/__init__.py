@@ -10197,8 +10197,8 @@ _CONTINUE_ON_ERROR_SAFE_VALUES = (None, Literal(value="False"))
 # Try Catch の中でも捕まらないと書く。出力の無い活動だけに使う(継続後の出力の値は未確認)。
 # 変換できない値の停止(BaseException の子)と実行時ヘルパーの NotImplementedError は捕まえない。
 # 変換の誤りによる NameError・TypeError などは捕まえてしまう(UiPath では起きない種類の誤り)。
-# WARNING の付いた本体(セレクターの属性を落とした変換)と、ワイルドカードを含むセレクター(pywinauto の title は
-# 完全一致)は、食い違いで失敗しても黙って進むので TODO にする(WARNING の行は残す)。
+# WARNING の付いた本体(セレクターの属性を落とした変換)と、ワイルドカードを含むセレクター(値全体の照合・大文字小文字・
+# エスケープは未確認、知見414)は、食い違いで失敗しても黙って進むので TODO にする(WARNING の行は残す)。
 def _with_continue_on_error(
     activity: str, value: Expr | None, indent: int, body: Callable[[int], list[str]], selector: str | None = None
 ) -> list[str]:

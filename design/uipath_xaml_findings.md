@@ -17709,6 +17709,9 @@ pywinauto は完全一致で比べるので、`title='* - Paint'` のような�
 codegen（`truestep.uipath.selector._map_node`）：`*`・`?` を含む title・name・cls は `title_re`・`class_name_re` に
 `(?s)` と `.*`・`.`・`re.escape` と末尾の `\Z` で写す（pywinauto の `*_re` は `re.compile(…).match`、先頭だけ止まる）。
 - pywinauto に automationid の正規表現は無いので、automationid の `*`・`?` は今までどおり文字どおりに照合し、WARNING を出す。
+  多くの活動は見つからずに止まるが、Element Exists と Check App State は黙って False（消えた側）になる（前から、レビューで判明）。
 - 一致する窓が複数あると pywinauto は ElementAmbiguousError（UiPath は先に見つけたもの、知見171 の気付きと同じ）。
+  Element Exists の `.exists()` もこの例外を捕まえないので止まる（UiPath は True）。
+- `app` 属性は前から照合に使っていない（WARNING）。`title='*'` のような広い値では、ほかのアプリの窓に当たりうる。
 - ContinueOnError True のときにワイルドカードを TODO にする経路（`_with_continue_on_error`）は変えていない。
 - shortcut：UiPath にリテラルの `*`・`?` を書く方法があるかは未確認（あれば、こちらはワイルドカードとして扱う）。
