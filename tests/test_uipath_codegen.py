@@ -12363,17 +12363,25 @@ def test_excel_application_scope_uses_custom_scope_var_as_real_variable_name():
 def test_office_scope_path_expression_is_evaluated_once():
     """知見444: スコープのパスの `[式]` は角括弧ごとの固定の文字列ではなく、開く前に 1 回だけ評価した値で開いて保存する。"""
     code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path='[folder & "a.xlsx"]', scope_var="wb")]))
-    assert "_wb_path = _vb_cstr(folder) + _vb_cstr('a.xlsx')" in code
-    assert "wb = openpyxl.load_workbook(_wb_path)" in code
-    assert "wb.save(_wb_path)" in code
+    assert "_path_wb = _vb_cstr(folder) + _vb_cstr('a.xlsx')" in code
+    assert "wb = openpyxl.load_workbook(_path_wb)" in code
+    assert "wb.save(_path_wb)" in code
     code = generate_python(_wrap([WordApplicationScopeNode(file_name="[p]", scope_var="doc")]))
-    assert "_doc_path = p" in code and "doc = docx.Document(_doc_path)" in code and "doc.save(_doc_path)" in code
+    assert "_path_doc = p" in code and "doc = docx.Document(_path_doc)" in code and "doc.save(_path_doc)" in code
     code = generate_python(_wrap([PowerPointApplicationScopeNode(presentation_path="[p]", scope_var="ppt",
                                                                  create_if_not_exists="True", auto_save="False")]))
-    assert "ppt = pptx.Presentation(_ppt_path) if os.path.exists(_ppt_path) else pptx.Presentation()" in code
+    assert "ppt = pptx.Presentation(_path_ppt) if os.path.exists(_path_ppt) else pptx.Presentation()" in code
     # 式を読めなければ TODO(開くパスを決めない)
-    assert "TODO" in generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="[Foo.Bar(1)]")]))
     _compiles(code)
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="[Foo.Bar(1)]", scope_var="wb")]))
+    lines = [line.strip() for line in code.splitlines()]
+    at = lines.index("_path_wb = None")
+    assert lines[at - 1].startswith("# TODO") and "Foo.Bar(1)" in lines[at - 1], code
+    _compiles(code)
+    # 未設定のパス(ExistingWorkbook で開く)は固定のファイル名 '{x:Null}' にしない(レビュー)
+    for raw in ("{x:Null}", ""):
+        code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path=raw)]))
+        assert "# TODO: scope with no file path" in code and "load_workbook('" not in code, code
 
 
 def test_http_client_todo_includes_extra_attrs():

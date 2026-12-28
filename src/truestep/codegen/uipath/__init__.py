@@ -11329,11 +11329,13 @@ def _unwrap_scope_body(body: list[Node]) -> tuple[list[VariableDecl], list[Node]
 def _scope_path(raw: str, prefix: str, var: str) -> tuple[list[str], str]:
     """スコープの活動のパスの属性(生の文字列)。`[式]` は開く前に 1 回だけ評価して変数に置き、保存にも同じ値を使う(知見444)。"""
     expr = _parse_expr(raw)
-    if not isinstance(expr, VbExpr):
-        return [], repr(expr.value if isinstance(expr, Literal) else raw)
+    if isinstance(expr, Literal) and expr.value:
+        return [], repr(expr.value)
+    if not isinstance(expr, VbExpr):  # {x:Null}・空: ExistingWorkbook など別の属性で開く(レビュー)
+        return [f"{prefix}# TODO: scope with no file path ({raw!r}) — refusing to guess"], "None"
     todo: list[str] = []
     value = _render_value_or_todo(expr, prefix, todo)
-    return [*todo, f"{prefix}_{var}_path = {value}"], f"_{var}_path"
+    return [*todo, f"{prefix}_path_{var} = {value}"], f"_path_{var}"
 
 
 def _generate_excel_application_scope(
@@ -11470,7 +11472,8 @@ def _generate_power_point_application_scope_body(
         ]
     if node.template_path is not None and not (
         isinstance(node.template_path, Literal)
-        and node.template_path.value == node.presentation_path
+        and isinstance(presentation := _parse_expr(node.presentation_path), Literal)
+        and node.template_path.value == presentation.value
     ):
         return [
             f"{prefix}# TODO: PowerPointApplicationScope with TemplatePath "

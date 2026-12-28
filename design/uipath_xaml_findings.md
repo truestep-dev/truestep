@@ -18259,4 +18259,14 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
   `.save`）・PowerPoint の `os.path.exists` に同じ値を使う。スコープの中でパスの変数が書き換わっても、開いたファイルへ保存する
   （UiPath のスコープはパスを開くときに 1 回読む）。
 - 式を読めなければ、ほかの活動と同じく TODO の行を出す。式でない値は前と同じ文字列（`{}` のエスケープは `_parse_expr` が外す）。
+- 一時変数の名前はモダンの Use Excel File の `_path_<変数>` に揃えた。
+- 逆コンパイルした UiPath.Excel.Activities 2.24.3 の ExcelApplicationScope は `Execute` で `WorkbookPath` を 1 回だけ読んでブックを開き、
+  保存は開いたブックの `Save()` でパスを読み直さない（レビュアーが確かめた）。Word・PowerPoint は逆コンパイルで見ていない。
+- レビューで、`WorkbookPath="{x:Null}"` と `ExistingWorkbook="[…]"` の組み（UiPath-Services__OrchestratorManager の 18 ファイル・35 個）が
+  `openpyxl.load_workbook('{x:Null}')` という固定のファイル名になっていたと分かった（前からの問題）。パスが未設定・空なら TODO にした。
+- PowerPoint の TemplatePath と PresentationPath の比較は、PresentationPath も `_parse_expr` で読んだ値で比べるようにした（`%[p]` と `[p]` を同じとみなさない）。
+- 残り（未対応）：同じ名前のスコープの入れ子では `_path_<変数>` も Workbook の変数も内側に上書きされる（前から。コーパスに例なし）。
+  スコープの中の Excel の活動の `SheetName` も生の文字列のまま `repr` で描かれ、`[in_Config("…")]` が角括弧ごとのシート名になる
+  （コーパスの 16 単位、done の単位はない）。
+
 指標は変わらない（974 / 320 / 58 / 596）。done の 4 単位は正しい変換のまま done。
