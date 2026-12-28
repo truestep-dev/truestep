@@ -968,3 +968,9 @@ Uipathtutorials__Usecases の GetEachCharCountFromString.xaml が done になっ
 ## 知見438 普通の文字列リテラルの中の `$"`
 
 補間文字列の前処理が `"$"` を補間文字列の始まりと読み違えていたのを直した。
+upenbendre__UiPath-projects の Password decoder.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 316 | 58 | 600 |
+| 変更後 | 974 | 317 | 58 | 599 |
