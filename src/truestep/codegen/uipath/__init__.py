@@ -213,6 +213,7 @@ from truestep.uipath.dsl.types import (
     LookupDataTableNode,
     SortDataTableNode,
     FilterDataTableNode,
+    FilterOperationArgument,
     JoinDataTablesNode,
     RemoveDuplicateRowsNode,
     ExportPdfPageAsImageNode,
@@ -550,6 +551,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
 
     data_row_vars: set[str] = set()
     data_table_columns: dict[str, list[str] | None] = {}
+    data_table_column_types: dict[str, dict[str, str | None]] = {}
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -626,6 +628,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             if isinstance(obj.output, VbExpr) and obj.columns and not obj.modern_target.unsupported_options:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
+                data_table_column_types[obj.output.text.lower()] = {}  # 型は分からない
         elif isinstance(obj, ReadCsvFileNode):
             # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
             if (
@@ -641,6 +644,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         elif isinstance(obj, BuildDataTableNode):
             if isinstance(obj.data_table, VbExpr):
                 register_name(obj.data_table.text)
+                # 同じ名前に別の表も書くなら、どの型の表か分からない。
+                data_table_column_types[obj.data_table.text.lower()] = (
+                    {} if obj.data_table.text.lower() in data_table_columns
+                    else dict(zip(obj.columns, obj.column_types))
+                )
                 data_table_columns[obj.data_table.text.lower()] = list(obj.columns)
         elif isinstance(obj, CatchArm):
             if obj.var_name:
@@ -666,6 +674,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         other_declared_names=frozenset(other_declared_names),
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
+        data_table_column_types=data_table_column_types,
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -5494,6 +5503,33 @@ _FILTER_DATA_TABLE_BINARY_OPERATORS = {"EQ": "==", "GTE": ">="}
 _FILTER_DATA_TABLE_UNARY_OPERATORS = {"EMPTY"}
 
 
+_NUMERIC_XSD_TYPES = frozenset({"xs:int", "xs:long", "xs:short", "xs:double", "xs:decimal", "xs:float"})
+
+
+def _filter_column_is_numeric(
+    filt: FilterOperationArgument, columns: list[str], types: dict[str, str | None]
+) -> bool:
+    """列がリテラル(列名か列番号)で、BuildDataTable の XSD の型が数値なら True。"""
+    col = filt.column
+    text = col.value if isinstance(col, Literal) else col.text.strip() if isinstance(col, VbExpr) else None
+    if text is None:
+        return False
+    if filt.column_type == "x:Int32":
+        if not text.isdigit() or int(text) >= len(columns):
+            return False
+        name = columns[int(text)]
+    elif filt.column_type == "x:String":
+        if isinstance(col, VbExpr):
+            m = re.fullmatch(r'"((?:[^"]|"")*)"', text)
+            if m is None:
+                return False
+            text = m.group(1).replace('""', '"')
+        name = text
+    else:
+        return False
+    return types.get(name) in _NUMERIC_XSD_TYPES
+
+
 def _generate_filter_data_table(node: FilterDataTableNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_filter_data_table_body(node, indent)
@@ -5582,6 +5618,16 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                     f"Operator {filt.operator!r}, Column type "
                     f"{filt.column_type!r} and Operand type "
                     f"{filt.operand_type!r} — refusing to guess"
+                )
+            ]
+        if not from_csv and filt.operator == "GTE" and not _filter_column_is_numeric(
+            filt, columns or [], scope.data_table_column_types.get(node.data_table.text.lower(), {}) if scope else {}
+        ):
+            # 知見420: ComparableOperation.Validate は文字列の列で偽(どの行も一致しない)。Python の文字列の比較とは違う。
+            return [
+                (
+                    f"{prefix}# TODO: FilterDataTable with Operator 'GTE' on a column "
+                    "not known to be numeric from BuildDataTable — refusing to guess"
                 )
             ]
         if filt.column_type == "x:Int32":

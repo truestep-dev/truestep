@@ -721,6 +721,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "columnTypes": {},
           "columns": {},
           "dataTable": {},
           "hasRows": {}
