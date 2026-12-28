@@ -1301,6 +1301,13 @@ def test_data_table_member_without_confirmed_translation_is_todo():
                      body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="dt.RowCount"))]),
     ])))
     assert "_vb_dt_count" not in both and "TODO" in both
+    # DataTable かもしれない名前の Remove などは今までどおり TODO(行数の変換だけを確定の名前に絞る)。
+    mixed = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="sd:DataTable")],
+                     body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="dt.Remove(0, 1)"))]),
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="x:String")], body=[]),
+    ])))
+    assert "_vb_str_remove" not in mixed and "TODO" in mixed
     # 列数は Extract Structured Data の出力だけ(ほかの活動の辞書行はキーが列と一致するか確かめていない)。
     assert "# TODO: unresolved VB expression: unsupported chained member access: .Columns — in VB: dtData.Columns.Count" in [
         line.strip() for line in gen("dtData.Columns.Count")]

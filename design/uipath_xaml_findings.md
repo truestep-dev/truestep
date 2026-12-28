@@ -17159,6 +17159,6 @@ flow への変換（uipath2flow）も同じ区別をする：空行は空文字�
 VB の `x.RowCount()` は引数なしの `FuncCall` として読めるので同じ扱いにした。
 コーパスで括弧付きの形が見つかったのは CSharpValue の中だけで、C# の式は対象外。
 
-コーパスで括弧付きの `RowCount()` はすべて CSharpValue の中にある（yashbrahmbhatt__LazyFramework の `dt_QueueTable.RowCount()` など）。C# では呼び出しの括弧を省けないので、`RowCount` はプロパティではなく拡張メソッドで、VB の `RowCount()` を引数なしの呼び出しとして同じに扱える。
+C# では呼び出しの括弧を省けないので、`RowCount` はプロパティではなく拡張メソッドで、VB の `RowCount()` を引数なしの呼び出しとして同じに扱える。
 
-レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、DataTable と決めないようにした（`data_table_vars` の全体に効く。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。
+レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、行数へ変換しないようにした（確定の集合 `confirmed_data_tables` を別に持つ。`data_table_vars` は「DataTable かもしれない」として Remove などを TODO にする判定に使い続ける。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。
