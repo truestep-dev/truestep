@@ -18188,4 +18188,11 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   第 2 引数がその型と同じときだけ、値をそのまま描く（Nothing も Nothing）。型の比べ方は、XAML の `scg:`・`x:` の接頭辞と VB の
   `System.`・`System.Collections.Generic.` を外し、`Of` と空白を除いて小文字で比べる。ほかの接頭辞（`sd:` など）や VB の別名
   （`Integer` と `x:Int32`）は一致させない（TODO）。宣言の型と違う型・Nothing・式への TryCast は、変換できるかで値が変わるので TODO のまま。
-- CType は前から恒等（知見255）で、総称型の名前も第 2 引数として捨てるので読めるようになった。
+- ループの変数（ForEach・ParallelForEach・RepeatNumberOfTimesX・ForEachFile・ForEachFolder の項目と番号）と同じ名前の変数は、
+  どちらを指すか追っていないので除く（レビューの Minor）。TryCast は Dictionary・List・String・Object だけ（値型への TryCast は
+  VB のコンパイルで BC30792。レビュアーが .NET 10 の VB で確かめた）。DirectCast は値型でも同じ型なら値そのもの。
+- CType は前から恒等（知見255）だが、総称型への CType は TODO にした：`CType("5", Nullable(Of Integer))` は 5 に変換される
+  （レビューの Major、.NET 10 の VB で確かめた）。前からの `CType("5", Integer)` が '5' のままになる差は未対応（コーパスで見ていない）。
+- `x.Cast(Of String)`・`JsonConvert.DeserializeObject(Of JObject)(…)` のような総称のメソッドの呼び出しも、IDENT がドットを含むので
+  この節点に読む（codegen では TODO のまま）。レビュアーがコーパスの式 6854 個を変更の前後で比べ、変わったのは読めなかった 6 個が
+  読めるようになったものだけで、TryCast の例のほかは TODO のままだった。

@@ -350,7 +350,8 @@ class NewObject:
 
 @dataclass(frozen=True)
 class GenericTypeName:
-    """`TryCast(x, Dictionary(Of String, String))` の第 2 引数のような総称型の名前(値ではない)。"""
+    """`TryCast(x, Dictionary(Of String, String))` の第 2 引数のような総称型の名前(値ではない)。
+    `x.Cast(Of String)` のような総称のメソッドの呼び出しもこの形に読む(IDENT がドットを含むため。codegen では TODO)。"""
 
     name: str
     type_args: tuple[str, ...]

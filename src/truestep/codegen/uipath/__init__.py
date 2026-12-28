@@ -573,6 +573,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     sequence_vars: set[str] = set()
     data_row_sequence_vars: set[str] = set()
     file_info_vars: set[str] = set()
+    loop_names: set[str] = set()
     declared_types: dict[str, set[str]] = {}  # 小文字の名前 → 宣言型(小文字、In/OutArgument を外したもの)
 
     mail_message_type = re.compile(r"(?:snm\d*:|system\.net\.mail\.)?mailmessage")
@@ -606,6 +607,9 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
 
     def on_node(obj) -> None:
         nonlocal has_log_fields
+        for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
+            if hasattr(obj, attr):
+                loop_names.add((getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower())
         if isinstance(obj, VariableDecl):
             register_name(obj.name)
             variable_names.add(obj.name.lower())
@@ -736,7 +740,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         ),
         single_declared_types={
             name: next(iter(types)) for name, types in declared_types.items()
-            if len(types) == 1 and name not in other_declared_names
+            if len(types) == 1 and name not in other_declared_names and name not in loop_names
         },
     )
 

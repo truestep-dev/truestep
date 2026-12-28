@@ -22648,3 +22648,24 @@ def test_generic_type_name_parses_as_cast_argument():
     node, _ = parse_vb_expr("TryCast(d, Dictionary(Of String, Int32))")
     assert node == FuncCall(name="TryCast", args=(Ident(name="d"), GenericTypeName("Dictionary", ("String", "Int32"))))
     assert render_vb(node) == "TryCast(d, Dictionary(Of String, Int32))"
+
+
+def test_trycast_reference_types_only_and_not_loop_variables():
+    """レビュー: TryCast の値型は VB のコンパイルで BC30792。ループの変数と同じ名前の変数は、どちらを指すか分からないので TODO。"""
+    from truestep.codegen.uipath import generate_python
+    from truestep.uipath.dsl import AssignNode, SequenceNode, VbExpr, WorkflowFile
+    from truestep.uipath.dsl.types import ParallelForEachNode, VariableDecl
+
+    def gen(expr, loop=False):
+        assign = AssignNode(target=VbExpr(text="y"), value=VbExpr(text=expr))
+        body = [ParallelForEachNode(item_var="s", values=VbExpr(text="{1,2}"), body=[assign])] if loop else [assign]
+        variables = [VariableDecl(name="s", type_arguments="x:String"), VariableDecl(name="n", type_arguments="x:Int32"),
+                     VariableDecl(name="y", type_arguments="x:Object")]
+        return generate_python(WorkflowFile(class_name="T", root=SequenceNode(body=body), variables=variables))
+
+    assert "y = s" in gen("TryCast(s, String)")
+    assert "y = n" in gen("DirectCast(n, Int32)")
+    assert "TODO" in gen("TryCast(n, Int32)")
+    assert "TODO" in gen("TryCast(s, String)", loop=True)
+    # CType の総称型は値を変換しうる(CType("5", Nullable(Of Integer)) は 5)
+    assert "TODO" in gen("CType(s, Nullable(Of Integer))")

@@ -1529,6 +1529,8 @@ def _render_func_call(node: FuncCall) -> str:
         # 無視し、第1引数(キャスト対象の値)をそのまま返す。
         if len(args) != 2:
             raise NotImplementedError("CType expects exactly 2 arguments")
+        if isinstance(node.args[1], GenericTypeName):  # CType(s, Nullable(Of Integer)) は値を変換する(知見439 のレビュー)
+            raise NotImplementedError("CType to a generic type")
         return args[0]
     if key == "isnothing":
         if len(args) != 1:
@@ -2414,6 +2416,10 @@ def _render_same_type_cast(node: FuncCall) -> str:
         type_text = type_node.name
     else:
         raise NotImplementedError(f"{node.name} to an unsupported type")
+    if node.name.lower() == "trycast" and not re.fullmatch(
+            r"(?:dictionary|list)\(.*\)|string|object", _normalized_type(type_text, xaml=False)):
+        # TryCast は参照型だけ(値型は VB のコンパイルで BC30792)。確かめた参照型だけに絞る
+        raise NotImplementedError("TryCast to a type that is not a known reference type")
     scope = _ACTIVE_SCOPE.get() or ScopeInfo()
     declared = scope.single_declared_types.get(node.args[0].name.lower())
     if declared is None or _normalized_type(declared, xaml=True) != _normalized_type(type_text, xaml=False):
