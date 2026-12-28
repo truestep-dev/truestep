@@ -1562,8 +1562,10 @@ def _render_func_call(node: FuncCall) -> str:
         if isinstance(node.args[1], GenericTypeName):  # CType(s, Nullable(Of Integer)) は値を変換する(知見439 のレビュー)
             raise NotImplementedError("CType to a generic type")
         # 知見443: 組み込みの型への CType は CStr・CInt などと同じ変換(Microsoft Learn「Type Conversion Functions」)。
-        if not isinstance(node.args[1], Ident):  # Integer() などの配列は要素を変換しない
+        if isinstance(node.args[1], FuncCall) and not node.args[1].args:  # Integer() などの配列は要素を変換しない
             return args[0]
+        if not isinstance(node.args[1], Ident):
+            raise NotImplementedError("CType to an unrecognized type")
         target = node.args[1].name.lower().removeprefix("global.").removeprefix("system.")
         if target == "string":
             return f"{VB_CSTR_HELPER_NAME}({args[0]}, nothing=None)"

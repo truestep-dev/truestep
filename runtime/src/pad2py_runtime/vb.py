@@ -144,7 +144,7 @@ def _vb_cstr_double(x: Any):
     return s
 
 
-def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> str:
+def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> Any:
     if x is None:  # CType(Nothing, String) は Nothing のまま(知見443)。& は ""
         return nothing
     import datetime as _dt
