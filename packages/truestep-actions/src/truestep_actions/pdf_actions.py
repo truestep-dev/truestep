@@ -276,12 +276,12 @@ class PDFTableInfo:
     table_starting_page: int
     table_ending_page: int
     table_order_in_page: int
-    data_table: DataTable = field(default_factory=list)
+    data_table: DataTable = field(default_factory=DataTable)
 
 
 def _build_table_datatable(rows: list[list[str | None]], set_first_row_as_header: bool) -> DataTable:
     if not rows:
-        return []
+        return DataTable()
     num_columns = len(rows[0])
     if set_first_row_as_header and num_columns > 1:
         used: set[str] = set()

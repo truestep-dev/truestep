@@ -174,8 +174,8 @@ def sort_list(
 # --- DataTable系 -------------------------------------------------------------
 
 
-def create_new_datatable(source: DataTable) -> DataTable:
-    return [dict(row) for row in source]
+def create_new_datatable(source: list[Row]) -> DataTable:
+    return DataTable((dict(row) for row in source), columns_of(source))
 
 
 def clear_datatable(table: DataTable) -> None:
@@ -183,24 +183,10 @@ def clear_datatable(table: DataTable) -> None:
 
 
 def add_row_to_datatable(table: DataTable, row: Row | list[object]) -> None:
-    """design/dsl_format_findings.md 知見124(decompile確認済み): PADの実際の
-    `AddRowToDataTable.RowToAdd`は`List<object>`(列名との対応は**列の並び順**、
-    `DataRow.ItemArray = RowToAdd.ToArray()`)——辞書ではない。知見90・91等で
-    「`CreateNewDatatable`+`AddColumnToDataTable`+`CreateNewList`+`AddItemToList`+
-    `AddRowToDataTable`だけでTier1アクションのみからDataTableを組み立てる」という
-    手法を繰り返し使ってきたが、これは**実機のPAD自体でのみ検証済み**で、
-    `truestep_actions`層(このPythonポート)を経由する codegen→実行の往復では
-    一度も検証されていなかった——このdictベースの実装は実際には`list`が渡されると
-    クラッシュするバグだったと判明した(知見124)。
+    """List形式の行は列順に対応付ける(知見124・213)。辞書はコピーして追加する。
 
-    `row`が`list`の場合は`columns_of(table)`(既存の行から推測した列順序)と位置で
-    対応付けて辞書に変換する。**この`DataTable`表現(列順序を各行の辞書のキー順序で
-    保持する、モジュールdocstring参照)には列だけを独立して追跡する仕組みが無いため、
-    行が1件も無い状態(`AddColumnToDataTable`だけ呼ばれた直後)で`list`を渡すと
-    列名が全く分からず解決不能**——この場合は明示的な`ValueError`にする(でっち上げた
-    列名を使わない)。この限界自体は根本的な表現の見直し(列を行と独立に保持する
-    `DataTable`型への変更)が必要な、より大きな構造的課題として残っている
-    (design/pad_todo.md参照)。
+    DataTableでは行がなくても追加済みの列を使える。通常のlistでは先頭行から
+    列順を推測するため、空のlistにList形式の行は追加できない。
     """
     table.append(_coerce_row(table, row))
 
@@ -209,15 +195,14 @@ def _coerce_row(table: DataTable, row: Row | list[object]) -> Row:
     if isinstance(row, list):
         columns = columns_of(table)
         if not columns:
-            raise ValueError(
-                "cannot add a list-shaped row to a table with no rows yet (columns added via "
-                "add_column_to_datatable() to an empty table are not tracked independently of "
-                "rows in this DataTable representation)"
-            )
+            raise ValueError("cannot map a list-shaped row: no rows yet or no known columns")
         if len(row) != len(columns):
             raise ValueError(f"row has {len(row)} values but table has {len(columns)} columns")
         return dict(zip(columns, row))
-    return dict(row)
+    result = dict(row)
+    if isinstance(table, DataTable):
+        table.columns.extend(key for key in result if key not in table.columns)
+    return result
 
 
 def insert_row_to_datatable(table: DataTable, row: Row | list[object], index: int) -> None:
@@ -425,6 +410,8 @@ def delete_duplicate_rows_from_datatable(table: DataTable) -> None:
 
 
 def add_column_to_datatable(table: DataTable, column: str, default_value: object = "") -> None:
+    if isinstance(table, DataTable) and column not in table.columns:
+        table.columns.append(column)
     for row in table:
         row[column] = default_value
 
@@ -437,6 +424,9 @@ def insert_column_to_datatable(table: DataTable, column: str, index: int, defaul
     0始まり(知見133参照)で、指定位置の**前**に新しい列が挿入される(既存列の値は
     空文字列`""`で埋まる、`add_column_to_datatable()`と同じ既定値)。
     """
+    if isinstance(table, DataTable):
+        table.columns.insert(index, column)
+        table.columns[:] = dict.fromkeys(table.columns)
     for row in table:
         items = list(row.items())
         items.insert(index, (column, default_value))
@@ -449,6 +439,8 @@ def delete_column_from_datatable(table: DataTable, column: str | int) -> None:
     (`column`が`int`の場合は列インデックス、0始まり、知見133参照)。
     """
     resolved = _resolve_column_name(table, str(column)) if isinstance(column, int) else column
+    if isinstance(table, DataTable):
+        table.columns[:] = [name for name in table.columns if name != resolved]
     for row in table:
         row.pop(resolved, None)
 
@@ -462,6 +454,8 @@ def sort_datatable(table: DataTable, column: str | int, descending: bool = False
 
 
 def merge_datatables(target: DataTable, other: DataTable) -> None:
+    if isinstance(target, DataTable):
+        target.columns.extend(name for name in columns_of(other) if name not in target.columns)
     target.extend(dict(row) for row in other)
 
 
@@ -548,7 +542,7 @@ def filter_datatable(table: DataTable, conditions: DataTable, match_case: bool =
     (`GreaterThan`等)は数値変換せず文字列のまま比較する(知見97で実機確認済み)。
     """
     if not conditions:
-        return [dict(row) for row in table]
+        return create_new_datatable(table)
     columns = {str(c.get("COLUMN")) for c in conditions}
     column_types = {col: _filter_column_type(table, col) for col in columns}
     groups: list[list[Row]] = [[]]
@@ -563,7 +557,7 @@ def filter_datatable(table: DataTable, conditions: DataTable, match_case: bool =
             for group in groups
         )
 
-    return [dict(row) for row in table if row_matches(row)]
+    return DataTable((dict(row) for row in table if row_matches(row)), columns_of(table))
 
 
 def _join_condition_matches(row1: Row, row2: Row, condition: Row) -> bool:
@@ -606,8 +600,8 @@ def join_datatable(
     テーブル側の列名に`" (2)"`を付けて区別する(実機確認済み)。`Left`/`Full`の
     不一致側は`None`で埋める(CSV変換時は空文字列として書き出される、実機確認済み)。
     """
-    first_columns = list(first[0].keys()) if first else []
-    second_columns = list(second[0].keys()) if second else []
+    first_columns = columns_of(first)
+    second_columns = columns_of(second)
     renamed_second_columns = [f"{c} (2)" if c in first_columns else c for c in second_columns]
 
     def rows_match(row1: Row, row2: Row) -> bool:
@@ -619,7 +613,7 @@ def join_datatable(
             result[renamed] = row2.get(col) if row2 is not None else None
         return result
 
-    result: DataTable = []
+    result = DataTable(columns=first_columns + renamed_second_columns)
     if join_operation in ("Inner", "Left", "Full"):
         for row1 in first:
             matched = False

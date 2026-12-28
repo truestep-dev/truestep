@@ -253,7 +253,7 @@ def _range_to_datatable(
         # 正確な定義は実機未確認の近似: 範囲内の完全に空の行を除去する。
         rows = [row for row in rows if not _is_row_empty(row)]
     if not rows:
-        return []
+        return DataTable()  # 空の範囲の列名は実機未確認なので持たせない
     if first_line_is_header:
         header = [str(c.value) if c.value is not None else "" for c in rows[0]]
         data_rows = rows[1:]
@@ -263,7 +263,7 @@ def _range_to_datatable(
         # 命名規則"Column1"等とは異なる——両者が実機でも一致する保証は無い)。
         header = [get_column_letter(c.column) for c in rows[0]]
         data_rows = rows
-    return [dict(zip(header, (c.value for c in row))) for row in data_rows]
+    return DataTable((dict(zip(header, (c.value for c in row))) for row in data_rows), header)
 
 
 def read_from_excel(
@@ -696,10 +696,11 @@ def get_empty_cell(
             return 0, 0
 
         if operation == "AllEmptyCells":
-            return [
+            cells = (
                 {"ColumnIndex": col, "RowIndex": row}
                 for col, row in _iter_empty_cells(sheet, min_col, max_col, min_row, max_row, True)
-            ]
+            )
+            return DataTable(cells, ["ColumnIndex", "RowIndex"])
 
         raise ValueError(f"Unknown EmptyCellsOperation: {operation!r}")
     except (GetEmptyCellError, ValueError):
