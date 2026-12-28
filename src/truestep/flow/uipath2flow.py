@@ -45,7 +45,7 @@ _READER_OUT_NAMES = {"data_table", "content", "text", "value", "file_path", "out
 _SECRET_FIELD = re.compile(r"(password|passphrase|secret|secure_string|secure_connection_string|credential|api_?key|token)", re.I)
 _CONN_FIELD = re.compile(r"connection_?string", re.I)
 # credential_type, credential_name, credentials_source; is_password is a flag that asks for masked input
-_NOT_SECRET_FIELD = re.compile(r"_(type|name|source)$|^is_", re.I)
+_NOT_SECRET_FIELD = re.compile(r"_(type|name|source)$|^is_password$", re.I)
 # activities whose password/credential field is an OUTPUT: the variable is assigned from a secret reference
 _CRED_OUTPUT_NODES = {"GetSecureCredentialNode", "RequestCredentialNode", "GetUsernamePasswordXNode"}
 
