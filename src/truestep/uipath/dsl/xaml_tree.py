@@ -4081,6 +4081,7 @@ def _parse_excel_read_cell(elem: etree._Element) -> ExcelReadCellNode:
         sheet_name=_attr(elem, "SheetName") or "",
         result=_in_argument_property_expr(elem, "Result"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
     )
 
 
@@ -4298,6 +4299,7 @@ def _parse_read_cell(elem: etree._Element) -> ReadCellNode:
         cell=_attr_expr(elem, "Cell") or _in_argument_property_expr(elem, "Cell"),
         result=_attr_expr(elem, "Result") or _in_argument_property_expr(elem, "Result"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
     )
 
 
@@ -4323,6 +4325,7 @@ def _parse_read_column(elem: etree._Element) -> ReadColumnNode:
         or _in_argument_property_expr(elem, "StartingCell"),
         result=_attr_expr(elem, "Result") or _in_argument_property_expr(elem, "Result"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
     )
 
 
@@ -4336,6 +4339,7 @@ def _parse_read_row(elem: etree._Element) -> ReadRowNode:
         or _in_argument_property_expr(elem, "StartingCell"),
         result=_attr_expr(elem, "Result") or _in_argument_property_expr(elem, "Result"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
     )
 
 

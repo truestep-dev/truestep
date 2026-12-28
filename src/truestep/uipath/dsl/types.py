@@ -4884,6 +4884,8 @@ class ExcelReadCellNode:
     sheet_name: str
     result: Expr
     display_name: str | None = None
+    # 属性の文字列のまま。True なら値は表示の文字列なので変換しない(知見425)
+    preserve_format: str | None = None
 
 
 @dataclass
@@ -5793,6 +5795,8 @@ class ReadCellNode:
     cell: Expr = None
     result: Expr = None
     display_name: str | None = None
+    # 属性の文字列のまま。True なら値は表示の文字列なので変換しない(知見425)
+    preserve_format: str | None = None
 
 
 @dataclass
@@ -5850,6 +5854,8 @@ class ReadColumnNode:
     starting_cell: Expr = None
     result: Expr = None
     display_name: str | None = None
+    # 属性の文字列のまま。True なら値は表示の文字列なので変換しない(知見425)
+    preserve_format: str | None = None
 
 
 @dataclass
@@ -5875,6 +5881,8 @@ class ReadRowNode:
     starting_cell: Expr = None
     result: Expr = None
     display_name: str | None = None
+    # 属性の文字列のまま。True なら値は表示の文字列なので変換しない(知見425)
+    preserve_format: str | None = None
 
 
 @dataclass

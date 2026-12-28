@@ -22006,3 +22006,30 @@ def test_vb_dt_from_rows_stops_on_duplicate_headers():
         from_rows([(None, None), (1, 2)])
     with pytest.raises(BaseException, match="Read Range duplicate column names"):
         from_rows([(1, "1"), (1, 2)])  # UiPath の列名はどちらも "1"
+
+
+@pytest.mark.parametrize("tag", ["ExcelReadCell", "ReadCell", "ReadColumn", "ReadRow"])
+def test_excel_read_cell_column_row_with_preserve_format_is_todo(tag):
+    """知見425: Read Cell・Read Column・Read Row の PreserveFormat は値を表示の文字列で読む。生成コードはセルの値を読むだけ。"""
+    from lxml import etree
+
+    from truestep.uipath.dsl.xaml_tree import parse_activity
+
+    ui = "http://schemas.uipath.com/workflow/activities"
+    elem = etree.fromstring(
+        f'<ui:{tag} xmlns:ui="{ui}" WorkbookPath="wb.xlsx" SheetName="S" Cell="A1" StartingCell="A1" '
+        f'Result="[r]" PreserveFormat="True" />')
+    node = parse_activity(elem)
+    assert node.preserve_format == "True"
+    if tag == "ExcelReadCell":
+        node.result = VbExpr(text="r")
+        wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[node])])
+    else:
+        wf = _wrap([node])
+    wf.root.variables += [VariableDecl(name="r", type_arguments="x:Object")]
+    code = generate_python(wf)
+    assert "with PreserveFormat ('True') — refusing to guess" in code
+    node.preserve_format = "False"
+    code = generate_python(wf)
+    assert "PreserveFormat" not in code
+    assert "# TODO" not in code

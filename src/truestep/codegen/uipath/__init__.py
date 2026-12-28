@@ -11904,6 +11904,8 @@ def _generate_excel_read_cell_in_scope(
         return [f"{prefix}# TODO: Excel Read Cell with no Cell captured"]
     if node.result is None:
         return [f"{prefix}# TODO: Excel Read Cell with no output Result captured"]
+    if node.preserve_format not in (None, "False"):  # 知見425: 表示の文字列で読む
+        return [f"{prefix}# TODO: Excel Read Cell with PreserveFormat ({node.preserve_format!r}) — refusing to guess"]
     todo: list[str] = []
     cell = _render_value_or_todo(node.cell, prefix, todo)
     target = _render_target_or_todo(node.result, prefix, todo)
@@ -12464,6 +12466,8 @@ def _generate_read_cell_body(node: ReadCellNode, indent: int) -> list[str]:
         return [f"{prefix}# TODO: Read Cell with no SheetName captured"]
     if node.result is None:
         return [f"{prefix}# TODO: Read Cell with no output Result captured"]
+    if node.preserve_format not in (None, "False"):  # 知見425: 表示の文字列で読む
+        return [f"{prefix}# TODO: Read Cell with PreserveFormat ({node.preserve_format!r}) — refusing to guess"]
     todo: list[str] = []
     workbook_path = _render_value_or_todo(node.workbook_path, prefix, todo)
     sheet_name = _render_value_or_todo(node.sheet_name, prefix, todo)
@@ -12538,6 +12542,8 @@ def _generate_read_column_or_row_body(
         return [f"{prefix}# TODO: {label} with no SheetName captured"]
     if node.result is None:
         return [f"{prefix}# TODO: {label} with no output Result captured"]
+    if node.preserve_format not in (None, "False"):  # 知見425: 表示の文字列で読む
+        return [f"{prefix}# TODO: {label} with PreserveFormat ({node.preserve_format!r}) — refusing to guess"]
     todo: list[str] = []
     workbook_path = _render_value_or_todo(node.workbook_path, prefix, todo)
     sheet_name = _render_value_or_todo(node.sheet_name, prefix, todo)
