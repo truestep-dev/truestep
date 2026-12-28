@@ -8181,6 +8181,7 @@
         "properties": {
           "addHeaders": {},
           "dataTable": {},
+          "preserveFormat": {},
           "range": {},
           "sheetName": {},
           "workbookPath": {}

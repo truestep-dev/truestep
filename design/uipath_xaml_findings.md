@@ -17934,3 +17934,23 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   DuplicateNameException、生成コードの Read Range は dict で黙ってまとめる。前から）。
 - 気付き（前から、この PR では直していない）：Read Range の生成コードは PreserveFormat・UseFilter を見ずに値で読む
   （パーサーはこの PR から読む。コーパスに True が 15 箇所）。
+
+## 知見424: Excel Read Range の PreserveFormat・UseFilter と見出しの重複（2026-12-28）
+
+- 知見423 の気付きの対応。Classic の `ui:ExcelReadRange` の PreserveFormat・UseFilter と、Workbook の `ui:ReadRange` の
+  PreserveFormat が None・"False" 以外（"True"・式）なら TODO にする。生成コードは openpyxl でセルの値を全行読むだけで、
+  PreserveFormat（表示の文字列で読む）・UseFilter（シートのフィルターを見る。公式資料
+  https://docs.uipath.com/activities/other/latest/productivity/read-range ）を再現していなかった。コーパスでは
+  OrchestratorManager の ExcelReadRange の UseFilter="True" が 15 箇所、Uipathtutorials の JoinDataTable・MergeDataTable の
+  ReadRange の PreserveFormat="True" が 4 箇所。どの単位も別の TODO があり、指標は動かない。
+- AddHeaders の Read Range（Classic・Workbook・Modern の ReadRangeX、1 ファイルの出力と `--layout package` の
+  `_vb_dt_from_rows`）は、見出しの行の値に重複があるか、`str()` にした値に重複がある（数の 1 と文字の "1" など）と実行時に
+  止める（`_unresolved_vb_expr`、BaseException なので外側の Catch に捕まらない）。辞書行は同じ見出しの列を黙って 1 つに
+  まとめる。UiPath.Excel.Activities 2.24.3 は 3 つの経路とも `allowDuplicateHeaderNames: false` で MakeDataTableGeneric に
+  渡し、文字列にした列名の重複で DuplicateNameException（レビューで逆コンパイルを確認。ほかの版は確かめていない）。
+- 空の見出しが 2 つ以上（見出しの行の右に値のある列が続く場合も）も止まる。UiPath では空の列名は DataColumnCollection が
+  Column1・Column2 と名付けるので例外ではないが、辞書行は None の 1 つのキーにまとめるので止める。空の見出しが 1 つなら
+  従来どおり None のキーになる（UiPath は Column1。前からの差）。`str()` は .NET の ToString と違う（1.0 は "1.0"、日時）
+  ので、数の 1.0 と文字の "1" の重複は見逃す（Excel は 1.0 を 1 で保存し openpyxl は int を返すので、Excel 以外が浮動小数で書いたファイルだけ）。None と文字の "None" は誤って止まる（どちらもまれ）。
+- 気付き（未対応）：Read Cell・Read Column・Read Row（Workbook と Classic）にも PreserveFormat があるが、パーサーも生成コードも
+  見ていない（レビューで逆コンパイルを確認）。

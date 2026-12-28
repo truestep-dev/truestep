@@ -5401,7 +5401,8 @@ def test_remove_duplicate_rows_on_a_classic_excel_read_range_table(tmp_path, mon
 
 @pytest.mark.parametrize("rows", [
     [["A", None], ["x", 1], ["x", 2]],  # 空の見出し(UiPath は Column1)
-    [[None, None], [None, "A"], [None, "x"]],  # A1 から始まらない表(UiPath は UsedRange から読む)
+    [[None], ["A"], ["x"]],  # A1 から始まらない表
+    [[None, "A"], [None, "x"]],  # A 列から始まらない表(UiPath は UsedRange から読む)
     [["A"], ["=1+1"], [2]],  # 式(UiPath は計算した値)
     [["A"], ["#N/A"]],  # エラーのセル(UiPath は Int32 のエラーの番号)
     [["A"], ["ARRAY"]],  # 配列数式(openpyxl は ArrayFormula。UiPath は計算した値)
@@ -21953,3 +21954,55 @@ def test_filter_data_table_on_extract_data_table_declines_unconfirmed_forms():
     )
     both = _extract_filter_workflow([_eq_filter("Name", "A")], BuildDataTableNode(data_table=VbExpr(text="dt"), columns=["Name"]))
     assert "written by both BuildDataTable and Read CSV or Extract Data" in generate_python(both)
+
+
+@pytest.mark.parametrize("options", [{"preserve_format": "True"}, {"use_filter": "True"}])
+def test_excel_read_range_with_preserve_format_or_use_filter_is_todo(options):
+    """知見424: PreserveFormat は表示の文字列、UseFilter はシートのフィルターで行を選ぶ。生成コードは値を全行読むだけ。"""
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+        ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"), **options)])])
+    code = generate_python(wf)
+    assert "# TODO: Excel Read Range with " in code
+    assert "iter_rows" not in code
+
+
+def test_read_range_with_preserve_format_is_todo():
+    """知見424: Workbook の Read Range の PreserveFormat も同じ(Uipathtutorials の JoinDataTable・MergeDataTable)。"""
+    node = ReadRangeNode(workbook_path=Literal(value="wb.xlsx"), sheet_name=Literal(value="S"), range=Literal(value=""),
+                         data_table=VbExpr(text="dt"), preserve_format="True")
+    code = generate_python(_wrap([node]))
+    assert "# TODO: Read Range with PreserveFormat ('True')" in code
+    assert "load_workbook" not in code
+
+
+def test_excel_read_range_with_duplicate_headers_stops(tmp_path, monkeypatch):
+    """知見424: 辞書行は同じ見出しの列を黙ってまとめる。UiPath の DataTable は同じ列名を持てないので実行時に止める。"""
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "S"
+    for row in (["A", 1, "1"], [1, 2, 3]):  # UiPath の列名は 1 も "1" も "1"
+        ws.append(row)
+    wb.save("wb.xlsx")
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+        ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"))])])
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException, match="Read Range duplicate column names"):
+        ns["Test"]()
+
+
+def test_vb_dt_from_rows_stops_on_duplicate_headers():
+    """知見424: `--layout package` の部品も同じ。重複の無い見出しは従来どおり。"""
+    import runpy
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    from_rows = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_dt_from_rows"]
+    assert from_rows([("A", "B"), (1, 2)]) == [{"A": 1, "B": 2}]
+    with pytest.raises(BaseException, match="Read Range duplicate column names"):
+        from_rows([(None, None), (1, 2)])
+    with pytest.raises(BaseException, match="Read Range duplicate column names"):
+        from_rows([(1, "1"), (1, 2)])  # UiPath の列名はどちらも "1"

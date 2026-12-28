@@ -4258,6 +4258,7 @@ def _parse_read_range(elem: etree._Element) -> ReadRangeNode:
         add_headers=_attr_or_none(elem, "AddHeaders"),
         data_table=_attr_expr(elem, "DataTable"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
     )
 
 
