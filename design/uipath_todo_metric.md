@@ -903,3 +903,13 @@ Excel_Sum_Data_Table.xaml が done になった。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 312 | 58 | 604 |
 | 変更後 | 974 | 313 | 58 | 603 |
+
+## 知見432 `Int64.Parse(s)`・`Int16.Parse(s)`
+
+`Long.Parse`・`Int64.Parse`・`Short.Parse`・`Int16.Parse`（引数 1 個）を `_net_int_parse(s, bits)` に変換し、
+Convert.ToInt32(String) も同じ規則にした。該当する単位にはほかの TODO が残るので指標は動かない（下の表で確かめる）。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 313 | 58 | 603 |
+| 変更後 | 974 | 313 | 58 | 603 |

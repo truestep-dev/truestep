@@ -1392,16 +1392,21 @@ def test_int32_parse_follows_number_styles_integer():
         return [line.strip() for line in code.splitlines() if line.strip().startswith(("x =", "# TODO"))], code
 
     lines, code = assigned("Integer.Parse(s)")
-    assert lines == ["x = _net_int32_parse(s)"]
+    assert lines == ["x = _net_int_parse(s)"]
     _compiles(code)
-    assert assigned("System.Int32.Parse(s)")[0] == ["x = _net_int32_parse(s)"]
-    # 書式・カルチャを渡す形と Long.Parse は変換しない。
-    for expr in ("Int32.Parse(s, NumberStyles.Any)", "Long.Parse(s)"):
+    assert assigned("System.Int32.Parse(s)")[0] == ["x = _net_int_parse(s)"]
+    assert assigned("Long.Parse(s)")[0] == ["x = _net_int_parse(s, 64)"]
+    assert assigned("System.Int64.Parse(s)")[0] == ["x = _net_int_parse(s, 64)"]
+    assert assigned("Short.Parse(s)")[0] == ["x = _net_int_parse(s, 16)"]
+    assert assigned("Int16.Parse(s)")[0] == ["x = _net_int_parse(s, 16)"]
+    # 書式・カルチャを渡す形と、符号の無い型・Byte は変換しない。
+    for expr in ("Int32.Parse(s, NumberStyles.Any)", "Long.Parse(s, CultureInfo.InvariantCulture)", "UInt32.Parse(s)",
+                 "Byte.Parse(s)"):
         assert assigned(expr)[0][0].startswith("# TODO"), expr
 
     namespace = {}
     exec(code, namespace)  # noqa: S102 - テスト対象は自作のコード
-    parse = namespace["_net_int32_parse"]
+    parse = namespace["_net_int_parse"]
     assert parse(" \t+42\r\n") == 42
     assert parse("-2147483648") == -(2**31)
     assert parse("2147483647") == 2**31 - 1
@@ -1421,6 +1426,16 @@ def test_int32_parse_follows_number_styles_integer():
     with pytest.raises(BaseException) as info:
         parse(5.0)
     assert not isinstance(info.value, Exception)
+    # Int64・Int16 は範囲だけが違う
+    assert parse(" -9223372036854775808 ", 64) == -(2**63)
+    assert parse("9223372036854775807\x00", 64) == 2**63 - 1
+    assert parse("0" * 30 + "32767", 16) == 32767 and parse("-32768", 16) == -(2**15)
+    for big, bits in (("9223372036854775808", 64), ("-9223372036854775809", 64), ("1" * 20, 64), ("32768", 16),
+                      ("-32769", 16), ("2147483648", 32)):
+        with pytest.raises(OverflowError, match=f"Int{bits}"):
+            parse(big, bits)
+    with pytest.raises(ValueError, match="FormatException"):
+        parse("1.0", 64)
 
 
 def test_unix_time_milliseconds_is_epoch_ms():

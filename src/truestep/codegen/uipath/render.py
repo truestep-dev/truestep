@@ -260,8 +260,10 @@ VB_CDBL_HELPER_SOURCE = runtime_block("vb", "_vb_cdbl")
 # (文字列は Int32.Parse / Boolean.Parse で、小数文字列や "1" は例外。True は 1)。
 NET_TO_INT32_HELPER_NAME = "_net_to_int32"
 NET_TO_INT32_HELPER_SOURCE = runtime_block("vb", "_net_to_int32")
-NET_INT32_PARSE_HELPER_NAME = "_net_int32_parse"
-NET_INT32_PARSE_HELPER_SOURCE = runtime_block("vb", "_net_int32_parse")
+NET_INT_PARSE_HELPER_NAME = "_net_int_parse"
+NET_INT_PARSE_HELPER_SOURCE = runtime_block("vb", "_net_int_parse")
+_INT_PARSE_BITS = {"int16.parse": 16, "short.parse": 16, "int32.parse": 32, "integer.parse": 32,
+                   "int64.parse": 64, "long.parse": 64}
 NET_TO_BOOLEAN_HELPER_NAME = "_net_to_boolean"
 NET_TO_BOOLEAN_HELPER_SOURCE = runtime_block("vb", "_net_to_boolean")
 
@@ -1426,7 +1428,7 @@ def _render_func_call(node: FuncCall) -> str:
     # `System.IO.File.Exists` / `System.Convert.ToInt32` を短縮形と同じ表で引く。
     for qualifier in ("system.io.", "system."):
         if key.startswith(qualifier) and key[len(qualifier):].split(".")[0] in (
-            "file", "directory", "path", "convert", "timespan", "char", "int32"
+            "file", "directory", "path", "convert", "timespan", "char", "int16", "int32", "int64"
         ):
             key = key[len(qualifier):]
             break
@@ -1447,8 +1449,9 @@ def _render_func_call(node: FuncCall) -> str:
             return repr(chr(code))
     if key == "convert.toint32" and len(args) == 1:
         return f"{NET_TO_INT32_HELPER_NAME}({args[0]})"
-    if key in ("int32.parse", "integer.parse") and len(args) == 1:
-        return f"{NET_INT32_PARSE_HELPER_NAME}({args[0]})"
+    if key in _INT_PARSE_BITS and len(args) == 1:
+        bits = _INT_PARSE_BITS[key]
+        return f"{NET_INT_PARSE_HELPER_NAME}({args[0]})" if bits == 32 else f"{NET_INT_PARSE_HELPER_NAME}({args[0]}, {bits})"
     if key == "convert.toboolean" and len(args) == 1:
         return f"{NET_TO_BOOLEAN_HELPER_NAME}({args[0]})"
     if key == "convert.todouble" and len(args) == 1:
