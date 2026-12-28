@@ -17924,7 +17924,7 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   BuildDataTable の表は前のまま（行を写さない、型も比べない）。
 - Read Range の生成コード（openpyxl）が UiPath と違う値・行を作る形は、重複除去で実行時に止める（レビュー）：列名が None
   （空の見出し。UiPath は Column1 など。A1 から始まらない表も、UiPath は UsedRange から読むが openpyxl は A1 から読むので
-  None の列名になる）、"=" で始まる文字列（load_workbook は data_only でないので式は式の文字列。スコープで保存するので
+  None の列名になる）、"=" で始まる文字列と、str・数・日時でない値（load_workbook は data_only でないので式は式の文字列、配列数式は ArrayFormula。スコープで保存するので
   data_only にはできない。"=" で始まる文字のセルも止まる）、エラーの値の文字列（UiPath は Int32 のエラーの番号）、最後の行が
   空白と空のセルだけ（UiPath は除く）。
 - 同じ名前に BuildDataTable・Read CSV・Extract Structured Data・ほかの形の Read Range（PreserveFormat、If の中など）も書くなら

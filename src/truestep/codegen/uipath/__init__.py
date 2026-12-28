@@ -5942,14 +5942,18 @@ def _generate_remove_duplicate_rows_body(
         ]
     # DataView.ToTable(true) は列ごとに object.Equals で比べる(型も比べる)。Excel の数は .NET ではどれも Double で
     # openpyxl の int と float は == で同じになるが、bool は数と分ける。Read Range の生成コードが UiPath と違う値・行を
-    # 作る形(空の見出しや A1 から始まらない表の None の列名、式の文字列、エラーの値、.NET が除く末尾の空白の行)は止める
+    # 作る形(空の見出しや A1 から始まらない表の None の列名、式、エラーの値、.NET が除く末尾の空白の行)は止める
     stop = f"{inner2}{INDENT}{_UNRESOLVED_EXPR_HELPER_NAME}('RemoveDuplicateRows on an Excel table: {{}}'.format("
     return [
         f"{prefix}_rdr_seen = set()",
         f"{prefix}_rdr_result = []",
         f"{prefix}for _rdr_row in {data_table}:",
         f"{inner}for _rdr_k, _rdr_v in _rdr_row.items():",
-        f"{inner2}if _rdr_k is None or (isinstance(_rdr_v, str) and (_rdr_v.startswith('=') or _rdr_v in {_EXCEL_ERROR_VALUES!r})):",
+        # openpyxl の配列数式(ArrayFormula)などは str・数・日時でないオブジェクト
+        (
+            f"{inner2}if _rdr_k is None or type(_rdr_v).__module__ not in ('builtins', 'datetime') "
+            f"or (isinstance(_rdr_v, str) and (_rdr_v.startswith('=') or _rdr_v in {_EXCEL_ERROR_VALUES!r})):"
+        ),
         f"{stop}'an empty header' if _rdr_k is None else repr(_rdr_v)))",
         f"{inner}_rdr_key = tuple((type(_rdr_v) is bool, _rdr_v) for _rdr_v in _rdr_row.values())",
         f"{inner}if _rdr_key not in _rdr_seen:",

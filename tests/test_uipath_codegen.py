@@ -5404,6 +5404,7 @@ def test_remove_duplicate_rows_on_a_classic_excel_read_range_table(tmp_path, mon
     [[None, None], [None, "A"], [None, "x"]],  # A1 から始まらない表(UiPath は UsedRange から読む)
     [["A"], ["=1+1"], [2]],  # 式(UiPath は計算した値)
     [["A"], ["#N/A"]],  # エラーのセル(UiPath は Int32 のエラーの番号)
+    [["A"], ["ARRAY"]],  # 配列数式(openpyxl は ArrayFormula。UiPath は計算した値)
     [["A", "B"], ["x", 1], ["  ", None]],  # 末尾の空白の行(UiPath の Read Range は除く)
 ])
 def test_remove_duplicate_rows_on_an_excel_table_stops_where_read_range_differs(tmp_path, monkeypatch, rows):
@@ -5416,6 +5417,10 @@ def test_remove_duplicate_rows_on_an_excel_table_stops_where_read_range_differs(
     ws.title = "S"
     for row in rows:
         ws.append(row)
+    if rows[1] == ["ARRAY"]:
+        from openpyxl.worksheet.formula import ArrayFormula
+
+        ws["A2"] = ArrayFormula("A2", "=SUM(1,1)")
     wb.save("wb.xlsx")
     namespace: dict[str, object] = {"__name__": "generated"}
     exec(generate_python(_excel_read_then_dedupe()), namespace)  # noqa: S102 - テスト対象は自作のコード
@@ -5450,6 +5455,7 @@ def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo()
         RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t")),
     ])])
     assert "# TODO: RemoveDuplicateRows" in generate_python(wf)
+
 
 def test_remove_duplicate_rows_with_missing_properties_is_todo():
     wf = _wrap([RemoveDuplicateRowsNode(data_table=None, output_data_table=VbExpr(text="dt2"))])
