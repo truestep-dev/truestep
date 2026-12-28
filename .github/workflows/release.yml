@@ -151,7 +151,8 @@ jobs:
       - name: Smoke test installed wheels on Windows
         run: |
           uv venv smoke
-          uv pip install dist/*.whl --python smoke
+          # --no-build：Windows の wheel が無い依存をランナーのコンパイラーで作って黙って通さない
+          uv pip install --no-build dist/*.whl --python smoke
           smoke/Scripts/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('smoke').resolve()), truestep.__file__"
           smoke/Scripts/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
           smoke/Scripts/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
@@ -161,13 +162,20 @@ jobs:
           import pkgutil
 
           import truestep_actions
+          import truestep_pywinauto
 
-          # Linux の smoke では外している win32 の UI の部品も含めて、すべて import する
-          for module in pkgutil.iter_modules(truestep_actions.__path__):
-              importlib.import_module(f"truestep_actions.{module.name}")
+          # Linux の smoke では外している win32 の UI の部品も含めて、すべて import する（__main__ は実行されるので除く）
+          for package in (truestep_actions, truestep_pywinauto):
+              for module in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
+                  if not module.name.endswith(".__main__"):
+                      importlib.import_module(module.name)
+          # --catalog は MCP の部品を読む前に終わるので、サーバーが使うものはここで読む
+          import anyio
+          import mcp_types
           import pywinauto
           import win32api
-          from truestep_pywinauto.ui_server import uia_backend
+          from mcp.server.lowlevel.server import Server
+          from mcp.server.stdio import stdio_server
           PY
 
   publish:
