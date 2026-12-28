@@ -17756,7 +17756,12 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
 - codegen：`(From m In Regex.Matches(入力, "リテラル") Select m.Value)` を遅延の列
   `(_m.group(0) for _m in re.finditer(…))` にし、`.ToList()`・`.ToArray()` で list にする（既存の LINQ の扱い、遅延のまま
   使うと TODO）。それ以外（Regex.Matches 以外の元、3 引数の RegexOptions、Select が `.Value` 以外、パターンが変数）は TODO。
-- パターンの方言：知見144（Regex.Replace）と同じく基本の構文だけを想定する。`(?`（名前付きグループなど）・`\p`・`\P`・`\k`・
-  `\Z`・`\z`・`\G`・文字クラスの差（`-[`）を含むか、Python で compile できないパターンは TODO。
-- shortcut：空に一致しうるパターンでの .NET と Python の一致の並びの差は確かめていない（実例のパターンは空に一致しない）。
-  実機では試していない。
+- パターンの方言：.NET と Python の re で意味が同じ字句だけを通す（`_is_plain_regex` の許可リスト）。文字・`\d`・`\D`・`.`・
+  記号のエスケープ・`[…]`（中に `[` を含まない）・`(…)`（`(?` は不可）・`|`・`^`・`$`・量指定子 `*`・`+`・`?`・`{n}`・`{n,}`・
+  `{n,m}`（後ろの `?` の最短一致も）。`\d` はどちらも Unicode の Nd。ほかは TODO：`\w`・`\s`・`\b`（Unicode の範囲が違う。
+  レビューで `\w+` と `"e\u0301"`、`\s` と `"\x1c"` が違った）、`{,n}`（.NET は文字どおり、Python は `{0,n}`）、`a++`
+  （.NET はエラー、Python 3.11 以上は所有量指定子）、`\_`（.NET はエラー）、`[[:alpha:]]`・`-[`（文字クラスの差）、名前付き
+  グループ・`\p`・`\Z` など。そのうえで Python で compile できないものも TODO。Regex.Replace・IsMatch（知見144・213）は前の
+  まま（同じ方言の差がある）。
+- 空の一致：レビューで pwsh（.NET）と比べ、`x*` と `"axb"`・`a*` と `"baaac"`・`\b` と `"ab cd"`・`$` と `"ab\n"` の一致の並び
+  が Python と同じだった。実機の UiPath では試していない。

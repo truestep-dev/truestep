@@ -2193,8 +2193,26 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
     return (kind, code, lazy) if special else None
 
 
-# .NET だけの正規表現の構文(名前付きグループ・Unicode の分類・\Z と \z・\G・文字クラスの差)。Python の re では意味が変わる
-_NET_ONLY_REGEX = re.compile(r"\(\?|\\[pPkZzG]|-\[")
+# .NET と Python の re で意味が同じと分かっている字句だけ(知見416)。\d はどちらも Unicode の Nd。\w・\s・\b は Unicode の
+# 範囲が違い、{,n} は .NET では文字どおり、a++ は .NET ではエラーで Python 3.11 以上では所有量指定子なので通さない
+_PLAIN_REGEX_TOKEN = re.compile(
+    r"(?P<q>\{\d+(?:,\d*)?\}\??|[*+?]\??)"
+    r"|(?P<open>\()|(?P<alt>\|)|(?P<anchor>[$^])"
+    r"|\\[dD.\\ \-()\[\]{}*+?|^$/]|\[\^?(?:\\[dD.\\\-\[\]^]|[^\\\[\]])+\]|[).]|[^\\\[\]{}()*+?|^$.]"
+)
+
+
+def _is_plain_regex(pattern: str) -> bool:
+    pos, prev = 0, None  # prev: 直前の字句の種類(None は先頭)
+    while pos < len(pattern):
+        token = _PLAIN_REGEX_TOKEN.match(pattern, pos)
+        if token is None:
+            return False
+        kind = token.lastgroup or "atom"
+        if kind == "q" and prev in (None, "q", "open", "alt", "anchor"):  # 量指定子を重ねる・(? の形など
+            return False
+        pos, prev = token.end(), kind
+    return True
 
 
 def _render_regex_matches_query(query: Query) -> str:
@@ -2207,8 +2225,7 @@ def _render_regex_matches_query(query: Query) -> str:
     if name.removeprefix("system.text.regularexpressions.") != "regex.matches" or len(source.args) != 2:
         raise _SpecialFormError("LINQ query over a source other than Regex.Matches(input, pattern)")
     pattern = source.args[1]
-    # shortcut: 空の一致を許すパターンの .NET と Python の差は確かめていない。実例のパターンが空に一致しないのでよい
-    if not isinstance(pattern, StringLiteral) or pattern.char or _NET_ONLY_REGEX.search(pattern.value):
+    if not isinstance(pattern, StringLiteral) or pattern.char or not _is_plain_regex(pattern.value):
         raise _SpecialFormError("Regex.Matches pattern that is not a plain literal regex")
     try:
         re.compile(pattern.value)

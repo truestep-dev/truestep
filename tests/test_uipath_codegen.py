@@ -727,6 +727,12 @@ def test_regex_matches_query_select_value_to_list():
     '(From m In Regex.Matches(s, "a\\Z") Select m.Value).ToList()',
     '(From m In Regex.Matches(s, "[a-z-[aeiou]]") Select m.Value).ToList()',
     '(From m In Regex.Matches(s, "(") Select m.Value).ToList()',  # Python で compile できない
+    '(From m In Regex.Matches(s, "\\d{,3}") Select m.Value).ToList()',  # .NET では {,3} は文字どおり
+    '(From m In Regex.Matches(s, "a++") Select m.Value).ToList()',  # .NET ではエラー、Python 3.11 以上は所有
+    '(From m In Regex.Matches(s, "\\_") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "\\w+") Select m.Value).ToList()',  # \w・\s・\b は Unicode の範囲が違う
+    '(From m In Regex.Matches(s, "[[:alpha:]]") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "^*") Select m.Value).ToList()',
     '(From m In Regex.Matches(s, pattern) Select m.Value).ToList()',
     '(From m In Regex.Matches(s, "a") Select m.Index).ToList()',
     '(From m In Regex.Matches(s, "a") Select n.Value).ToList()',
