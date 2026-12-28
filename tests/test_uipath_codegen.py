@@ -22978,11 +22978,11 @@ def test_vb_math_round_renders_double_and_runs():
     types = {"value": "x:double", "v": "x:double", "n": "x:int32", "d": "x:decimal", "s": "x:single", "o": "x:object"}
     with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
                              single_declared_types=types)):
-        assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(float(value))"
-        assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(float(value), 2)"
-        assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(float(v), 2), g=True)"
+        assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(value)"
+        assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(value, 2)"
+        assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(v, 2), g=True)"
         for text in ("Math.Round(-(n * 3 + v) + 1, n)", "Math.Round(n / 3)", "Math.Round(2.5)"):
-            assert render_expr(VbExpr(text)).startswith("_vb_math_round(float(")
+            assert render_expr(VbExpr(text)).startswith("_vb_math_round(")
         # 生成コードは Decimal・Single を float で持つ(知見366)。整数は VB では Decimal の版になる。型の分からない値も止める
         for text in ("Math.Round(d, 2)", "Math.Round(v + d)", "Math.Round(s)", "Math.Round(o)", "Math.Round(unknown)",
                      "Math.Round(1.5D)", "Math.Round(CDbl(n))", "Math.Round(v Mod 2)", "Math.Round(n)",
@@ -23001,7 +23001,8 @@ def test_vb_math_round_renders_double_and_runs():
     for bad in ((1.5, 16), (1.5, -1)):
         with pytest.raises(ValueError):
             rnd(*bad)
-    for bad in ((True,), (1.5, 2.0), ("1.5",), (None,), (7,)):
+    assert type(rnd(10, 2)) is float and rnd(10, 2) == 10.0  # Double の変数に入った int
+    for bad in ((True,), (1.5, 2.0), ("1.5",), (None,)):
         with pytest.raises(BaseException) as raised:
             rnd(*bad)
         assert not isinstance(raised.value, Exception)  # Catch に捕まらずに止める

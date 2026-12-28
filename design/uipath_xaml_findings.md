@@ -18361,7 +18361,7 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
   Integer・Long は VB では Decimal の版が選ばれ（.NET 10 で `Math.Round(i).GetType()` は Decimal）、その結果を Double と計算すると Python の Decimal では TypeError・桁の違いになるので、これも TODO のまま。
 - そこで丸める値は、宣言型が 1 つだけで Double・Int32・Int64・Int16・Byte の変数・引数と型文字の無い数値リテラルを `+ - * /`・単項の `-`・括弧でつなぎ、VB の型が Double になる式（Double の変数か小数のリテラルを含む、または `/`）だけを変換する。
   Decimal・Single・Object の変数、関数の呼び出し、`Mod` などを含む式と、整数だけの式は TODO のまま。
-- Assign は値を変数の型に変換しないので Double の変数に Python の int が入りうる。生成は `_vb_math_round(float(式), digits)` とする（2^53 未満の int は正確に float になる）。
+- Assign は値を変数の型に変換しないので Double の変数に Python の int が入りうる。helper は int を float にしてから丸める（VB の Long → Double と同じく最近接の偶数に丸める）。None（Double の変数への Nothing）・Boolean などは下の BaseException で止める。
 - digits が Integer でない・値が float でないときは、VB の変換を再現しないので Catch に捕まらない BaseException で止める（Random.Next と同じ）。digits が 0〜15 の外は ValueError（ArgumentOutOfRangeException）。
 - 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
 

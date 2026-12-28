@@ -1542,8 +1542,7 @@ def _render_func_call(node: FuncCall) -> str:
         if _double_or_integer_kind(node.args[0]) != "double":
             # Double の版だけ。生成コードは Decimal を float で持ち(知見366)、整数は VB では Decimal の版になる(知見449)
             raise NotImplementedError("Math.Round of a value not known to be a Double")
-        # Double の変数にも Assign の int が入りうるので float にする(2^53 未満は正確)
-        return f"{VB_ROUND_HELPER_NAME}({', '.join([f'float({args[0]})', *args[1:]])})"
+        return f"{VB_ROUND_HELPER_NAME}({', '.join(args)})"
     if key == "cstr":
         if len(args) != 1:
             raise NotImplementedError("CStr expects exactly 1 argument")

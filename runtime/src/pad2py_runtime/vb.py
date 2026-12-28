@@ -531,10 +531,12 @@ def _vb_math_round(value: Any, digits: Any = 0) -> float:
     class _VbUnconvertedRoundArgument(BaseException):  # 型の違う値の VB の変換は再現しない。Catch に捕まらずに止める
         pass
 
-    # Math.Round(Double)・Math.Round(Double, Int32) の既定の MidpointRounding.ToEven だけ(生成は Double の式を float で渡す)。
+    # Math.Round(Double)・Math.Round(Double, Int32) の既定の MidpointRounding.ToEven だけ(生成は VB の型が Double の式だけを渡す)。
     # digits は VB の Integer。Boolean は数値として扱わない。
     if not isinstance(digits, int) or isinstance(digits, bool):
         raise _VbUnconvertedRoundArgument("Math.Round digits that is not an Integer: " + type(digits).__name__)
+    if type(value) is int:  # Assign は値を変数の型に変換しないので Double の変数にも int が入りうる
+        value = float(value)
     if not isinstance(value, float):
         raise _VbUnconvertedRoundArgument("Math.Round of a value that is not a Double: " + type(value).__name__)
     if not 0 <= digits <= 15:
