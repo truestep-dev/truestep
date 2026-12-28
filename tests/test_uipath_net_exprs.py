@@ -821,3 +821,10 @@ def test_invoke_requires_known_target():
     assert _ev('dt.Rows(0)("k")', confirmed, dt=[{"k": 42}]) == 42
     with pytest.raises(NotImplementedError):
         _render("dt.Rows(0)(1)", confirmed)
+
+
+def test_possible_data_table_name_is_not_read_as_another_type():
+    """DataTable かもしれない名前(確定でない)は、List などの別の型の形にも変換しない(知見394 のレビュー)。"""
+    scope = ScopeInfo(data_table_vars=frozenset({"x"}), sequence_vars=frozenset({"x"}))
+    with pytest.raises(NotImplementedError):
+        _ev('x.Where(Function(a) a <> "").ToList', scope, x=["a"])

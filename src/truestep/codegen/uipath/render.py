@@ -2076,7 +2076,9 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
         if code is None:
             if lower in ("today", "now") and _render_node(head) in ("datetime.date.today()", "datetime.datetime.now()"):
                 kind = "datetime"
-            elif scope is not None and lower in scope.confirmed_data_tables:
+            elif scope is not None and lower in scope.data_table_vars | scope.confirmed_data_tables:
+                if lower not in scope.confirmed_data_tables:
+                    return None  # DataTable かもしれない名前は、別の型の形にも変換しない(知見394 のレビュー)
                 kind = "table"
             elif scope is not None and lower in scope.datetime_vars:
                 kind = "datetime"
