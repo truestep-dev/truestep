@@ -18290,7 +18290,7 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 
 指標は変わらない（974 / 320 / 58 / 596）。done の 4 単位は正しい変換のまま done。
 
-## 知見445 スコープの中の Excel の活動の SheetName の `[式]`
+## 知見445: スコープの中の Excel の活動の SheetName の `[式]`（2026-12-28）
 
 - ExcelApplicationScope の中の ExcelWriteCell・ExcelReadCell・ExcelReadRange・ExcelWriteRange・ExcelAppendRange の `SheetName` はパーサーが生の文字列で持ち、
   codegen は `repr` で描いていた。`SheetName="[in_Config(&quot;Sheet&quot;)]"` が `ExcelWorkbookScope['[in_Config("Sheet")]']` という
