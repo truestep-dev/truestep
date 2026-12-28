@@ -5362,7 +5362,6 @@ def test_remove_duplicate_rows_declines_when_row_representation_is_unknown():
     _compiles(code)
 
 
-
 def _excel_read_then_dedupe(read_options=None, extra=()):
     options = {"sheet_name": "S", "range": Literal(value=""), "add_headers": "True", "data_table": VbExpr(text="Input"),
                **(read_options or {})}
@@ -5400,6 +5399,31 @@ def test_remove_duplicate_rows_on_a_classic_excel_read_range_table(tmp_path, mon
     assert source[0]["A"] == "a"
 
 
+@pytest.mark.parametrize("rows", [
+    [["A", None], ["x", 1], ["x", 2]],  # 空の見出し(UiPath は Column1)
+    [[None, None], [None, "A"], [None, "x"]],  # A1 から始まらない表(UiPath は UsedRange から読む)
+    [["A"], ["=1+1"], [2]],  # 式(UiPath は計算した値)
+    [["A"], ["#N/A"]],  # エラーのセル(UiPath は Int32 のエラーの番号)
+    [["A", "B"], ["x", 1], ["  ", None]],  # 末尾の空白の行(UiPath の Read Range は除く)
+])
+def test_remove_duplicate_rows_on_an_excel_table_stops_where_read_range_differs(tmp_path, monkeypatch, rows):
+    """知見423 のレビュー: Read Range の生成コードが UiPath と違う値・行を作る形は、重複除去で実行時に止める。"""
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "S"
+    for row in rows:
+        ws.append(row)
+    wb.save("wb.xlsx")
+    namespace: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(_excel_read_then_dedupe()), namespace)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException, match="RemoveDuplicateRows on an Excel table") as info:
+        namespace["Test"]()
+    assert not isinstance(info.value, Exception)  # 外側の Catch に捕まらない
+
+
 @pytest.mark.parametrize("read_options", [{"preserve_format": "True"}, {"use_filter": "True"}, {"add_headers": "False"},
                                           {"range": Literal(value="A1:B3")}])
 def test_remove_duplicate_rows_on_other_excel_read_range_forms_is_todo(read_options):
@@ -5413,6 +5437,19 @@ def test_remove_duplicate_rows_on_an_excel_table_also_written_by_build_data_tabl
     code = generate_python(_excel_read_then_dedupe(extra=[BuildDataTableNode(data_table=VbExpr(text="input"),
                                                                              columns=["A"])]))
     assert "# TODO: RemoveDuplicateRows — DataTable is written by both" in code
+
+
+def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo():
+    """知見423 のレビュー: 同じ名前に PreserveFormat の Read Range も書く・If の中の Read Range(scope_var で読まない)。"""
+    other = ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True",
+                               data_table=VbExpr(text="input"), preserve_format="True")
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_excel_read_then_dedupe(extra=[other]))
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+        IfNode(condition=VbExpr(text="True"), then_body=[
+            ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True", data_table=VbExpr(text="t"))]),
+        RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t")),
+    ])])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(wf)
 
 def test_remove_duplicate_rows_with_missing_properties_is_todo():
     wf = _wrap([RemoveDuplicateRowsNode(data_table=None, output_data_table=VbExpr(text="dt2"))])
