@@ -17264,3 +17264,16 @@ TODO・Unsupported の文言に出る式は置き換えた後の文字列で、�
 
 全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱う（レビューの指摘）が、仕様書で確かめて
 いないので置き換えていない。構文解析に失敗して TODO になる。コーパスにも見当たらない。
+
+## 知見397: Check App State の Exists 出力（2026-12-28）
+
+[UiPath 公式 Check App State](https://docs.uipath.com/activities/other/latest/ui-automation/n-check-state)
+では、Properties の出力は Result と表記され、要素が存在するかを Boolean 変数に保存できる。
+Seconds は分岐の実行前に要素の出現または消失を待つ秒数で、既定値は 5 秒。
+このページでは XAML 属性名と Result の対応や、消失待ち成功時の出力値は確認できなかった。
+
+UiBank Main Page.xaml には両分岐を無効にして `Exists="[ButtonAvailable]"` を受ける例がある。
+出現待ちの `Exists="[変数名]"` は、待機成功時に True、タイムアウト時に False を分岐の前に代入する。
+分岐本体の例外はそのまま伝播させる。WaitDisappear の出力と単純な変数以外への出力は TODO に残す。
+uipath2flow は exists を出力名として認識するが、分岐を含む活動には専用の変換がない。
+分岐なしの最小例でも timeout_seconds（float）が汎用変換で未対応となる。秘密扱いはせず、活動全体を未対応のままとした。

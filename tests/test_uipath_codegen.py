@@ -18467,7 +18467,7 @@ def test_modern_select_check_and_shortcut_generate_reconstructed_xaml():
         ),
         ('Mode="WaitWindowInactive"', "unsupported Modern options (Mode)", ".wait("),
         ('Timeout="[seconds]"', "unsupported Modern options (Timeout)", ".wait("),
-        ('Exists="[state]"', "unsupported Modern options (Exists)", ".wait("),
+        ('Exists="[state.Value]"', "Exists requires a simple variable", ".wait("),
     ],
 )
 def test_modern_check_state_modes_flags_and_unsupported_options(tmp_path, replacement, present, absent):
@@ -20014,3 +20014,54 @@ def test_csharp_sheet_with_curly_quotes_is_todo(tmp_path, sheet):
     path.write_text(xml, encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
     assert "TODO" in code and "_ws = Book[" not in code
+
+
+@pytest.mark.parametrize("web", [False, True])
+@pytest.mark.parametrize("found", [False, True])
+@pytest.mark.parametrize("disabled", [False, True])
+def test_modern_check_exists_output(tmp_path, web, found, disabled):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from truestep.codegen.uipath import _generate_modern_check_state
+
+    fixture = _MODERN_FIXTURE_DIR / "uix_select_check_shortcut_reconstructed.xaml"
+    flags = ' EnableIfExists="False" EnableIfNotExists="False"' if disabled else ""
+    path = tmp_path / "Main.xaml"
+    path.write_text(fixture.read_text(encoding="utf-8").replace(
+        'Exists="{x:Null}" Mode="WaitDisappear"', 'Exists="[state]"' + flags
+    ), encoding="utf-8")
+    node = parse_workflow_file(path).root.body[1]
+    if web:
+        node.selector = "<html title='Demo' /><webctrl tag='BUTTON' />"
+    code = "\n".join(_generate_modern_check_state(node, 0))
+    assert "# TODO" not in code
+    desktop = MagicMock()
+    wait = desktop.return_value.window.return_value.child_window.return_value.wait
+    if not found:
+        wait.side_effect = TimeoutError
+    seen = []
+    ns = {
+        "Desktop": desktop,
+        "pywinauto": SimpleNamespace(timings=SimpleNamespace(TimeoutError=TimeoutError)),
+        "_web_wait": lambda *args, **kwargs: found,
+        "_vb_cstr": str,
+        "print": lambda message: seen.append((message, ns["state"])),
+    }
+    exec(code, ns)
+    assert ns["state"] is found
+    message = "Wait succeeded" if found else "Wait timed out"
+    assert seen == ([] if disabled else [(message, found)])
+    if not disabled:
+        ns["print"] = MagicMock(side_effect=TimeoutError("branch"))
+        with pytest.raises(TimeoutError, match="branch"):
+            exec(code, ns)
+        assert ns["state"] is found
+
+    node.wait_for_disappearance = True
+    assert "Exists output with WaitDisappear" in "\n".join(_generate_modern_check_state(node, 0))
+    from truestep.uipath.dsl import VbExpr
+
+    node.wait_for_disappearance = False
+    node.exists = VbExpr(text="state.Value")
+    assert "Exists requires a simple variable" in "\n".join(_generate_modern_check_state(node, 0))

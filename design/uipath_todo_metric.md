@@ -559,3 +559,13 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 
 先に main へ入った知見396（done 268）を取り込んだ後に測り直すと units 974、done 272、refused 58、todo 644 で、
 この PR による増加は 4 のまま（上の表は main 269 からの単独の値）。
+
+## 知見397 Check App State の Exists 出力
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測。
+出現待ちの結果を単純な変数に代入できるようになり、4 単位で TODO がなくなった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 272 | 58 | 644 |
+| 変更後 | 974 | 276 | 58 | 640 |

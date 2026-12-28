@@ -3368,6 +3368,7 @@ class ModernCheckStateNode:
     then_body: list[Node] = field(default_factory=list)
     else_body: list[Node] = field(default_factory=list)
     modern_target: ModernTargetInfo = field(default_factory=ModernTargetInfo)
+    exists: Expr = None
     web_check_visibility: bool = True
 
 
