@@ -5362,6 +5362,58 @@ def test_remove_duplicate_rows_declines_when_row_representation_is_unknown():
     _compiles(code)
 
 
+
+def _excel_read_then_dedupe(read_options=None, extra=()):
+    options = {"sheet_name": "S", "range": Literal(value=""), "add_headers": "True", "data_table": VbExpr(text="Input"),
+               **(read_options or {})}
+    read = ExcelReadRangeNode(**options)
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+        read, *extra,
+        RemoveDuplicateRowsNode(data_table=VbExpr(text="input"), output_data_table=VbExpr(text="out")),
+    ])])
+    wf.root.variables += [VariableDecl(name="input", type_arguments="sd:DataTable"),
+                          VariableDecl(name="out", type_arguments="sd:DataTable")]
+    return wf
+
+
+def test_remove_duplicate_rows_on_a_classic_excel_read_range_table(tmp_path, monkeypatch):
+    """知見423: cameronmcnz の DedupeExcel の形。Read Range の表は Object の列で、DataView.ToTable(true) は値を
+    object.Equals で比べる(大文字小文字・型を区別し、DBNull どうしは同じ。数は Excel ではどれも Double)。"""
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "S"
+    for row in (["A", "B"], ["a", 1], ["A", 1], ["a", 1.0], ["a", True], [None, None], [None, None], ["a", "1"],
+                ["a", 1]):
+        ws.append(row)
+    wb.save("wb.xlsx")
+    code = generate_python(_excel_read_then_dedupe())
+    assert "# TODO" not in code
+    namespace: dict[str, object] = {"__name__": "generated"}
+    exec(code + "\n    return out, input", namespace)  # noqa: S102 - テスト対象は自作のコード
+    out, source = namespace["Test"]()
+    assert out == [{"A": "a", "B": 1}, {"A": "A", "B": 1}, {"A": "a", "B": True}, {"A": None, "B": None},
+                   {"A": "a", "B": "1"}]
+    out[0]["A"] = "changed"  # ToTable は新しい表(行も別)
+    assert source[0]["A"] == "a"
+
+
+@pytest.mark.parametrize("read_options", [{"preserve_format": "True"}, {"use_filter": "True"}, {"add_headers": "False"},
+                                          {"range": Literal(value="A1:B3")}])
+def test_remove_duplicate_rows_on_other_excel_read_range_forms_is_todo(read_options):
+    """知見423: PreserveFormat は値が表示の文字列になり、UseFilter・Range・AddHeaders=False は確かめていない。"""
+    code = generate_python(_excel_read_then_dedupe(read_options))
+    assert "# TODO: RemoveDuplicateRows" in code
+    assert "_rdr_row" not in code
+
+
+def test_remove_duplicate_rows_on_an_excel_table_also_written_by_build_data_table_is_todo():
+    code = generate_python(_excel_read_then_dedupe(extra=[BuildDataTableNode(data_table=VbExpr(text="input"),
+                                                                             columns=["A"])]))
+    assert "# TODO: RemoveDuplicateRows — DataTable is written by both" in code
+
 def test_remove_duplicate_rows_with_missing_properties_is_todo():
     wf = _wrap([RemoveDuplicateRowsNode(data_table=None, output_data_table=VbExpr(text="dt2"))])
     code = generate_python(wf)

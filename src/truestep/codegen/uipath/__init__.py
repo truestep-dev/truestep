@@ -558,6 +558,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     exception_vars: set[str] = set()
     extract_data_tables: set[str] = set()
     csv_data_tables: set[str] = set()
+    excel_read_tables: set[str] = set()
     data_table_vars: set[str] = set()
     datetime_vars: set[str] = set()
     sequence_vars: set[str] = set()
@@ -641,6 +642,17 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 and obj.ignore_quotes is None
             ):
                 csv_data_tables.add(obj.data_table.text.lower())
+        elif isinstance(obj, ExcelReadRangeNode):
+            # _generate_excel_read_range_in_scope が dict 行にする形だけ
+            if (
+                isinstance(obj.data_table, VbExpr)
+                and obj.sheet_name
+                and (obj.range is None or (isinstance(obj.range, Literal) and obj.range.value == ""))
+                and obj.add_headers in (None, "True")
+                and obj.preserve_format in (None, "False")  # True なら値は表示の文字列(AreaHelper)
+                and obj.use_filter in (None, "False")
+            ):
+                excel_read_tables.add(obj.data_table.text.strip().lower())
         elif isinstance(obj, BuildDataTableNode):
             if isinstance(obj.data_table, VbExpr):
                 register_name(obj.data_table.text)
@@ -681,6 +693,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
         csv_data_tables=frozenset(csv_data_tables),
+        excel_read_tables=frozenset(excel_read_tables),
         data_table_vars=frozenset(data_table_vars),
         # 同じ名前が別の型でも宣言されていれば DataTable と決めない(`RowCount` は DataGridView などにもある)。
         confirmed_data_tables=frozenset(
@@ -5880,10 +5893,16 @@ def _generate_remove_duplicate_rows_body(
             "refusing to guess"
         ]
     scope = get_active_scope()
-    columns = (
-        scope.data_table_columns.get(node.data_table.text.lower()) if scope else None
-    )
-    if not columns:
+    name = node.data_table.text.strip().lower()
+    columns = scope.data_table_columns.get(name) if scope else None
+    # 知見423: Classic の Excel Read Range の表は Object の列(UiPath.Excel の MakeDataTable)
+    excel_table = scope is not None and name in scope.excel_read_tables
+    if excel_table and (columns or name in scope.csv_data_tables or name in scope.extract_data_tables):
+        return [
+            f"{prefix}# TODO: RemoveDuplicateRows — DataTable is written by both "
+            "Excel Read Range and another activity, refusing to guess"
+        ]
+    if not columns and not excel_table:
         return [
             f"{prefix}# TODO: RemoveDuplicateRows — DataTable's row "
             "representation (dict vs list) could not be confirmed via "
@@ -5896,14 +5915,20 @@ def _generate_remove_duplicate_rows_body(
         return todo
     inner = INDENT * (indent + 1)
     inner2 = INDENT * (indent + 2)
+    # DataView.ToTable(true) は列ごとに object.Equals で比べる(型も比べる)。Excel の数は .NET ではどれも Double で
+    # openpyxl の int と float は == で同じになるが、bool は数と分ける
+    key = (
+        "tuple((type(_rdr_v) is bool, _rdr_v) for _rdr_v in _rdr_row.values())"
+        if excel_table else "tuple(_rdr_row.values())"
+    )
     return [
         f"{prefix}_rdr_seen = set()",
         f"{prefix}_rdr_result = []",
         f"{prefix}for _rdr_row in {data_table}:",
-        f"{inner}_rdr_key = tuple(_rdr_row.values())",
+        f"{inner}_rdr_key = {key}",
         f"{inner}if _rdr_key not in _rdr_seen:",
         f"{inner2}_rdr_seen.add(_rdr_key)",
-        f"{inner2}_rdr_result.append(_rdr_row)",
+        f"{inner2}_rdr_result.append({'dict(_rdr_row)' if excel_table else '_rdr_row'})",
         f"{prefix}{output_data_table} = _rdr_result",
     ]
 

@@ -102,6 +102,8 @@ class ScopeInfo:
     extract_data_tables: frozenset[str] = frozenset()
     # Read CSV の出力先(小文字)。列は分からないが dict 行で値は文字列(知見418)。
     csv_data_tables: frozenset[str] = frozenset()
+    # Classic の Excel Read Range(AddHeaders、Range が空)の出力先(小文字)。dict 行で値は openpyxl の値(知見423)。
+    excel_read_tables: frozenset[str] = frozenset()
     # 宣言型が DataTable の変数・引数(小文字)。確かめた変換の無いメンバーを TODO にする。
     data_table_vars: frozenset[str] = frozenset()
     # そのうち、すべての宣言が DataTable の名前。行数などへ変換するのはこちらだけ(知見392)。

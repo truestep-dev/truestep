@@ -5559,6 +5559,9 @@ class ExcelReadRangeNode:
     add_headers: str | None = None
     data_table: Expr = None
     display_name: str | None = None
+    # 属性の文字列のまま。今は RemoveDuplicateRows が表の値の型を決めるのに使うだけ(知見423)
+    preserve_format: str | None = None
+    use_filter: str | None = None
 
 
 @dataclass

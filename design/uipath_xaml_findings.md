@@ -17903,3 +17903,24 @@ Test1・WorkflowTestCaseTemplate が通る。
 - 評価の順：.NET は Concat の呼び出しで引数を評価し、前の Where・Select のラムダは ToArray で評価する（レビュアーが確かめた）。
   生成コードは前の列を展開してから引数を評価するので、Concat は先頭の変数の直後だけを変換する。後ろの途中で止まる LINQ
   （First・Any・Where など）と、遅延のまま使う形も TODO（Concat を先に全部評価するので）。
+
+## 知見423: Classic の Excel Read Range の表の Remove Duplicate Rows（2026-12-28）
+
+知見214 の RemoveDuplicateRows（BuildDataTable の表だけ）を、Classic の `ui:ExcelReadRange`（AddHeaders が True か無し、Range が
+空か無し、PreserveFormat・UseFilter が無いか False）の出力先の表にも変換する。cameronmcnz の DedupeExcel・Xample01 が通る。
+
+- 根拠（逆コンパイル）：UiPath.System.Activities の RemoveDuplicateRows は `table.AsDataView().ToTable(true)`
+  （/home/cuzic/tmp/claude-1002/s/966337914992/scratchpad/r57/sa5/UiPath.Core.Activities/RemoveDuplicateRows.cs）。
+  UiPath.Excel.Activities 2.24.3 の ExcelReadRange は `MakeDataTable` で列を `typeof(object)` で作り、値は COM の
+  `Range.Value`（AreaHelper.ExtractRangeTo2DArray。PreserveFormat なら `Range.Text` の文字列）、空のセルは DBNull。
+- `DataView.ToTable(true)` の比べ方を手元の .NET 10（pwsh）で確かめた：Object の列で "a" と "A"・"a" と "ａ" は別、
+  Double の 1 と Int32 の 1 は別、True と 1 は別、DBNull どうしは同じ、DBNull と "" は別、最初の行を残す。
+- 生成コード：行の値の組（bool は数と分ける）で重複を除き、残す行は `dict(行)` で写す（ToTable は新しい表）。Excel の
+  数は .NET ではどれも Double で、openpyxl の int と float は == で同じになるので、数どうしは型で分けない。
+  BuildDataTable の表は前のまま（行を写さない、型も比べない）。
+- 同じ名前に BuildDataTable・Read CSV・Extract Structured Data も書くなら TODO。
+- 確かめていないこと：通貨の書式のセル（`Range.Value` は Decimal、ほかの数は Double で .NET では別、生成コードは同じ）、
+  日付と同じ値の数、Excel 2.24.3 より前の版（DedupeExcel・Xample01 は project.json が無く版が分からない）。
+- 気付き（前から、この PR では直していない）：パーサーは ExcelReadRange の PreserveFormat・UseFilter を今まで読まず
+  （コーパスに True が 15 箇所）、Read Range の生成コードは値の型を変えずに読む。openpyxl.load_workbook は data_only でないので
+  式のセルは式の文字列になる。見出しの重複（.NET は DuplicateNameException）を dict は黙ってまとめる。
