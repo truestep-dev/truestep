@@ -18246,3 +18246,17 @@ truestep.uipath.expr に置き、dsl/types.py はそれを読み込む。
 あわせて、codegen の文字列補間で、リテラルの部分の `""` が 1 文字に戻っていなかった（`$"u""v"` が `u""v`、VB は `u"v`。
 flow は正しかった）のを直した。
 全角の `Ｃ`・`ｃ` の文字リテラルの接尾辞や全角の演算子（`＆`）は Roslyn では正しい式だが、今の文法は読まないので TODO になる。
+
+## 知見443: 組み込みの型への CType（2026-12-28）
+
+知見439 の残り。CType は知見255 から恒等として描いていたが、VB の `CType(x, Integer)` は値を変換する（`CType("5", Integer) + 1` は 6）。
+Microsoft Learn「Type Conversion Functions」（https://learn.microsoft.com/dotnet/visual-basic/language-reference/functions/type-conversion-functions）と
+「CType Function」のとおり、組み込みの型への CType は CInt・CStr などの変換関数と同じ変換になる。手元の .NET 10 の VB で
+`CType(2.5, Integer)` が 2、`CType(3.5, Integer)` が 4、`CType("1,000", Double)` が 1000、`CType(o, Integer) = CInt(o)`（o は "5"）が True、
+`CType(Nothing, String)` と `CStr(Nothing)` がどちらも Nothing になることを確かめた。
+- 第 2 引数が String・Integer・Int32・Double・Boolean（`System.` 付きも）のときは、CStr・CInt・CDbl・CBool と同じ描画にした
+  （Char の引数を TODO にする前の判定もそのまま通る）。
+- 値を変換するが今は描けない型（Single・Long・Short・Byte・Decimal・Char・Date・DateTime・TimeSpan・Guid・符号なしの整数など）は TODO にした。
+- それ以外（Process・JArray・JObject・MailMessage・Object など参照型や Object）は、値を変えないので恒等のまま。
+コーパスの CType の第 2 引数は JArray 7・String 5・Single 4・TimeSpan 3・JObject 3・Integer 1・DateTime 1 など。
+TODO に変わった式を含む単位はもともと done ではなかったので、指標は変わらない（974 / 320 / 58 / 596）。

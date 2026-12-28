@@ -1437,6 +1437,15 @@ def _is_stopwatch_start_new(name: str) -> bool:
             and not _is_declared("Stopwatch") and not _is_declared(name.partition(".")[0]))
 
 
+# CType の変換先のうち、同じ変換の関数を描けるもの(知見443)。
+_CTYPE_AS_FUNCTION = {"string": "CStr", "integer": "CInt", "int32": "CInt", "double": "CDbl", "boolean": "CBool"}
+# 値を変換するが、上の関数で描けない型(知見443)。参照型への CType は値を変えないので恒等のまま(知見255)。
+_CTYPE_VALUE_TYPES = {
+    "byte", "sbyte", "short", "int16", "ushort", "uint16", "uinteger", "uint32", "long", "int64", "ulong", "uint64",
+    "single", "decimal", "char", "date", "datetime", "timespan", "datetimeoffset", "guid",
+}
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
     if not node.args and _is_stopwatch_start_new(key):
@@ -1555,6 +1564,12 @@ def _render_func_call(node: FuncCall) -> str:
             raise NotImplementedError("CType expects exactly 2 arguments")
         if isinstance(node.args[1], GenericTypeName):  # CType(s, Nullable(Of Integer)) は値を変換する(知見439 のレビュー)
             raise NotImplementedError("CType to a generic type")
+        # 知見443: 組み込みの型への CType は CStr・CInt などと同じ変換(Microsoft Learn「Type Conversion Functions」)。
+        target = node.args[1].name.lower().removeprefix("system.") if isinstance(node.args[1], Ident) else ""
+        if target in _CTYPE_AS_FUNCTION:
+            return _render_func_call(FuncCall(name=_CTYPE_AS_FUNCTION[target], args=[node.args[0]]))
+        if target in _CTYPE_VALUE_TYPES:
+            raise NotImplementedError(f"CType to {node.args[1].name}")
         return args[0]
     if key == "isnothing":
         if len(args) != 1:
