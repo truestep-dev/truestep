@@ -4069,10 +4069,8 @@ class BuildDataTableNode:
     丸ごと埋め込まれた文字列属性——`marcelocruzrpa/uipath-ai-skills`の
     ground-truthで実例を確認した。本パーサーは列名のみを抜き出す
     (`xs:element`の`name`属性、`TableName`要素直下の最初の階層のみ)。
-    列の型は column_types に読むが、行の値の変換には使わない(Pythonの`list[dict]`表現では実行時の値の型が
-    そのまま使われるため、静的な型情報は不要——`SelectItem.Items`
-    (知見112)と同じ「design-timeスナップショットは実行時に不要」という
-    判断)。"""
+    列の型は column_types に読み、Filter Data Table の GTE の判定だけに使う(知見420)。行の値は列の型に
+    変換しない(Pythonの`list[dict]`表現では実行時の値の型がそのまま使われる)。"""
 
     data_table: Expr = None
     columns: list[str] = field(default_factory=list)
