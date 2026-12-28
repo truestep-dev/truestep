@@ -487,6 +487,36 @@ _out_return: ContextVar[str | None] = ContextVar("_out_return", default=None)
 _flow_split: ContextVar[tuple[str, list[list[str]]] | None] = ContextVar("_flow_split", default=None)
 
 
+def _excel_scope_reads(scope: ExcelApplicationScopeNode) -> list[ExcelReadRangeNode]:
+    """スコープのブックで読む ExcelReadRange(生成と同じく、入れ子の Excel のスコープ・カードの中は直下の子でなければ数えない、知見446)。"""
+    children = _unwrap_scope_body(scope.body)[1]
+    found = [c for c in children if isinstance(c, ExcelReadRangeNode)]
+    if scope.scope_var != "ExcelWorkbookScope":
+        return found
+    visited: set[int] = set()
+
+    def walk(obj) -> None:
+        if isinstance(obj, (ExcelApplicationScopeNode, ExcelApplicationCardNode)) or id(obj) in visited:
+            return
+        if isinstance(obj, ExcelReadRangeNode):
+            found.append(obj)
+        elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+            visited.add(id(obj))
+            for f in dataclasses.fields(obj):
+                walk(getattr(obj, f.name))
+        elif isinstance(obj, (list, tuple)):
+            for item in obj:
+                walk(item)
+        elif isinstance(obj, dict):
+            for item in obj.values():
+                walk(item)
+
+    for child in children:
+        if not isinstance(child, ExcelReadRangeNode):
+            walk(child)
+    return found
+
+
 def _walk_scope_sources(obj, visited: set[int], on_node) -> None:
     """`workflow`木全体を再帰的に歩き、`VariableDecl`/`ForEachNode`/
     `BuildDataTableNode`のインスタンスに遭遇するたびに`on_node`を呼ぶ
@@ -657,7 +687,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 csv_data_tables.add(obj.data_table.text.lower())
         elif isinstance(obj, ExcelApplicationScopeNode):
             # 直下でない子もスコープのブックで読む(知見446)
-            _walk_scope_sources(obj.body, set(), lambda c: isinstance(c, ExcelReadRangeNode) and direct_excel_reads.add(id(c)))
+            direct_excel_reads.update(id(c) for c in _excel_scope_reads(obj))
         elif isinstance(obj, ExcelReadRangeNode):
             if isinstance(obj.data_table, VbExpr):
                 # _generate_excel_read_range_in_scope が dict 行にする形だけ。ほかの Read Range も同じ名前に書くなら除く
@@ -1607,6 +1637,55 @@ def _render_target_or_todo(expr, prefix: str, todo_lines: list[str]) -> str:
     return target
 
 
+def _generate_modern_excel_scope(
+    node: ExcelProcessScopeXNode | ExcelApplicationCardNode, indent: int,
+    invoke_resolver: dict[str, str] | None, out_arg_resolver: dict[str, dict[str, str]] | None,
+) -> list[str]:
+    prefix = INDENT * indent
+    issue = modern_excel_issue([node])
+    todo = []
+    card = isinstance(node, ExcelApplicationCardNode)
+    label = "ExcelApplicationCard" if card else "ExcelProcessScopeX"
+    if issue:
+        todo.append(f"{prefix}# TODO: {issue} — {label} unsupported")
+    elif isinstance(node, ExcelApplicationCardNode):
+        path = _render_value_or_todo(node.workbook_path, prefix, todo)
+    if todo:
+        body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
+        lines = [*todo, f"{prefix}if False:  # unsupported {label}",
+                 *_ensure_nonempty_suite(body, indent + 1)]
+        return _with_scope_child_display_name(node, lines, prefix)
+    if isinstance(node, ExcelProcessScopeXNode):
+        return [
+            f"{prefix}# NOTE: ExcelProcessScopeX process settings do not apply to openpyxl",
+            *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
+        ]
+    file = f"_path_{node.scope_var}"
+    inner = prefix + INDENT
+    lines = []
+    if node.resize_window:
+        lines.append(f"{prefix}# NOTE: ResizeWindow ignored because openpyxl has no Excel window")
+    lines.append(f"{prefix}{file} = {path}")
+    if not isinstance(node.workbook_path, Literal):
+        lines.extend([
+            f"{prefix}if not str({file}).lower().endswith(('.xlsx', '.xlsm')):",
+            f"{inner}_unresolved_vb_expr('Use Excel File requires .xlsx or .xlsm')",
+        ])
+    if node.create_new_file:
+        # A new workbook's first sheet name depends on Excel's locale.
+        lines.extend([
+            f"{prefix}try:",
+            f"{inner}{node.scope_var} = openpyxl.load_workbook({file})",
+            f"{prefix}except FileNotFoundError:",
+            f"{inner}_unresolved_vb_expr('Use Excel File requires an existing workbook')",
+        ])
+    else:
+        # CreateNewFile=False: UiPath raises a catchable error for a missing file, like FileNotFoundError here.
+        lines.append(f"{prefix}{node.scope_var} = openpyxl.load_workbook({file})")
+    lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+    return _with_scope_child_display_name(node, lines, prefix)
+
+
 def _generate_node(
     node: Node, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -1622,9 +1701,10 @@ def _generate_node(
         finally:
             _classic_web_selector.reset(token)
     excel_scopes = _excel_scope_vars.get()
-    if excel_scopes and type(node) in _EXCEL_IN_SCOPE_GENERATORS:
-        if len(excel_scopes) > 1:  # どのスコープの DataContext が先に見つかるかは確かめていない
-            return [f"{prefix}# TODO: Excel activity nested in more than one ExcelApplicationScope — refusing to guess"]
+    if excel_scopes not in ((), ("",)) and type(node) in _EXCEL_IN_SCOPE_GENERATORS:
+        if len(excel_scopes) > 1:  # どのスコープ・カードのブックが先に見つかるかは確かめていない
+            return [f"{prefix}# TODO: Excel activity nested in more than one Excel scope/card — refusing to guess",
+                    *(line.replace("# TODO: ", "# ", 1) for line in _generate_unresolved_activity(node, indent))]
         lines = _EXCEL_IN_SCOPE_GENERATORS[type(node)](node, indent, excel_scopes[0])
         return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, FlowchartNode):
@@ -1963,49 +2043,15 @@ def _generate_node(
         return _generate_start_process(node, indent)
     if isinstance(node, OpenBrowserNode):
         return _generate_open_browser(node, indent, invoke_resolver, out_arg_resolver)
-    if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode)):
-        issue = modern_excel_issue([node])
-        todo = []
-        card = isinstance(node, ExcelApplicationCardNode)
-        label = "ExcelApplicationCard" if card else "ExcelProcessScopeX"
-        if issue:
-            todo.append(f"{prefix}# TODO: {issue} — {label} unsupported")
-        elif isinstance(node, ExcelApplicationCardNode):
-            path = _render_value_or_todo(node.workbook_path, prefix, todo)
-        if todo:
-            body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
-            lines = [*todo, f"{prefix}if False:  # unsupported {label}",
-                     *_ensure_nonempty_suite(body, indent + 1)]
-            return _with_scope_child_display_name(node, lines, prefix)
-        if isinstance(node, ExcelProcessScopeXNode):
-            return [
-                f"{prefix}# NOTE: ExcelProcessScopeX process settings do not apply to openpyxl",
-                *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
-            ]
-        file = f"_path_{node.scope_var}"
-        inner = prefix + INDENT
-        lines = []
-        if node.resize_window:
-            lines.append(f"{prefix}# NOTE: ResizeWindow ignored because openpyxl has no Excel window")
-        lines.append(f"{prefix}{file} = {path}")
-        if not isinstance(node.workbook_path, Literal):
-            lines.extend([
-                f"{prefix}if not str({file}).lower().endswith(('.xlsx', '.xlsm')):",
-                f"{inner}_unresolved_vb_expr('Use Excel File requires .xlsx or .xlsm')",
-            ])
-        if node.create_new_file:
-            # A new workbook's first sheet name depends on Excel's locale.
-            lines.extend([
-                f"{prefix}try:",
-                f"{inner}{node.scope_var} = openpyxl.load_workbook({file})",
-                f"{prefix}except FileNotFoundError:",
-                f"{inner}_unresolved_vb_expr('Use Excel File requires an existing workbook')",
-            ])
-        else:
-            # CreateNewFile=False: UiPath raises a catchable error for a missing file, like FileNotFoundError here.
-            lines.append(f"{prefix}{node.scope_var} = openpyxl.load_workbook({file})")
-        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
-        return _with_scope_child_display_name(node, lines, prefix)
+    if isinstance(node, ExcelProcessScopeXNode):
+        return _generate_modern_excel_scope(node, indent, invoke_resolver, out_arg_resolver)
+    if isinstance(node, ExcelApplicationCardNode):
+        # カードのブックも DataContext に入る。旧来のスコープと重なる所の旧来の活動は TODO にする印(知見446)
+        token = _excel_scope_vars.set((*_excel_scope_vars.get(), ""))
+        try:
+            return _generate_modern_excel_scope(node, indent, invoke_resolver, out_arg_resolver)
+        finally:
+            _excel_scope_vars.reset(token)
     if isinstance(node, ReadRangeXNode):
         todo = []
         sheet = _render_value_or_todo(node.sheet_name, prefix, todo)
@@ -11379,14 +11425,9 @@ def _generate_excel_application_scope(
     変数名として使う——これまでコメントの中の値でしかなかったものが、
     初めて実際の生成コードの一部になる。
 
-    直接の子が`ExcelWriteCellNode`(知見22でこの構造が実機確認済み唯一の
-    「スコープと連動する」子活動)の場合のみ`scope_var`を使った実際の
-    セル書き込みコードを生成する(`_generate_excel_write_cell_in_scope`)。
-    それ以外の子は`scope_var`と無関係に汎用ディスパッチ(`_generate_node`)
-    へそのまま委ねる——`ExcelWriteCellNode`がIf/Switch/ループ越しにネスト
-    している場合はこの汎用ディスパッチ経由になり`scope_var`の文脈を失う
-    (実機未確認のためその場合は`_generate_unresolved_activity`の
-    `# TODO`へ安全に倒れる、知見84の「でっち上げず正直に倒す」方針を継承)。
+    直接の子の Excel の活動(`_EXCEL_IN_SCOPE_GENERATORS`)は`scope_var`で描く。If・ループなどの中の Excel の活動は、
+    `_excel_scope_vars`で`scope_var`を受け取った`_generate_node`が同じ関数で描く(知見446。UiPath は DataContext から
+    名前`ExcelWorkbookScope`でブックを探すので、ほかの名前・Excel のスコープ/カードが重なる所は TODO)。
     """
     prefix = INDENT * indent
     var = node.scope_var
@@ -11399,7 +11440,8 @@ def _generate_excel_application_scope(
             if generate is not None:
                 lines.extend(_with_scope_child_display_name(child, generate(child, indent, var), prefix))
                 continue
-            token = _excel_scope_vars.set((*_excel_scope_vars.get(), var))
+            # 旧来のスコープのブックは DataContext の名前 ExcelWorkbookScope で探される(知見446)。ほかの名前は印だけ積む
+            token = _excel_scope_vars.set((*_excel_scope_vars.get(), var if var == "ExcelWorkbookScope" else ""))
             try:
                 lines.extend(_generate_node(child, indent, invoke_resolver, out_arg_resolver))
             finally:

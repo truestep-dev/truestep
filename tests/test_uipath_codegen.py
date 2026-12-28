@@ -114,6 +114,7 @@ from truestep.uipath.dsl import (
     DeleteFolderNode,
     ExcelApplicationScopeNode,
     ExcelAppendRangeNode,
+    ExcelApplicationCardNode,
     ExcelGetWorkbookSheetsNode,
     ExcelCopySheetNode,
     ExcelReadCellNode,
@@ -22842,7 +22843,7 @@ def test_excel_activity_nested_in_two_scopes_is_todo():
             ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])],
     )
     code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[inner])]))
-    assert "# TODO: Excel activity nested in more than one ExcelApplicationScope" in code
+    assert "# TODO: Excel activity nested in more than one Excel scope/card" in code
     assert "['A1'] =" not in code
     _compiles(code)
 
@@ -22850,3 +22851,50 @@ def test_excel_activity_nested_in_two_scopes_is_todo():
 def test_excel_activity_outside_scope_is_still_unsupported():
     wf = _wrap([ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])
     assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in generate_python(wf)
+
+
+def _write_cell_in_if():
+    return IfNode(condition=VbExpr(text="True"), then_body=[
+        ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])
+
+
+def test_excel_activity_nested_in_card_inside_scope_is_todo():
+    """知見446 のレビュー: カードのブックも DataContext に入る。どちらが先に見つかるかは確かめていない。"""
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
+                                    body=[_write_cell_in_if()])
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="outer.xlsx", body=[card])]))
+    assert "ExcelWorkbookScope['S']" not in code
+    _compiles(code)
+    scope = ExcelApplicationScopeNode(workbook_path="outer.xlsx", body=[_write_cell_in_if()])
+    code = generate_python(_wrap([ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), auto_save="True", read_only="False",
+                                                           scope_var="Excel", body=[scope])]))
+    assert "# TODO: Excel activity nested in more than one Excel scope/card" in code
+    assert "ExcelWorkbookScope['S']" not in code
+
+
+def test_excel_activity_nested_in_renamed_scope_is_not_converted():
+    """知見446: 旧来のスコープのブックは名前 ExcelWorkbookScope で探される(2.11.4・2.24.3 の逆コンパイル)。"""
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", scope_var="Book",
+                                                            body=[_write_cell_in_if()])]))
+    assert "Book['S']" not in code
+    assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
+
+
+def test_excel_activity_after_scope_is_unsupported_again():
+    code = generate_python(_wrap([
+        ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[_write_cell_in_if()]),
+        _write_cell_in_if(),
+    ]))
+    assert code.count("ExcelWorkbookScope['S']['A1']") == 1
+    assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
+
+
+def test_excel_activity_nested_in_loops_and_try_compiles():
+    body = [
+        ForEachNode(item_var="x", values=VbExpr(text="items"), type_arguments="x:Object", body=[
+            TryCatchNode(try_body=[_write_cell_in_if()], catches=[]),
+        ]),
+    ]
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=body)]))
+    assert "ExcelWorkbookScope['S']['A1'] = _vb_cstr('hi')" in code
+    _compiles(code)
