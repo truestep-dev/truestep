@@ -3599,7 +3599,8 @@ def _parse_verify_expression(elem: etree._Element) -> VerifyExpressionNode:
         continue_on_failure=_attr_or_none(elem, "ContinueOnFailure"),
         result=_attr_expr(elem, "Result") or _in_argument_property_expr(elem, "Result"),
         alternative_verification_title=_attr_expr(elem, "AlternativeVerificationTitle"),
-        output_message_format=_attr_expr(elem, "OutputMessageFormat"),
+        output_message_format=_attr_expr(elem, "OutputMessageFormat")
+        or _in_argument_property_expr(elem, "OutputMessageFormat"),
         keep_screenshots=_attr_expr(elem, "KeepScreenshots"),
         screenshots_path=_attr_expr(elem, "ScreenshotsPath"),
         take_screenshot_in_case_of_failing_assertion=_attr_or_none(
@@ -3624,7 +3625,8 @@ def _parse_verify_expression_with_operator(
         continue_on_failure=_attr_or_none(elem, "ContinueOnFailure"),
         result=_attr_expr(elem, "Result") or _in_argument_property_expr(elem, "Result"),
         alternative_verification_title=_attr_expr(elem, "AlternativeVerificationTitle"),
-        output_message_format=_attr_expr(elem, "OutputMessageFormat"),
+        output_message_format=_attr_expr(elem, "OutputMessageFormat")
+        or _in_argument_property_expr(elem, "OutputMessageFormat"),
         keep_screenshots=_attr_expr(elem, "KeepScreenshots"),
         screenshots_path=_attr_expr(elem, "ScreenshotsPath"),
         take_screenshot_in_case_of_failing_assertion=_attr_or_none(

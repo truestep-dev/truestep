@@ -726,3 +726,14 @@ TestGit221994 の SendSMTPMailMessage・OnSuccess・OnFailure の 3 単位が通
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 287 | 58 | 629 |
 | 変更後 | 974 | 290 | 58 | 626 |
+
+## 知見412 Verify Expression (with Operator) の OutputMessageFormat
+
+UiPath.Testing.Activities `[1.4.6]` の VerifyExpressionWithOperator・VerifyExpression の OutputMessageFormat（`{Operator}`・
+`{Expression}` を含まないリテラル）を TODO から外した（知見412）。UiBankTestSuiteDemo の Loan Result Approved・Denied・
+UiBank Version・Loan Result Rate LoanID の 4 単位が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 290 | 58 | 626 |
+| 変更後 | 974 | 294 | 58 | 622 |

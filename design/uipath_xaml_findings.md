@@ -17619,3 +17619,37 @@ codegen：
 `Exception` でないもの（UiPath の取り消しに当たる）では閉じない（取り消しのときの Cleanup は確かめていない）。
 CloseMode の無いブラウザーのカードは、codegen が IfOpenedByAppBrowser とみなしている（OpenMode=Always なら閉じる）。既定は
 プロジェクトの活動設定（`NextArgumentSetting`）から来るが読んでいない（前からの推測。デスクトップのカードは閉じない）。
+
+## 知見412: Verify Expression with Operator の OutputMessageFormat（UiPath.Testing.Activities 1.4.6、2026-12-28）
+
+1.4.6 の nupkg（`…/flat2/uipath.testing.activities/1.4.6/uipath.testing.activities.1.4.6.nupkg`）の net461 の
+UiPath.Testing.Activities.dll を逆コンパイルして確かめた。
+
+- `VerifyExpressionWithOperator.ExecuteAssertion`：FirstExpression・SecondExpression を評価し、OutputMessageFormat が空でなければ
+  `AssertMessageBuilder.VerifyExpressionWithOperatorMessageFormat` で文言を作る。これは `{LeftExpression}`→左の `ToString()`、
+  `{RightExpression}`→右の `ToString()`、`{Result}`→成否の `bool.ToString()`（"True"/"False"）、`{Operator}`→演算子の
+  地域ごとに訳した文言（リソース）の順に `String.Replace`（序数）する。`ToString()` は置き換えの有無によらず両方に呼ぶ。
+  空なら既定の文言（リソース、地域ごとに訳したもの）。
+- `AssertionActivity.ExecuteAsync`：`ApplyPropertySettings` は式の無い（未設定の）引数だけに活動設定
+  （`VerifyActivitiesOutputFormat`）を入れるので、リテラルが書かれていれば上書きされない。文言を `IsUserLog=false` で成功なら
+  Information、失敗なら Error のログに出し（スクリーンショットの扱いの後）、失敗かつ ContinueOnFailure が False なら
+  `new Exception(文言)` を投げる。Result は投げなかったときだけ入る。Orchestrator への結果の報告もするが再現しない。
+
+codegen：
+- OutputMessageFormat が `{Operator}` を含まないリテラルで、project.json の UiPath.Testing.Activities が `[1.4.6]`（その版だけ）の
+  ときだけ変換する。`1.4.6`（NuGet では「1.4.6 以上」）・ほかの版・版の分からないもの・式・ContinueOnFailure が式のものは TODO。
+  左右を一時変数（`_verify_left`・`_verify_right`）に入れ、文言を同じ順の `str.replace` で作り、成否で `logging.info` か
+  `logging.error` に出す。失敗かつ ContinueOnFailure が "False" ならその文言で `Exception` を投げ、投げなければ Result に入れる。
+  1.4.6 の ContinueOnFailure の既定は True（`InArgument<bool>.op_Implicit(true)`）なので、未設定は投げない。
+- `ToString()` は既存の `.ToString` の訳と同じ `_vb_cstr(x, g=True)`。ただし左右のどちらかが Nothing なら、.NET と同じく
+  （置き換えの有無・ContinueOnFailure によらず）NullReferenceException に当たる `AttributeError` を投げる。配列・List の
+  `ToString()`（.NET は型名）と指数表記になる Double は .NET と違う（shortcut、コーパスの書式の実例は文字列だけ）。
+- `VerifyExpression.ExecuteAssertion` も同じ形で、`{Expression}`→式の元の文（`ITextExpression.ExpressionText`）、`{Result}`→成否
+  の順に置き換える（`{Operator}` は置き換えない）。`{Expression}` は実例が無く、`VbExpr` の文と同じになるか確かめていないので、
+  それを含むものは TODO。`{Result}` だけを置き換える。
+- 空のリテラルは 1.4.6 で既定の文言になるので、今までどおり文言を出さない（ほかの版と、ContinueOnFailure が未設定のものは TODO）。`{x:Null}`・未設定のときは
+  活動設定 `VerifyActivitiesOutputFormat`（`.settings`）が書式になりうるが、読んでいない（既定の文言はもともと再現していない）。
+- パーサは要素形の OutputMessageFormat（`<uta:….OutputMessageFormat><InArgument>`）も読む（読まないと未設定とみなされる）。
+- 版の判定は `_testing_activities_version`（`_package_version_of(root, 包み, exact=True)`。`_mail_activities_version_of` を改名）。
+- 既定の文言のとき（OutputMessageFormat なし）は今までどおりログを出さず、"…failed" で投げ、ContinueOnFailure の未設定は
+  False とみなし、Result を投げる前に入れる（1.4.6 とは既定と順番が違う。版を見ていない前からの経路なので直していない）。

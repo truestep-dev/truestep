@@ -36,6 +36,7 @@ import math
 from truestep.codegen.uipath import (
     _TYPE_KEYS_ESCAPE_HELPER_SOURCE,
     _mail_activities_version,
+    _testing_activities_version,
     generate_project_from_json,
     generate_project_python,
     generate_python,
@@ -10360,6 +10361,171 @@ def test_verify_expression_with_operator_with_unconfirmed_operator_is_todo_not_g
         "# TODO: VerifyExpressionWithOperator with unconfirmed Operator" in code
     )
     _compiles(code)
+
+
+def _verify_with_message_code(message_format, continue_on_failure=None, version=(1, 4, 6)):
+    wf = _wrap(
+        [
+            VerifyExpressionWithOperatorNode(
+                first_expression=VbExpr(text="a"),
+                second_expression=VbExpr(text="b"),
+                operator="Equality",
+                continue_on_failure=continue_on_failure,
+                output_message_format=message_format,
+                result=VbExpr(text="passed"),
+            )
+        ]
+    )
+    token = _testing_activities_version.set(version)
+    try:
+        return generate_python(wf)
+    finally:
+        _testing_activities_version.reset(token)
+
+
+def test_verify_expression_with_operator_output_message_format_logs_and_raises(caplog):
+    """知見412: 1.4.6 は書式の {LeftExpression}・{RightExpression}・{Result} を順に置き換えた文言を、
+    成否で Information か Error に記録し、失敗かつ ContinueOnFailure が False ならその文言で投げる。"""
+    code = _verify_with_message_code(
+        Literal(value="L={LeftExpression} R={RightExpression} ok={Result}"), continue_on_failure="False"
+    )
+    assert "# TODO" not in code
+    namespace: dict[str, object] = {}
+    exec(  # noqa: S102 - テスト対象は自作のコード
+        code.replace("def Test():", "def Test(a, b):\n    passed = None") + "\n    return passed", namespace
+    )
+    with caplog.at_level(logging.INFO):
+        assert namespace["Test"]("x", "x") is True
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [(logging.INFO, "L=x R=x ok=True")]
+    caplog.clear()
+    with caplog.at_level(logging.INFO), pytest.raises(Exception, match="^L=1 R=2 ok=False$"):
+        namespace["Test"](1, 2)
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [(logging.ERROR, "L=1 R=2 ok=False")]
+
+
+@pytest.mark.parametrize("continue_on_failure", ["True", None])
+def test_verify_expression_with_operator_output_message_format_continue_on_failure(caplog, continue_on_failure):
+    """1.4.6 の ContinueOnFailure の既定は True。"""
+    code = _verify_with_message_code(Literal(value="{Result}"), continue_on_failure=continue_on_failure)
+    namespace: dict[str, object] = {}
+    exec(code.replace("def Test():", "def Test(a, b):") + "\n    return passed", namespace)  # noqa: S102 - テスト対象は自作のコード
+    with caplog.at_level(logging.INFO):
+        assert namespace["Test"](1, 2) is False
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [(logging.ERROR, "False")]
+
+
+def test_verify_expression_with_operator_output_message_format_replaces_in_order():
+    """String.Replace を順につなぐので、左の値に含まれる {Result} も置き換わる。"""
+    code = _verify_with_message_code(Literal(value="{LeftExpression}"), continue_on_failure="True")
+    namespace: dict[str, object] = {}
+    exec(code.replace("def Test():", "def Test(a, b):") + "\n    return _verify_message", namespace)  # noqa: S102 - テスト対象は自作のコード
+    assert namespace["Test"]("{Result}", "{Result}") == "True"
+
+
+def test_verify_expression_with_operator_output_message_format_nothing_fails():
+    """1.4.6 は書式があれば左右の ToString() を呼ぶので、Nothing は ContinueOnFailure でも失敗する。"""
+    code = _verify_with_message_code(Literal(value="{Result}"), continue_on_failure="True")
+    namespace: dict[str, object] = {}
+    exec(code.replace("def Test():", "def Test(a, b):"), namespace)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(AttributeError, match="NullReferenceException"):
+        namespace["Test"](None, "x")
+
+
+@pytest.mark.parametrize(
+    ("message_format", "version"),
+    [
+        (Literal(value="{LeftExpression} {Operator} {RightExpression}"), (1, 4, 6)),
+        (Literal(value="{Result}"), None),
+        (Literal(value="{Result}"), (1, 5, 0)),
+        (VbExpr(text='"x" + y'), (1, 4, 6)),
+        (Literal(value=""), None),
+        (Literal(value=""), (1, 4, 6)),
+    ],
+)
+def test_verify_expression_with_operator_output_message_format_unconfirmed_is_todo(message_format, version):
+    code = _verify_with_message_code(message_format, version=version)
+    assert "# TODO: VerifyExpressionWithOperator with OutputMessageFormat" in code
+    _compiles(code)
+
+
+def test_verify_expression_with_operator_output_message_format_continue_on_failure_expression_is_todo():
+    code = _verify_with_message_code(Literal(value="{Result}"), continue_on_failure="[flag]")
+    assert "# TODO: VerifyExpressionWithOperator with OutputMessageFormat" in code
+    _compiles(code)
+
+
+@pytest.mark.parametrize(("version", "todo"), [("[1.4.6]", False), ("1.4.6", True), ("[1.4.5]", True), ("[1.5.0]", True)])
+def test_verify_expression_with_operator_output_message_format_reads_project_version(tmp_path, version, todo):
+    (tmp_path / "project.json").write_text(json.dumps({
+        "main": "Main.xaml", "dependencies": {"UiPath.Testing.Activities": version}}), encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:uta="clr-namespace:UiPath.Testing.Activities;assembly=UiPath.Testing.Activities"><Sequence>'
+        '<uta:VerifyExpressionWithOperator ContinueOnFailure="True" Operator="Equality" '
+        'OutputMessageFormat="found {LeftExpression}" TakeScreenshotInCaseOfFailingAssertion="False" '
+        'TakeScreenshotInCaseOfSucceedingAssertion="False">'
+        '<uta:VerifyExpressionWithOperator.FirstExpression><InArgument x:TypeArguments="x:String">[&quot;a&quot;]'
+        "</InArgument></uta:VerifyExpressionWithOperator.FirstExpression>"
+        '<uta:VerifyExpressionWithOperator.SecondExpression><InArgument x:TypeArguments="x:String">[&quot;a&quot;]'
+        "</InArgument></uta:VerifyExpressionWithOperator.SecondExpression>"
+        "</uta:VerifyExpressionWithOperator></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_project_from_json(tmp_path)
+    assert ("# TODO: VerifyExpressionWithOperator with OutputMessageFormat" in code) == todo
+    assert ("_verify_message" in code) != todo
+
+
+def test_verify_expression_output_message_format_logs_result(caplog):
+    """知見412: VerifyExpression は {Result} を成否に置き換え、{Operator} は置き換えない。"""
+    wf = _wrap([VerifyExpressionNode(
+        expression=VbExpr(text="Not String.IsNullOrEmpty(x)"),
+        output_message_format=Literal(value="{Operator} -> {Result}"),
+        continue_on_failure="False",
+        result=VbExpr(text="passed"),
+    )])
+    token = _testing_activities_version.set((1, 4, 6))
+    try:
+        code = generate_python(wf)
+    finally:
+        _testing_activities_version.reset(token)
+    assert "# TODO" not in code
+    namespace: dict[str, object] = {}
+    exec(  # noqa: S102 - テスト対象は自作のコード
+        code.replace("def Test():", "def Test(x):\n    passed = None") + "\n    return passed", namespace
+    )
+    with caplog.at_level(logging.INFO):
+        assert namespace["Test"]("a") is True
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.INFO, "{Operator} -> True")
+    ]
+    caplog.clear()
+    with caplog.at_level(logging.INFO), pytest.raises(Exception, match="-> False$"):
+        namespace["Test"]("")
+    assert [r.levelno for r in caplog.records] == [logging.ERROR]
+
+
+@pytest.mark.parametrize(("expression", "message_format", "version"), [
+    (VbExpr(text="x"), Literal(value="{Result}"), None),
+    (VbExpr(text="x"), VbExpr(text='"a" + b'), (1, 4, 6)),
+    (VbExpr(text="x"), Literal(value="{Expression}"), (1, 4, 6)),
+])
+def test_verify_expression_output_message_format_unconfirmed_is_todo(expression, message_format, version):
+    wf = _wrap([VerifyExpressionNode(expression=expression, output_message_format=message_format)])
+    token = _testing_activities_version.set(version)
+    try:
+        code = generate_python(wf)
+    finally:
+        _testing_activities_version.reset(token)
+    assert "# TODO: VerifyExpression with OutputMessageFormat set" in code
+    _compiles(code)
+
+
+def test_verify_expression_with_operator_empty_output_message_format_is_default():
+    code = _verify_with_message_code(Literal(value=""), continue_on_failure="True")
+    assert "# TODO" not in code
+    assert "_verify_message" not in code
 
 
 def test_download_file_from_url_default_conflict_resolution_auto_renames_exec():

@@ -7206,14 +7206,22 @@ _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
 # プロジェクトの UiPath.Mail.Activities の版(major, minor, patch)。分からなければ None。
 _mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("_mail_activities_version", default=None)
+# 知見412: プロジェクトの UiPath.Testing.Activities の版。分からなければ None。
+_testing_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
+    "_testing_activities_version", default=None
+)
 
 
-def _mail_activities_version_of(project_dir: Path) -> tuple[int, int, int] | None:
+def _package_version_of(
+    project_dir: Path, package: str = "UiPath.Mail.Activities", *, exact: bool = False
+) -> tuple[int, int, int] | None:
+    """project.json の依存の版。`exact` なら `[x.y.z]`(その版だけ)の形だけを読む。"""
     try:
         deps = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("dependencies", {})
     except (OSError, ValueError, AttributeError):
         return None
-    m = re.match(r"\[?(\d+)\.(\d+)(?:\.(\d+))?", str(deps.get("UiPath.Mail.Activities", "")))
+    pattern = r"\[(\d+)\.(\d+)\.(\d+)\]$" if exact else r"\[?(\d+)\.(\d+)(?:\.(\d+))?"
+    m = re.match(pattern, str(deps.get(package, "")))
     return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
 
 
@@ -9198,9 +9206,15 @@ def _generate_verify_expression_body(node: VerifyExpressionNode, indent: int) ->
     prefix = INDENT * indent
     if node.expression is None:
         return [f"{prefix}# TODO: VerifyExpression with no Expression captured"]
+    message_format = _verify_message_format(node.output_message_format, "{Expression}", node.continue_on_failure)
+    if message_format is None:
+        return [
+            f"{prefix}# TODO: VerifyExpression with OutputMessageFormat set "
+            f"({_describe_expr_for_comment(node.output_message_format)}) — only a literal without {{Expression}} "
+            "in UiPath.Testing.Activities 1.4.6 is confirmed, refusing to guess"
+        ]
     for label, value in (
         ("AlternativeVerificationTitle", node.alternative_verification_title),
-        ("OutputMessageFormat", node.output_message_format),
         ("KeepScreenshots", node.keep_screenshots),
         ("ScreenshotsPath", node.screenshots_path),
     ):
@@ -9235,6 +9249,10 @@ def _generate_verify_expression_body(node: VerifyExpressionNode, indent: int) ->
     if todo:
         return todo
     lines = [f"{prefix}_verify_result = {VB_BOOL_HELPER_NAME}({expression})"]
+    if message_format:
+        # 知見412: {Result} は bool.ToString()
+        message = f'{message_format!r}.replace("{{Result}}", {VB_CSTR_HELPER_NAME}(_verify_result, g=True))'
+        return [*lines, *_verify_log_lines(indent, message, node.continue_on_failure, target)]
     if target is not None:
         lines.append(f"{prefix}{target} = _verify_result")
     if node.continue_on_failure != "True":
@@ -9281,9 +9299,16 @@ def _generate_verify_expression_with_operator_body(
             f"{prefix}# TODO: VerifyExpressionWithOperator with "
             f"unconfirmed Operator {node.operator!r} — refusing to guess"
         ]
+    message_format = _verify_message_format(node.output_message_format, "{Operator}", node.continue_on_failure)
+    if message_format is None:
+        return [
+            f"{prefix}# TODO: VerifyExpressionWithOperator with OutputMessageFormat "
+            f"set ({_describe_expr_for_comment(node.output_message_format)}) — "
+            "only a literal without {Operator} in UiPath.Testing.Activities "
+            "1.4.6 is confirmed, refusing to guess"
+        ]
     for label, value in (
         ("AlternativeVerificationTitle", node.alternative_verification_title),
-        ("OutputMessageFormat", node.output_message_format),
         ("KeepScreenshots", node.keep_screenshots),
         ("ScreenshotsPath", node.screenshots_path),
     ):
@@ -9319,16 +9344,11 @@ def _generate_verify_expression_with_operator_body(
     )
     if todo:
         return todo
-    if node.operator == "Contains":
-        cond = (
-            f"{VB_CSTR_HELPER_NAME}({second}) in {VB_CSTR_HELPER_NAME}({first})"
+    if message_format:
+        return _verify_operator_with_message_lines(
+            node, indent, first, second, target, message_format
         )
-    else:
-        python_op = _VERIFY_OPERATOR_PYTHON_OPS[node.operator]
-        cond = (
-            f"(lambda _t: _t[0] {python_op} _t[1])"
-            f"({VB_CMP_HELPER_NAME}({first}, {second}))"
-        )
+    cond = _verify_operator_condition(node.operator, first, second)
     lines = [f"{prefix}_verify_result = {cond}"]
     if target is not None:
         lines.append(f"{prefix}{target} = _verify_result")
@@ -9339,6 +9359,79 @@ def _generate_verify_expression_with_operator_body(
             '"VerifyExpressionWithOperator failed")'
         )
     return lines
+
+
+def _verify_operator_condition(operator: str, first: str, second: str) -> str:
+    if operator == "Contains":
+        return f"{VB_CSTR_HELPER_NAME}({second}) in {VB_CSTR_HELPER_NAME}({first})"
+    python_op = _VERIFY_OPERATOR_PYTHON_OPS[operator]
+    return f"(lambda _t: _t[0] {python_op} _t[1])({VB_CMP_HELPER_NAME}({first}, {second}))"
+
+
+def _verify_message_format(value: Expr, unsupported: str, continue_on_failure: str | None) -> str | None:
+    """OutputMessageFormat の形。未設定は ""(既定の文言、出さない)、変換できなければ None。空のリテラルは
+    1.4.6 で既定の文言になるので "" が返る。知見412: 1.4.6 の `{Operator}` は地域ごとに訳した文言になり、
+    `{Expression}` は実例が無いので、`unsupported` を含むものは扱わない。ContinueOnFailure の式も扱わない。"""
+    if value is None:
+        return ""
+    if not isinstance(value, Literal) or not isinstance(value.value, str):
+        return None
+    if continue_on_failure not in (None, "True", "False"):
+        return None
+    if _testing_activities_version.get() != (1, 4, 6) or unsupported in value.value:
+        return None
+    if not value.value and continue_on_failure is None:
+        return None  # 既定の文言の経路は未設定を False とみなすが、1.4.6 の既定は True
+    return value.value
+
+
+def _verify_log_lines(indent: int, message: str, continue_on_failure: str | None, target: str | None) -> list[str]:
+    """知見412: 1.4.6 の AssertionActivity。成否で Information か Error のログに出し、失敗かつ
+    ContinueOnFailure が False ならその文言で投げ、投げなければ Result に入れる。"""
+    prefix = INDENT * indent
+    inner = INDENT * (indent + 1)
+    lines = [
+        f"{prefix}_verify_message = {message}",
+        f"{prefix}if _verify_result:",
+        f"{inner}logging.info(_verify_message)",
+        f"{prefix}else:",
+        f"{inner}logging.error(_verify_message)",
+    ]
+    if continue_on_failure == "False":  # 1.4.6 の既定は True
+        lines.append(f"{prefix}if not _verify_result:")
+        lines.append(f"{inner}raise Exception(_verify_message)")
+    if target is not None:
+        lines.append(f"{prefix}{target} = _verify_result")
+    return lines
+
+
+def _verify_operator_with_message_lines(
+    node: VerifyExpressionWithOperatorNode,
+    indent: int,
+    first: str,
+    second: str,
+    target: str | None,
+    message_format: str,
+) -> list[str]:
+    """知見412: 文言は書式の {LeftExpression}・{RightExpression}・{Result} を順に ToString() で置き換えたもの。"""
+    prefix = INDENT * indent
+    cond = _verify_operator_condition(node.operator, "_verify_left", "_verify_right")
+    message = (
+        f"{message_format!r}"
+        f'.replace("{{LeftExpression}}", {VB_CSTR_HELPER_NAME}(_verify_left, g=True))'
+        f'.replace("{{RightExpression}}", {VB_CSTR_HELPER_NAME}(_verify_right, g=True))'
+        f'.replace("{{Result}}", {VB_CSTR_HELPER_NAME}(_verify_result, g=True))'
+    )
+    return [
+        f"{prefix}_verify_left = {first}",
+        f"{prefix}_verify_right = {second}",
+        f"{prefix}_verify_result = {cond}",
+        # 1.4.6 は書式があれば左右の ToString() を必ず呼ぶので、Nothing なら NullReferenceException(ContinueOnFailure でも)
+        f"{prefix}if _verify_left is None or _verify_right is None:",
+        f"{INDENT * (indent + 1)}raise AttributeError("
+        '"Object reference not set to an instance of an object. (NullReferenceException in .NET)")',
+        *_verify_log_lines(indent, message, node.continue_on_failure, target),
+    ]
 
 
 # 知見235: `ui:CreateDirectory`。`Output`(.NET`DirectoryInfo`、
@@ -13449,11 +13542,13 @@ def _render_project(
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
     retry_settings = activity_settings_mention(root, "RetryScope")
-    mail_version = _mail_activities_version_of(root)
+    mail_version = _package_version_of(root)
+    testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
         mail_token = _mail_activities_version.set(mail_version)
+        testing_token = _testing_activities_version.set(testing_version)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13464,6 +13559,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
+            _testing_activities_version.reset(testing_token)
             _mail_activities_version.reset(mail_token)
             _retry_settings.reset(token)
 
