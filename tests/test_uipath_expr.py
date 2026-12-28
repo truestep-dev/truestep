@@ -108,6 +108,15 @@ def test_interpolated_string_with_multiple_nested_quoted_literals_parses():
     assert rendered == text
 
 
+def test_dollar_quote_inside_plain_string_is_not_interpolation():
+    """知見438: 普通の文字列リテラルの中の `$"`(`"$"` の `$` と閉じる `"`)を補間文字列の始まりと読まない。"""
+    node, _ = parse_vb_expr('password.Replace("$","%")')
+    assert node is not None and [a.value for a in node.args] == ["$", "%"]
+    node, _ = parse_vb_expr('"a""$""b" & $"x{y}"')
+    assert node is not None and node.left.value == 'a"$"b' and isinstance(node.right, InterpolatedString)
+    assert parse_vb_expr('"abc')[0] is None  # 閉じない文字列は前と同じく構文エラー
+
+
 def test_unterminated_interpolated_string_falls_back_safely():
     """知見66: 閉じる`"`が無い補間文字列は`_find_interp_string_span()`が
     `None`を返し、置換されないまま元のテキストがLarkに渡る——構文エラーに

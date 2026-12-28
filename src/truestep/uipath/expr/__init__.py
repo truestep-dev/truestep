@@ -707,6 +707,13 @@ def _prescan_interpolated_strings(text: str) -> tuple[str, dict[str, str]]:
                 counter += 1
                 i = end
                 continue
+        if text[i] == '"':  # 普通の文字列リテラルの中の `$"`(`"$"` など)は補間文字列の始まりではない
+            end = i + 1
+            while end < n and (text[end] != '"' or text[end + 1:end + 2] == '"'):
+                end += 2 if text[end] == '"' else 1
+            out.append(text[i:end + 1])
+            i = end + 1
+            continue
         out.append(text[i])
         i += 1
     return "".join(out), placeholders
