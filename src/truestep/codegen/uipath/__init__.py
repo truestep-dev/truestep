@@ -133,6 +133,8 @@ from truestep.uipath.dsl.types import (
     ExcelCopySheetNode,
     ReadRangeNode,
     WriteRangeNode,
+    AddToCollectionNode,
+    ClearCollectionNode,
     AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
@@ -1868,6 +1870,9 @@ def _generate_node(
         return _generate_read_range(node, indent)
     if isinstance(node, WriteRangeNode):
         return _generate_write_range(node, indent)
+    if isinstance(node, (AddToCollectionNode, ClearCollectionNode)):
+        lines = _generate_collection_change(node, indent)
+        return _with_scope_child_display_name(node, lines, INDENT * indent)
     if isinstance(node, AppendRangeNode):
         return _generate_append_range(node, indent)
     if isinstance(node, ReadCellNode):
@@ -11724,6 +11729,23 @@ def _generate_write_range_body(node: WriteRangeNode, indent: int) -> list[str]:
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, {start_row}, {start_col}, {add_headers})",
         f"{prefix}_wb.save({workbook_path})",
     ]
+
+
+def _generate_collection_change(
+    node: AddToCollectionNode | ClearCollectionNode, indent: int
+) -> list[str]:
+    prefix = INDENT * indent
+    if node.collection is None:
+        activity = "AddToCollection" if isinstance(node, AddToCollectionNode) else "ClearCollection"
+        return [f"{prefix}# TODO: {activity} with no Collection captured"]
+    todo: list[str] = []
+    collection = _render_value_or_todo(node.collection, prefix, todo)
+    if isinstance(node, ClearCollectionNode):
+        return todo or [f"{prefix}{collection}.clear()"]
+    if node.item is None:
+        return [f"{prefix}# TODO: AddToCollection with no Item captured"]
+    item = _render_value_or_todo(node.item, prefix, todo)
+    return todo or [f"{prefix}{collection}.append({item})"]
 
 
 def _generate_append_range(node: AppendRangeNode, indent: int) -> list[str]:
