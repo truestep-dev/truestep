@@ -18298,7 +18298,10 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - codegen の `_scope_sheet` が `_parse_expr` で読み、`[式]` はスコープの外の Read Range などと同じく `_vb_cstr(式)` で添字にする。
   リテラルは前と同じ `'Sheet1'`。`{x:Null}`・空は TODO（前は `wb['{x:Null}']`・`wb['']` で実行時に KeyError）。
 - flow（uipath2flow の generic_call）も同じで、生の文字列の引数は `[式]` でも文字列 `"[s]"` のまま渡していた。
-  生の文字列の引数が `_parse_expr` で VbExpr になるなら式として渡すようにした（SheetName に限らず、生の文字列で持つほかの引数も同じ）。
+  生の文字列の引数を `_parse_expr` で読み、`[式]` は式、`%[…]`・`{}` はエスケープを外した文字列、`{x:Null}` は引数なしにした（codegen と同じ読み方）。
+  SheetName に限らず生の文字列で持つ引数すべてに及ぶ。コーパスで変わったのは sheetName 20・selector 6・mailFolder 2・startingCell 2・cursorOffsetX/Y 各 2 で、
+  どれも InArgument（レビュアーが確かめた）。InArgument でない String のプロパティで `[abc]` を文字列として使う例はコーパスに無く、確かめていない。
+- flow では、式が読めない（`in_Config(…)` の添字・`.Rows` など）17 件の呼び出しが approximated から unsupported になった（前は角括弧ごとの文字列を渡していた）。
 - 型（`str`）はパーサーで変えていない。ほかに生の文字列を `!r` で描いている所はコーパスの生成コードを `'[` で探して見つからなかった（残りはリテラル・TODO のコメント・CSS セレクター）。
 
 指標は変わらない（974 / 320 / 58 / 596）。

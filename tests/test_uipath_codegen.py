@@ -22801,3 +22801,15 @@ def test_excel_scope_child_with_null_sheet_name_is_todo():
     assert "# TODO: Excel activity with no SheetName ('{x:Null}')" in code
     assert "ExcelWorkbookScope[" not in code
     _compiles(code)
+
+
+def test_excel_scope_child_escaped_sheet_name_is_literal():
+    wf = _wrap(
+        [
+            ExcelApplicationScopeNode(
+                workbook_path="wb.xlsx",
+                body=[ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="%[Data]", text=Literal(value="hi"))],
+            )
+        ]
+    )
+    assert "ExcelWorkbookScope['[Data]']['A1'] = _vb_cstr('hi')" in generate_python(wf)

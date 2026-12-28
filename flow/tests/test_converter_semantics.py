@@ -946,3 +946,6 @@ def test_uipath_excel_scope_child_sheet_name_expression(tmp_path):
     call = p["flows"]["Main"]["body"][0]["body"][0]
     assert call["args"]["sheetName"] == {"var": "s"}
     assert call["args"]["cell"] == "A1"
+    (tmp_path / "Main.xaml").write_text((tmp_path / "Main.xaml").read_text().replace('"[s]"', '"%[s]"'))
+    p, _ = uipath2flow.convert_path(tmp_path)
+    assert p["flows"]["Main"]["body"][0]["body"][0]["args"]["sheetName"] == "[s]"
