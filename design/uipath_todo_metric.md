@@ -913,3 +913,14 @@ Convert.ToInt32(String) も同じ規則にした。該当する単位にはほ�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 313 | 58 | 603 |
 | 変更後 | 974 | 313 | 58 | 603 |
+
+## 知見433 `Int32.TryParse(s, Nothing)`
+
+結果を捨てる整数の `TryParse(s, Nothing)` を `_net_int_parse(s, bits, try_parse=True)` に変換した。
+「unsupported chained method call: .TryParse(…)」は 9 箇所から 3 箇所（DateTime.TryParse・TryParseExact）に減ったが、
+該当する単位にはほかの TODO が残るので指標は動かない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 313 | 58 | 603 |
+| 変更後 | 974 | 313 | 58 | 603 |

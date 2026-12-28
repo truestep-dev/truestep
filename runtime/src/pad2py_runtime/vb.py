@@ -54,24 +54,31 @@ def _vb_cdbl(x: Any) -> float:
     return float(x)
 
 
-def _net_int_parse(s: Any, bits: int = 32):
+def _net_int_parse(s: Any, bits: int = 32, try_parse: bool = False):
     # Int16・Int32・Int64.Parse(String)(NumberStyles.Integer): 前後の空白は U+0009〜U+000D・U+0020 だけ、符号は 1 個、ASCII の数字(知見431)
+    # try_parse: TryParse(String, Nothing) の戻り値。null・書式の誤り・範囲の外で False(知見433)
     class _VbUnconvertedParseArgument(BaseException):  # VB は Double などを String に変換して通す。Catch に捕まらずに止める
         pass
 
     if s is None:
+        if try_parse:
+            return False
         raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
     if type(s) is not str:
         raise _VbUnconvertedParseArgument(f"Int{bits}.Parse with an argument that is not a String: " + type(s).__name__)
     # .NET Core は末尾の NUL を許す(空白の後ろだけ。レビューが pwsh で確かめた)
     match = re.fullmatch(r"[\t-\r ]*([+-]?)0*([0-9]+?)[\t-\r ]*\x00*", s)
     if match is None:
+        if try_parse:
+            return False
         raise ValueError(f"Input string was not in a correct format: {s!r} (FormatException in .NET)")
     digits = match.group(2)  # 先頭の 0 を除いたので、最大値より桁の多いものは範囲の外(Python の 4300 桁の上限にも当たらない)
     value = int(match.group(1) + digits) if len(digits) <= len(str(2**bits)) else 2**bits
     if not -(2 ** (bits - 1)) <= value < 2 ** (bits - 1):
+        if try_parse:
+            return False
         raise OverflowError(f"Value was either too large or too small for an Int{bits}. (OverflowException in .NET)")
-    return value
+    return True if try_parse else value
 
 
 def _net_to_int32(x: Any):

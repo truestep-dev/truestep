@@ -1452,6 +1452,10 @@ def _render_func_call(node: FuncCall) -> str:
     if key in _INT_PARSE_BITS and len(args) == 1:
         bits = _INT_PARSE_BITS[key]
         return f"{NET_INT_PARSE_HELPER_NAME}({args[0]})" if bits == 32 else f"{NET_INT_PARSE_HELPER_NAME}({args[0]}, {bits})"
+    if key.endswith(".tryparse") and key[:-len("tryparse")] + "parse" in _INT_PARSE_BITS and len(node.args) == 2 \
+            and isinstance(node.args[1], NothingLiteral):
+        # 結果を捨てる `Int32.TryParse(s, Nothing)` だけ。ByRef の変数に受ける形は TODO のまま(知見433)
+        return f"{NET_INT_PARSE_HELPER_NAME}({args[0]}, {_INT_PARSE_BITS[key[:-len('tryparse')] + 'parse']}, try_parse=True)"
     if key == "convert.toboolean" and len(args) == 1:
         return f"{NET_TO_BOOLEAN_HELPER_NAME}({args[0]})"
     if key == "convert.todouble" and len(args) == 1:

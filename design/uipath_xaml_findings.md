@@ -18073,3 +18073,15 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   Convert.cs）。知見431 の「前からの差」（`_net_to_int32` が空白を Python の `\s` で見て全角の空白・U+00A0 を許す、
   末尾の NUL を拒む）を、文字列の経路を `_net_int_parse` に任せて直した。
 - コーパスの `Long.Parse` は 2 箇所（`.ToString` を引数に取る形）。どちらの単位にもほかの TODO が残り、指標は動かない。
+
+## 知見433: `Int32.TryParse(s, Nothing)`（2026-12-28）
+
+- Microsoft Learn「Int32.TryParse(String, Int32)」：Parse(String) と同じく NumberStyles.Integer と現在のカルチャで解釈し、
+  例外を投げずに成否を返す。null・空・書式の誤り・範囲の外は False。Int64・Int16 も同じで範囲だけが違う。手元の pwsh（.NET）で
+  `" 42 \0"` は True、`""`・`"1.0"`・`"2147483648"`・全角の `"１"`・null は False、Int64 の `"2147483648"` は True、Int16 の
+  `"32768"` は False を確かめた。
+- コーパスの形はどれも結果を捨てる `X.TryParse(s, Nothing)`（VB は ByRef の引数に Nothing を渡すと一時の変数で受ける）。
+  `Int32`・`Integer`・`Int64`・`Long`・`Int16`・`Short` の TryParse（`System.` 付きも）で第 2 引数が `Nothing` のものだけを
+  `_net_int_parse(s, bits, try_parse=True)`（知見432 の部品に引数を足した）に変換する。ByRef の変数に受ける形、NumberStyles・
+  IFormatProvider を渡す形、UInt・Byte・SByte、DateTime.TryParse・TryParseExact は TODO のまま。
+- String でない引数（VB は String に変換して通す）は Parse と同じく BaseException の派生で止める（.NET は変換した文字列で判定する）。
