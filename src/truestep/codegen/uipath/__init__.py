@@ -1148,6 +1148,8 @@ def _collect_imports(body: list[str]) -> list[str]:
         # `win32com.client`(`SendOutlookMail`→`win32com.client.
         # Dispatch(...)`変換先、知見98)。
         (("win32com.client.Dispatch(",), "import win32com.client"),
+        # `win32api`(`Environment.UserName`→`win32api.GetUserName()`、知見399)。
+        (("win32api.GetUserName(",), "import win32api"),
         # `imaplib`/`email`(`GetIMAPMailMessages`→`imaplib.IMAP4_SSL(...)`・
         # `email.message_from_bytes(...)`変換先、知見250)。
         (("imaplib.IMAP4_SSL(",), "import imaplib"),

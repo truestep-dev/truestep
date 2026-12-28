@@ -581,3 +581,14 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 276 | 58 | 640 |
 | 変更後 | 974 | 276 | 58 | 640 |
+
+## 知見399 Environment.UserName
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測（知見398 の PR #41 を取り込んだ後）。
+`Environment.UserName` だけが残っていた GSA__AP-Email-Notifications の 2 単位（`test.xaml` は単独で、
+`0007 Move Log File.xaml` は知見398 の RetryInterval と合わせて）が変換し終わった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 276 | 58 | 640 |
+| 変更後 | 974 | 278 | 58 | 638 |
