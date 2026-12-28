@@ -1164,6 +1164,15 @@ def _web_scope(page: _web_Any, *, close: _web_Any = False, close_if_opened: _web
     _web_scopes.append(page)
     try:
         yield
+    except Exception:
+        # 知見407: UiPath のカードは本体の例外でも閉じてから投げ直す(OnFault → Cleanup)。閉じる失敗は元の例外を隠さない
+        if close:
+            try:
+                _web_close_page(page)
+            except Exception:  # noqa: BLE001, S110 - どちらにしても本体の例外を投げ直す
+                pass
+        raise
+    else:
         if close:
             _web_close_page(page)
     finally:

@@ -17502,7 +17502,7 @@ codegen：OpenMode=Never で InUiElement・BrowserType の無いデスクトッ�
 どちらも確かめていない。`IfOpenedByAppBrowser` は閉じないので TODO にしない。次は TODO のまま：起動しうるカード
 （OpenMode が Never 以外か無い）の IfOpenedByAppBrowser・Always、InUiElement・BrowserType のあるカード、セレクターが無いか
 対応づけられない Always、CloseMode が式。CloseMode が無いカードは今までどおり閉じない（活動設定の既定は読んでいない）。
-ブラウザーのカードの CloseMode も例外のときは閉じていない（`OnFault` も閉じるのとは違う。未対応）。
+ブラウザーのカードの CloseMode も例外のときは閉じていなかった（知見411 で直した）。
 
 ## 知見408: Modern Excel の WriteRangeX の Append と ClearRangeX のシート（2026-12-28）
 
@@ -17605,3 +17605,12 @@ codegen：
   活動が失敗する（ContinueOnError なら黙って進む）ことが起こりうるので TODO。式の TimeoutMS も TODO。
 - 版の判定は `_mail_activities_version`（版の組の ContextVar）にまとめた。知見405 の 1.9.x 以前の判定もこれで行う。
 - flow（uipath2flow）は extra_attrs を見ないので変えていない（PR #54 のレビューの気付きのまま）。
+
+## 知見411: Modern の Use Browser のカードの CloseMode は本体の例外でも閉じる（2026-12-28）
+
+知見407 の `NApplicationCard.OnFault` は `Cleanup`（`IsCloseEnabled` なら `CloseApplication`）を呼んでから例外を投げ直す。
+ブラウザーのカードも同じ `NApplicationCard` なので、実行時の `_web_scope`（runtime/src/pad2py_runtime/web.py）を、本体の例外
+（`Exception` の子）のときも結び付けたタブを閉じてから投げ直すようにした（`close`、`close_if_opened` で自分が開いたとき）。
+閉じる失敗は捨てて元の例外を投げる（UiPath の `ComSafe` は COM などの例外だけを捨てるが、どちらでも本体の例外が投げられる）。
+閉じるのは結び付けたタブだけで、ブラウザー全体ではない（前からの近似、生成コードの NOTE のとおり）。KeyboardInterrupt など
+`Exception` でないもの（UiPath の取り消しに当たる）では閉じない（取り消しのときの Cleanup は確かめていない）。
