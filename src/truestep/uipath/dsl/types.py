@@ -2726,6 +2726,17 @@ class DeleteFolderNode:
 
 
 @dataclass
+class DeleteNode:
+    """`<ui:Delete>`(知見427、UiPath.System.Activities の Delete)。Path がフォルダーなら中身ごと、
+    そうでなければファイルを消す。ResourceFile(22.x 以降)は `has_resource_file` だけ記録する。"""
+
+    path: Expr = None
+    has_resource_file: bool = False
+    continue_on_error: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
 class ForEachFileNode:
     """`<ui:ForEachFileX>`(知見190、`UiPath.System.Activities`、GitHub
     code searchで738件ヒット——知見189で発見した`ui:ForEachFolderX`
@@ -6512,6 +6523,7 @@ Node = (
     | FolderExistsXNode
     | DeleteFileNode
     | DeleteFolderNode
+    | DeleteNode
     | ForEachFileNode
     | ForEachFolderNode
     | RenameFileNode

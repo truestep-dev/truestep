@@ -852,3 +852,13 @@ PreserveFormat が True のものを TODO にした。コーパスには無く�
 ## 知見426 Read Range の空の見出し
 
 見出しの行に空のセルがあれば実行時に止めるようにした。実行時の点検だけで、指標は動かない（974/307/58/609）。
+
+## 知見427 `ui:Delete`
+
+`ui:Delete` を、逆コンパイルで確かめた版（UiPath.System.Activities 19.4.0・19.10.1・22.4.5・25.12.2）だけ変換した。
+UiPath-Services__Prebuilts_AddBookmarksToPdf/Common/DeleteHTML.xaml（19.10.1）が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 307 | 58 | 609 |
+| 変更後 | 974 | 308 | 58 | 608 |

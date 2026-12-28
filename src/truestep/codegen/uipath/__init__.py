@@ -128,6 +128,7 @@ from truestep.uipath.dsl.types import (
     DelayNode,
     DeleteFileNode,
     DeleteFolderNode,
+    DeleteNode,
     DoWhileNode,
     Expr,
     ExcelApplicationScopeNode,
@@ -1917,6 +1918,8 @@ def _generate_node(
         return _generate_delete_file(node, indent)
     if isinstance(node, DeleteFolderNode):
         return _generate_delete_folder(node, indent)
+    if isinstance(node, DeleteNode):
+        return _generate_delete(node, indent)
     if isinstance(node, BuildDataTableNode):
         return _generate_build_data_table(node, indent)
     if isinstance(node, HttpClientNode):
@@ -7470,6 +7473,10 @@ _mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("
 _mail_activities_exact_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_mail_activities_exact_version", default=None
 )
+# 知見427: `[x.y.z]`(その版だけ)と書かれた UiPath.System.Activities の版。ほかの書き方なら None。
+_system_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
+    "_system_activities_version", default=None
+)
 # 知見412: プロジェクトの UiPath.Testing.Activities の版。分からなければ None。
 _testing_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_testing_activities_version", default=None
@@ -10238,6 +10245,44 @@ def _generate_delete_folder_body(node: DeleteFolderNode, indent: int) -> list[st
         return todo
     call = "shutil.rmtree" if node.recursive == "True" else "os.rmdir"
     return [f"{prefix}{call}({path})"]
+
+
+# 知見427: `ui:Delete`。逆コンパイルで処理を確かめた UiPath.System.Activities の版だけ。
+_DELETE_CONFIRMED_VERSIONS = ((19, 4, 0), (19, 10, 1), (22, 4, 5), (25, 12, 2))
+
+
+def _generate_delete(node: DeleteNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    return _with_scope_child_display_name(node, _generate_delete_body(node, indent), prefix)
+
+
+def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    if node.has_resource_file:
+        return [f"{prefix}# TODO: Delete with ResourceFile captured — resource resolution not confirmed, refusing to guess"]
+    if node.path is None:
+        return [f"{prefix}# TODO: Delete with no Path captured"]
+    if node.continue_on_error not in _CONTINUE_ON_ERROR_SAFE_VALUES:
+        return [_unconfirmed_attr_todo(prefix, "Delete", "ContinueOnError", node.continue_on_error)]
+    version = _system_activities_version.get()
+    if version not in _DELETE_CONFIRMED_VERSIONS:
+        reason = "only 19.4.0, 19.10.1, 22.4.5 and 25.12.2 are confirmed, refusing to guess"
+        return [f"{prefix}# TODO: Delete with UiPath.System.Activities {version!r} — {reason}"]
+    todo: list[str] = []
+    path = _render_value_or_todo(node.path, prefix, todo)
+    if todo:
+        return todo
+    return [
+        f"{prefix}_delete_path = {path}",
+        # .NET はフォルダーのリンク(シンボリックリンク・ジャンクション)のリンクだけを消し、rmtree はリンクで例外になる
+        (f"{prefix}if os.path.isdir(_delete_path) and (os.path.islink(_delete_path) "
+         f"or getattr(os.lstat(_delete_path), 'st_reparse_tag', 0) == 0xA0000003):"),
+        f"{prefix}{INDENT}_unresolved_vb_expr('Delete of a symbolic link or junction')",
+        f"{prefix}if os.path.isdir(_delete_path):",
+        f"{prefix}{INDENT}shutil.rmtree(_delete_path)",
+        f"{prefix}else:",
+        f"{prefix}{INDENT}os.remove(_delete_path)",
+    ]
 
 
 # 知見190: `ui:ForEachFileX`。`CurrentFile`はファイルの絶対パス文字列
@@ -13888,12 +13933,14 @@ def _render_project(
     mail_version = _package_version_of(root)
     mail_exact_version = _package_version_of(root, exact=True)
     testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
+    system_version = _package_version_of(root, "UiPath.System.Activities", exact=True)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
         mail_token = _mail_activities_version.set(mail_version)
         mail_exact_token = _mail_activities_exact_version.set(mail_exact_version)
         testing_token = _testing_activities_version.set(testing_version)
+        system_token = _system_activities_version.set(system_version)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13904,6 +13951,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
+            _system_activities_version.reset(system_token)
             _testing_activities_version.reset(testing_token)
             _mail_activities_exact_version.reset(mail_exact_token)
             _mail_activities_version.reset(mail_token)
