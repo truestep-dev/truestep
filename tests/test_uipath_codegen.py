@@ -7282,19 +7282,61 @@ def test_move_file_with_unrecognized_overwrite_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_move_file_with_continue_on_error_is_todo_not_guessed():
+@pytest.mark.parametrize("node_type", [MoveFileNode, CopyFileNode])
+def test_file_copy_or_move_with_continue_on_error_true_continues_past_the_error(node_type, tmp_path):
+    """知見402: Copy File・Move File の公式資料も True なら「エラーが出ても実行を続ける」と書く。"""
+    missing = str(tmp_path / "missing.txt")
+    wf = _wrap([
+        node_type(
+            path=Literal(value=missing),
+            destination=Literal(value=str(tmp_path / "b.txt")),
+            overwrite="True",
+            continue_on_error=Literal(value="True"),
+        ),
+        MessageBoxNode(text=Literal(value="after")),
+    ])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert "    try:\n        _src = " in code
+    _compiles(code)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ns["Test"]()
+    assert out.getvalue() == "after\n"
+
+
+@pytest.mark.parametrize("node_type", [MoveFileNode, CopyFileNode])
+def test_file_copy_or_move_with_continue_on_error_false_is_the_default(node_type):
+    wf = _wrap([
+        node_type(
+            path=Literal(value="a.txt"),
+            destination=Literal(value="b.txt"),
+            overwrite="True",
+            continue_on_error=Literal(value="False"),
+        )
+    ])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert "try:" not in code
+    _compiles(code)
+
+
+def test_move_file_with_expression_continue_on_error_is_todo_not_guessed():
     wf = _wrap(
         [
             MoveFileNode(
                 path=Literal(value="a.txt"),
                 destination=Literal(value="b.txt"),
                 overwrite="True",
-                continue_on_error=Literal(value="False"),
+                continue_on_error=VbExpr(text="flag"),
             )
         ]
     )
     code = generate_python(wf)
     assert "# TODO: MoveFile with ContinueOnError set" in code
+    assert "shutil.move" not in code
     _compiles(code)
 
 
@@ -12279,10 +12321,11 @@ def test_copy_file_with_resource_properties_is_todo_not_guessed(overrides):
     _compiles(code)
 
 
-def test_copy_file_with_continue_on_error_is_todo_not_guessed():
-    wf = _wrap([_copy_file_node(continue_on_error=Literal(value="True"))])
+def test_copy_file_with_expression_continue_on_error_is_todo_not_guessed():
+    wf = _wrap([_copy_file_node(continue_on_error=VbExpr(text="flag"))])
     code = generate_python(wf)
     assert "# TODO: Copy File with ContinueOnError set" in code
+    assert "shutil.copy" not in code
     _compiles(code)
 
 

@@ -9471,7 +9471,9 @@ def _generate_format_value_body(node: FormatValueNode, indent: int) -> list[str]
 # に基づく判断であり、架空の挙動のでっち上げとは別種の確信度と位置づける。
 def _generate_copy_file(node: CopyFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    lines = _generate_copy_file_body(node, indent)
+    lines = _with_continue_on_error(
+        "Copy File", node.continue_on_error, indent, lambda i: _generate_copy_file_body(node, i)
+    )
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -9485,8 +9487,6 @@ def _generate_copy_file_body(node: CopyFileNode, indent: int) -> list[str]:
             "— Integration Service resource handling not confirmed, refusing "
             "to guess"
         ]
-    if node.continue_on_error is not None:
-        return [_unconfirmed_attr_todo(prefix, "Copy File", "ContinueOnError", node.continue_on_error)]
     if node.overwrite not in ("True", "False"):
         return [
             f"{prefix}# TODO: Copy File with unrecognized/unset Overwrite "
@@ -9518,7 +9518,9 @@ def _generate_copy_file_body(node: CopyFileNode, indent: int) -> list[str]:
 # move`自体の上書き挙動に頼らず、明示的で予測可能なチェックに揃える)。
 def _generate_move_file(node: MoveFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    lines = _generate_move_file_body(node, indent)
+    lines = _with_continue_on_error(
+        "MoveFile", node.continue_on_error, indent, lambda i: _generate_move_file_body(node, i)
+    )
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -9532,8 +9534,6 @@ def _generate_move_file_body(node: MoveFileNode, indent: int) -> list[str]:
             "set — Integration Service resource handling not confirmed, "
             "refusing to guess"
         ]
-    if node.continue_on_error is not None:
-        return [_unconfirmed_attr_todo(prefix, "MoveFile", "ContinueOnError", node.continue_on_error)]
     if node.overwrite not in ("True", "False"):
         return [
             f"{prefix}# TODO: MoveFile with unrecognized/unset Overwrite "
@@ -10005,10 +10005,11 @@ def _generate_build_data_table_body(node: BuildDataTableNode, indent: int) -> li
 # (戻り値をどう扱うか等)を未確認のため、でっち上げたtry/except変換は
 # せず`# TODO`に倒す——未設定(`None`)/明示的な`"False"`は現在の挙動
 # (伝播)と一致するため確認済みの安全な値として扱う。
+# 出力の無い活動の True は公式資料で確かめたものだけ下の`_with_continue_on_error`で包む(知見401・402)。
 _CONTINUE_ON_ERROR_SAFE_VALUES = (None, Literal(value="False"))
 
 
-# 知見401: Kill Process・Close Application の公式資料は ContinueOnError が True なら「エラーが出ても実行を続ける」、
+# 知見401: Kill Process・Close Application(知見402: Copy File・Move File も同じ)の公式資料は ContinueOnError が True なら「エラーが出ても実行を続ける」、
 # Try Catch の中でも捕まらないと書く。出力の無い活動だけに使う(継続後の出力の値は未確認)。
 # 変換できない値の停止(BaseException の子)と実行時ヘルパーの NotImplementedError は捕まえない。
 # 変換の誤りによる NameError・TypeError などは捕まえてしまう(UiPath では起きない種類の誤り)。

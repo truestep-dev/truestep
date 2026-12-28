@@ -616,3 +616,14 @@ KillProcess の ContinueOnError だけが残っていた Silamir-RPA__PerformerP
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 278 | 58 | 638 |
 | 変更後 | 974 | 280 | 58 | 636 |
+
+## 知見402 Copy File・Move File の ContinueOnError
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測（知見401 の PR #44 を取り込んだ後）。
+MoveFile の ContinueOnError だけが残っていた `Silamir-RPA__PerformerProjet1LRE/Process/TraitementdesBE.xaml` が変換し終わった。
+Copy File の ContinueOnError を含む 1 単位はほかの TODO も残る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 280 | 58 | 636 |
+| 変更後 | 974 | 281 | 58 | 635 |
