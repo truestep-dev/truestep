@@ -17162,3 +17162,26 @@ VB の `x.RowCount()` は引数なしの `FuncCall` として読めるので同�
 C# では呼び出しの括弧を省けないので、`RowCount` はプロパティではなく拡張メソッドで、VB の `RowCount()` を引数なしの呼び出しとして同じに扱える。
 
 レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、行数へ変換しないようにした（確定の集合 `confirmed_data_tables` を別に持つ。`data_table_vars` は「DataTable かもしれない」として Remove などを TODO にする判定に使い続ける。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。
+
+## 知見394: VB の呼び出し結果への添字と List の構築（2026-12-28）
+
+`New List(Of T)({…})` は、型引数を持つ `NewObject` に配列リテラルを渡す
+`Invoke` になる。型引数が一つで引数が配列リテラル一つなら、既存の配列の描き方で
+新しいリストを作れる。容量指定や変数を渡すコンストラクターは対象外。
+
+`Split(s, ":")(i)`、`s.Split("|")(i)`、`Directory.GetFiles(dir, "*.zip")(i)`
+（`System.IO.` 付きも含む）は、内側の呼び出しが既に変換でき、添字が一つの場合に限る。
+`indexable_vars` の直接の添字には辞書のキーもあるため、そこには一律の負数検査を加えない。
+配列を返す上記の呼び出しに限り、非負の整数リテラル以外は `_vb_array_index` を通す。
+負数は IndexError で止め、上限は Python のリストに検査させる。
+
+`dt.Rows(i)(col)` は従来の連鎖処理が `data_table_vars` だけでも受け付けていた。
+後ろに `.ToString` が続く場合も含めて `confirmed_data_tables` を確認する。
+`_vb_dt_row` は辞書行だけを受け付ける。`_vb_dt_cell` が列番号を扱えるのはリスト行だけで、
+辞書順と列順の一致は未確認なので、列番号リテラルは変換せず、動的な列指定も実行時に列名を検査する。
+`User("a")("b")`、`dt.Select(…)(0)`、型不明の `x.First()("c")`、`Rows.Find(…)("ID")`
+は戻り値の型や検索の意味を確定できない。既存の LINQ で DataRow と分かる First / Last の列アクセスは維持した。
+
+flow では配列リテラル、`text.split` と `list.item`（負数も範囲外）、
+table 型の `table.cell` を使う。列番号は `table.columns` の列順から列名に変換できる。
+ファイル列挙は外部 I/O を伴い、対応する flow 式がないため GetFiles は Unsupported のまま。

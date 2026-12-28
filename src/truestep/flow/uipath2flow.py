@@ -375,6 +375,32 @@ class UiPathConverter:
             return self.interpolated(n.raw)
         if isinstance(n, T.BinOp):
             return self.binop(n)
+        if isinstance(n, T.Invoke):
+            kind = T.invoke_kind(n)
+            target = n.target
+            if kind == "list":
+                return self.E(n.args[0])
+            if kind == "split":
+                if isinstance(target, T.FuncCall) and target.name.lower() == "split":
+                    if len(target.args) != 2:
+                        raise Unsupported("Split expects two arguments")
+                    items = op("text.split", *[self.E(a)[0] for a in target.args])
+                else:
+                    items, ty = self.E(target)
+                    if ty != "list":
+                        raise Unsupported("Split result is not a list")
+                return op("list.item", items, self.E(n.args[0])[0]), "string"
+            if kind == "cell":
+                loc = self.lookup(target.name.split(".")[0])
+                if loc and loc.ty == "table":
+                    table = var(loc.name)
+                    col, ty = self.E(n.args[0])
+                    if ty == "int":
+                        col = op("list.item", op("table.columns", table), col)
+                    elif ty != "string":
+                        raise Unsupported("unknown DataTable column type")
+                    return op("table.cell", table, self.E(target.args[0])[0], col), "any"
+            raise Unsupported("expression node Invoke")
         if isinstance(n, T.FuncCall):
             return self.funccall(n)
         if isinstance(n, T.ChainedAccess):

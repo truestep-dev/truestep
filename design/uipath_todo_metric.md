@@ -500,3 +500,12 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 新しく出た TODO の種類はない。ほかの 18 単位のうち、残る TODO が 1 種類になったのは
 `io_dt_TransactionData(…)` の関数呼び出しが 2 単位、`.Select(…)`、`ExcelProcessScopeX`、
 既存の DB 接続を取得できない Execute Query が各 1 単位。
+
+## VB の呼び出し結果への添字と List の構築（2026-12-28）
+
+知見394。`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再集計した。
+
+| 時点 | units | done | refused | todo | call of a call result だけ / 含む |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 268 | 58 | 648 | 2 / 48 |
+| 変更後 | 974 | 270 | 58 | 646 | 0 / 40 |

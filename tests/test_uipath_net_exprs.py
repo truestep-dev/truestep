@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import glob
 import os
 
 import pytest
@@ -23,7 +24,7 @@ def _render(text: str, scope: ScopeInfo | None = None) -> str:
 
 def _ev(text: str, scope: ScopeInfo | None = None, **variables):
     code = _render(text, scope)
-    ns: dict[str, object] = {"datetime": datetime, "os": os}
+    ns: dict[str, object] = {"datetime": datetime, "os": os, "glob": glob}
     for source in (render.VB_CSTR_HELPER_SOURCE, render.VB_ADD_HELPER_SOURCE, render.VB_NUM_HELPER_SOURCE,
                    render.VB_CDBL_HELPER_SOURCE, render.VB_BOOL_HELPER_SOURCE, render.VB_CMP_HELPER_SOURCE, render.VB_DIV_HELPER_SOURCE, render.NET_TO_INT32_HELPER_SOURCE,
                    render.VB_MOD_HELPER_SOURCE, render.VB_AND_HELPER_SOURCE, render.VB_OR_HELPER_SOURCE, *render.VB_NET_HELPERS.values()):
@@ -106,7 +107,7 @@ def test_linq_needs_a_materializing_call_and_confirmed_sources():
 
 
 def test_datarow_cells_and_as_enumerable():
-    scope = ScopeInfo(data_table_vars=frozenset({"dt", "dtorders"}))
+    scope = ScopeInfo(data_table_vars=frozenset({"dt", "dtorders"}), confirmed_data_tables=frozenset({"dt"}))
     dt = [{"取引先": "T001", "入数": 12.0, "発注番号": "A"}, {"取引先": "T002", "入数": "6", "発注番号": "A"},
           {"取引先": None, "入数": 1, "発注番号": "B"}]
     assert _ev('dt.Rows(0)("取引先").ToString', scope, dt=dt) == "T001"
@@ -780,3 +781,32 @@ def test_collection_initializer_from():
                  'New Dictionary(Of String, Object) From {{1, 2}}']:
         with pytest.raises(NotImplementedError):
             render_expr(VbExpr(text))
+
+
+def test_invoke_list_and_array_results(tmp_path):
+    assert _ev('New lIsT(Of String)({"a", s.ToUpper()})', s="b") == ["a", "B"]
+    assert _ev('New List(Of Integer)({1, 2})') == [1, 2]
+    assert _ev('Split(s, ":")(1)', s="a:b") == "b"
+    assert _ev('s.Split("|")(0)', s="a|b") == "a"
+    assert _ev('s.Trim().Split("|")(i)', s=" a|b ", i=1) == "b"
+    assert _ev('CInt(Split(s, ":")(1).ToString)', s="a:32") == 32
+    path = tmp_path / "a.zip"
+    path.touch()
+    for prefix in ("", "System.IO."):
+        assert _ev(prefix + 'Directory.GetFiles(d, "*.zip")(0)', d=str(tmp_path)) == str(path)
+    for index in ("-1", "i", "2"):
+        with pytest.raises(IndexError):
+            _ev(f'Split(s, ":")({index})', s="a:b", i=-1)
+
+
+def test_invoke_requires_known_target():
+    scope = ScopeInfo(data_table_vars=frozenset({"dt"}))
+    for expr in ('New List(Of String)(5)', 'New List(Of String)(xs)', 'User("a")("b")',
+                 'dt.Select("x")(0)', 'x.First()("c")', 'dt.Rows.Find(1)("ID")',
+                 'dt.Rows(0)("k")', 'dt.Rows(0)("k").ToString', 'Split(s, ":")(0, 1)'):
+        with pytest.raises(NotImplementedError, match="unsupported call of a call result"):
+            _render(expr, scope)
+    confirmed = ScopeInfo(confirmed_data_tables=frozenset({"dt"}))
+    assert _ev('dt.Rows(0)("k")', confirmed, dt=[{"k": 42}]) == 42
+    with pytest.raises(NotImplementedError):
+        _render("dt.Rows(0)(1)", confirmed)
