@@ -898,3 +898,15 @@ def test_linq_concat_of_string_sequences():
                  "xs.Concat({s}).ToArray"):  # 型の分からない変数
         with pytest.raises(_STOPS):
             _render(expr, scope)
+
+
+@pytest.mark.parametrize(("expr", "value", "expected"), [
+    ('CType(x, String)', None, None),  # .NET 10 の VB: CType(Nothing, String) Is Nothing(知見443)
+    ('CType(x, String)', 5, "5"),
+    ('CType(x, String) & "a"', None, "a"),
+    ('CType(x, Integer) + 1', "5", 6),
+    ('CType(x, Integer)', 2.5, 2),
+    ('CType(x, Double)', "1,000", 1000.0),
+])
+def test_ctype_to_builtin_types_like_vb(expr, value, expected):
+    assert _ev(expr, x=value) == expected
