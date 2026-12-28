@@ -1437,6 +1437,12 @@ def _is_stopwatch_start_new(name: str) -> bool:
             and not _is_declared("Stopwatch") and not _is_declared(name.partition(".")[0]))
 
 
+# CType の変換先のうち、同じ変換の関数を描けるもの(知見443)。String は Nothing を残すので下で別に描く(レビュー)。
+_CTYPE_AS_FUNCTION = {"integer": "CInt", "int32": "CInt", "double": "CDbl", "boolean": "CBool"}
+# 値を変えない CType(参照型・Object、知見255)。名前だけでは enum・構造体と区別できないので、ほかは TODO(知見443 のレビュー)。
+_CTYPE_REFERENCE_TYPES = {"object", "process", "mailmessage", "jarray", "jobject", "jtoken", "datatable", "datarow", "exception"}
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
     if not node.args and _is_stopwatch_start_new(key):
@@ -1555,6 +1561,18 @@ def _render_func_call(node: FuncCall) -> str:
             raise NotImplementedError("CType expects exactly 2 arguments")
         if isinstance(node.args[1], GenericTypeName):  # CType(s, Nullable(Of Integer)) は値を変換する(知見439 のレビュー)
             raise NotImplementedError("CType to a generic type")
+        # 知見443: 組み込みの型への CType は CStr・CInt などと同じ変換(Microsoft Learn「Type Conversion Functions」)。
+        if isinstance(node.args[1], FuncCall) and not node.args[1].args:  # Integer() などの配列は要素を変換しない
+            return args[0]
+        if not isinstance(node.args[1], Ident):
+            raise NotImplementedError("CType to an unrecognized type")
+        target = node.args[1].name.lower().removeprefix("global.").removeprefix("system.")
+        if target == "string":
+            return f"{VB_CSTR_HELPER_NAME}({args[0]}, nothing=None)"
+        if target in _CTYPE_AS_FUNCTION:
+            return _render_func_call(FuncCall(name=_CTYPE_AS_FUNCTION[target], args=[node.args[0]]))
+        if target.rsplit(".", 1)[-1] not in _CTYPE_REFERENCE_TYPES:
+            raise NotImplementedError(f"CType to {node.args[1].name}")
         return args[0]
     if key == "isnothing":
         if len(args) != 1:

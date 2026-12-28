@@ -1008,6 +1008,10 @@ allenlooplee__RPABook の Demo2/Framework/AppendTextEnd.xaml が done になっ�
 
 コーパスに U+FF02 の例は無いので、指標は変わらない（974 / 320 / 58 / 596）。
 
+## 知見443 組み込みの型への CType
+
+`CType(x, Integer)` などを CInt などと同じ変換にし、既知の参照型のほかへの CType を TODO にした。指標は変わらない（974 / 320 / 58 / 596）。
+
 ## 知見444 スコープのパスの `[式]`
 
 ExcelApplicationScope などのパスの `[式]` が角括弧ごとの固定の文字列になっていた誤変換を直した。指標は変わらない（974 / 320 / 58 / 596）。

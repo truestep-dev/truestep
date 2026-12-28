@@ -18247,6 +18247,25 @@ truestep.uipath.expr に置き、dsl/types.py はそれを読み込む。
 flow は正しかった）のを直した。
 全角の `Ｃ`・`ｃ` の文字リテラルの接尾辞や全角の演算子（`＆`）は Roslyn では正しい式だが、今の文法は読まないので TODO になる。
 
+## 知見443: 組み込みの型への CType（2026-12-28）
+
+知見439 の残り。CType は知見255 から恒等として描いていたが、VB の `CType(x, Integer)` は値を変換する（`CType("5", Integer) + 1` は 6）。
+Microsoft Learn「Type Conversion Functions」（https://learn.microsoft.com/dotnet/visual-basic/language-reference/functions/type-conversion-functions）と
+「CType Function」のとおり、組み込みの型への CType は CInt・CStr などの変換関数と同じ変換になる。手元の .NET 10 の VB で
+`CType(2.5, Integer)` が 2、`CType(3.5, Integer)` が 4、`CType("1,000", Double)` が 1000、`CType(o, Integer) = CInt(o)`（o は "5"）が True、
+`CType(Nothing, String)` と `CStr(Nothing)` がどちらも Nothing になることを確かめた。
+- 第 2 引数が Integer・Int32・Double・Boolean（`System.`・`Global.System.` 付きも）のときは、CInt・CDbl・CBool と同じ描画にした
+  （Char の引数を TODO にする前の判定もそのまま通る）。
+- String は `_vb_cstr(x, nothing=None)` にした。CType も CStr も Nothing は Nothing のまま返すが、既存の CStr の描画（`_vb_cstr(x)`）は
+  `""` を返す（`&` の結合には正しい）。CType を CStr の描画に寄せると前は正しかった `CType(Nothing, String)` が `""` になる（レビューの Major）。
+  CStr の描画の同じ差は直していない（比較 `= ""` などへの影響を見ていない）。
+- 恒等のままにするのは、値を変えないと分かっている参照型（Object・Process・MailMessage・JArray・JObject・JToken・DataTable・DataRow・
+  Exception、名前の最後の部分で比べる）と配列（`Integer()`。要素は変換しない）だけ。ほかの型は TODO にした。
+  enum も値を変換する（`CType(1.6, DayOfWeek)` は 2、`CType("2", DayOfWeek)` も 2）が、型の名前だけでは enum・構造体と
+  クラスを区別できない（レビューの Major）。Single・Long・Decimal・Date・TimeSpan などの値型もこれで TODO になる。
+コーパスの CType の第 2 引数は JArray 7・String 5・Single 4・TimeSpan 3・JObject 3・Integer 1・DateTime 1 など。
+TODO に変わった式を含む単位はもともと done ではなかったので、指標は変わらない（974 / 320 / 58 / 596）。
+
 ## 知見444: Excel・Word・PowerPoint のスコープのパスの `[式]`（2026-12-28）
 
 ExcelApplicationScope の `WorkbookPath`・WordApplicationScope の `FileName`/`FilePath`・PowerPointApplicationScope の `PresentationPath` は、
