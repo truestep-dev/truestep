@@ -999,7 +999,9 @@ def _vb_string_format(fmt: Any, *args: Any) -> str:
     import re
 
     if fmt is None:
-        raise ValueError("ArgumentNullException: String.Format format")
+        raise TypeError("String.Format format is Nothing (ArgumentNullException in .NET)")
+    if not isinstance(fmt, str):  # CultureInfo などの IFormatProvider や数値の書式は確かめていない
+        _unresolved_vb_expr(f"String.Format with a non-String format {type(fmt).__name__}")
     pattern = re.compile(r"\{([0-9]+) *(, *-?[0-9]+ *)?(:[^{}]*)?\}")
     parts = []
     i = 0
@@ -1014,13 +1016,13 @@ def _vb_string_format(fmt: Any, *args: Any) -> str:
         else:
             item = pattern.match(fmt, i)
             if item is None:
-                raise ValueError(f"FormatException: String.Format {fmt!r}")
+                raise ValueError(f"Input string was not in a correct format (FormatException in .NET): {fmt!r}")
             digits = item[1].lstrip("0") or "0"
             if len(digits) > len(str(len(args))) or int(digits) >= len(args):
-                raise ValueError(f"FormatException: String.Format {fmt!r}")
+                raise ValueError(f"Input string was not in a correct format (FormatException in .NET): {fmt!r}")
             # shortcut: 実行時に決まる書式では幅と書式指定子に未対応。
             if item[2] or item[3]:
-                raise NotImplementedError(f"String.Format {fmt!r}")
+                _unresolved_vb_expr(f"String.Format {fmt!r} with width or format specifier")
             parts.append(_vb_cstr(_vb_scalar(args[int(digits)]), g=True))
             i = item.end()
     return "".join(parts)

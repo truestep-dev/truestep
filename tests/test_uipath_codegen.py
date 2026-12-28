@@ -1531,10 +1531,13 @@ def test_dynamic_string_format(capsys):
         with pytest.raises(ValueError, match="FormatException"):
             run(fmt=invalid, in_Config={})
     for unsupported in ("{0:D3}", "{0,-5}"):
-        with pytest.raises(NotImplementedError) as error:
+        with pytest.raises(BaseException) as error:  # Catch に飲まれない UnresolvedVbExpression
             run(fmt=unsupported, in_Config={})
-        assert unsupported in str(error.value)
-    with pytest.raises(ValueError, match="ArgumentNullException"):
+        assert type(error.value).__name__ == "UnresolvedVbExpression" and unsupported in str(error.value)
+    with pytest.raises(BaseException) as error:
+        generate('in_Config("Key")')(fmt="", in_Config={"Key": 5})
+    assert type(error.value).__name__ == "UnresolvedVbExpression"
+    with pytest.raises(TypeError, match="ArgumentNullException"):
         run(fmt=None, in_Config={})
 
 
