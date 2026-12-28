@@ -4653,12 +4653,14 @@ _CLASSIC_EXCEL_WRITERS = {"WriteRange", "WriteCell", "AppendRange", "ExcelApplic
 
 
 def _excel_shares_file(card: etree._Element) -> bool:
-    """カードは読み込んだブックを丸ごと保存するので、同じファイルを別に開くもの(入れ子のカード・Classic の Excel)が
-    あると片方の書き込みが消える(UiPath は開いているブックを使い回す)。shortcut: Invoke 先の Excel は見ていない。"""
+    """カードは読み込んだブックを丸ごと保存するので、同じファイルを別に開くもの(入れ子のカード・Classic の Excel・
+    Invoke 先)があると片方の書き込みが消える(UiPath は開いているブックを使い回す)。
+    shortcut: 呼ばれる側のワークフローは、呼んだ側が Excel を開いているかを見ていない。"""
     tag = f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"
+    around = [*card.iterancestors(), *card.iterdescendants()]
     return (next(card.iterancestors(tag), None) is not None or next(card.iterdescendants(tag), None) is not None
-            or any(_split_tag(e.tag)[1] in _CLASSIC_EXCEL_WRITERS for e in card.iterdescendants()
-                   if isinstance(e.tag, str)))
+            or any(_split_tag(e.tag)[1] in _CLASSIC_EXCEL_WRITERS for e in around if isinstance(e.tag, str))
+            or any(_split_tag(e.tag)[1] == "InvokeWorkflowFile" for e in card.iterdescendants() if isinstance(e.tag, str)))
 
 
 def _excel_sheet(elem: etree._Element, ref: Expr | None, *, write: bool = False) -> tuple[str, VbExpr] | None:

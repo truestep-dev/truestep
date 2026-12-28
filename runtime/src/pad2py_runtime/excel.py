@@ -59,7 +59,8 @@ def _append_rows_x(ws: Any, rows: "list[Any]", headers: bool) -> None:
         raise _WorkbookUnconverted("WriteRangeX: protected sheet or sheet with tables not converted")
     row = ws.max_row + 1
     a1 = ws["A1"].value if ws.max_row == 1 and ws.max_column == 1 else 0
-    if a1 is None or (isinstance(a1, str) and a1.strip(" \t\n\r\v\f\u00a0") == ""):  # .NET の IsNullOrWhiteSpace に近く
+    # .NET の IsNullOrWhiteSpace(全角スペースも空白。Python だけが空白とみなす \x1c〜\x1f は除く)
+    if a1 is None or (isinstance(a1, str) and a1.strip() == "" and not any("\x1c" <= c <= "\x1f" for c in a1)):
         row = 1
     _write_rows(ws, rows, row, 1, headers)
 

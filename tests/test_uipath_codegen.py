@@ -20289,7 +20289,7 @@ def test_modern_excel_write(tmp_path, monkeypatch, body, expected):
 
 
 @pytest.mark.parametrize("rows, start", [((), 1), (((" ",),), 1), ((("x", None),), 2), (((None,), ("x",)), 3),
-                                         (((0,),), 2), (((False,),), 2), (((0.0,),), 2)])
+                                         (((0,),), 2), (((False,),), 2), (((0.0,),), 2), ((("\u3000",),), 1)])
 def test_append_rows_x_starts_after_the_used_range(rows, start):
     import runpy
 
@@ -20364,7 +20364,8 @@ _NESTED_CARD = (
 
 
 @pytest.mark.parametrize("extra", [
-    _NESTED_CARD,  # 同じファイルを開くカードの入れ子は、外の保存が内の書き込みを消す
+    _NESTED_CARD,
+    '<ui:InvokeWorkflowFile xmlns:ui="http://schemas.uipath.com/workflow/activities" WorkflowFileName="Sub.xaml" />',  # 同じファイルを開くカードの入れ子は、外の保存が内の書き込みを消す
     ('<ui:WriteRange xmlns:ui="http://schemas.uipath.com/workflow/activities" WorkbookPath="book.xlsx" '
      'SheetName="Input" DataTable="[dt]" />'),
 ])
@@ -20372,6 +20373,18 @@ def test_modern_excel_write_refuses_shared_files(tmp_path, monkeypatch, extra):
     code = _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input") + extra)
     assert "unsupported Modern Excel activity WriteRangeX" in code
     assert "_append_rows_x(" not in code.split("if False:", 1)[0]
+
+
+def test_modern_excel_write_refuses_a_card_in_a_classic_scope(tmp_path, monkeypatch):
+    code = _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input"))
+    xml = (tmp_path / "Main.xaml").read_text()
+    a, b = xml.index("<e:SequenceX>"), xml.index("</Activity>")
+    xml = (xml[:a] + '<Sequence><ui:ExcelApplicationScope xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+           'WorkbookPath="book.xlsx"><ui:ExcelApplicationScope.Body><ActivityAction>'
+           + xml[a:b] + "</ActivityAction></ui:ExcelApplicationScope.Body></ui:ExcelApplicationScope></Sequence>" + xml[b:])
+    (tmp_path / "Main.xaml").write_text(xml)
+    code = generate_python(parse_workflow_file(tmp_path / "Main.xaml"))
+    assert "unsupported Modern Excel activity WriteRangeX" in code
 
 
 def test_modern_excel_clear_stops_on_merged_cells():

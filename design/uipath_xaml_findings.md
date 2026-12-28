@@ -17541,8 +17541,11 @@ UiPath.Excel.Activities 2.24.3（lib/net6.0-windows7.0 の UiPath.Excel.Activiti
   （`str(v or "")` では 1 行目を上書きしていた）。
 - レビューで判明：カードは読み込んだブックを丸ごと保存するので、同じファイルを開く入れ子のカードや Classic の Excel 活動
   （Write Range など、ディスクから読み直す）があると片方の書き込みが消える。UiPath は `FindExistingWorkbook` で開いているブックを
-  使い回す。そこで、入れ子のカードか Classic の Excel の書き込み・スコープを含むカードの中の書き込みは変換しない。Invoke 先の
-  ワークフローが同じファイルに書く場合は見ていない（shortcut）。
+  使い回す。そこで、入れ子のカード、Classic の Excel の書き込み・スコープを含むか その中にあるカード、Invoke Workflow File を含む
+  カードの中の書き込みは変換しない（再レビューで、Classic のスコープの中のカードと Invoke を足した）。逆向き（Excel を開いている
+  側から呼ばれたワークフローの中のカードが書く）は、呼ばれる側だけでは見分けられないので見ていない（shortcut）。
+- A1 の空白の判定は .NET の `IsNullOrWhiteSpace` に合わせ、全角スペースなど Unicode の空白も空白とし、Python の `str.strip()` だけが
+  取る `\x1c`〜`\x1f` は空白としない。
 - Clear の後の Append の位置：変換は AutoSave のカードに限るので、Clear の後に必ず `AutoSaveWorkbook` → 保存が走る。
   Excel の UsedRange は保存で縮むので、Clear の後の Append は使用範囲の残りに影響されない（UsedRange を読むと計算し直されるという
   一般の知識とも合う。実機未確認）。
