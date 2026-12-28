@@ -1276,6 +1276,22 @@ def test_verify_expression_with_operator_equality_vb_expressions():
     assert node.result is None
 
 
+def test_verify_expression_with_operator_output_message_format_element_form():
+    """要素形の OutputMessageFormat も読む(知見412。読まないと未設定とみなされ、既定の文言になる)。"""
+    xml = (
+        f"<uta:VerifyExpressionWithOperator {_TESTING_XMLNS} Operator=\"Equality\">"
+        '<uta:VerifyExpressionWithOperator.FirstExpression><InArgument x:TypeArguments="x:String">[a]'
+        "</InArgument></uta:VerifyExpressionWithOperator.FirstExpression>"
+        '<uta:VerifyExpressionWithOperator.SecondExpression><InArgument x:TypeArguments="x:String">[b]'
+        "</InArgument></uta:VerifyExpressionWithOperator.SecondExpression>"
+        '<uta:VerifyExpressionWithOperator.OutputMessageFormat><InArgument x:TypeArguments="x:String">'
+        "[&quot;x&quot; + y]</InArgument></uta:VerifyExpressionWithOperator.OutputMessageFormat>"
+        "</uta:VerifyExpressionWithOperator>"
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert node.output_message_format == VbExpr(text='"x" + y')
+
+
 def test_verify_expression_with_operator_greater_than():
     """知見281: 実機`matheus-tam/CICD_Demo`の`TestCase.xaml`で確認した
     構成——`Operator="GreaterThan"`。"""
