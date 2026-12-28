@@ -13618,7 +13618,7 @@ def test_excel_application_scope_with_write_cell_generates_real_code_together():
     )
     code = generate_python(wf)
     assert "ExcelWorkbookScope = openpyxl.load_workbook('wb.xlsx')" in code
-    assert "ExcelWorkbookScope['Sheet1']['A1'] = _vb_cstr('hi')" in code
+    assert "_scope_worksheet(ExcelWorkbookScope, 'Sheet1', True)['A1'] = _vb_cstr('hi')" in code
     assert "ExcelWorkbookScope.save('wb.xlsx')" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -14581,7 +14581,7 @@ def test_excel_read_range_with_empty_range_generates_real_code():
         ]
     )
     code = generate_python(wf)
-    assert "_ws = ExcelWorkbookScope['Sheet1']" in code
+    assert "_ws = _scope_worksheet(ExcelWorkbookScope, 'Sheet1', False)" in code
     assert "dt = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -14674,7 +14674,7 @@ def test_excel_write_range_with_default_starting_cell_generates_real_code():
         ]
     )
     code = generate_python(wf)
-    assert "_ws = ExcelWorkbookScope['Sheet2']" in code
+    assert "_ws = _scope_worksheet(ExcelWorkbookScope, 'Sheet2', True)" in code
     assert "_write_rows(_ws, dt, 1, 1, True)" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -14880,7 +14880,7 @@ def test_excel_append_range_generates_append_calls():
     )
     code = generate_python(wf)
     assert "# Append Range" in code
-    assert "_ws = ExcelWorkbookScope['Sheet1']" in code
+    assert "_ws = _scope_worksheet(ExcelWorkbookScope, 'Sheet1', True)" in code
     assert "_rows = checklogTable" in code
     assert "_ws.append(list(_row.values()))" in code
     assert "# TODO" not in code
@@ -15653,7 +15653,7 @@ def test_excel_write_cell_with_dynamic_cell_expression_generates_real_code():
         ]
     )
     code = generate_python(wf)
-    assert "ExcelWorkbookScope['Sheet1'][_vb_add('B', _vb_cstr(intCounter, g=True))] = _vb_cstr('hi')" in code
+    assert "_scope_worksheet(ExcelWorkbookScope, 'Sheet1', True)[_vb_add('B', _vb_cstr(intCounter, g=True))] = _vb_cstr('hi')" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -15716,7 +15716,7 @@ def test_excel_read_cell_with_dynamic_cell_expression_generates_real_code():
     )
     code = generate_python(wf)
     assert "# Read Cell" in code
-    assert "strVal = ExcelWorkbookScope['Sheet1'][_vb_add('A', _vb_cstr(intCounter, g=True))].value" in code
+    assert "strVal = _scope_worksheet(ExcelWorkbookScope, 'Sheet1', False)[_vb_add('A', _vb_cstr(intCounter, g=True))].value" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -16644,7 +16644,7 @@ def test_main_xaml_pipeline_smoke():
     # 知見97: ExcelWriteCell.Textはもはや知見93のTODOコメントではなく、
     # `openpyxl`への実際のセル代入として生成されることを確認。
     assert "openpyxl.load_workbook('wb.xlsx')" in code
-    assert "['Sheet1']['A1'] = _vb_cstr('hello')" in code
+    assert "'Sheet1', True)['A1'] = _vb_cstr('hello')" in code
     # 知見98: SendOutlookMail.Bodyはもはや知見93のTODOコメントではなく、
     # `win32com`への実際の`_mail.Body`代入として生成されることを確認
     # (実機フィクスチャのCc/Bcc/Importance/Sensitivity/IsBodyHtml/IsDraft/
@@ -22814,7 +22814,7 @@ def test_excel_scope_children_render_sheet_name_expression():
     )
     code = generate_python(wf)
     assert "'[strSheet" not in code
-    assert code.count("ExcelWorkbookScope[_vb_cstr(strSheet)]") == 5
+    assert code.count("(ExcelWorkbookScope, _vb_cstr(strSheet), ") == 5
     _compiles(code)
 
 
@@ -22842,7 +22842,7 @@ def test_excel_scope_child_escaped_sheet_name_is_literal():
             )
         ]
     )
-    assert "ExcelWorkbookScope['[Data]']['A1'] = _vb_cstr('hi')" in generate_python(wf)
+    assert "_scope_worksheet(ExcelWorkbookScope, '[Data]', True)['A1'] = _vb_cstr('hi')" in generate_python(wf)
 
 
 def test_excel_activity_nested_below_scope_uses_scope_workbook():
@@ -22860,7 +22860,7 @@ def test_excel_activity_nested_below_scope_uses_scope_workbook():
         ]
     )
     code = generate_python(wf)
-    assert "        ExcelWorkbookScope['S']['A1'] = _vb_cstr('hi')" in code
+    assert "        _scope_worksheet(ExcelWorkbookScope, 'S', True)['A1'] = _vb_cstr('hi')" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -22914,7 +22914,7 @@ def test_excel_activity_after_scope_is_unsupported_again():
         ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[_write_cell_in_if()]),
         _write_cell_in_if(),
     ]))
-    assert code.count("ExcelWorkbookScope['S']['A1']") == 1
+    assert code.count("(ExcelWorkbookScope, 'S', True)['A1']") == 1
     assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
 
 
@@ -22925,5 +22925,41 @@ def test_excel_activity_nested_in_loops_and_try_compiles():
         ]),
     ]
     code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=body)]))
-    assert "ExcelWorkbookScope['S']['A1'] = _vb_cstr('hi')" in code
+    assert "_scope_worksheet(ExcelWorkbookScope, 'S', True)['A1'] = _vb_cstr('hi')" in code
     _compiles(code)
+
+
+def test_scope_worksheet_finds_activates_or_creates_like_set_sheet():
+    """知見448: スコープの中の活動のシート（WorkbookApplication.SetSheet）。"""
+    import runpy
+
+    import openpyxl
+    import pytest
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    excel = runpy.run_path(str(RUNTIME_DIR / "excel.py"))
+    scope_worksheet = excel["_scope_worksheet"]
+    wb = openpyxl.Workbook()
+    wb.active.title = "A"
+    wb.create_sheet("B")
+    assert scope_worksheet(wb, "B", False).title == "B" and wb.active.title == "B"
+    # 無ければアクティブなシートの前に足して、アクティブにする
+    assert scope_worksheet(wb, "New", True).title == "New"
+    assert wb.sheetnames == ["A", "New", "B"] and wb.active.title == "New"
+    with pytest.raises(KeyError):
+        scope_worksheet(wb, "Missing", False)
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        scope_worksheet(wb, "b", True)
+    assert wb.sheetnames == ["A", "New", "B"]
+    assert [ws.sheet_view.tabSelected for ws in wb.worksheets] == [False, True, False]
+    for bad in ("", "x" * 32, "'q", "q'", "History", "a/b", "a[1]", "\U0001F600"):
+        with pytest.raises(excel["_WorkbookUnconverted"]):
+            scope_worksheet(wb, bad, True)
+    wb["B"].sheet_state = "hidden"
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        scope_worksheet(wb, "B", False)
+    wb.create_chartsheet("Chart")
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        scope_worksheet(wb, "A", False)  # チャートシートのあるブックは止める
+    assert wb.sheetnames == ["A", "New", "B", "Chart"]
