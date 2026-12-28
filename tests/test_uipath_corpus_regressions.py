@@ -200,10 +200,12 @@ def test_split_with_multi_char_string_is_refused():
 
 
 def test_convert_to_int32_and_to_boolean_follow_dotnet_rules():
-    from truestep.codegen.uipath.render import NET_TO_BOOLEAN_HELPER_SOURCE, NET_TO_INT32_HELPER_SOURCE
+    from truestep.codegen.uipath.render import (
+        NET_INT_PARSE_HELPER_SOURCE, NET_TO_BOOLEAN_HELPER_SOURCE, NET_TO_INT32_HELPER_SOURCE,
+    )
 
     ns: dict = {}
-    exec("import re\n" + NET_TO_INT32_HELPER_SOURCE + NET_TO_BOOLEAN_HELPER_SOURCE, ns)
+    exec("import re\n" + NET_INT_PARSE_HELPER_SOURCE + NET_TO_INT32_HELPER_SOURCE + NET_TO_BOOLEAN_HELPER_SOURCE, ns)
     to_int, to_bool = ns["_net_to_int32"], ns["_net_to_boolean"]
     assert [to_int(" 3 "), to_int(2.5), to_int(3.5), to_int(None), to_int(True)] == [3, 2, 4, 0, 1]
     with pytest.raises(ValueError):

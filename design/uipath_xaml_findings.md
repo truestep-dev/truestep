@@ -18059,5 +18059,17 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   `Long.Parse`・`Double.Parse`・`TryParse` は TODO のまま。符号はカルチャの NegativeSign を `-`・`+` とみなす（en-US・ja-JP。
   Convert.ToInt32 の `_net_to_int32` と同じ仮定）。sv-SE（NegativeSign が U+2212）・he-IL などのカルチャでは .NET と違う
   （レビューの Minor。推定のまま残す）。
-- 前からの差（今回は直さない）：`_net_to_int32`（Convert.ToInt32(String)）は空白を Python の `\s` で見るので、全角の空白・
+- 前からの差（知見432 で直した）：`_net_to_int32`（Convert.ToInt32(String)）は空白を Python の `\s` で見るので、全角の空白・
   U+00A0 などを .NET より広く許す。
+
+## 知見432: `Int64.Parse(s)`・`Int16.Parse(s)` と Convert.ToInt32(String) の規則（2026-12-28）
+
+- Microsoft Learn「Int64.Parse(String)」「Int16.Parse(String)」：Int32.Parse と同じく NumberStyles.Integer と現在のカルチャで
+  解釈し、範囲だけが違う（OverflowException）。VB の `Long`・`Short` は System.Int64・System.Int16 の別名。
+- 知見431 の `_net_int32_parse` を `_net_int_parse(s, bits=32)`（vb.py）に改名し、`Long.Parse`・`Int64.Parse`（`System.` 付きも）は
+  `_net_int_parse(s, 64)`、`Short.Parse`・`Int16.Parse` は `_net_int_parse(s, 16)` に変換する。最大値より桁の多い数字の列は int に
+  しないで OverflowError（4300 桁の上限を避ける）。NumberStyles・IFormatProvider を渡す形、UInt・Byte・SByte の Parse は TODO のまま。
+- Convert.ToInt32(String) は null なら 0、ほかは `Int32.Parse(value, CultureInfo.CurrentCulture)`（.NET の参照ソース
+  Convert.cs）。知見431 の「前からの差」（`_net_to_int32` が空白を Python の `\s` で見て全角の空白・U+00A0 を許す、
+  末尾の NUL を拒む）を、文字列の経路を `_net_int_parse` に任せて直した。
+- コーパスの `Long.Parse` は 2 箇所（`.ToString` を引数に取る形）。どちらの単位にもほかの TODO が残り、指標は動かない。

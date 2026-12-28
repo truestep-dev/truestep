@@ -54,6 +54,26 @@ def _vb_cdbl(x: Any) -> float:
     return float(x)
 
 
+def _net_int_parse(s: Any, bits: int = 32):
+    # Int16・Int32・Int64.Parse(String)(NumberStyles.Integer): 前後の空白は U+0009〜U+000D・U+0020 だけ、符号は 1 個、ASCII の数字(知見431)
+    class _VbUnconvertedParseArgument(BaseException):  # VB は Double などを String に変換して通す。Catch に捕まらずに止める
+        pass
+
+    if s is None:
+        raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
+    if type(s) is not str:
+        raise _VbUnconvertedParseArgument(f"Int{bits}.Parse with an argument that is not a String: " + type(s).__name__)
+    # .NET Core は末尾の NUL を許す(空白の後ろだけ。レビューが pwsh で確かめた)
+    match = re.fullmatch(r"[\t-\r ]*([+-]?)0*([0-9]+?)[\t-\r ]*\x00*", s)
+    if match is None:
+        raise ValueError(f"Input string was not in a correct format: {s!r} (FormatException in .NET)")
+    digits = match.group(2)  # 先頭の 0 を除いたので、最大値より桁の多いものは範囲の外(Python の 4300 桁の上限にも当たらない)
+    value = int(match.group(1) + digits) if len(digits) <= len(str(2**bits)) else 2**bits
+    if not -(2 ** (bits - 1)) <= value < 2 ** (bits - 1):
+        raise OverflowError(f"Value was either too large or too small for an Int{bits}. (OverflowException in .NET)")
+    return value
+
+
 def _net_to_int32(x: Any):
     if x is None:
         return 0
@@ -62,35 +82,12 @@ def _net_to_int32(x: Any):
     if isinstance(x, float):
         x = round(x)
     elif isinstance(x, str):
-        # Int32.Parse は ASCII 数字だけ(全角数字・`_` は FormatException)。
-        if not re.fullmatch(r"\s*[+-]?[0-9]+\s*", x):
-            raise ValueError(f"Input string was not in a correct format: {x!r}")
-        x = int(x)
+        return _net_int_parse(x)  # Convert.ToInt32(String) は Int32.Parse(String, CurrentCulture)
     else:
         x = int(x)
     if not -(2**31) <= x < 2**31:
         raise OverflowError("Value was either too large or too small for an Int32.")
     return x
-
-
-def _net_int32_parse(s: Any):
-    # Int32.Parse(String)(NumberStyles.Integer): 前後の空白は U+0009〜U+000D・U+0020 だけ、符号は 1 個、ASCII の数字(知見431)
-    class _VbUnconvertedParseArgument(BaseException):  # VB は Double などを String に変換して通す。Catch に捕まらずに止める
-        pass
-
-    if s is None:
-        raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
-    if type(s) is not str:
-        raise _VbUnconvertedParseArgument("Int32.Parse with an argument that is not a String: " + type(s).__name__)
-    # .NET Core は末尾の NUL を許す(空白の後ろだけ。レビューが pwsh で確かめた)
-    match = re.fullmatch(r"[\t-\r ]*([+-]?)0*([0-9]+?)[\t-\r ]*\x00*", s)
-    if match is None:
-        raise ValueError(f"Input string was not in a correct format: {s!r} (FormatException in .NET)")
-    digits = match.group(2)  # 先頭の 0 を除いたので、11 桁以上は範囲の外(Python の 4300 桁の上限にも当たらない)
-    value = int(match.group(1) + digits) if len(digits) <= 10 else 2**31
-    if not -(2**31) <= value < 2**31:
-        raise OverflowError("Value was either too large or too small for an Int32. (OverflowException in .NET)")
-    return value
 
 
 def _net_to_boolean(x: Any):
@@ -1445,8 +1442,8 @@ DataRow = _vb_DataRow
 DataTable = _vb_DataTable
 todo = _vb_todo
 cdbl = _vb_cdbl
+net_int_parse = _net_int_parse
 net_to_int32 = _net_to_int32
-net_int32_parse = _net_int32_parse
 net_to_boolean = _net_to_boolean
 cstr_date = _vb_cstr_date
 cstr_timespan = _vb_cstr_timespan
