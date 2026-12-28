@@ -7052,7 +7052,7 @@ def _generate_invoke_vbscript_body(node: InvokeVBScriptNode, indent: int) -> lis
 # `ActivityBody`内部の`TryCatch`+`Rethrow`で例外を伝播させる——を
 # 「本体が例外無しで完了するまで最大`NumberOfRetries`回まで再試行し、
 # 全回失敗したら最後の例外を伝播させる」という確認済みの意味論として
-# 実装する。`Condition`が空でない・`RetryInterval`がリテラルの TimeSpan でない・
+# 実装する。`Condition`が空でない・`RetryInterval`が変換できない式・
 # `LogRetriedExceptions`/`RetriedExceptionsLogLevel`設定の場合は
 # `# TODO`へ倒す。
 def _generate_retry_scope(
@@ -7074,11 +7074,17 @@ def _generate_retry_scope_body(
             f"{prefix}# TODO: RetryScope with a non-empty Condition — "
             "value-based retry conditions not modeled, refusing to guess"
         ]
-    # 知見398: RetryInterval は「各リトライの間の時間」(公式資料)。リテラルの TimeSpan だけ試行の間で待つ。
-    interval = None
+    # 知見398・400: RetryInterval は「各リトライの間の時間」(公式資料)。リテラルと変換できる式の TimeSpan を試行の間で待つ。
+    interval = interval_expr = None
     if isinstance(node.retry_interval, Literal):
         interval = _parse_timespan_literal_seconds(node.retry_interval.value)
-    if node.retry_interval is not None and interval is None:
+    elif isinstance(node.retry_interval, VbExpr):
+        # 式(`TimeSpan.FromSeconds(5)` など)は VB の式の変換で timedelta にし、試行の前に 1 回だけ評価する
+        try:
+            interval_expr = render_expr(node.retry_interval)
+        except NotImplementedError:
+            interval_expr = None
+    if node.retry_interval is not None and interval is None and interval_expr is None:
         return [
             f"{prefix}# TODO: RetryScope with RetryInterval set "
             f"({_describe_expr_for_comment(node.retry_interval)}) — exact "
@@ -7102,21 +7108,34 @@ def _generate_retry_scope_body(
     number_of_retries = _render_value_or_todo(node.number_of_retries, prefix, todo)
     if todo:
         return todo
+    # 入れ子の RetryScope は名前を深さで分ける(同じ名前だと内側が外側の回数・待ち時間を上書きする)
+    depth = _retry_depth.get()
+    suffix = f"_{depth}" if depth else ""
+    max_name, attempt_name, interval_name = (f"_retry_max{suffix}", f"_retry_attempt{suffix}", f"_retry_interval{suffix}")
     inner = INDENT * (indent + 1)
-    lines = [f"{prefix}_retry_max = round({VB_CDBL_HELPER_NAME}({number_of_retries}))"]
-    lines.append(f"{prefix}for _retry_attempt in range(_retry_max):")
+    lines = [f"{prefix}{max_name} = round({VB_CDBL_HELPER_NAME}({number_of_retries}))"]
+    sleep_arg = None if interval is None else repr(interval)
+    if interval_expr is not None:
+        lines.append(f"{prefix}{interval_name} = ({interval_expr}).total_seconds()")
+        sleep_arg = interval_name
+    lines.append(f"{prefix}for {attempt_name} in range({max_name}):")
     lines.append(f"{inner}try:")
-    body = _ensure_nonempty_suite(
-        _generate_body(node.body, indent + 2, invoke_resolver, out_arg_resolver), indent + 2
-    )
-    lines.extend(body)
+    token = _retry_depth.set(depth + 1)
+    try:
+        body = _generate_body(node.body, indent + 2, invoke_resolver, out_arg_resolver)
+    finally:
+        _retry_depth.reset(token)
+    lines.extend(_ensure_nonempty_suite(body, indent + 2))
     lines.append(f"{INDENT * (indent + 2)}break")
     lines.append(f"{inner}except Exception:")
-    lines.append(f"{INDENT * (indent + 2)}if _retry_attempt == _retry_max - 1:")
+    lines.append(f"{INDENT * (indent + 2)}if {attempt_name} == {max_name} - 1:")
     lines.append(f"{INDENT * (indent + 3)}raise")
-    if interval is not None:
-        lines.append(f"{INDENT * (indent + 2)}time.sleep({interval!r})")
+    if sleep_arg is not None:
+        lines.append(f"{INDENT * (indent + 2)}time.sleep({sleep_arg})")
     return lines
+
+
+_retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 
 
 # 知見169: `ui:KillProcess`(GitHub code searchで1514件ヒット——
