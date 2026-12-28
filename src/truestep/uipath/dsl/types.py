@@ -176,6 +176,7 @@ class InputDialogNode:
     label: Expr = None
     is_password: str | None = None
     options: Expr = None
+    options_string: Expr = None  # 知見406: ";" で区切った選択肢
     result: Expr = None
     display_name: str | None = None
 

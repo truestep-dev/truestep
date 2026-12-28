@@ -17420,3 +17420,22 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
 で変わり、ワークフローの XAML からは決まらない。同じ UiPath.Excel.dll の Find Replace などの処理も規則を明示して Find を
 呼ぶので、先に走った UiPath の活動でも保存された設定は書き換わる。openpyxl で一つの規則を選ぶと推測になるので、変換せず今の TODO（未知の活動）のまま
 にする。変換するなら、規則を明示した Find を呼ぶ COM の実装が要り、それでも UiPath と結果が揃う保証はない。
+
+## 知見406: Input Dialog の選択肢（Options・OptionsString）（2026-12-28）
+
+知見396 で TODO にした選択肢の Input Dialog を、公開 NuGet フィードの UiPath.System.Activities 22.4.5（`lib/net461` と
+`build/net461/WorkerProcess.exe`）と UiPath.System.Activities.Runtime.Windows 25.4.2（`build/net6.0-windows/WorkerProcess.dll`）を
+`ilspycmd` で読んで確かめた（結果はコミットしない）。活動の処理と画面の処理は両版で同じ。コーパスの版は 19.7〜25.4.2。
+
+- 活動（`UiPath.Core.Activities.InputDialog`）：OptionsString が Nothing でなければ `Split(';')` して空の要素を除いた配列を選択肢にし、
+  Nothing なら Options（`String()`）を使う。両方を指定すると検証エラー、IsPassword と選択肢の併用も検証エラー。
+  "," は区切りではない（sarincr の `"0,1"` は 1 個の選択肢）。
+- 画面（WorkerProcess の `InputDialogWindow`）：選択肢が無い（Nothing・0 個）なら文字入力。1 個なら文字入力でその文字を初期値にする。
+  2〜3 個はラジオボタン、4 個以上はコンボボックス（編集不可、初期の選択なし）。OK で選んだ選択肢の文字そのものを返す
+  （番号ではない）。何も選ばずに OK を押すと Nothing で、活動の Result は空文字になる（標準出力に空行を書いて読むため）。
+- 公式 [Input Dialog](https://docs.uipath.com/activities/other/latest/workflow/input-dialog) の「1 要素なら文字入力」とも合う。
+
+codegen：選択肢がある Input Dialog を `_ui_input_dialog(prompt, options)` にする。OptionsString は `_vb_cstr(…).split(';')` から
+空を除く。コンソールでは、1 個なら `[初期値]` を見せて空の入力で初期値を返し（UiPath では消して空にもできる。shortcut）、
+2 個以上なら番号つきで並べて、選択肢の文字か番号を受け付け、空の入力は「選ばずに OK」として空文字を返す。
+Options と OptionsString の両方があれば TODO のまま。IsPassword が True のものは今までどおり TODO。
