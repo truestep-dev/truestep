@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from .convert_common import (
-    CONVERTER_VERSION, DEFAULT_LOOP_MAX, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
+    CONVERTER_VERSION, DEFAULT_LOOP_MAX, loop_max_arg, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
     lit_int, lit_number, loop_bound, lst, op, safe_name, slug_secret_id, valid_name, var,
 )
 from .convert_common import MAYBE_AFTER_EFFECT_NOTE
@@ -1541,7 +1541,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("input")
     ap.add_argument("-o", "--output", required=True, help="program JSON to write")
     ap.add_argument("--report", required=True, help="conversion report JSON to write")
-    ap.add_argument("--loop-max", type=int, default=DEFAULT_LOOP_MAX, help="max iterations for loops without a literal count (default %(default)s)")
+    ap.add_argument("--loop-max", type=loop_max_arg, default=DEFAULT_LOOP_MAX, help="max iterations for loops without a literal count (default %(default)s)")
     ap.add_argument("--repeat-max", type=int, default=3)
     ap.add_argument("--repeat-delay-ms", type=int, default=1000)
     ap.add_argument("--local-time-zone", default="UTC")

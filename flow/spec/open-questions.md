@@ -17,8 +17,8 @@ meanwhile.
    require a reconcile step (call a read capability) before continuing? Not specified.
 4. **Loop limit defaults.** *Decided:* every loop keeps its own literal `max` (program.md §3);
    there is no program-level default, which would hide the limit from the statement. A converter
-   that cannot infer a limit uses its option `--loop-max` (default 100 000, both converters; the
-   value is passed through unchecked, so it must itself be within 1..10 000 000) and reports
+   that cannot infer a limit uses its option `--loop-max` (default 100 000, both converters; they
+   refuse a value outside 1..10 000 000) and reports
    `loop-max-default`; a count the converter computes from literals that exceeds the `max` ceiling
    (10 000 000) is clamped to it and reported as `loop-max-clamped` (conversion-report.md).
 5. **Conversion report schema.** Fixed in [conversion-report.md](conversion-report.md) (v0.1); whether it should carry source line numbers (the PAD parser does not keep them) is open.
