@@ -1023,3 +1023,7 @@ ExcelApplicationScope などのパスの `[式]` が角括弧ごとの固定の�
 ## 知見446 ExcelApplicationScope の直下でない Excel の活動
 
 スコープの中の If・For Each などの中の Excel の活動もスコープのブックで描く。974 / 321 / 58 / 595（done +1）。
+
+## 知見447 スコープの中の Write Range の StartingCell が範囲
+
+MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/12.Création_Facture_Cable.xaml が done になった。974 / 322 / 58 / 594（done +1）。
