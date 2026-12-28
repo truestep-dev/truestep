@@ -13152,10 +13152,8 @@ def _generate_get_outlook_mail_messages_body(
             f"({_describe_expr_for_comment(node.timeout_ms)}) — refusing to guess"
         ]
     if node.filter_by_message_ids is not None:
-        return [
-            f"{prefix}# TODO: Get Outlook Mail Messages with FilterByMessageIds set "
-            f"({_describe_expr_for_comment(node.filter_by_message_ids)}) — refusing to guess"
-        ]
+        ids = _describe_expr_for_comment(node.filter_by_message_ids)
+        return [f"{prefix}# TODO: Get Outlook Mail Messages with FilterByMessageIds set ({ids}) — refusing to guess"]
     old_version = _old_mail_activities()
     if node.order_by_date not in (None, "NewestFirst", "OldestFirst") or (old_version and node.order_by_date is not None):
         return [
