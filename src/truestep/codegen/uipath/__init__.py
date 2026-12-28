@@ -12303,7 +12303,29 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     知見382: 添付のいずれかが読めなければ、活動全体を TODO にする。
     知見405: Account は送信時に DisplayName を大文字小文字を無視して探し、
     `SendUsingAccount` に入れる。下書き(IsDraft)では共有の下書きフォルダを探すので TODO。
+    知見410: ContinueOnError True(1.10 以降)は活動の例外を捨てる。TimeoutMS はリテラルの整数だけ受け付ける。
+    shortcut: TimeoutMS(省略時の 30 秒も)は守らない。Outlook が固まると TimeoutException でなく待ち続ける。
     """
+    extra = dict(node.extra_attrs)
+    continue_on_error = extra.pop("ContinueOnError", None)
+    if continue_on_error == "True" and _old_mail_activities.get():
+        extra["ContinueOnError"] = continue_on_error  # 1.9.x 以前の捨てる例外の範囲は未確認
+        continue_on_error = None
+    if re.fullmatch(r"\d+", extra.get("TimeoutMS", "")):
+        del extra["TimeoutMS"]
+    # 引数の式は活動の実行の前に評価され、その失敗は ContinueOnError でも捨てられない(WF4)ので try の外に出す
+    hoisted: list[str] | None = [] if continue_on_error == "True" else None
+    lines = _with_continue_on_error(
+        "SendOutlookMail", None if continue_on_error is None else Literal(value=continue_on_error), indent,
+        lambda i: _generate_send_outlook_mail_body(dataclasses.replace(node, extra_attrs=extra), i, hoisted),
+    )
+    return [*(INDENT * indent + line for line in hoisted or []), *lines]
+
+
+def _generate_send_outlook_mail_body(
+    node: SendOutlookMailNode, indent: int, hoisted: list[str] | None = None
+) -> list[str]:
+    """`hoisted` を渡すと、引数の式の評価を一時変数への代入(字下げなし)としてそこに出す。"""
     prefix = INDENT * indent
     importance = node.importance if node.importance is not None else "Normal"
     sensitivity = node.sensitivity if node.sensitivity is not None else "Normal"
@@ -12315,7 +12337,6 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         or any(
             v != "{x:Null}" for k, v in node.extra_attrs.items()
             if not k.startswith("{") and k != "DisplayName"
-            and not (k == "ContinueOnError" and v == "False")
         )
         or (node.account is not None and (is_draft != "False" or _old_mail_activities.get()))
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
@@ -12339,31 +12360,46 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     account = _render_value_or_todo(node.account, prefix, todo) if node.account is not None else None
     if todo:
         return todo
+    def value(text: str, name: str) -> str:
+        if hoisted is None:
+            return text
+        hoisted.append(f"{name} = {text}")
+        return name
+
+    to = value(f"{VB_CSTR_HELPER_NAME}({to})", "_mail_to")
+    subject = value(f"{VB_CSTR_HELPER_NAME}({subject})", "_mail_subject")
+    body = value(f"{VB_CSTR_HELPER_NAME}({body})", "_mail_body")
+    cc = value(f"{VB_CSTR_HELPER_NAME}({cc})", "_mail_cc") if cc is not None else None
+    bcc = value(f"{VB_CSTR_HELPER_NAME}({bcc})", "_mail_bcc") if bcc is not None else None
+    files = [value(f"{VB_CSTR_HELPER_NAME}({path})", f"_mail_file{n}") for n, path in enumerate(files)]
+    collection = value(collection, "_mail_attachments") if collection is not None else None
+    account = value(f"{VB_CSTR_HELPER_NAME}({account})", "_account") if account is not None else None
     body_prop = "HTMLBody" if _OUTLOOK_BOOL_VALUES[is_body_html] else "Body"
     lines = [
         f"{prefix}_outlook = win32com.client.Dispatch('Outlook.Application')",
         f"{prefix}_mail = _outlook.CreateItem(0)",
-        f"{prefix}_mail.To = {VB_CSTR_HELPER_NAME}({to})",
-        f"{prefix}_mail.Subject = {VB_CSTR_HELPER_NAME}({subject})",
-        f"{prefix}_mail.{body_prop} = {VB_CSTR_HELPER_NAME}({body})",
+        f"{prefix}_mail.To = {to}",
+        f"{prefix}_mail.Subject = {subject}",
+        f"{prefix}_mail.{body_prop} = {body}",
     ]
     if cc is not None:
-        lines.append(f"{prefix}_mail.CC = {VB_CSTR_HELPER_NAME}({cc})")
+        lines.append(f"{prefix}_mail.CC = {cc}")
     if bcc is not None:
-        lines.append(f"{prefix}_mail.BCC = {VB_CSTR_HELPER_NAME}({bcc})")
+        lines.append(f"{prefix}_mail.BCC = {bcc}")
     lines.append(f"{prefix}_mail.Importance = {_OUTLOOK_IMPORTANCE_VALUES[importance]}")
     lines.append(f"{prefix}_mail.Sensitivity = {_OUTLOOK_SENSITIVITY_VALUES[sensitivity]}")
     # Outlook COM の作業ディレクトリに依存せず、ロボットの実行時の作業ディレクトリから解決する。
     for path in files:
-        lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}({path})))")
+        lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({path}))")
     if collection is not None:  # shortcut: Files の後に足す順は実機未確認、順が要るなら実機で確かめる
         lines.append(f"{prefix}for _attachment in {collection}:")
         lines.append(f"{prefix}{INDENT}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}(_attachment)))")
     if account is not None:
         # shortcut: InvariantCultureIgnoreCase(言語的な比較)を casefold で近似、ASCII でないアドレスで問題が出たら合わせる
         i1, i2, i3 = INDENT, INDENT * 2, INDENT * 3
+        if account != "_account":
+            lines.append(f"{prefix}_account = {account}")
         lines += [
-            f"{prefix}_account = {VB_CSTR_HELPER_NAME}({account})",
             f"{prefix}if _account.strip():",
             f"{prefix}{i1}for _acc in _mail.Session.Accounts:",
             f"{prefix}{i2}try:",

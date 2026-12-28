@@ -17584,3 +17584,20 @@ codegen：Result が Int32 なら `_ui_input_int32(input(…))`（選択肢が�
 - 符号は現在のカルチャの PositiveSign・NegativeSign を見ていない（shortcut）。
 - String・GenericValue・Object・Int32 以外の型（Double など）と、型の分からない Result は、選択肢の有無によらず TODO。
 - flow（uipath2flow）は Input Dialog を型の無い雛形の呼び出しにしているので変えていない。
+
+## 知見410 Send Outlook Mail の ContinueOnError と TimeoutMS
+
+UiPath.Mail.Activities 1.23.1（と 1.24.2）の lib の UiPath.Mail.Activities.dll を decompile して確かめた。
+- TimeoutMS：`SendMailActivity.ExecuteAsync` は `SendMailTask(…).TimeoutAfter(timeoutMs)`。`TaskExtensions.TimeoutAfter` は
+  `Task.WhenAny(task, Task.Delay(既定 30000 ms、0 以下なら既定))` で、時間切れなら `TimeoutException`（送信の Task は止めない）。
+- ContinueOnError：`SendOutlookMail.IsContinuableException` は `RuleViolationException`（ガバナンスの規則違反）以外を捨てる。
+  基底の `IsThrowable` は `ContinueOnError.Get(context)` が True のときだけ捨てる。1.9.x 以前の範囲は確かめていない。
+- 引数の式（To・Subject・Files など）は WF4 が活動の実行の前に評価するので、その失敗は ContinueOnError で捨てられない。
+
+codegen：
+- ContinueOnError="True"（UiPath.Mail.Activities 1.10 以降）は送信を `try: … except Exception: pass` で包む（知見401 の
+  `_with_continue_on_error`）。引数の式の評価は一時変数（`_mail_to` など）に入れて try の外に出す。1.9.x 以前は TODO のまま。
+  式の ContinueOnError は TODO。
+- TimeoutMS はリテラルの整数なら受け付けて、守らない（shortcut）。今までも省略時の 30 秒を守っていなかったのと同じ扱い。
+  Outlook が固まると TimeoutException ではなく待ち続ける。式の TimeoutMS は TODO のまま。
+- flow（uipath2flow）は extra_attrs を見ないので変えていない（PR #54 のレビューの気付きのまま）。

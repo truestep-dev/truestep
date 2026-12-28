@@ -11660,7 +11660,7 @@ def test_send_outlook_mail_account_is_todo_for_old_mail_activities(tmp_path, ver
     assert ("_oleobj_.Invoke(64209" in code) != todo
 
 
-@pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo", "SentOnBehalfOfName", "ContinueOnError", "TimeoutMS"])
+@pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo", "SentOnBehalfOfName", "TimeoutMS"])
 def test_send_outlook_mail_with_unknown_attribute_falls_back_to_todo(attr):
     """レビュー: 送信元・元のメール・エラーの扱い・時間切れを無視して送らない。"""
     node = SendOutlookMailNode(
@@ -20793,8 +20793,10 @@ def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it
             False,
         ),
         ('SentOnBehalfOfName="boss@example.com"', "", True),
-        ('ContinueOnError="True"', "", True),
-        ('TimeoutMS="200000"', "", True),
+        ('ContinueOnError="True"', "", False),
+        ('ContinueOnError="[c]"', "", True),
+        ('TimeoutMS="200000"', "", False),
+        ('TimeoutMS="[t]"', "", True),
         ("", '<ui:SendOutlookMail.Cc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMail.Cc>', True),
         ("", '<ui:SendOutlookMailBase.Bcc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMailBase.Bcc>', True),
     ],
@@ -20814,8 +20816,69 @@ def test_send_outlook_mail_unknown_properties_are_not_dropped(tmp_path, attrs, c
         encoding="utf-8",
     )
     code = generate_python(parse_workflow_file(path))
-    assert ("# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code) == todo
+    assert ("# TODO: " in code) == todo
     assert ("_mail.Send()" in code) != todo
+
+
+@pytest.mark.parametrize(("continue_on_error", "version", "raises"), [
+    ("True", "[1.23.1]", False), ("False", "[1.23.1]", True), ("True", "[1.9.3]", None),
+])
+def test_send_outlook_mail_continue_on_error_drops_the_error(tmp_path, monkeypatch, continue_on_error, version, raises):
+    """知見410: ContinueOnError True(1.10 以降)は送信の例外を捨てて次へ進む。1.9.x 以前は TODO。"""
+    (tmp_path / "project.json").write_text(json.dumps({
+        "main": "Main.xaml", "dependencies": {"UiPath.Mail.Activities": version}}), encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        f'<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x" TimeoutMS="200000" ContinueOnError="{continue_on_error}" />'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_project_from_json(tmp_path)
+    if raises is None:
+        assert "# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code and "_mail." not in code
+        return
+    assert "# TODO" not in code
+
+    def send():
+        raise RuntimeError("Outlook is gone")
+
+    mail = types.SimpleNamespace(Send=send)
+    client = types.SimpleNamespace(Dispatch=lambda name: types.SimpleNamespace(CreateItem=lambda kind: mail))
+    monkeypatch.setitem(sys.modules, "win32com", types.SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    if raises:
+        with pytest.raises(RuntimeError, match="Outlook is gone"):
+            ns["Main"]()
+    else:
+        ns["Main"]()
+
+
+def test_send_outlook_mail_continue_on_error_keeps_argument_errors(monkeypatch):
+    """知見410: 引数の式の評価の失敗は活動の実行の前なので、ContinueOnError True でも止まる。"""
+    node = SendOutlookMailNode(
+        to=VbExpr(text="x"), subject=Literal(value="Hi"), body=Literal(value="b"), files=[VbExpr(text="x")],
+        attachments_collection=VbExpr(text="paths"), account=VbExpr(text="x"),
+        extra_attrs={"ContinueOnError": "True"},
+    )
+    code = generate_python(_wrap([node]))
+    assert "    _mail_to = _vb_cstr(x)\n    _mail_subject" in code and "\n    _account = _vb_cstr(x)\n    try:\n" in code
+    assert "_mail.Attachments.Add(os.path.abspath(_mail_file0))" in code and "for _attachment in _mail_attachments:" in code
+
+    class Bad:
+        def __str__(self):
+            raise ValueError("bad argument")
+
+    client = types.SimpleNamespace(Dispatch=lambda name: pytest.fail("Outlook must not be reached"))
+    monkeypatch.setitem(sys.modules, "win32com", types.SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    ns = {"__name__": "generated", "x": Bad(), "paths": []}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(ValueError, match="bad argument"):
+        ns["Test"]()
 
 
 

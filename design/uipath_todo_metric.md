@@ -716,3 +716,13 @@ Result が Int32 の Input Dialog を Int32Converter と同じ規則で変換し
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 286 | 58 | 630 |
 | 変更後 | 974 | 287 | 58 | 629 |
+
+## 知見410 Send Outlook Mail の ContinueOnError と TimeoutMS
+
+Send Outlook Mail の ContinueOnError="True"（1.10 以降）とリテラルの TimeoutMS を TODO から外した（知見410）。
+TestGit221994 の SendSMTPMailMessage・OnSuccess・OnFailure の 3 単位が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 287 | 58 | 629 |
+| 変更後 | 974 | 290 | 58 | 626 |
