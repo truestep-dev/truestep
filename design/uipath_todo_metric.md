@@ -1010,4 +1010,4 @@ allenlooplee__RPABook の Demo2/Framework/AppendTextEnd.xaml が done になっ�
 
 ## 知見443 組み込みの型への CType
 
-`CType(x, Integer)` などを CInt などと同じ変換にし、描けない値型への CType を TODO にした。指標は変わらない（974 / 320 / 58 / 596）。
+`CType(x, Integer)` などを CInt などと同じ変換にし、既知の参照型のほかへの CType を TODO にした。指標は変わらない（974 / 320 / 58 / 596）。

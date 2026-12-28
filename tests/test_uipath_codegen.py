@@ -22672,11 +22672,15 @@ def test_trycast_reference_types_only_and_not_loop_variables():
     assert "TODO" in gen("CType(s, Nullable(Of Integer))")
     # 知見443: 組み込みの型への CType は CInt・CStr などと同じ変換。描けない値型は TODO、参照型は恒等のまま
     assert "y = round(_vb_cdbl('5'))" in gen('CType("5", Integer)')
-    assert "y = _vb_cstr(n)" in gen("CType(n, System.String)")
+    assert "y = round(_vb_cdbl(s))" in gen("CType(s, Global.System.Int32)")
     assert "y = _vb_cdbl(s)" in gen("CType(s, Double)")
     assert "TODO" in gen("CType(n, Single)")
     assert "TODO" in gen("CType(s, DateTime)")
+    assert "y = _vb_cstr(None, nothing=None)" in gen("CType(Nothing, String)")  # VB は Nothing のまま(レビュー)
+    assert "y = _vb_cstr(n, nothing=None)" in gen("CType(n, System.String)")
+    assert "TODO" in gen("CType(1.6, DayOfWeek)")  # enum は値を変換する(2)。名前だけでは参照型と区別できない(レビュー)
     assert "y = s" in gen("CType(s, Object)")
+    assert "y = s" in gen("CType(s, Newtonsoft.Json.Linq.JArray)")
 
 
 def _stopwatch_code(expr, declared="sd:Stopwatch", name="watch"):

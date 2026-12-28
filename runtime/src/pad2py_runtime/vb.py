@@ -144,9 +144,9 @@ def _vb_cstr_double(x: Any):
     return s
 
 
-def _vb_cstr(x: Any, g: Any = False) -> str:
-    if x is None:
-        return ""
+def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> str:
+    if x is None:  # CType(Nothing, String) は Nothing のまま(知見443)。& は ""
+        return nothing
     import datetime as _dt
 
     if isinstance(x, _dt.date):  # ja-JP の短い日付 yyyy/MM/dd・長い時刻 H:mm:ss(知見349)
