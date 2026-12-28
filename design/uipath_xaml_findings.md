@@ -17731,6 +17731,7 @@ codegen：デスクトップの Use Application が開始時に窓を捕まえ�
 `_card_window_N`）だけ、Target の無い Keyboard Shortcuts をその窓の `type_keys` にした。
 - 対象はカードの本体から Sequence だけをたどって届く活動（`_card_shortcut_ids`）。間に別のスコープ（入れ子の Use Application・
   Use Browser・Excel のカード・Classic の Attach Window など）があれば送り先はそのスコープの窓なので TODO（レビューで判明）。
+  If・Try Catch・For Each などの中も、たどらないので TODO のまま（保守的。足すときは別のスコープを通らないことを確かめる）。
 - カードの InteractionMode（子の既定の Same as App/Browser の元）が無いか HardwareEvents のときだけ。Simulate・WindowMessages は
   TODO（そのためデスクトップのカードでも InteractionMode を読むようにした）。
 - 窓は開始時に捕まえたもの（`# NOTE` を出す）。AttachMode=ByInstance で UiPath が Main window を送るときに探し直すかは未確認。

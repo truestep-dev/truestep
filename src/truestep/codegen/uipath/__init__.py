@@ -4088,7 +4088,10 @@ _modern_card_window: ContextVar[tuple[str, frozenset[int]] | None] = ContextVar(
 
 
 def _card_shortcut_ids(body: list) -> set[int]:
-    """カードの本体から Sequence だけをたどって届く SendHotkey。ほかのスコープ(Use Browser・Excel・Classic)の中は送り先が変わる"""
+    """カードの本体から Sequence だけをたどって届く SendHotkey。ほかのスコープ(Use Browser・Excel・Classic)の中は送り先が変わる
+
+    id は直後に生成する同じ node.body のもの。生成の前に節を写すと一致せず TODO に倒れる(安全側)。
+    """
     ids: set[int] = set()
     for child in body:
         if isinstance(child, SequenceNode):
