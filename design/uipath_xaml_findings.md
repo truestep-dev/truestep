@@ -18345,4 +18345,8 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 生成：runtime の `_scope_worksheet(wb, シート名, create)`（excel.py）。同じ名前ならそれを、無ければ create のとき `wb.create_sheet(名前, アクティブなシートの位置)`、どちらでも `wb.active` にする。
   create でないときに無いシートは KeyError（ExcelException と同じく例外で止まる）。大文字小文字だけ違う名前は、Python の lower と .NET の ToLowerInvariant の差を確かめていないので
   `_WorkbookUnconverted` で止める（スコープの外の Write Range・Write Cell の `_workbook_for_write` と同じ）。
-- 確かめていない差（前から）：Excel のシート名の制限（31 文字・`/\?*[]`）、チャートシート（SetSheet はワークシートだけを見る）。
+- 作る道で Excel が名前を付けられない名前（空・32 文字以上・前後のアポストロフィ・`History`・`:\/?*[]` を含む）は、openpyxl は作ってしまうので `_WorkbookUnconverted` で止める（UiPath は COMException から ExcelException）。
+- SetSheet はワークシートだけを見るので、探すのは `wb.worksheets`。チャートシートと名前がぶつかるときは止める。隠しシートの Activate は確かめていない（openpyxl は active にできない）ので止める。
+- Activate で選ばれるのは 1 枚だけなので、`tabSelected` もそのシートだけにする（openpyxl は `wb.active` を変えても前のシートの印を残す）。
+- 確かめた版は 2.11.4 と 2.24.3 の WorkbookApplication.SetSheet だけ（WorkbookFile・ClosedXML の SetSheet は別物）。生成は版を見ない（知見447 と同じ）。
+- 追っていない差：ExcelCopySheet など、アクティブなシートを変えるほかの活動（生成は `wb[シート名]` のまま、または TODO）の後に作るシートの位置。Write Cell は Python の代入の順でシートを作ってからセルの式を評価する（UiPath は引数を先に評価する）。

@@ -22952,3 +22952,14 @@ def test_scope_worksheet_finds_activates_or_creates_like_set_sheet():
     with pytest.raises(excel["_WorkbookUnconverted"]):
         scope_worksheet(wb, "b", True)
     assert wb.sheetnames == ["A", "New", "B"]
+    assert [ws.sheet_view.tabSelected for ws in wb.worksheets] == [False, True, False]
+    for bad in ("", "x" * 32, "'q", "q'", "History", "a/b", "a[1]"):
+        with pytest.raises(excel["_WorkbookUnconverted"]):
+            scope_worksheet(wb, bad, True)
+    wb["B"].sheet_state = "hidden"
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        scope_worksheet(wb, "B", False)
+    wb.create_chartsheet("Chart")
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        scope_worksheet(wb, "Chart", True)
+    assert wb.sheetnames == ["A", "New", "B", "Chart"]

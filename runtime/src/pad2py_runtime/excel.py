@@ -38,16 +38,26 @@ def _workbook_for_write(path: str, sheet: str):
 # 大文字小文字を区別せずに探して Activate し、無ければ CreateNew(Write Cell・Write Range・Append Range)なら
 # Sheets.Add(アクティブなシートの前に足す)で作って名前を付け、ほかは ExcelException。
 def _scope_worksheet(wb: Any, sheet: str, create: bool) -> Any:
-    if sheet in wb.sheetnames:
+    names = [ws.title for ws in wb.worksheets]  # SetSheet はワークシートだけを見る(チャートシートは見ない)
+    if sheet in names:
         ws = wb[sheet]
     elif sheet.lower() in (name.lower() for name in wb.sheetnames):
         # shortcut: Python の lower と .NET の ToLowerInvariant の差を確かめていない、実例が出たら比べる
+        # (チャートシートと名前がぶつかるときも。Excel は名前を付ける所で失敗する)
         raise _WorkbookUnconverted(f"Excel scope: sheet name differs only in case (not converted): {sheet!r}")
-    elif create:
-        ws = wb.create_sheet(sheet, wb.index(wb.active))
-    else:
+    elif not create:
         raise KeyError(f"Worksheet {sheet} does not exist.")
+    elif not sheet or len(sheet) > 31 or sheet[0] == "'" or sheet[-1] == "'" or sheet.lower() == "history" \
+            or any(c in sheet for c in ":\\/?*[]"):
+        # Excel は名前を付ける所で失敗する(openpyxl は作ってしまう)
+        raise _WorkbookUnconverted(f"Excel scope: sheet name Excel would reject: {sheet!r}")
+    else:
+        ws = wb.create_sheet(sheet, wb.index(wb.active))
+    if ws.sheet_state != "visible":  # 隠しシートの Activate は確かめていない(openpyxl は active にできない)
+        raise _WorkbookUnconverted(f"Excel scope: hidden sheet (not converted): {sheet!r}")
     wb.active = ws
+    for other in wb.worksheets:  # Activate で選ばれるのは 1 枚だけ(グループの状態を残さない)
+        other.sheet_view.tabSelected = other is ws
     return ws
 
 
