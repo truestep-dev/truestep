@@ -20630,8 +20630,9 @@ def test_input_dialog_options_todo_cases(tmp_path, attrs, todo):
 
 @pytest.mark.parametrize(("text", "expected"), [
     ("42", 42), (" -7 ", -7), ("+3", 3), ("\u30005\u3000", 5), ("2147483647", 2147483647), ("-2147483648", -2**31),
-    ("", "error"), ("1.5", "error"), ("2147483648", "error"), ("1,000", "error"), ("\uff11", "error"),
-    ("\x1c5", "error"), ("0x10", "stop"), ("#ff", "stop"), ("&H1", "stop"),
+    ("-0", 0), ("0012", 12), ("", "error"), ("1.5", "error"), ("2147483648", "error"), ("1,000", "error"),
+    ("+-1", "error"), ("\x1c5", "error"), ("5\x1f", "error"), ("0x10", "stop"), ("#ff", "stop"), ("&H1", "stop"),
+    ("#", "stop"), ("0x", "stop"), ("12\0", "stop"), ("\u22125", "stop"), ("\uff11", "stop"),
 ])
 def test_ui_input_int32_follows_int32_converter(text, expected):
     import runpy
@@ -20643,27 +20644,32 @@ def test_ui_input_int32_follows_int32_converter(text, expected):
         with pytest.raises(Exception, match="not a valid value for Int32"):
             convert(text)
     elif expected == "stop":
-        with pytest.raises(BaseException, match="hexadecimal") as info:
+        with pytest.raises(BaseException, match="hexadecimal|non-ASCII") as info:
             convert(text)
         assert not isinstance(info.value, Exception)
     else:
         assert convert(text) == expected
 
 
-@pytest.mark.parametrize("options", [None, '{"1", "2"}'])
-def test_input_dialog_int32_result_is_converted(monkeypatch, options):
+@pytest.mark.parametrize(("options", "answer"), [
+    (None, " 41 "), ('{"1", "2"}', "2"), ('{"41"}', ""), ("OPTIONS_STRING", "2"),
+])
+def test_input_dialog_int32_result_is_converted(monkeypatch, options, answer):
+    choices = {"options": VbExpr(text=options)} if options not in (None, "OPTIONS_STRING") else {}
+    if options == "OPTIONS_STRING":
+        choices = {"options_string": Literal(value="1;41")}
     node = InputDialogNode(label=Literal(value="N"), is_password="False", result=VbExpr(text="n"),
-                           result_type="x:Int32", options=VbExpr(text=options) if options else None)
+                           result_type="x:Int32", **choices)
     code = generate_python(_wrap([node, WriteLineNode(text=VbExpr(text="n + 1"))]))
     assert "# TODO" not in code and "_ui_input_int32(" in code
-    answers = iter(["2" if options else " 41 "])
+    answers = iter([answer])
     monkeypatch.setattr("builtins.input", lambda p="": next(answers))
     printed = []
     monkeypatch.setattr("builtins.print", lambda *a, **k: printed.append(a))
     namespace = {"__name__": "generated"}
     exec(compile(code, "<dialog>", "exec"), namespace)  # noqa: S102 - テスト対象は自作のコード
     namespace["Test"]()
-    assert printed[-1] == ("3" if options else "42",)
+    assert printed[-1] == ("3" if options == '{"1", "2"}' else "42",)
 
 
 def test_input_dialog_options_array_from_xaml(tmp_path):

@@ -17566,13 +17566,20 @@ Int32 の Result は 15 件）。
 Int32 の変換は `Int32Converter`（`BaseNumberConverter.ConvertFrom`）。手元の .NET 10 の System.ComponentModel.TypeConverter.dll を
 decompile して確かめた：値を `Trim()` し、`#` で始まれば `Convert.ToInt32(残り, 16)`、`0x`・`&h`（大文字小文字を問わない）で
 始まれば同じく 16 進、それ以外は `int.Parse(値, NumberStyles.Integer, 現在のカルチャの NumberFormatInfo)`。失敗はすべて
-`ArgumentException`（"… is not a valid value for Int32."）で包む。WorkerProcess の版（net461 の 22.4.5、net6.0 の 25.4.2）の .NET では
-例外の型が違うかもしれない（.NET Framework は `Exception` だったと記憶しているが確かめていない）。
+`ArgumentException`（"… is not a valid value for Int32. (Parameter 'value')"）で包む。レビューで、変換は WorkerProcess ではなく
+ロボットの中の `InputDialog.Execute`（`Result.Set` が InvalidOperationException のときだけ）が行い、UiPath.System.Activities 22.4.5 は
+lib/net461（レガシーのプロジェクト、.NET Framework）と lib/net5.0-windows7.0（Windows のプロジェクト）を持つと分かった。.NET Framework の
+`BaseNumberConverter.FromStringError` は `new Exception("… is not a valid value for Int32.")`（referencesource）なので、`GetType.Name` は
+レガシーなら Exception、Windows なら ArgumentException。WorkerProcess は画面を出して入力を標準出力に書くだけ。
 
 codegen：Result が Int32 なら `_ui_input_int32(input(…))`（選択肢があれば `_ui_input_dialog(…)` の結果を同じく変換）。
 - 10 進は ASCII の数字と先頭の `+`・`-` だけ、範囲は Int32。全角の数字・小数点・桁区切りは失敗。`\x1c`〜`\x1f` は .NET の Trim が
   取らないので失敗にする（Python の strip は取る）。
-- 失敗は `Exception` の子の例外（Catch(Exception) に入る）。型の名前は版で違いうるので `_vb_exception_type_name` では止まる。
+- 失敗は `Exception` の子の例外（Catch(Exception) に入る）。型の名前はプロジェクトの種類で違うので `_vb_exception_type_name` では
+  止まる。Message は .NET Framework の英語の文面（Windows のプロジェクトでは "(Parameter 'value')" が付き、言語パックでも変わる。
+  `ex.Message` を出すフローでは文面が違う）。
+- `\0` を含む入力（.NET は数字の後ろの `\0` を許す）と、Trim の後に ASCII 以外の文字を含む入力（カルチャの符号 U+2212 など、
+  全角の数字）は止める（レビューで判明。黙って捕まえられる例外にしない）。
 - 16 進（`#`・`0x`・`&h`）は `Convert.ToInt32(s, 16)` の符号なしの読み替えを写していないので止める（shortcut）。
 - 符号は現在のカルチャの PositiveSign・NegativeSign を見ていない（shortcut）。
 - String・GenericValue・Object・Int32 以外の型（Double など）と、型の分からない Result は、選択肢の有無によらず TODO。

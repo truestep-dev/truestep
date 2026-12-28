@@ -2154,7 +2154,7 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
         return [f"{prefix}# TODO: Input Dialog with Options set in a form that could not be read"]
     if node.result is None:
         return [f"{prefix}# TODO: Input Dialog with no output Result captured"]
-    if node.result_type not in (*_INPUT_DIALOG_OPTION_RESULT_TYPES, "x:Int32"):
+    if node.result_type not in (*_INPUT_DIALOG_RESULT_TYPES, "x:Int32"):
         # UiPath は String 以外の型へ TypeConverter で変換する(知見406)。写したのは Int32 だけ(知見409)
         return [f"{prefix}# TODO: Input Dialog with a Result of type {node.result_type!r}"]
     todo: list[str] = []
@@ -2179,7 +2179,7 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
     return [f"{prefix}{target} = {value}"]
 
 
-_INPUT_DIALOG_OPTION_RESULT_TYPES = ("x:String", "ui:GenericValue", "x:Object")
+_INPUT_DIALOG_RESULT_TYPES = ("x:String", "ui:GenericValue", "x:Object")
 _UI_INPUT_DIALOG_HELPER_NAME = "_ui_input_dialog"
 _UI_INPUT_DIALOG_HELPER_SOURCE = runtime_block("vb", "_ui_input_dialog")
 _UI_INPUT_INT32_HELPER_NAME = "_ui_input_int32"

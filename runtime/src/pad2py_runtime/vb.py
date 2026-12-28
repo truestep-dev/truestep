@@ -666,10 +666,10 @@ def _ui_input_dialog(prompt: Any, options: Any) -> str:
             return options[int(answer) - 1]
 
 
-
 def _ui_input_int32(text: Any) -> int:
     """Input Dialog の Result が Int32 のとき(知見409)。UiPath は Int32Converter.ConvertFrom(text)。Trim して
-    int.Parse(NumberStyles.Integer)。失敗は .NET の例外(Core は ArgumentException)なので Catch(Exception)に入る。"""
+    int.Parse(NumberStyles.Integer)。失敗は .NET の例外(Framework は Exception、5 以上は ArgumentException)で
+    Catch(Exception)に入る。Message は .NET Framework の英語の文面(5 以上は "(Parameter 'value')" が付く)。"""
 
     class _InputDialogConversionError(Exception):  # GetType.Name は .NET の版で違うので _vb_exception_type_name で止まる
         pass
@@ -682,6 +682,9 @@ def _ui_input_int32(text: Any) -> int:
     if t[:1] == "#" or t[:2].lower() in ("0x", "&h"):
         # shortcut: 16 進は Convert.ToInt32(s, 16)(符号なしの読み替え)を写していない、要るなら写す
         raise _InputDialogUnconverted("Input Dialog: hexadecimal Int32 input not converted")
+    if "\0" in s or not t.isascii():
+        # shortcut: .NET は後ろの \0 を許し、カルチャの符号(U+2212 など)を読む。写していないので止める
+        raise _InputDialogUnconverted("Input Dialog: Int32 input with NUL or non-ASCII characters not converted")
     # shortcut: 符号は "+"・"-" だけ(現在のカルチャの PositiveSign・NegativeSign は見ていない)
     if any("\x1c" <= c <= "\x1f" for c in s) or not re.fullmatch(r"[+-]?[0-9]+", t, re.ASCII):
         raise _InputDialogConversionError(f"{t} is not a valid value for Int32.")
@@ -689,6 +692,7 @@ def _ui_input_int32(text: Any) -> int:
     if not -(2**31) <= value < 2**31:
         raise _InputDialogConversionError(f"{t} is not a valid value for Int32.")
     return value
+
 
 def _auto_rename_path(path: Any):
     if not os.path.exists(path):
