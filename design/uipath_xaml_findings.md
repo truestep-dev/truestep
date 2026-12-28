@@ -17163,6 +17163,35 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 
 レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、行数へ変換しないようにした（確定の集合 `confirmed_data_tables` を別に持つ。`data_table_vars` は「DataTable かもしれない」として Remove などを TODO にする判定に使い続ける。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。
 
+## 知見393: Modern Excel のプロセス、ブックとシート全体の読み込み（2026-12-28）
+
+### スコープとファイルの扱い
+
+`ExcelProcessScopeX` は Body の ActivityAction を順に展開する。openpyxl は Excel プロセスを起動しないので ForceKill などは実行せず NOTE を出す。ResizeWindow も表示設定として NOTE に残す。公式ページには ResizeWindow の説明が見当たらず、他の設定にはこの扱いを広げていない。
+
+[Use Excel File](https://docs.uipath.com/activities/other/latest/productivity/excel-application-card) の Create if not exists と Save changes はどちらも既定でオン。自動保存は内容を変更した活動ごとに行う。今回扱う子活動は読み込みだけなので、AutoSave や ReadOnly にかかわらず保存しない。Classic の保存処理は変更していない。
+
+- ExcelApplicationCard は WorkbookPath と DelegateInArgument の Name を使う。拡張子は .xlsx と .xlsm に限定し、リテラルは生成時、式の結果は実行時に判定する。WorkbookPath、Range、SaveTo は属性と引数要素を読み、VisualBasicValue の ExpressionText にも対応する。C# は単純な名前と単純な Sheet 呼び出しに限る。
+- 新規ブックの最初のシート名は Excel の言語によって変わる。CreateNewFile の値によらず、ファイルが存在しなければ Python は `_unresolved_vb_expr` で停止する。この例外は BaseException の直下にあり、通常の Catch に入らない。
+- パスワードやテンプレートなどの設定があるカードも Body を解析し、設定名だけを理由に示す。未対応の Modern Excel 活動を子孫に含む ExcelApplicationCard、ExcelProcessScopeX、SequenceX はスコープ全体を TODO にし、子を `if False:` の下に残す。flow でもスコープ全体を Unsupported にし、子をレポートに残す。
+
+### 行の可視性と flow への変換
+
+[Read Range](https://docs.uipath.com/activities/other/latest/productivity/read-range-x) の ReadRangeX は直近のカードの `ハンドル.Sheet(式)` と変数への SaveTo に限定する。HasHeaders は省略時 True として扱い、False なら先頭行もデータに含める。公式ページは Has headers と Visible rows only の意味を説明しているが、既定値の明記は確認できなかった。
+
+- コーパスの ReadRangeX 12 件で VisibleOnly が明記された 2 件はいずれも False。既定と異なる値が書き出される傾向から省略時は True と推論した。実機未確認。公式の Visible rows only の説明に従って行だけを対象にし、非表示の列は残す。
+- 省略または True のときは row_dimensions の hidden が真の行を除く。HasHeaders=True で先頭行が非表示なら、次の行をヘッダーと推測せず実行時に停止する。VisibleOnly=False なら非表示行も含める。フィルターの条件自体は再計算しない。
+- flow の `uipath.excelReadRange` には非表示行を除く指定がないため、VisibleOnly=False の場合だけ変換する。省略または True なら外側の Modern Excel スコープごと Unsupported にする。対応する場合は `uipath.excel_workbook` の open に workbookPath だけを渡し、作成は要求しない。close は save=False。読み込み時の workbook 参照もカタログに追加した。
+
+### 未対応の活動と制約
+
+- [Write DataTable to Excel](https://docs.uipath.com/activities/other/latest/productivity/write-range-x) では Append、Exclude headers とも既定でオフ。Append は最初の空行から書く指定で、ヘッダーを自動的に除くとの記述はない。[Classic Append Range](https://docs.uipath.com/activities/other/latest/productivity/excel-append-range) の説明にもヘッダーの明記はなく、既存の生成処理はデータ行だけを末尾に加える。この処理で同じ結果になると確認できないので、Append=True も含め WriteRangeX は TODO。ExcludeHeaders 指定、IgnoreEmptySource=True、上書きも対象外。ForEachSheetX、SaveExcelFileX なども引き続き Unknown。
+
+数式セルは Classic と同じく data_only を指定せず式の文字列で読む。ReadFormatting による表示形式は再現しない。使用範囲が A1 から始まらない場合の挙動は実機未確認。`TakeScreenshots.xaml` のようにカード内で Excel ウィンドウを UI 操作する処理は openpyxl では動かない。
+
+再構成した XAML と openpyxl の実ファイルで、非表示行・列の読み込み、非表示ヘッダーとファイル欠落時の停止、読み込み前後のファイル内容と更新時刻の一致を確認した。UiPath 実機では未確認。
+
+再レビューを受けて、`CreateNewFile="False"` でブックが無いときは、実行時に止めずに `FileNotFoundError`（ワークフローの Try/Catch・RetryScope で受けられる例外）にした。UiPath でもこの場合は Catch できるエラーになる。新規作成が既定の形（省略・True）は、シート名が Excel の言語で変わるので今まで通り止める。flow では Classic と共用の open に渡すので、ファイルが無いときに作られるかは binding による（未対応の差として残す）。
 ## 知見394: VB の呼び出し結果への添字と List の構築（2026-12-28）
 
 `New List(Of T)({…})` は、型引数を持つ `NewObject` に配列リテラルを渡す

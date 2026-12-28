@@ -35,6 +35,8 @@ from truestep.uipath.dsl import (
     CatchArm,
     DoWhileNode,
     ExcelApplicationScopeNode,
+    ExcelProcessScopeXNode,
+    ExcelApplicationCardNode,
     ForEachNode,
     IfNode,
     ModernApplicationCardNode,
@@ -150,6 +152,8 @@ def _strip_children(node: Node) -> Node:
         return DoWhileNode(condition=node.condition, body=[])
     if isinstance(node, ParallelNode):
         return ParallelNode(branches=[])
+    if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode)):
+        return replace(node, body=[])
     if isinstance(node, ExcelApplicationScopeNode):
         return ExcelApplicationScopeNode(
             workbook_path=node.workbook_path, scope_var=node.scope_var, body=[]
@@ -207,7 +211,7 @@ def _children(node: Node) -> list[Node]:
         return list(node.body)
     if isinstance(node, ParallelNode):
         return list(node.branches)
-    if isinstance(node, ExcelApplicationScopeNode):
+    if isinstance(node, (ExcelApplicationScopeNode, ExcelProcessScopeXNode, ExcelApplicationCardNode)):
         return list(node.body)
     return []
 

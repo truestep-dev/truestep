@@ -5082,6 +5082,34 @@ class OpenBrowserNode:
 
 
 @dataclass
+class ExcelProcessScopeXNode:
+    body: list["Node"]
+
+
+@dataclass
+class ExcelApplicationCardNode:
+    workbook_path: Expr
+    scope_var: str
+    body: list["Node"]
+    auto_save: str
+    read_only: str
+    create_new_file: bool = True
+    resize_window: bool = False
+    display_name: str | None = None
+    reason: str | None = None
+
+
+@dataclass
+class ReadRangeXNode:
+    visible_only: bool
+    scope_var: str
+    sheet_name: Expr
+    data_table: VbExpr
+    add_headers: str
+    display_name: str | None
+
+
+@dataclass
 class ExcelApplicationScopeNode:
     """`<ui:ExcelApplicationScope WorkbookPath="...">...</ui:ExcelApplicationScope>`
     (知見22、`ActivityAction`+`DelegateInArgument`で`ForEach`と同じ構造)。"""
@@ -6488,6 +6516,9 @@ Node = (
     | OpenApplicationNode
     | OpenBrowserNode
     | ExcelApplicationScopeNode
+    | ExcelProcessScopeXNode
+    | ExcelApplicationCardNode
+    | ReadRangeXNode
     | WordApplicationScopeNode
     | PowerPointApplicationScopeNode
     | FindAndReplaceTextInPresentationNode

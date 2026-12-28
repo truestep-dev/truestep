@@ -228,6 +228,9 @@ def uipath_collector(paths: list[Path]) -> Collector:
             continue   # a container: the converter reports it as unsupported
         act = cname[:-4]
         c = col.cap("uipath." + lower_camel(act), act)
+        if cname == "ExcelReadRangeNode":
+            # generic_call binds the enclosing workbook for both Classic and Modern reads.
+            c.arg("workbook", None)
         reader = cname.startswith(uipath2flow._READER_PREFIXES)
         for f in dataclasses.fields(cls):
             if cname == "SendOutlookMailNode" and f.name == "files":

@@ -6498,8 +6498,10 @@ def test_studiox_sequence_x_preserves_root_and_nested_variables():
     assert isinstance(inner, SequenceXNode)
     assert [(var.name, var.default) for var in inner.variables] == [("innerMessage", "inner value")]
     excel = inner.body[1]
-    assert isinstance(excel, UnknownActivityNode)
-    assert excel.tag.endswith("}ExcelApplicationCard")
+    from truestep.uipath.dsl import ExcelApplicationCardNode
+
+    assert isinstance(excel, ExcelApplicationCardNode)
+    assert "WorkbookPath" in excel.reason
 
 
 @pytest.mark.parametrize(("xml", "kind"), [
@@ -6672,3 +6674,16 @@ def test_wf_invoke_method_unsupported(attrs, body):
 
     xml = f'<InvokeMethod MethodName="Run" TargetObject="[obj]" {attrs}>{body}</InvokeMethod>'
     assert isinstance(_parse_wf_fragment(xml), UnknownActivityNode)
+
+
+def test_modern_excel_read_tree():
+    from truestep.uipath.dsl import ExcelApplicationCardNode, ExcelProcessScopeXNode, ReadRangeXNode
+
+    process = parse_workflow_file(_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").root.body[0]
+    assert isinstance(process, ExcelProcessScopeXNode)
+    card = process.body[0]
+    assert isinstance(card, ExcelApplicationCardNode)
+    assert (card.scope_var, card.auto_save) == ("Book", "True")
+    read = card.body[0].body[0]
+    assert isinstance(read, ReadRangeXNode)
+    assert (read.sheet_name.text, read.data_table.text, read.add_headers) == ('"Input"', "dt", "True")

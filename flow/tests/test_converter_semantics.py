@@ -743,6 +743,103 @@ def test_uipath_data_table_row_count(tmp_path, expr):
     assert not [i for i in r["items"] if i["status"] == "unsupported"]
 
 
+def test_modern_excel_scope_and_read(tmp_path):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text().replace(
+        "<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml.replace('Password="{x:Null}"', 'ReadOnly="True"'))
+    program, _ = uipath2flow.convert_path(tmp_path)
+    scope = next(iter(program["flows"].values()))["body"][0]
+    assert scope["resource"]["kind"] == "uipath.excel_workbook"
+    assert scope["close"]["args"]["save"] is False
+    read = next(s for s in scope["body"] if s.get("capability") == "uipath.excelReadRange")
+    assert read["args"]["workbook"] == {"$resource": scope["resource"]["name"]}
+    assert read["args"]["sheetName"] == "Input"
+    assert read["bind"]
+    catalog = json.loads((ROOT / "catalogs/uipath.catalog.json").read_text())
+    schemas = {a["id"]: a["inputSchema"] for a in catalog["actions"]}
+    for call in [scope["open"], read, scope["close"]]:
+        assert call["args"].keys() <= schemas[call["capability"]]["properties"].keys()
+    path.write_text(xml.replace("Book.Sheet", "Other.Sheet"))
+    _, report = uipath2flow.convert_path(tmp_path)
+    assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
+
+
+@pytest.mark.parametrize("append", ["", 'Append="True"'])
+def test_modern_excel_write_is_unsupported(tmp_path, append):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text().replace(
+        "<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    write = f'<e:WriteRangeX {append} Destination="[Book.Sheet(&quot;Input&quot;)]" Source="[dt]" />'
+    (tmp_path / "Main.xaml").write_text(xml.replace('<WriteLine Text="[dt]" />', write))
+    _, report = uipath2flow.convert_path(tmp_path)
+    assert any(i["status"] == "unsupported" and i["action"] == "WriteRangeX" for i in report["items"])
+
+
+@pytest.mark.parametrize("create", ["", 'CreateNewFile="True"', 'CreateNewFile="False"'])
+def test_modern_excel_create_and_resize(tmp_path, create):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text().replace(
+        "<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    (tmp_path / "Main.xaml").write_text(xml.replace('CreateNewFile="False"', f'ResizeWindow="Maximize" {create}'))
+    program, report = uipath2flow.convert_path(tmp_path)
+    scope = next(iter(program["flows"].values()))["body"][0]
+    assert scope["open"]["args"] == {"workbookPath": "book.xlsx"}
+    assert scope["close"]["args"]["save"] is False
+    assert "ResizeWindow" in json.dumps(report)
+    assert "resizeWindow" not in scope["open"]["args"]
+
+
+@pytest.mark.parametrize(("old", "new", "reason"), [
+    ('Password="{x:Null}"', 'Password="secret123"', "Password set"),
+    ("book.xlsx", "book.csv", "extension"),
+])
+def test_modern_excel_unsupported_card(tmp_path, old, new, reason):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text().replace(
+        "<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    (tmp_path / "Main.xaml").write_text(xml.replace(old, new))
+    program, report = uipath2flow.convert_path(tmp_path)
+    card = next(iter(program["flows"].values()))["body"][0]
+    assert card["kind"] == "unsupported" and reason in card["reason"]
+    assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
+    assert "secret123" not in json.dumps([program, report])
+
+
+@pytest.mark.parametrize("visible", ["", 'VisibleOnly="True"'])
+def test_modern_excel_flow_visible_rows_unsupported(tmp_path, visible):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    (tmp_path / "Main.xaml").write_text(xml.replace("<e:ReadRangeX ", f"<e:ReadRangeX {visible} "))
+    program, _ = uipath2flow.convert_path(tmp_path)
+    stmt, = next(iter(program["flows"].values()))["body"]
+    assert stmt["kind"] == "unsupported" and "VisibleOnly" in stmt["reason"]
+
+
+@pytest.mark.parametrize("outer", ["SequenceX", "ExcelProcessScopeX", "ExcelApplicationCard"])
+def test_modern_excel_flow_guards_entire_scope(tmp_path, outer):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    xml = xml.replace("<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    xml = xml.replace('<WriteLine Text="[dt]" />', '<Sequence><e:ClearRangeX /></Sequence>')
+    if outer != "SequenceX":
+        xml = xml.replace("e:SequenceX", "Sequence")
+    if outer == "ExcelApplicationCard":
+        xml = xml[:xml.index("<e:ExcelProcessScopeX")] + xml[xml.index("<e:ExcelApplicationCard "):]
+        xml = xml[:xml.index("</e:ExcelApplicationCard>")] + "</e:ExcelApplicationCard></Sequence></Activity>"
+    (tmp_path / "Main.xaml").write_text(xml)
+    program, _ = uipath2flow.convert_path(tmp_path)
+    stmt, = next(iter(program["flows"].values()))["body"]
+    assert stmt["kind"] == "unsupported" and stmt["action"] == outer
+    assert "ClearRangeX" in stmt["reason"]
+
+
+def test_modern_excel_flow_expression_text(tmp_path):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    xml = xml.replace('WorkbookPath="book.xlsx"', "").replace(
+        "<e:ExcelApplicationCard.Body>", '<e:ExcelApplicationCard.WorkbookPath><InArgument>'
+        '<VisualBasicValue ExpressionText="&quot;input.xlsx&quot;" /></InArgument>'
+        '</e:ExcelApplicationCard.WorkbookPath><e:ExcelApplicationCard.Body>')
+    xml = xml.replace("<e:ReadRangeX ", '<e:ReadRangeX VisibleOnly="False" ')
+    (tmp_path / "Main.xaml").write_text(xml)
+    program, _ = uipath2flow.convert_path(tmp_path)
+    scope, = next(iter(program["flows"].values()))["body"]
+    assert scope["open"]["args"] == {"workbookPath": "input.xlsx"}
 def test_uipath_invoke_results():
     c = uipath2flow.UiPathConverter("Main.xaml", {})
     c.scopes.append({})

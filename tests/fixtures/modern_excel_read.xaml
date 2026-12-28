@@ -1,0 +1,18 @@
+<Activity x:Class="ModernRead" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:e="clr-namespace:UiPath.Excel.Activities.Business;assembly=UiPath.Excel.Activities">
+  <e:SequenceX>
+    <e:ExcelProcessScopeX ExistingProcessAction="ForceKill">
+      <e:ExcelProcessScopeX.Body><ActivityAction><Sequence>
+        <e:ExcelApplicationCard CreateNewFile="False" WorkbookPath="book.xlsx" Password="{x:Null}">
+          <e:ExcelApplicationCard.Body><ActivityAction>
+            <ActivityAction.Argument><DelegateInArgument Name="Book" /></ActivityAction.Argument>
+            <Sequence>
+              <Sequence.Variables><Variable Name="dt" x:TypeArguments="sd:DataTable" /></Sequence.Variables>
+              <e:ReadRangeX Range="[Book.Sheet(&quot;Input&quot;)]" SaveTo="[dt]" />
+              <WriteLine Text="[dt]" />
+            </Sequence>
+          </ActivityAction></e:ExcelApplicationCard.Body>
+        </e:ExcelApplicationCard>
+      </Sequence></ActivityAction></e:ExcelProcessScopeX.Body>
+    </e:ExcelProcessScopeX>
+  </e:SequenceX>
+</Activity>
