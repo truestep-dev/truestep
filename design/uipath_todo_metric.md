@@ -540,5 +540,5 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 | 変更前 | 974 | 269 | 58 | 647 | 2 / 2 |
 | 変更後 | 974 | 273 | 58 | 643 | 0 / 0 |
 
-この指標は codegen の TODO を数える。flow でも同じ 3 ファイルの変数の既定値については（`{“apples”, …}` など）が
+この指標は codegen の TODO を数える。flow でも、同じ 3 ファイルの変数の既定値（`{“apples”, …}` など）は
 `VB expression not parsed` にならなくなったことを個別に確かめた。
