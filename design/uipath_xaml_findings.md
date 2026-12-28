@@ -17671,9 +17671,13 @@ ilspycmd で逆コンパイル）。`MoveIMAPMailMessageToFolder`・`MimeMailSer
   （提示されていれば）・既定の順。ClientName・ClientVersion があれば IMAP ID。IgnoreCRL False は CheckCertificateRevocation true。
 
 codegen：
-- project.json の UiPath.Mail.Activities が 1.24.2〜1.24.11 のときだけ `_imap_move_message(…)`（runtime の vb.py）に変換する。
-  ほかの版・版の分からないもの、SecureConnection が Auto 以外、IgnoreCRL が False 以外、UseOAuth・ClientName・ClientVersion、
-  知らない属性と要素の形のプロパティ、欠けた引数、Password と SecurePassword の両方は TODO。
+- project.json の UiPath.Mail.Activities が `[1.24.2]`〜`[1.24.11]`（その版だけの書き方、`_mail_activities_exact_version`）のときだけ
+  `_imap_move_message(…)`（runtime の vb.py）に変換する。1.24.3〜1.24.10 は逆コンパイルしておらず、両端が同じなので同じとみなした。
+  「1.24.2」（以上）・範囲・prerelease・ほかの版・版の分からないもの、SecureConnection が Auto 以外、IgnoreCRL が False 以外、
+  UseISConnection が False 以外（読み取り専用）、UseOAuth・ClientName・ClientVersion、知らない属性と要素の形のプロパティ
+  （C# の式など読めない要素の形の FromFolder も）、欠けた引数、Password と SecurePassword の両方は TODO。
+- UID は本文の literal を持つ応答とその続きだけから取る（ほかのメールの FETCH の知らせの UID を拾わない）。元のフォルダーが無いのは
+  UiPath と同じく接続・認証の後に TypeError（ArgumentNullException）。CLOSE・LOGOUT の失敗は元の例外を隠さない。
 - Get IMAP Mail Messages は `fetch(n, '(UID RFC822)')` にし、応答の UID と読んだフォルダー（MailFolder を文字列にしたもの。
   サーバーの FullName ではない）を `_ImapMailMessage` に持たせる。
 - `_imap_connect`：MailKit の Auto と同じく 993 は接続時から TLS、ほかは STARTTLS を提示していれば使う、0 は 143、30 秒。

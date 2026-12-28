@@ -38,6 +38,7 @@ import math
 
 from truestep.codegen.uipath import (
     _TYPE_KEYS_ESCAPE_HELPER_SOURCE,
+    _mail_activities_exact_version,
     _mail_activities_version,
     _testing_activities_version,
     generate_project_from_json,
@@ -21158,11 +21159,11 @@ def _move_imap_node(**overrides):
 
 
 def _generate_with_mail_version(node, version):
-    token = _mail_activities_version.set(version)
+    token = _mail_activities_exact_version.set(version)
     try:
         return generate_python(_wrap([node]))
     finally:
-        _mail_activities_version.reset(token)
+        _mail_activities_exact_version.reset(token)
 
 
 def test_move_imap_mail_message_is_converted_only_for_the_confirmed_versions():
@@ -21174,7 +21175,7 @@ def test_move_imap_mail_message_is_converted_only_for_the_confirmed_versions():
     for version in (None, (1, 24, 1), (1, 24, 12), (1, 25, 0)):
         assert "# TODO: Move IMAP Mail Message with UiPath.Mail.Activities" in _generate_with_mail_version(_move_imap_node(), version)
     for extra in ({"SecureConnection": "SslOnConnect"}, {"ClientName": "[c]"}, {"UseOAuth": "True"},
-                  {"ContinueOnError": "True"}, {"TimeoutMS": "<element>"}):
+                  {"ContinueOnError": "True"}, {"TimeoutMS": "<element>"}, {"UseISConnection": "True"}):
         code = _generate_with_mail_version(_move_imap_node(extra_attrs=extra), (1, 24, 2))
         assert "# TODO: Move IMAP Mail Message with {" in code and "_imap_move_message(" not in code
     for missing in ({"mail_folder": None}, {"secure_password": None}, {"password": Literal(value="p")}):
@@ -21197,7 +21198,7 @@ def test_imap_move_message_runtime():
 
     vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
     move, message_type = vb["_imap_move_message"], vb["_ImapMailMessage"]
-    fetched = [(b"7 (RFC822 {3}", b"a"), b" UID 42)"]
+    fetched = [(b"7 (RFC822 {3}", b"a"), b" UID 42)", b"9 (UID 99 FLAGS (\\Seen))"]  # 後ろは別のメールの知らせ
     message = message_type(email.message_from_bytes(b"Subject: s\r\n\r\nb"), fetched, "INBOX")
     assert message._uid == "42"
     assert message_type(None, [(b"1 (UID 5 RFC822 {1}", b"x"), b")"], "F")._uid == "5"
@@ -21231,5 +21232,58 @@ def test_imap_move_message_runtime():
 
     with pytest.raises(vb["UnresolvedVbExpression"]):
         move("h", 993, "u", "p", object(), "Done", None)  # Outlook などのメール
-    with pytest.raises(vb["UnresolvedVbExpression"]):
+    fake = _fake_imap(b"IMAP4rev1 MOVE")
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake), pytest.raises(vb["UnresolvedVbExpression"]):
         move("h", 993, "u", "p", message, "受信済み", None)  # modified UTF-7 は変換しない
+    fake.uid.assert_not_called()
+    fake.logout.assert_called_once()
+
+
+def test_move_imap_mail_message_reads_only_an_exact_version(tmp_path):
+    """知見413: `[1.24.11]` だけ。「1.24.2」(以上)・範囲・prerelease は TODO。"""
+    xaml = (
+        '<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
+        '<ui:MoveIMAPMailMessageToFolder Email="u" MailFolder="Done" MailMessage="[m]" Port="993" Password="p" '
+        'SecureConnection="Auto" Server="s" /></Sequence></Activity>'
+    )
+    (tmp_path / "Main.xaml").write_text(xaml, encoding="utf-8")
+    for spec, converted in (("[1.24.11]", True), ("[1.24.2]", True), ("1.24.2", False), ("[1.24.2, )", False),
+                            ("[1.24.11-preview]", False), ("[1.24.12]", False)):
+        (tmp_path / "project.json").write_text(
+            json.dumps({"main": "Main.xaml", "dependencies": {"UiPath.Mail.Activities": spec}}), encoding="utf-8")
+        code = generate_project_python(tmp_path / "Main.xaml")
+        assert ("_imap_move_message(_vb_cstr('s')" in code) is converted, spec
+
+
+def test_imap_move_message_runtime_failures():
+    """知見413: 元のフォルダーが無いのは認証の後に TypeError。SELECT の失敗。CLOSE の失敗は元の例外を隠さない。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    move = vb["_imap_move_message"]
+    message = vb["_ImapMailMessage"](None, [(b"1 (UID 5 RFC822 {1}", b"x"), b")"])
+    fake = _fake_imap(b"IMAP4rev1 MOVE")
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake), pytest.raises(TypeError):
+        move("h", 993, "u", "p", message, "Done", None)
+    fake.login.assert_called_once()
+    fake.logout.assert_called_once()
+    fake = _fake_imap(b"IMAP4rev1 MOVE")
+    fake.select.return_value = ("NO", [b"no such mailbox"])
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake), pytest.raises(imaplib.IMAP4.error, match="SELECT"):
+        move("h", 993, "u", "p", message, "Done", "Gone")
+    fake.uid.assert_not_called()
+    fake = _fake_imap(b"IMAP4rev1 MOVE")
+    fake.uid.side_effect = imaplib.IMAP4.abort("connection lost")
+    fake.close.side_effect = imaplib.IMAP4.abort("closed")
+    fake.logout.side_effect = OSError("closed")
+    with unittest.mock.patch("imaplib.IMAP4_SSL", return_value=fake), pytest.raises(imaplib.IMAP4.abort, match="lost"):
+        move("h", 993, "u", "p", message, "Done", "INBOX")
+    fake = _fake_imap(b"IMAP4rev1")
+    fake.capabilities = ("IMAP4REV1",)
+    with unittest.mock.patch("imaplib.IMAP4", return_value=fake) as plain_ctor:
+        move("h", 0, "u", "p", message, "Done", "INBOX")
+    assert plain_ctor.call_args.args == ("h", 143)
+    fake.starttls.assert_not_called()
+    assert [c.args[0] for c in fake.uid.call_args_list] == ["COPY", "STORE"]  # UIDPLUS が無ければ CLOSE で消す

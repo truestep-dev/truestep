@@ -4108,6 +4108,12 @@ def test_move_imap_mail_message_to_folder_properties():
     }
     other = xml.replace("ConnectionDetailsBackupSlot", "TimeoutMS")  # 要素の形のプロパティは黙って捨てない
     assert parse_activity(etree.fromstring(other)).extra_attrs["TimeoutMS"] == "<element>"
+    csharp = xml.replace(' FromFolder="[f]"', "").replace(
+        "<ui:MoveIMAPMailMessageToFolder.ConnectionDetailsBackupSlot>",
+        "<ui:MoveIMAPMailMessageToFolder.FromFolder><InArgument><CSharpValue>src</CSharpValue></InArgument>"
+        "</ui:MoveIMAPMailMessageToFolder.FromFolder><ui:MoveIMAPMailMessageToFolder.ConnectionDetailsBackupSlot>")
+    node = parse_activity(etree.fromstring(csharp))
+    assert node.from_folder is None and node.extra_attrs["FromFolder"] == "<element>"  # 読めない式を未設定にしない
 
 
 _MAIL_BUSINESS_XMLNS = (

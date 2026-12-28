@@ -1346,7 +1346,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_IMAP_MAIL_MESSAGE_HELPER_NAME}(", f"{_IMAP_MAIL_MESSAGE_HELPER_NAME})"),  # 後者は _imap_move_message の isinstance
             (_IMAP_MAIL_MESSAGE_HELPER_SOURCE.rstrip("\n"),),
         ),
-        (("_imap_move_message(",), (runtime_block("vb", "_imap_quote", "_imap_connect", "_imap_move_message").rstrip("\n"),)),
+        (("_imap_move_message(",), (runtime_block("vb", "_imap_quote", "_imap_connect", "_imap_uid_move", "_imap_move_message").rstrip("\n"),)),
         # `_Win32Credential`(`GetUsernamePasswordX`→`.Username`/
         # `.Password`属性アクセス先、知見253)。
         (
@@ -7210,6 +7210,10 @@ _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
 # プロジェクトの UiPath.Mail.Activities の版(major, minor, patch)。分からなければ None。
 _mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("_mail_activities_version", default=None)
+# 知見413: `[x.y.z]`(その版だけ)と書かれた UiPath.Mail.Activities の版。ほかの書き方なら None。
+_mail_activities_exact_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
+    "_mail_activities_exact_version", default=None
+)
 # 知見412: プロジェクトの UiPath.Testing.Activities の版。分からなければ None。
 _testing_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_testing_activities_version", default=None
@@ -12818,14 +12822,15 @@ def _generate_get_imap_mail_messages_body(
 # 知見413: Move IMAP Mail Message。確かめたのは UiPath.Mail.Activities 1.24.2・1.24.11(同じ実装)だけ。
 # 1.24 では UseISConnection は常に False(ConnectionId は読まれない)、EnableSSL は使われない。
 _MOVE_IMAP_ACCEPTED_ATTRS = {
-    "SecureConnection": ("Auto",), "IgnoreCRL": ("False",), "UseISConnection": ("False", "True"),
+    "SecureConnection": ("Auto",), "IgnoreCRL": ("False",), "UseISConnection": ("False",),
     "EnableSSL": ("True", "False"), "ClientName": (), "ClientVersion": (), "UseOAuth": ("False",),
 }
 
 
 def _generate_move_imap_mail_message(node: MoveIMAPMailMessageToFolderNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    version = _mail_activities_version.get()
+    # 1.24.3〜1.24.10 は逆コンパイルしていない(両端が同じなので同じとみなす)。「1.24.2」(以上)や prerelease は外す
+    version = _mail_activities_exact_version.get()
     if version is None or not (1, 24, 2) <= version <= (1, 24, 11):
         return [(f"{prefix}# TODO: Move IMAP Mail Message with UiPath.Mail.Activities {version} — only 1.24.2 to "
                  "1.24.11 are confirmed, refusing to guess")]
@@ -13590,11 +13595,13 @@ def _render_project(
 
     retry_settings = activity_settings_mention(root, "RetryScope")
     mail_version = _package_version_of(root)
+    mail_exact_version = _package_version_of(root, exact=True)
     testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
         mail_token = _mail_activities_version.set(mail_version)
+        mail_exact_token = _mail_activities_exact_version.set(mail_exact_version)
         testing_token = _testing_activities_version.set(testing_version)
         try:
             return _workflow_parts(
@@ -13607,6 +13614,7 @@ def _render_project(
             )
         finally:
             _testing_activities_version.reset(testing_token)
+            _mail_activities_exact_version.reset(mail_exact_token)
             _mail_activities_version.reset(mail_token)
             _retry_settings.reset(token)
 

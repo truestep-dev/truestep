@@ -5041,7 +5041,10 @@ def _parse_move_imap_mail_message_to_folder(elem: etree._Element) -> MoveIMAPMai
     for child in _direct_children(elem):
         owner, _, prop = _split_tag(child.tag)[1].partition(".")
         # ConnectionDetailsBackupSlot はデザイナーが残す控え(実行時は読まない)
-        if (prop and prop not in _MOVE_IMAP_EXPR_ATTRS and prop != "ConnectionDetailsBackupSlot"
+        if prop in _MOVE_IMAP_EXPR_ATTRS and exprs[_MOVE_IMAP_EXPR_ATTRS[prop]] is not None:
+            continue
+        # 読めなかった要素の形(C# の式など)は、黙って未設定にしない
+        if (prop and prop != "ConnectionDetailsBackupSlot"
                 and owner not in ("WorkflowViewStateService", "VirtualizedContainerService", "Annotation")):
             extra[prop] = "<element>"
     return MoveIMAPMailMessageToFolderNode(**exprs, display_name=_attr(elem, "DisplayName"), extra_attrs=extra)
