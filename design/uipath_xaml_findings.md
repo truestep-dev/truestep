@@ -17065,3 +17065,13 @@ Condition は属性形、要素内の VisualBasicValue のほか、要素直下�
 
 UiPath の Break・Continue の飛び先が不明な場合、表示名と属性を残して WF ループ全体を TODO にする。
 CommentOut や内側の ui:ForEach は対象外。WF の ForEach・ParallelForEach は飛び先として未確認なので中も調べる。
+
+## 知見385: Workbook の Append Range（2026-12-27）
+
+スコープ無しの `ui:AppendRange` は WorkbookPath・SheetName・DataTable を属性と
+InArgument 要素の両方から読む。Password は Write Range と同じく扱わない。
+UiPath の公式文書にあるのは「シートの末尾に足す」「シートが無ければ作る」だけで、
+次は未測定（Write Range の測定（知見362）からの推定）：ブックが無ければ作る、
+値のある最後の行の次の A 列から列名を付けずに書く、書式だけのセルは最後の行に数えない
+（openpyxl の `max_row` は書式だけのセルや空のシートの 1 行目も数えるので使わない）。
+実機の probe の候補。
