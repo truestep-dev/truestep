@@ -878,3 +878,13 @@ def test_uipath_curly_double_quotes_delimit_strings(tmp_path):
     flow = next(iter(p["flows"].values()))
     assert flow["locals"]["Yy"] == {"type": "string", "init": "ab"}
     assert flow["body"][-1]["message"] == {"op": "concat", "args": ["yy", 'a"b']}
+
+
+def test_uipath_retry_scope_omitted_options_use_uipath_defaults(tmp_path):
+    # 知見403: UiPath.System.Activities の RetryScope は省略時 3 回・5 秒
+    p, r = _ui(tmp_path, '<ui:RetryScope><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    st = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "retry")
+    assert (st["max"], st["delayMs"]) == (3, 5000)
+    assert {a["value"] for a in r["assumptions"] if a["code"] == "uipath-default"} == {3, 5000}

@@ -7104,18 +7104,20 @@ def _generate_retry_scope_body(
             f"set ({_describe_expr_for_comment(node.retried_exceptions_log_level)}) "
             "— logging behavior not confirmed, refusing to guess"
         ]
-    if node.number_of_retries is None:
-        return [f"{prefix}# TODO: RetryScope with no NumberOfRetries captured"]
+    # 知見403: 省略時の既定は 3 回・5 秒(UiPath.System.Activities の実装)。プロジェクト設定による上書きは読まない。
     todo: list[str] = []
-    number_of_retries = _render_value_or_todo(node.number_of_retries, prefix, todo)
+    number_of_retries = None if node.number_of_retries is None else _render_value_or_todo(node.number_of_retries, prefix, todo)
     if todo:
         return todo
+    if node.retry_interval is None:
+        interval = 5.0
     # 入れ子の RetryScope は名前を深さで分ける(同じ名前だと内側が外側の回数・待ち時間を上書きする)
     depth = _retry_depth.get()
     suffix = f"_{depth}" if depth else ""
     max_name, attempt_name, interval_name = (f"_retry_max{suffix}", f"_retry_attempt{suffix}", f"_retry_interval{suffix}")
     inner = INDENT * (indent + 1)
-    lines = [f"{prefix}{max_name} = round({VB_CDBL_HELPER_NAME}({number_of_retries}))"]
+    count = "3" if node.number_of_retries is None else f"round({VB_CDBL_HELPER_NAME}({number_of_retries}))"
+    lines = [f"{prefix}{max_name} = {count}"]
     sleep_arg = None if interval is None else repr(interval)
     if interval_expr is not None:
         lines.append(f"{prefix}{interval_name} = ({interval_expr}).total_seconds()")

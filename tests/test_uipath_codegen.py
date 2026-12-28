@@ -7091,18 +7091,22 @@ def test_retry_scope_display_name_becomes_a_comment():
     _compiles(code)
 
 
-def test_retry_scope_with_no_number_of_retries_is_todo():
-    wf = _wrap(
-        [
-            RetryScopeNode(
-                body=[LogMessageNode(message=Literal(value="x"), level="Info")],
-                number_of_retries=None,
-            )
-        ]
-    )
+def test_retry_scope_omitted_options_use_uipath_defaults(monkeypatch):
+    """知見403: 省略時は 3 回・5 秒(UiPath.System.Activities の RetryScope の実装)。"""
+    wf = _wrap([RetryScopeNode(body=[ThrowNode(exception=VbExpr(text='New Exception("x")'))], number_of_retries=None)])
     code = generate_python(wf)
-    assert "# TODO: RetryScope with no NumberOfRetries captured" in code
+    assert "# TODO" not in code
+    assert "_retry_max = 3\n" in code
     _compiles(code)
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == [5.0, 5.0]
 
 
 def test_retry_scope_with_non_empty_condition_is_todo_not_guessed():
