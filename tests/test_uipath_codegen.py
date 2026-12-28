@@ -22250,3 +22250,83 @@ def test_add_to_dictionary_unreadable_is_todo(tmp_path, attrs, types, todo):
 ])
 def test_add_to_dictionary_unconfirmed_is_todo(tmp_path, dependency, types, todo):
     assert todo in _add_to_dictionary_code(tmp_path, dependency=dependency, types=types)
+
+
+def _get_from_dictionary_code(tmp_path, attrs='Key="[k]" Value="[v]" Result="[r]"', dependency="[2.0.6.9]",
+                              types="x:Int32, x:String"):
+    """知見429: `maes:GetFromDictionary`。値と見つかったかを返す関数にして確かめる。"""
+    import json
+
+    deps = {} if dependency is None else {"Microsoft.Activities.Extensions": dependency}
+    (tmp_path / "project.json").write_text(json.dumps({"main": "Test.xaml", "dependencies": deps}), encoding="utf-8")
+    key_type = types.split(",")[0].strip()
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
+        'xmlns:maes="clr-namespace:Microsoft.Activities.Extensions.Statements;assembly=Microsoft.Activities.Extensions">'
+        f'<x:Members><x:Property Name="d" Type="InArgument(scg:Dictionary({types}))" />'
+        f'<x:Property Name="k" Type="InArgument({key_type})" />'
+        '<x:Property Name="v" Type="OutArgument(x:String)" /><x:Property Name="r" Type="OutArgument(x:Boolean)" />'
+        '</x:Members><Sequence>'
+        f'<maes:GetFromDictionary x:TypeArguments="{types}" Dictionary="[d]" DisplayName="Get" {attrs} />'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    return generate_project_python(path)
+
+
+@pytest.mark.parametrize(("types", "d", "key", "expected"), [
+    ("x:Int32, x:String", {0: "a", 1: None}, 0, {"v": "a", "r": True}),
+    ("x:Int32, x:String", {0: "a", 1: None}, 1, {"v": None, "r": True}),
+    ("x:Int32, x:String", {0: "a"}, 2, {"v": None, "r": False}),  # 無ければ既定値(Nothing)と False
+    ("x:String, x:Object", {"a": 5}, "a", {"v": 5, "r": True}),
+    ("x:String, x:Object", {"a": 5}, "A", {"v": None, "r": False}),  # 既定の比較は大文字小文字を区別する
+])
+def test_get_from_dictionary_writes_the_value_and_whether_it_was_found(tmp_path, types, d, key, expected):
+    """知見429: 2.0.6.9 の Execute は `TryGetValue` の値を Value に書き、その戻り値を Result にする。"""
+    code = _get_from_dictionary_code(tmp_path, types=types)
+    assert "# TODO" not in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"](d, key) == expected
+
+
+@pytest.mark.parametrize(("types", "d", "key"), [
+    ("x:Int32, x:String", None, 0), ("x:String, x:String", {"a": "b"}, None), ("x:Int32, x:String", {0: "a"}, True),
+    ("x:Int32, x:String", {0: "a"}, "0"), ("x:Int32, x:String", {0: "a"}, 0.0),
+])
+def test_get_from_dictionary_stops_on_unconverted_types(tmp_path, types, d, key):
+    """Nothing の Dictionary は InvalidOperationException、Nothing の Key は ArgumentNullException。型の合わない値も止める。"""
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(_get_from_dictionary_code(tmp_path, types=types), ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException, match="GetFromDictionary with a Dictionary or Key of an unconverted type"):
+        ns["Test"](d, key)
+
+
+def test_get_from_dictionary_without_outputs_and_with_property_elements(tmp_path):
+    code = _get_from_dictionary_code(
+        tmp_path, '><maes:GetFromDictionary.Key><InArgument x:TypeArguments="x:Int32">[k]</InArgument>'
+        '</maes:GetFromDictionary.Key><maes:GetFromDictionary.Value><OutArgument x:TypeArguments="x:String">[v]'
+        '</OutArgument></maes:GetFromDictionary.Value></maes:GetFromDictionary><maes:GetFromDictionary '
+        'x:TypeArguments="x:Int32, x:String" Dictionary="[d]" Key="[k]"')
+    assert "# TODO" not in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]({3: "x"}, 3) == {"v": "x", "r": False}  # r は書かれず、Boolean の既定値のまま
+
+
+@pytest.mark.parametrize(("attrs", "dependency", "types", "todo"), [
+    ('Key="[k]"', None, "x:Int32, x:String", "# TODO: GetFromDictionary with Microsoft.Activities.Extensions None"),
+    ('Key="[k]"', "2.0.6.7", "x:Int32, x:String", "# TODO: GetFromDictionary with Microsoft.Activities.Extensions '2.0.6.7'"),
+    ('Key="[k]"', "[2.0.6.9]", "x:Int32, x:Int32", "# TODO: GetFromDictionary with type arguments 'x:Int32, x:Int32'"),
+    ('Key="[k]"', "[2.0.6.9]", "x:Int64, x:String", "# TODO: GetFromDictionary with type arguments 'x:Int64, x:String'"),
+    ('Key="5"', "[2.0.6.9]", "x:Int32, x:String", "# TODO: GetFromDictionary with a literal x:Int32 Key"),
+    ('Value="[v]"', "[2.0.6.9]", "x:Int32, x:String", "# TODO: GetFromDictionary with no Dictionary or Key captured"),
+    (('Key="[k]"><maes:GetFromDictionary.Value><OutArgument x:TypeArguments="x:String"><CSharpReference>v'
+      '</CSharpReference></OutArgument></maes:GetFromDictionary.Value></maes:GetFromDictionary><Sequence'),
+     "[2.0.6.9]", "x:Int32, x:String", "# TODO"),  # 読めない出力を省略と取り違えない
+])
+def test_get_from_dictionary_unconfirmed_is_todo(tmp_path, attrs, dependency, types, todo):
+    assert todo in _get_from_dictionary_code(tmp_path, attrs, dependency, types)

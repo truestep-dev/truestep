@@ -144,6 +144,7 @@ from truestep.uipath.dsl.types import (
     WriteRangeNode,
     AddToCollectionNode,
     AddToDictionaryNode,
+    GetFromDictionaryNode,
     InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
@@ -2005,6 +2006,8 @@ def _generate_node(
         return _with_scope_child_display_name(node, _generate_invoke_method(node, indent), prefix)
     if isinstance(node, AddToDictionaryNode):
         return _with_scope_child_display_name(node, _generate_add_to_dictionary(node, indent), INDENT * indent)
+    if isinstance(node, GetFromDictionaryNode):
+        return _with_scope_child_display_name(node, _generate_get_from_dictionary(node, indent), INDENT * indent)
     if isinstance(node, (AddToCollectionNode, ClearCollectionNode)):
         lines = _generate_collection_change(node, indent)
         return _with_scope_child_display_name(node, lines, INDENT * indent)
@@ -12514,6 +12517,46 @@ def _generate_add_to_dictionary(node: AddToDictionaryNode, indent: int) -> list[
         f"{prefix}{INDENT}_unresolved_vb_expr('AddToDictionary with a duplicate Key (ArgumentException in .NET)')",
         f"{prefix}_add_dict[_add_key] = _add_value",
     ]
+
+
+# 知見429: `maes:GetFromDictionary`。2.0.6.9 は `TryGetValue` の値(無ければ既定値)を Value に、見つかったかを Result に書く。
+# 既定値が Nothing になる参照型の値だけ。Int32 のキーは bool を除く int だけを通す。
+_GET_FROM_DICTIONARY_KEY_CHECKS = {"x:String": "not isinstance(_get_key, str)", "x:Int32": "type(_get_key) is not int"}
+_GET_FROM_DICTIONARY_VALUE_TYPES = ("x:String", "x:Object")
+
+
+def _generate_get_from_dictionary(node: GetFromDictionaryNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    dependency = _activities_extensions_dependency.get()
+    if dependency not in _ADD_TO_DICTIONARY_CONFIRMED_DEPENDENCIES:
+        return [f"{prefix}# TODO: GetFromDictionary with Microsoft.Activities.Extensions {dependency!r} — "
+                "only 2.0.6.9 is confirmed, refusing to guess"]
+    key_type, _, value_type = " ".join((node.type_arguments or "").split()).partition(", ")
+    if key_type not in _GET_FROM_DICTIONARY_KEY_CHECKS or value_type not in _GET_FROM_DICTIONARY_VALUE_TYPES:
+        return [f"{prefix}# TODO: GetFromDictionary with type arguments {node.type_arguments!r} — "
+                "only String or Int32 keys with String or Object values are converted"]
+    if node.dictionary is None or node.key is None:
+        return [f"{prefix}# TODO: GetFromDictionary with no Dictionary or Key captured"]
+    if key_type != "x:String" and isinstance(node.key, Literal):  # 角括弧の無い値は文字列に読まれる
+        return [f"{prefix}# TODO: GetFromDictionary with a literal {key_type} Key — refusing to guess its value"]
+    todo: list[str] = []
+    dictionary = _render_value_or_todo(node.dictionary, prefix, todo)
+    key = _render_value_or_todo(node.key, prefix, todo)
+    value = None if node.value is None else _render_target_or_todo(node.value, prefix, todo)
+    result = None if node.result is None else _render_target_or_todo(node.result, prefix, todo)
+    if todo:
+        return todo
+    # 例外(InvalidOperationException・ArgumentNullException)の型と文言は確かめていないので止める
+    lines = [
+        f"{prefix}_get_dict, _get_key = {dictionary}, {key}",
+        f"{prefix}if not isinstance(_get_dict, dict) or {_GET_FROM_DICTIONARY_KEY_CHECKS[key_type]}:",
+        f"{prefix}{INDENT}_unresolved_vb_expr('GetFromDictionary with a Dictionary or Key of an unconverted type')",
+    ]
+    if value is not None:
+        lines.append(f"{prefix}{value} = _get_dict.get(_get_key)")
+    if result is not None:
+        lines.append(f"{prefix}{result} = _get_key in _get_dict")
+    return lines
 
 
 def _generate_append_range(node: AppendRangeNode, indent: int) -> list[str]:

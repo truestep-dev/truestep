@@ -872,3 +872,13 @@ UiPath-Services__Prebuilts_AddBookmarksToPdf/Common/DeleteHTML.xaml（19.10.1）
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 308 | 58 | 608 |
 | 変更後 | 974 | 309 | 58 | 607 |
+
+## 知見429 `maes:GetFromDictionary`
+
+`maes:GetFromDictionary`（Microsoft.Activities.Extensions 2.0.6.9）を変換した。Rotomator__email-automation/Dictionary2DT.xaml
+が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 309 | 58 | 607 |
+| 変更後 | 974 | 310 | 58 | 606 |

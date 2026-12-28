@@ -5758,6 +5758,19 @@ class AddToDictionaryNode:
 
 
 @dataclass
+class GetFromDictionaryNode:
+    """`<maes:GetFromDictionary>`(知見429、Microsoft.Activities.Extensions 2.0.6.9)。`IDictionary.TryGetValue(Key, out Value)`
+    の値を Value に、見つかったかを Result に書く。"""
+
+    dictionary: Expr = None
+    key: Expr = None
+    value: Expr = None
+    result: Expr = None
+    type_arguments: str | None = None
+    display_name: str | None = None
+
+
+@dataclass
 class AddToCollectionNode:
     collection: Expr = None
     item: Expr = None
@@ -6639,6 +6652,7 @@ Node = (
     | WriteRangeNode
     | AddToCollectionNode
     | AddToDictionaryNode
+    | GetFromDictionaryNode
     | InvokeMethodNode
     | BuildDictionaryNode
     | ClearCollectionNode
