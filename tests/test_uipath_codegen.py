@@ -22963,3 +22963,33 @@ def test_scope_worksheet_finds_activates_or_creates_like_set_sheet():
     with pytest.raises(excel["_WorkbookUnconverted"]):
         scope_worksheet(wb, "A", False)  # チャートシートのあるブックは止める
     assert wb.sheetnames == ["A", "New", "B", "Chart"]
+
+
+def test_vb_math_round_renders_one_and_two_arguments_and_runs():
+    from decimal import Decimal
+    from math import copysign, inf, isnan, nan
+
+    from truestep.codegen.uipath.render import VB_ROUND_HELPER_SOURCE, render_expr
+
+    assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(value)"
+    assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(value, 2)"
+    assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(v, 2), g=True)"
+    with pytest.raises(NotImplementedError):
+        render_expr(VbExpr("Math.Round()"))
+    namespace = {}
+    exec(VB_ROUND_HELPER_SOURCE, namespace)  # noqa: S102
+    rnd = namespace["_vb_math_round"]
+    # .NET Framework 4.x・.NET 8・.NET 10 の 10^digits を掛けて偶数丸めする方式(知見449、.NET 10.0.16 と照合)。
+    # 710.85 は .NET 11 と Python の round(710.85, 1) では 710.9 になる
+    assert rnd(710.85, 1) == 710.8 and rnd(0.635995, 5) == 0.636 and rnd(358.2585, 3) == 358.258
+    assert rnd(2.5) == 2.0 and rnd(3.5) == 4.0 and type(rnd(2.5)) is float
+    assert copysign(1.0, rnd(-0.4)) == -1.0 and rnd(1e16 + 2, 2) == 1e16 + 2
+    assert rnd(inf) == inf and isnan(rnd(nan, 3))
+    assert rnd(Decimal("2.675"), 2) == Decimal("2.68") and str(rnd(Decimal("1.5"), 2)) == "1.5"
+    assert rnd(Decimal("2.5")) == 2 and type(rnd(7, 1)) is Decimal
+    for bad in ((1.5, 16), (1.5, -1), (Decimal("1.5"), 29)):
+        with pytest.raises(ValueError):
+            rnd(*bad)
+    for bad in ((True,), (1.5, 2.0), ("1.5",)):
+        with pytest.raises(TypeError):
+            rnd(*bad)

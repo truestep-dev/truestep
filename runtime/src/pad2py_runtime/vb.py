@@ -525,6 +525,35 @@ def _vb_math_floor(value: Any):
     raise TypeError("Math.Floor requires a Double, Decimal or integer")
 
 
+def _vb_math_round(value: Any, digits: Any = 0):
+    import math
+    from decimal import ROUND_HALF_EVEN, Decimal
+
+    # Math.Round(x)・Math.Round(x, digits) の既定の MidpointRounding.ToEven だけ。
+    # digits は VB の Integer。Boolean は数値として扱わない。
+    if not isinstance(digits, int) or isinstance(digits, bool):
+        raise TypeError("Math.Round digits must be an Integer")
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = Decimal(value)  # Floor と同じく Decimal の版が選ばれる
+    if isinstance(value, Decimal) and value.is_finite():
+        if not 0 <= digits <= 28:
+            raise ValueError("Math.Round digits must be between 0 and 28")
+        if value.as_tuple().exponent >= -digits:
+            return value  # .NET の Decimal は桁を増やさない(1.5 → 1.5)
+        return value.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_EVEN)
+    if isinstance(value, float):
+        if not 0 <= digits <= 15:
+            raise ValueError("Math.Round digits must be between 0 and 15")
+        # .NET の Math.Round(Double, Int32) と同じく 10^digits を掛けて偶数丸めし、割り戻す
+        # (|value| が 1e16 以上・NaN・無限大はそのまま)。符号付きゼロも残す。
+        if abs(value) < 1e16:
+            power10 = 10.0 ** digits
+            scaled = value * power10
+            value = math.copysign(float(round(scaled)), scaled) / power10
+        return value
+    raise TypeError("Math.Round requires a Double, Decimal or integer")
+
+
 class UnresolvedVbExpression(BaseException):
     pass
 
@@ -1516,6 +1545,7 @@ VbException = _VbException
 exception_type_name = _vb_exception_type_name
 random_next = _vb_random_next
 math_floor = _vb_math_floor
+math_round = _vb_math_round
 unresolved_vb_expr = _unresolved_vb_expr
 pywinauto_set_toggle_state = _pywinauto_set_toggle_state
 Win32Credential = _Win32Credential

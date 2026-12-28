@@ -1410,6 +1410,8 @@ VB_RANDOM_NEXT_HELPER_NAME = "_vb_random_next"
 VB_RANDOM_NEXT_HELPER_SOURCE = runtime_block("vb", "_vb_random_next")
 VB_FLOOR_HELPER_NAME = "_vb_math_floor"
 VB_FLOOR_HELPER_SOURCE = runtime_block("vb", "_vb_math_floor")
+VB_ROUND_HELPER_NAME = "_vb_math_round"
+VB_ROUND_HELPER_SOURCE = runtime_block("vb", "_vb_math_round")
 
 
 # Char.IsX(c) の Unicode の分類(Microsoft Learn、実機 run 56 で BMP の全文字を .NET 10 と比べた)。IsWhiteSpace は下の制御文字も
@@ -1507,6 +1509,11 @@ def _render_func_call(node: FuncCall) -> str:
         if len(args) != 1:
             raise NotImplementedError("Math.Floor expects exactly 1 argument")
         return f"{VB_FLOOR_HELPER_NAME}({args[0]})"
+    if key in ("math.round", "system.math.round"):
+        # Math.Round(x)・Math.Round(x, digits) だけ(MidpointRounding を渡す 3 引数は TODO、知見449)
+        if len(args) not in (1, 2):
+            raise NotImplementedError("Math.Round expects 1 or 2 arguments")
+        return f"{VB_ROUND_HELPER_NAME}({', '.join(args)})"
     if key == "cstr":
         if len(args) != 1:
             raise NotImplementedError("CStr expects exactly 1 argument")

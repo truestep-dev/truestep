@@ -18350,3 +18350,15 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - Activate で選ばれるのは 1 枚だけなので、`tabSelected` もそのシートだけにする（openpyxl は `wb.active` を変えても前のシートの印を残す）。
 - 確かめた版は 2.11.4 と 2.24.3 の WorkbookApplication.SetSheet だけ（WorkbookFile・ClosedXML の SetSheet は別物）。生成は版を見ない（知見447 と同じ）。
 - 追っていない差：ExcelCopySheet など、アクティブなシートを変えるほかの活動（生成は `wb[シート名]` のまま、または TODO）の後に作るシートの位置。Write Cell は Python の代入の順でシートを作ってからセルの式を評価する（UiPath は引数を先に評価する）。
+
+## 知見449: Math.Round（2026-12-28）
+
+- `Math.Round(x)`・`Math.Round(x, digits)`（`System.Math.Round` も）を runtime の `_vb_math_round`（vb.py）にする。既定の MidpointRounding.ToEven だけ。MidpointRounding を渡す 3 引数の形は TODO のまま。
+- Double の版：.NET Framework（reference source の `InternalRound`）と .NET 8（dotnet/runtime v8.0.0 の Math.cs）は、`|x| < 1e16` なら `x * 10^digits` を Round(Double)（偶数丸め、符号を残す）で丸めて `10^digits` で割る。1e16 以上・NaN・無限大はそのまま。digits が 0〜15 の外は ArgumentOutOfRangeException。
+- 手元の .NET 10.0.16（VB）で 9056 個の値（中点・乱数・任意のビット列・-0.0・非正規化数など）を丸め、上の方式の Python とビット単位で全件一致した。
+- **.NET 11.0.1（pwsh 7.7.1）は正確な 10 進丸めに変わっていて**（Python の `round(x, digits)` と全件一致）、上の方式と 159 件食い違う（例：`Math.Round(710.85, 1)` は .NET 10 で 710.8、.NET 11 で 710.9）。UiPath の実行環境（Windows - Legacy の .NET Framework 4.6.1、Windows・クロスプラットフォームの .NET 6/8）に合わせて .NET 10 までの方式にした。生成は版を見ない。.NET Framework は reference source を読んだだけで実機では確かめていない（x87 の 32 ビットの JIT の精度も）。
+- Decimal の版（Integer・Long も Floor と同じく Decimal の版が選ばれる）：Python の Decimal の ROUND_HALF_EVEN で丸め、桁が digits より少なければそのまま（.NET の Decimal は桁を増やさない）。digits が 0〜28 の外は止める。
+- digits が Integer でない（Double の変数など。VB は暗黙に変換する）・値が String・Boolean のときは TypeError で止める。
+- 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
+
+指標は done 322 → 324（todo 594 → 592）。
