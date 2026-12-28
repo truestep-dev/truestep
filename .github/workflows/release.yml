@@ -85,6 +85,24 @@ jobs:
             cmp "$table" smoke/lib/python*/site-packages/truestep_pywinauto/runner/data/"${table##*/}"
           done
 
+      - name: Smoke test with the lowest declared dependency versions
+        run: |
+          uv venv smoke-low
+          # wheel の依存は lowest-direct では「直接」にならないので、宣言した依存を requirements にして直接にする
+          smoke/bin/python - > requirements-low.txt <<'PY'
+          from importlib.metadata import requires
+
+          for dist in ("truestep", "truestep-actions", "truestep-pywinauto"):
+              for req in requires(dist) or []:
+                  if "extra ==" not in req and not req.startswith("truestep"):
+                      print(req)
+          PY
+          uv pip install --python smoke-low --resolution lowest-direct -r requirements-low.txt dist/*.whl
+          smoke-low/bin/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
+          smoke-low/bin/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
+          smoke-low/bin/python -c "import truestep_actions.text_actions, truestep_actions.datetime_actions, truestep_pywinauto"
+          smoke-low/bin/python -c 'from truestep_pywinauto.runner import check; problems = check._schema_problems({}); assert problems and not any("cannot load" in p for p in problems), problems'
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
