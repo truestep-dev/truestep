@@ -702,6 +702,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         string_vars=frozenset(
             name for name, types in declared_types.items()
             if all(re.fullmatch(r"(?:\w+:|system\.)?string", t) for t in types) and name not in other_declared_names
+        ),        string_sequence_vars=frozenset(
+            name for name, types in declared_types.items()
+            if all(re.fullmatch(r"(?:\w+:|system\.)?string\[\]|scg\d*:list\((?:\w+:|system\.)?string\)", t) for t in types)
+            and name not in other_declared_names
         ),
     )
 

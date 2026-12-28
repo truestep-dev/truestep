@@ -816,9 +816,9 @@ DsTablesUsecase が通る。
 | 変更前 | 974 | 301 | 58 | 615 |
 | 変更後 | 974 | 302 | 58 | 614 |
 
-## 知見422 配列・List の Enumerable.Concat
+## 知見422 String の列の Enumerable.Concat
 
-`配列.Concat(配列リテラル).ToArray()` などを変換した。Silamir の ExtraireNumeroSocietaire と、それを呼ぶ Test1・
+`String の列.Concat({文字列}).ToArray()` などを変換した。Silamir の ExtraireNumeroSocietaire と、それを呼ぶ Test1・
 WorkflowTestCaseTemplate が通る。
 
 | 時点 | units | done | refused | todo |

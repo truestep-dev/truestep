@@ -17885,18 +17885,21 @@ Validate が偽で、どの行も一致しない。生成コードは BuildDataT
   型の付いた既にある表に Extract で足す場合、UiPath は新しい値を列の型に変換するか Merge で例外になるはずだが、生成コードは
   文字列のまま足す（前から、実行時の部品の制限）。知見418 と同じこと（列名の大文字小文字、表に無い列名）。
 
-## 知見422: 配列・List の Enumerable.Concat（2026-12-28）
+## 知見422: String の列の Enumerable.Concat（2026-12-28）
 
-`配列.Concat(引数).ToArray()`・`.ToList` を、変換済みの列（`sequence_vars` の変数・配列リテラル・Split・Where・Select の結果）
-の後に引数の列を続ける `[*前, *引数]` に変換する。Silamir の ExtraireNumeroSocietaire（`out_perimetre.Concat({input}).ToArray()`、
-`String[]` の Out 引数に `New String(){}` から 1 個ずつ足す）と、それを呼ぶ Test1・WorkflowTestCaseTemplate が通る。
+`String の列の変数.Concat(引数).ToArray()`・`.ToList` を `[*前, *引数]` に変換する。Silamir の ExtraireNumeroSocietaire
+（`out_perimetre.Concat({input}).ToArray()`、`String[]` の Out 引数に `New String(){}` から 1 個ずつ足す）と、それを呼ぶ
+Test1・WorkflowTestCaseTemplate が通る。
 
 - 根拠：Microsoft Learn の Enumerable.Concat は「2 つの列を連結する」遅延の列で、どちらかが null なら
   ArgumentNullException。ToArray・ToList は新しい配列・List。生成コードは Python のリストを新しく作る（Nothing の列は
   TypeError で止まる）。
-- 引数は配列リテラルか、型の分かる列の変数（DataRow の列を除く）だけ。型の分からない変数は TODO（String は Char の列で、
-  `arr.Concat(s)` の意味が違う）。DataRow の列（`AsEnumerable` や DataRow[]）の Concat も TODO。
-- Concat を先に全部評価するので、遅延のまま使う形（ToArray・ToList・String.Join の無いもの）と、後ろの途中で止まる LINQ
-  （First・Any・Where など）は TODO のまま（Select・Distinct の後と同じ扱い）。
-- 確かめていないこと：引数の式の評価の時点（.NET は Concat の呼び出しで評価し、生成コードは前の列を展開した後に評価する。
-  副作用のある式でだけ差が出る）。
+- 型：VB は Concat の T を前の列から決め、配列リテラルの要素をその型に変換する（レビュアーが dotnet 10 の VB、Option Strict
+  Off で確かめた：`strArr.Concat({1, 2})` は "1"・"2"、`intArr.Concat({1.5})` は 2、`{1, 2}.Concat({"x"})` は
+  InvalidCastException）。生成コードは要素を変換しないので、変換が恒等になる形だけにする：前は宣言型が String[]・
+  List(Of String) だけの変数（`ScopeInfo.string_sequence_vars`）、引数は同じ種類の変数か、要素が文字列リテラル（Char でない）・
+  Nothing・宣言型が String だけの変数の空でない配列リテラル。ほかは TODO（String の変数は Char の列、要素の型が違う変数の列は
+  実行時に InvalidCastException、空の `{}` は確かめていない）。
+- 評価の順：.NET は Concat の呼び出しで引数を評価し、前の Where・Select のラムダは ToArray で評価する（レビュアーが確かめた）。
+  生成コードは前の列を展開してから引数を評価するので、Concat は先頭の変数の直後だけを変換する。後ろの途中で止まる LINQ
+  （First・Any・Where など）と、遅延のまま使う形も TODO（Concat を先に全部評価するので）。
