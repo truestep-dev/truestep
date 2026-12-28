@@ -12325,6 +12325,7 @@ def test_copy_file_with_expression_continue_on_error_is_todo_not_guessed():
     wf = _wrap([_copy_file_node(continue_on_error=VbExpr(text="flag"))])
     code = generate_python(wf)
     assert "# TODO: Copy File with ContinueOnError set" in code
+    assert "shutil.copy" not in code
     _compiles(code)
 
 

@@ -10005,6 +10005,7 @@ def _generate_build_data_table_body(node: BuildDataTableNode, indent: int) -> li
 # (戻り値をどう扱うか等)を未確認のため、でっち上げたtry/except変換は
 # せず`# TODO`に倒す——未設定(`None`)/明示的な`"False"`は現在の挙動
 # (伝播)と一致するため確認済みの安全な値として扱う。
+# 出力の無い活動の True は公式資料で確かめたものだけ下の`_with_continue_on_error`で包む(知見401・402)。
 _CONTINUE_ON_ERROR_SAFE_VALUES = (None, Literal(value="False"))
 
 
