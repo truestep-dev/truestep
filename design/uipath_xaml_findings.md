@@ -18282,7 +18282,7 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 逆コンパイルした UiPath.Excel.Activities 2.24.3 の ExcelApplicationScope は `Execute` で `WorkbookPath` を 1 回だけ読んでブックを開き、
   保存は開いたブックの `Save()` でパスを読み直さない（レビュアーが確かめた）。Word・PowerPoint は逆コンパイルで見ていない。
 - レビューで、`WorkbookPath="{x:Null}"` と `ExistingWorkbook="[…]"` の組み（UiPath-Services__OrchestratorManager の 18 ファイル・35 個）が
-  `openpyxl.load_workbook('{x:Null}')` という固定のファイル名になっていたと分かった（前からの問題）。パスが未設定・空なら TODO にした。
+  `openpyxl.load_workbook('{x:Null}')` という固定のファイル名になっていたと分かった（前からの問題）。パスが未設定・空なら TODO にし、開く所には評価すると止まる `_unresolved_vb_expr` を置く（None だと Word・PowerPoint は空の文書を開いて進む）。
 - PowerPoint の TemplatePath と PresentationPath の比較は、PresentationPath も `_parse_expr` で読んだ値で比べるようにした（`%[p]` と `[p]` を同じとみなさない）。
 - 残り（未対応）：同じ名前のスコープの入れ子では `_path_<変数>` も Workbook の変数も内側に上書きされる（前から。コーパスに例なし）。
   スコープの中の Excel の活動の `SheetName` も生の文字列のまま `repr` で描かれ、`[in_Config("…")]` が角括弧ごとのシート名になる

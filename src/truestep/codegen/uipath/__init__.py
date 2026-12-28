@@ -11332,7 +11332,9 @@ def _scope_path(raw: str, prefix: str, var: str) -> tuple[list[str], str]:
     if isinstance(expr, Literal) and expr.value:
         return [], repr(expr.value)
     if not isinstance(expr, VbExpr):  # {x:Null}・空: ExistingWorkbook など別の属性で開く(レビュー)
-        return [f"{prefix}# TODO: scope with no file path ({raw!r}) — refusing to guess"], "None"
+        # None では Word・PowerPoint が空の文書を開いて進むので、評価すると止まる呼び出しを置く(レビュー)
+        return ([f"{prefix}# TODO: scope with no file path ({raw!r}) — refusing to guess"],
+                f"{_UNRESOLVED_EXPR_HELPER_NAME}('scope with no file path')")
     todo: list[str] = []
     value = _render_value_or_todo(expr, prefix, todo)
     return [*todo, f"{prefix}_path_{var} = {value}"], f"_path_{var}"

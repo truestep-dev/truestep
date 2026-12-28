@@ -12371,8 +12371,8 @@ def test_office_scope_path_expression_is_evaluated_once():
     code = generate_python(_wrap([PowerPointApplicationScopeNode(presentation_path="[p]", scope_var="ppt",
                                                                  create_if_not_exists="True", auto_save="False")]))
     assert "ppt = pptx.Presentation(_path_ppt) if os.path.exists(_path_ppt) else pptx.Presentation()" in code
-    # 式を読めなければ TODO(開くパスを決めない)
     _compiles(code)
+    # 式を読めなければ TODO(開くパスを決めない)
     code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="[Foo.Bar(1)]", scope_var="wb")]))
     lines = [line.strip() for line in code.splitlines()]
     at = lines.index("_path_wb = None")
@@ -12381,7 +12381,10 @@ def test_office_scope_path_expression_is_evaluated_once():
     # 未設定のパス(ExistingWorkbook で開く)は固定のファイル名 '{x:Null}' にしない(レビュー)
     for raw in ("{x:Null}", ""):
         code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path=raw)]))
-        assert "# TODO: scope with no file path" in code and "load_workbook('" not in code, code
+        assert "# TODO: scope with no file path" in code and "load_workbook(_unresolved_vb_expr(" in code, code
+        _compiles(code)
+    code = generate_python(_wrap([WordApplicationScopeNode(file_name="{x:Null}", scope_var="doc")]))
+    assert "doc = docx.Document(_unresolved_vb_expr('scope with no file path'))" in code and "def _unresolved_vb_expr" in code
 
 
 def test_http_client_todo_includes_extra_attrs():
