@@ -974,3 +974,13 @@ upenbendre__UiPath-projects の Password decoder.xaml が done になった。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 316 | 58 | 600 |
 | 変更後 | 974 | 317 | 58 | 599 |
+
+## 知見439 宣言の型と同じ型への TryCast・DirectCast
+
+型の位置の総称型の名前（`Dictionary(Of String,String)`）を読み、宣言の型と同じ型への TryCast・DirectCast を値そのものにした。
+Uipathtutorials__Usecases の TryCast.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 317 | 58 | 599 |
+| 変更後 | 974 | 318 | 58 | 598 |
