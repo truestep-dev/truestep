@@ -18395,3 +18395,10 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 実例：cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml・GetOutlookMessageBody/Main.xaml（`email.Body.ToString` を Message Box に出す）。
 
 指標は done 324 → 326（todo 592 → 590）。
+
+## 知見451: Get Outlook Mail Messages の OnlyUnreadMessages（2026-12-28）
+
+- UiPath.Mail の `OutlookAPI.GetMessages`（1.3.0・1.4.0・1.8.6・1.9.5・1.10.5・1.12.3・1.23.1・1.24.11 の逆コンパイルで同じ）は、未読だけのとき ReceivedTime で並べた Items に `Find("[UnRead] = True")`（`$"[UnRead] = {onlyUnread}"`）と `FindNext` を使う。Filter もあれば、`@SQL=`（大文字小文字を区別しない）で始まるなら `@SQL=((<Filter の 5 文字目から>) AND ("urn:schemas:httpmail:read" = 0))`、そうでなければ `(<Filter>) and [UnRead] = True` にして Find に渡す。取る項目の種類・Top までの回し方は未読でないときと同じ（知見450）。
+- 生成：Filter と同じく `Items.Restrict` に同じ文字列を渡す（Filter が無ければ `'[UnRead] = True'`）。OnlyUnreadMessages が `"True"` か属性が無い（既定は True、知見450）ときに変換し、ほかの値（式など）は TODO のまま。
+- 未読だけと MarkAsRead（取りながら既読にする）の組み合わせは、MarkAsRead が TODO なので変換しない。Filter が実行時に空文字列（Nothing を含む）のとき UiPath は Filter を使わない（1.9 以前は `IsNullOrEmpty`、1.10 以降は `ConstructFilterVariantWithPreference` が Empty を返す、1.24.2）。生成も `if _filter:` で同じにした。これまでは未読でないときも空の Restrict を作って Outlook のエラーになっていた。
+- 実例：cameronmcnz__uipath-tutorials の Xample02/Main.xaml（`OnlyUnreadMessages="True"`）。属性が無いときは構築子の既定（1.3.0〜1.24.11 で True、DefaultValue は無い）だけが根拠で、実例は無い。

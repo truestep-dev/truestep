@@ -12726,7 +12726,7 @@ def test_get_outlook_mail_messages_with_filter_generates_restrict_call():
         [_get_outlook_mail_messages_node(filter=Literal(value="[importance]='normal'"))]
     )
     code = generate_python(wf)
-    assert "_items = _items.Restrict(_vb_cstr(\"[importance]='normal'\"))" in code
+    assert "_filter = _vb_cstr(\"[importance]='normal'\")" in code and "_items = _items.Restrict(_filter)" in code
     _compiles(code)
 
 
@@ -12749,6 +12749,8 @@ class _FakeOutlookItems:
 
     def Restrict(self, text):
         self.restricted = text
+        if text == "[UnRead] = True":
+            self.items = [item for item in self.items if item.UnRead]
         return self
 
     def GetFirst(self):
@@ -12805,7 +12807,7 @@ def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, to
 
 
 @pytest.mark.parametrize("overrides", [
-    {"only_unread_messages": None},  # 既定は True(未読だけ)
+    {"only_unread_messages": "[x]"},
     {"order_by_date": "Other"},
     {"filter_by_message_ids": VbExpr(text="ids")},
     {"top": None, "top_attr": "{x:Null}"},
@@ -12813,6 +12815,42 @@ def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, to
 ])
 def test_get_outlook_mail_messages_unconfirmed_options_are_todo(overrides):
     assert "# TODO: Get Outlook Mail Messages" in generate_python(_wrap([_get_outlook_mail_messages_node(**overrides)]))
+
+
+@pytest.mark.parametrize("only_unread", [None, "True"])  # 既定は True
+def test_get_outlook_mail_messages_only_unread_keeps_unread_items(only_unread):
+    """知見451: UiPath は Find("[UnRead] = True") と FindNext で未読だけを取る。"""
+    from types import SimpleNamespace
+
+    items = [SimpleNamespace(Subject=s, Class=43, ReceivedTime=t, UnRead=u) for s, t, u in [
+        ("a", 1, True), ("b", 2, False), ("c", 3, True), ("d", 4, True),
+    ]]
+    node = _get_outlook_mail_messages_node(only_unread_messages=only_unread, top=Literal(value="2"))
+    assert _run_get_outlook_mail_messages(node, items, (1, 12, 3)) == ["d", "c"]
+
+
+@pytest.mark.parametrize(("text", "unread", "expected"), [
+    # 空の Filter は使わない(1.9 以前は IsNullOrEmpty、1.10 以降は FilterVariant が Empty)
+    ("", "True", "[UnRead] = True"),
+    ("", "False", None),
+    ("[Subject] = 'x'", "False", "[Subject] = 'x'"),
+    ("[Subject] = 'x'", "True", "([Subject] = 'x') and [UnRead] = True"),
+    ('@sql="urn:schemas:httpmail:subject" = \'x\'', "True",
+     '@SQL=(("urn:schemas:httpmail:subject" = \'x\') AND ("urn:schemas:httpmail:read" = 0))'),
+])
+def test_get_outlook_mail_messages_filter_and_only_unread_like_uipath(text, unread, expected):
+    """知見451: Filter があれば UiPath と同じく Jet は and で、@SQL= は DASL の AND でつなぐ。"""
+    fake = _FakeOutlookItems([])
+    node = _get_outlook_mail_messages_node(only_unread_messages=unread, filter=Literal(value=text))
+    code = generate_python(_wrap([node]))
+    from types import SimpleNamespace
+
+    outlook = SimpleNamespace(GetNamespace=lambda name: SimpleNamespace(GetDefaultFolder=lambda n: SimpleNamespace(Items=fake)))
+    namespace = {}
+    exec(code.replace("import win32com.client\n", ""), namespace)  # noqa: S102
+    namespace["win32com"] = SimpleNamespace(client=SimpleNamespace(Dispatch=lambda name: outlook))
+    namespace["Test"]()
+    assert fake.restricted == expected
 
 
 def test_get_outlook_mail_messages_child_element_property_is_parsed(tmp_path):
@@ -12867,7 +12905,6 @@ def test_get_outlook_mail_messages_with_non_inbox_folder_is_todo_not_guessed():
     [
         {"get_attachments": "True"},
         {"mark_as_read": "True"},
-        {"only_unread_messages": "True"},
     ],
 )
 def test_get_outlook_mail_messages_with_unconfirmed_bool_is_todo_not_guessed(overrides):
