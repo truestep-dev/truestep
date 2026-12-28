@@ -92,6 +92,8 @@ from .types import (
     ExcelProcessScopeXNode,
     ExcelApplicationCardNode,
     ReadRangeXNode,
+    WriteRangeXNode,
+    ClearRangeXNode,
     ExcelAppendRangeNode,
     ExcelGetWorkbookSheetsNode,
     ExcelCopySheetNode,
@@ -4618,27 +4620,52 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
         target = _excel_argument(elem, "SaveTo")
         headers = elem.get("HasHeaders", "True")
         visible = elem.get("VisibleOnly", "True")
-        if (not isinstance(source, VbExpr) or not isinstance(target, VbExpr)
+        if (not isinstance(target, VbExpr)
                 or not target.text.isidentifier() or headers not in ("True", "False")
                 or visible not in ("True", "False")
                 or not _excel_options_supported(elem, {"Range", "SaveTo", "HasHeaders", "VisibleOnly"},
                                                 {"ReadFormatting": "Default"})):
             return None
-        from truestep.uipath.expr import FuncCall, parse_vb_expr
+        found = _excel_sheet(elem, source)
+        if found is not None:
+            return ReadRangeXNode(visible == "True", *found, target, headers, elem.get("DisplayName"))
+    # 知見408。書き込みは AutoSave(既定)で ReadOnly でないカードの中だけ。Append=False は表示されない行・列の検査があるので対象外。
+    if local == "WriteRangeX":
+        source = _excel_argument(elem, "Source")
+        exclude = elem.get("ExcludeHeaders", "False")
+        if (elem.get("Append") == "True" and isinstance(source, VbExpr) and exclude in ("True", "False")
+                and elem.get("IgnoreEmptySource", "False") == "False"
+                and _excel_options_supported(elem, {"Source", "Destination", "Append", "ExcludeHeaders",
+                                                    "IgnoreEmptySource"}, {})):
+            found = _excel_sheet(elem, _excel_argument(elem, "Destination"), write=True)
+            if found is not None:
+                return WriteRangeXNode(*found, source, exclude == "True", elem.get("DisplayName"))
+    if local == "ClearRangeX":
+        headers = elem.get("HasHeaders", "False")
+        if headers in ("True", "False") and _excel_options_supported(elem, {"TargetRange", "HasHeaders"}, {}):
+            found = _excel_sheet(elem, _excel_argument(elem, "TargetRange"), write=True)
+            if found is not None:
+                return ClearRangeXNode(*found, headers == "True", elem.get("DisplayName"))
+    return None
 
-        card = next(elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"), None)
-        if card is None:
-            return None
-        handle = _excel_handle(card)
-        text = source.text.strip()
-        call, _ = parse_vb_expr(text)
-        prefix = f"{handle}.Sheet("
-        if (handle.isidentifier() and not keyword.iskeyword(handle)
-                and isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
-                and text.startswith(prefix) and text.endswith(")")):
-            sheet = VbExpr(text[len(prefix):-1].strip())
-            return ReadRangeXNode(visible == "True", handle, sheet, target, headers, elem.get("DisplayName"))
-    # WriteRangeX includes headers by default. Classic ExcelAppendRange emits data rows only.
+
+def _excel_sheet(elem: etree._Element, ref: Expr | None, *, write: bool = False) -> tuple[str, VbExpr] | None:
+    """`ref` が直近の Use Excel File のハンドルの `ハンドル.Sheet(式)` なら (ハンドル, シート名の式)。"""
+    from truestep.uipath.expr import FuncCall, parse_vb_expr
+
+    card = next(elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"), None)
+    if card is None or not isinstance(ref, VbExpr):
+        return None
+    if write and (card.get("AutoSave", "True") != "True" or card.get("ReadOnly", "False") != "False"):
+        return None
+    handle = _excel_handle(card)
+    text = ref.text.strip()
+    call, _ = parse_vb_expr(text)
+    prefix = f"{handle}.Sheet("
+    if (handle.isidentifier() and not keyword.iskeyword(handle)
+            and isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
+            and text.startswith(prefix) and text.endswith(")")):
+        return handle, VbExpr(text[len(prefix):-1].strip())
     return None
 
 
@@ -5584,8 +5611,6 @@ def parse_activity(elem: etree._Element) -> Node:
     return UnknownActivityNode(
         tag=f"{{{ns}}}{local}" if ns else local,
         display_name=_attr(elem, "DisplayName"),
-        reason=("WriteRangeX Append: Classic append omits headers" if ns == EXCEL_BUSINESS_NS
-                and local == "WriteRangeX" and elem.get("Append") == "True" else None),
         attrs=({k: v for k, v in elem.attrib.items() if "password" not in k.lower()}
                if ns == EXCEL_BUSINESS_NS else dict(elem.attrib)),
     )

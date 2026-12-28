@@ -696,3 +696,13 @@ Options・OptionsString のある Input Dialog を `_ui_input_dialog` に変換�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 284 | 58 | 632 |
 | 変更後 | 974 | 286 | 58 | 630 |
+
+## 知見408 Modern Excel の WriteRangeX の Append と ClearRangeX
+
+Append=True の WriteRangeX（ヘッダーも書く）とシートの ClearRangeX を変換した（知見408）。コーパスの 5 単位（Silamir-RPA）はどれも
+AutoFitX・ForEachSheetX などが残るので、done は変わらない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 286 | 58 | 630 |
+| 変更後 | 974 | 286 | 58 | 630 |

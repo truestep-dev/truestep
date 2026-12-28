@@ -754,7 +754,8 @@ class UiPathConverter:
 
     def _node(self, n: Any, path: str, root_level: bool) -> list[dict[str, Any]]:
         c = type(n).__name__
-        if c in ("SequenceXNode", "ExcelProcessScopeXNode", "ExcelApplicationCardNode", "ReadRangeXNode"):
+        if c in ("SequenceXNode", "ExcelProcessScopeXNode", "ExcelApplicationCardNode", "ReadRangeXNode",
+                 "WriteRangeXNode", "ClearRangeXNode"):
             from truestep.uipath.dsl.traversal import modern_excel_issue
 
             issue = modern_excel_issue([n], flow=True)

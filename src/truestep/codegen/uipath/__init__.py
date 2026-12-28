@@ -133,6 +133,8 @@ from truestep.uipath.dsl.types import (
     ExcelProcessScopeXNode,
     ExcelApplicationCardNode,
     ReadRangeXNode,
+    WriteRangeXNode,
+    ClearRangeXNode,
     ExcelAppendRangeNode,
     ExcelGetWorkbookSheetsNode,
     ExcelCopySheetNode,
@@ -1383,9 +1385,11 @@ def _collect_imports(body: list[str]) -> list[str]:
             ("import os", _AUTO_RENAME_PATH_HELPER_SOURCE.rstrip("\n")),
         ),
         (
-            (f"{_WORKBOOK_FOR_WRITE_HELPER_NAME}(",),
+            # Modern の書き込み(知見408)も `_WorkbookUnconverted` を使う
+            (f"{_WORKBOOK_FOR_WRITE_HELPER_NAME}(", f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}("),
             ("import os", "import openpyxl", _WORKBOOK_FOR_WRITE_HELPER_SOURCE.rstrip("\n")),
         ),
+        ((f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}("), (_ROWS_X_HELPER_SOURCE.rstrip("\n"),)),
         ((f"{_WRITE_ROWS_HELPER_NAME}(",), (_WRITE_ROWS_HELPER_SOURCE.rstrip("\n"),)),
     )
     imports: list[str] = []
@@ -1929,6 +1933,8 @@ def _generate_node(
         lines = todo or [f"{prefix}_ws = {node.scope_var}[{sheet}]",
                          *_read_rows_lines(prefix, target, node.add_headers, node.visible_only)]
         return _with_scope_child_display_name(node, lines, prefix)
+    if isinstance(node, (WriteRangeXNode, ClearRangeXNode)):
+        return _with_scope_child_display_name(node, _modern_excel_write_lines(node, prefix), prefix)
     if isinstance(node, ExcelApplicationScopeNode):
         return _generate_excel_application_scope(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, ReadRangeNode):
@@ -2543,7 +2549,8 @@ def _generate_sequence(
     if isinstance(node, SequenceXNode):
         if not _contains_modern_excel_activity(node.body):
             modern = _contains_node(node.body, lambda obj: isinstance(
-                obj, (ExcelApplicationCardNode, ExcelProcessScopeXNode, ReadRangeXNode)))
+                obj, (ExcelApplicationCardNode, ExcelProcessScopeXNode, ReadRangeXNode, WriteRangeXNode,
+                      ClearRangeXNode)))
             note = "uses openpyxl" if modern else "contains no Modern Excel activities"
             return [
                 f"{prefix}# NOTE: SequenceX (Single Excel Process Scope) {note} — generated as a plain sequence",
@@ -2715,6 +2722,30 @@ def _nothing(annotation: str) -> str:
 def _list_rows_ignore() -> str:
     """行がリストの DataTable は `_vb_DataTable`(辞書行)の型の外。`--layout package` では型の点検に知らせない。"""
     return "  # pyright: ignore[reportAssignmentType]" if _var_annotations.get() is not None else ""
+
+
+def _modern_excel_write_lines(node: WriteRangeXNode | ClearRangeXNode, prefix: str) -> list[str]:
+    """知見408。活動ごとに保存する(Use Excel File の AutoSave)。.xlsm は openpyxl がマクロを落とすので止める。
+    shortcut: シートが無い・大文字小文字だけ違うときは止める(UiPath は Append で作り、Clear は例外)。"""
+    todo: list[str] = []
+    sheet = _render_value_or_todo(node.sheet_name, prefix, todo)
+    if isinstance(node, WriteRangeXNode):
+        call = f"{_APPEND_ROWS_X_HELPER_NAME}({node.scope_var}[_sheet], {_render_value_or_todo(node.data_table, prefix, todo)}, {not node.exclude_headers})"
+    else:
+        call = f"{_CLEAR_SHEET_X_HELPER_NAME}({node.scope_var}[_sheet], {node.has_headers})"
+    if todo:
+        return todo
+    name = type(node).__name__[:-4]
+    path = f"_path_{node.scope_var}"
+    return [
+        f"{prefix}if str({path}).lower().endswith('.xlsm'):",
+        f"{prefix}{INDENT}_unresolved_vb_expr('{name}: openpyxl drops .xlsm macros on save')",
+        f"{prefix}_sheet = {sheet}",
+        f"{prefix}if _sheet not in {node.scope_var}.sheetnames:",
+        f"{prefix}{INDENT}_unresolved_vb_expr('{name}: missing sheet or sheet name differing only in case')",
+        f"{prefix}{call}",
+        f"{prefix}{node.scope_var}.save({path})",
+    ]
 
 
 def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: bool = False) -> list[str]:
@@ -13000,6 +13031,9 @@ _WORKBOOK_FOR_WRITE_HELPER_NAME = "_workbook_for_write"
 _WORKBOOK_FOR_WRITE_HELPER_SOURCE = runtime_block("excel", "_WorkbookUnconverted", "_workbook_for_write")
 _WRITE_ROWS_HELPER_NAME = "_write_rows"
 _WRITE_ROWS_HELPER_SOURCE = runtime_block("excel", "_write_rows")
+_APPEND_ROWS_X_HELPER_NAME = "_append_rows_x"
+_CLEAR_SHEET_X_HELPER_NAME = "_clear_sheet_x"
+_ROWS_X_HELPER_SOURCE = runtime_block("excel", "_append_rows_x", "_clear_sheet_x")
 
 
 _AUTO_RENAME_PATH_HELPER_SOURCE = runtime_block("vb", "_auto_rename_path")

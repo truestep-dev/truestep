@@ -20213,12 +20213,17 @@ def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
     assert capsys.readouterr().out.strip() == ("[['item'], [42]]" if option else "[{'item': 42}]")
 
 
+_APPEND_X = '<e:WriteRangeX Append="True" {} Source="[dt]" Destination="[Book.Sheet(&quot;{}&quot;)]" />'
+
+
 @pytest.mark.parametrize(("old", "new"), [
     ('book.xlsx', 'book.xls'), ('book.xlsx', 'book.csv'),
     ('Password="{x:Null}"', 'Password="secret123"'), ('Password="{x:Null}"', 'UseTemplate="True"'),
     ('Book.Sheet', 'Other.Sheet'), ('Input&quot;)', 'Input&quot;).Range(&quot;A1:B2&quot;)'),
     ('<WriteLine Text="[dt]" />', '<e:WriteRangeX Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />'),
-    ('<WriteLine Text="[dt]" />', '<e:WriteRangeX Append="True" Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />'),
+    ('<WriteLine Text="[dt]" />', _APPEND_X.format('IgnoreEmptySource="True"', "Input")),
+    ('<WriteLine Text="[dt]" />', '<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;).Range(&quot;A1&quot;)]" />'),
+    ('<WriteLine Text="[dt]" />', '<e:AutoFitX Range="[Book.Sheet(&quot;Input&quot;)]" />'),
 ])
 def test_modern_excel_unsupported(tmp_path, monkeypatch, old, new):
     import openpyxl
@@ -20241,6 +20246,101 @@ def test_modern_excel_unsupported(tmp_path, monkeypatch, old, new):
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
     namespace["ModernRead"]()
+    assert (tmp_path / "book.xlsx").read_bytes() == before
+
+
+def _modern_excel_write(tmp_path, monkeypatch, body, card="", name="book.xlsx", rows=(("item",), (42,))):
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    book = openpyxl.Workbook()
+    book.active.title = "Input"
+    for row in rows:
+        book.active.append(list(row))
+    book.save(name)
+    xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace("book.xlsx", name)
+    xml = xml.replace('CreateNewFile="False"', f'CreateNewFile="False" {card}').replace(
+        '<WriteLine Text="[dt]" />', body)
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml)
+    return generate_python(parse_workflow_file(path))
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    # 知見408: Append は使用範囲の次の行に、ExcludeHeaders でなければ列の名前の行も書く
+    (_APPEND_X.format("", "Input"), [("item",), (42,), ("item",), (42,)]),
+    (_APPEND_X.format('ExcludeHeaders="True"', "Input"), [("item",), (42,), (42,)]),
+    (('<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;)]" HasHeaders="False" />'
+      + _APPEND_X.format('IgnoreEmptySource="False"', "Input")), [("item",), (42,)]),
+    ('<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;)]" HasHeaders="True" />', [("item",)]),
+    ('<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;)]" />', []),
+])
+def test_modern_excel_write(tmp_path, monkeypatch, body, expected):
+    import openpyxl
+
+    code = _modern_excel_write(tmp_path, monkeypatch, body)
+    assert "# TODO" not in code
+    namespace = {}
+    exec(compile(code, "<modern>", "exec"), namespace)  # noqa: S102 - テスト対象は自作のコード
+    namespace["ModernRead"]()
+    ws = openpyxl.load_workbook(tmp_path / "book.xlsx")["Input"]
+    assert [row for row in ws.iter_rows(values_only=True) if any(v is not None for v in row)] == expected
+    assert ws.max_row == max(len(expected), 1)
+
+
+@pytest.mark.parametrize("rows, start", [((), 1), (((" ",),), 1), ((("x", None),), 2), (((None,), ("x",)), 3)])
+def test_append_rows_x_starts_after_the_used_range(rows, start):
+    import runpy
+
+    import openpyxl
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ws = openpyxl.Workbook().active
+    for row in rows:
+        ws.append(list(row))
+    runpy.run_path(str(RUNTIME_DIR / "excel.py"))["append_rows_x"](ws, [{"a": 1}], False)
+    assert ws.cell(row=start, column=1).value == 1 and ws.max_row == start
+
+
+@pytest.mark.parametrize(("body", "card", "name", "match"), [
+    (_APPEND_X.format("", "Missing"), "", "book.xlsx", "missing sheet"),
+    (_APPEND_X.format("", "input"), "", "book.xlsx", "missing sheet"),
+    (_APPEND_X.format("", "Input"), "", "book.xlsm", "macros"),
+    ('<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;)]" />', "", "book.xlsm", "macros"),
+])
+def test_modern_excel_write_stops(tmp_path, monkeypatch, body, card, name, match):
+    code = _modern_excel_write(tmp_path, monkeypatch, body, card, name)
+    before = (tmp_path / name).read_bytes()
+    namespace = {}
+    exec(compile(code, "<modern>", "exec"), namespace)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(namespace["UnresolvedVbExpression"], match=match):
+        namespace["ModernRead"]()
+    assert (tmp_path / name).read_bytes() == before
+
+
+def test_modern_excel_clear_stops_on_merged_cells():
+    import runpy
+
+    import openpyxl
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ws = openpyxl.Workbook().active
+    ws.merge_cells("A1:B1")
+    clear = runpy.run_path(str(RUNTIME_DIR / "excel.py"))
+    with pytest.raises(clear["WorkbookUnconverted"], match="merged"):
+        clear["clear_sheet_x"](ws, False)
+    with pytest.raises(clear["WorkbookUnconverted"], match="empty DataTable"):
+        clear["append_rows_x"](ws, [], True)
+
+
+@pytest.mark.parametrize("card", ['AutoSave="False"', 'ReadOnly="True"'])
+def test_modern_excel_write_needs_auto_save(tmp_path, monkeypatch, card):
+    code = _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input"), card)
+    assert "unsupported Modern Excel activity WriteRangeX" in code
+    before = (tmp_path / "book.xlsx").read_bytes()
+    exec(compile(code, "<modern>", "exec"), {"__name__": "generated"})  # noqa: S102 - テスト対象は自作のコード
     assert (tmp_path / "book.xlsx").read_bytes() == before
 
 

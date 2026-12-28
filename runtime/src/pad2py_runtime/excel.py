@@ -47,7 +47,32 @@ def _write_rows(ws: Any, rows: "list[Any]", row: int, column: int, headers: bool
             ws.cell(row=row + i, column=column + j, value=value)
 
 
+# 知見408(UiPath.Excel.Activities 2.24.3 の decompile): Modern の Write DataTable to Excel(WriteRangeX)の
+# Append は、A1 から数えた使用範囲の次の行の A 列から書く(使用範囲が A1 だけで A1 が空白なら 1 行目)。
+# ExcludeHeaders でなければ列の名前の行も書く。
+def _append_rows_x(ws: Any, rows: "list[Any]", headers: bool) -> None:
+    if not rows:  # shortcut: 辞書行の空の表は列が分からない。UiPath は列があればヘッダーだけ書き、無ければ例外
+        raise _WorkbookUnconverted("WriteRangeX: empty DataTable (columns unknown)")
+    row = ws.max_row + 1
+    if ws.max_row == 1 and ws.max_column == 1 and str(ws["A1"].value or "").strip() == "":
+        row = 1
+    _write_rows(ws, rows, row, 1, headers)
+
+
+# 知見408: Modern の Clear Sheet/Range/Table(ClearRangeX)のシートは、使用範囲(HasHeaders なら先頭行を除く)を
+# Range.Clear() する(値と書式)。使用範囲の行を消して、後の Append の行の位置も Excel と揃える。
+def _clear_sheet_x(ws: Any, has_headers: bool) -> None:
+    if ws.merged_cells.ranges or ws.conditional_formatting or ws.data_validations.dataValidation \
+            or ws.tables or ws.auto_filter.ref:
+        raise _WorkbookUnconverted("ClearRangeX: merged cells, formats, validations, tables or filters not converted")
+    start = ws.min_row + (1 if has_headers else 0)
+    if ws.max_row >= start:
+        ws.delete_rows(start, ws.max_row - start + 1)
+
+
 # 公開の名前(生成コードは `from pad2py_runtime import excel` で `excel.<名前>` と使う)
 WorkbookUnconverted = _WorkbookUnconverted
 workbook_for_write = _workbook_for_write
 write_rows = _write_rows
+append_rows_x = _append_rows_x
+clear_sheet_x = _clear_sheet_x
