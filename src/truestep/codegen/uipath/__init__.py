@@ -65,6 +65,7 @@ import re
 from contextvars import ContextVar
 from pathlib import Path, PureWindowsPath
 
+from truestep.uipath.dsl.traversal import iter_descendants as _iter_descendants, modern_excel_issue
 from truestep.uipath.dsl.types import (
     ActivateNode,
     AddDataColumnNode,
@@ -1874,23 +1875,26 @@ def _generate_node(
         return _generate_start_process(node, indent)
     if isinstance(node, OpenBrowserNode):
         return _generate_open_browser(node, indent, invoke_resolver, out_arg_resolver)
-    if isinstance(node, ExcelProcessScopeXNode):
-        return [
-            f"{prefix}# NOTE: ExcelProcessScopeX process settings do not apply to openpyxl",
-            *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
-        ]
-    if isinstance(node, ExcelApplicationCardNode):
+    if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode)):
+        issue = modern_excel_issue([node])
         todo = []
-        if node.reason:
-            todo.append(f"{prefix}# TODO: Use Excel File {node.reason} — ExcelApplicationCard unsupported")
-        else:
+        card = isinstance(node, ExcelApplicationCardNode)
+        label = "ExcelApplicationCard" if card else "ExcelProcessScopeX"
+        if issue:
+            todo.append(f"{prefix}# TODO: {issue} — {label} unsupported")
+        elif isinstance(node, ExcelApplicationCardNode):
             path = _render_value_or_todo(node.workbook_path, prefix, todo)
         if todo:
             body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
-            return [*todo, f"{prefix}if False:  # unsupported ExcelApplicationCard",
-                    *_ensure_nonempty_suite(body, indent + 1)]
-        var = node.scope_var
-        file = f"_path_{var}"
+            lines = [*todo, f"{prefix}if False:  # unsupported {label}",
+                     *_ensure_nonempty_suite(body, indent + 1)]
+            return _with_scope_child_display_name(node, lines, prefix)
+        if isinstance(node, ExcelProcessScopeXNode):
+            return [
+                f"{prefix}# NOTE: ExcelProcessScopeX process settings do not apply to openpyxl",
+                *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
+            ]
+        file = f"_path_{node.scope_var}"
         inner = prefix + INDENT
         lines = []
         if node.resize_window:
@@ -1899,27 +1903,24 @@ def _generate_node(
         if not isinstance(node.workbook_path, Literal):
             lines.extend([
                 f"{prefix}if not str({file}).lower().endswith(('.xlsx', '.xlsm')):",
-                f"{inner}raise NotImplementedError('TODO: Use Excel File requires .xlsx or .xlsm')",
+                f"{inner}_unresolved_vb_expr('Use Excel File requires .xlsx or .xlsm')",
             ])
-        load = f"{var} = openpyxl.load_workbook({file}, keep_vba=str({file}).lower().endswith('.xlsm'))"
-        if node.create_new_file:
-            lines.extend([f"{prefix}if os.path.exists({file}):", f"{inner}{load}", f"{prefix}else:"])
-            if node.read_only == "True":
-                lines.append(f"{inner}raise NotImplementedError('TODO: Use Excel File cannot create a read-only workbook')")
-            else:
-                lines.extend([f"{inner}{var} = openpyxl.Workbook()", f"{inner}{var}.active.title = 'Sheet1'"])
-        else:
-            lines.append(f"{prefix}{load}")
-        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
-        if node.auto_save == "True" and node.read_only == "False":
-            lines.append(f"{prefix}{var}.save({file})")
-        return lines
+        # A new workbook's first sheet name depends on Excel's locale.
+        lines.extend([
+            f"{prefix}try:",
+            f"{inner}{node.scope_var} = openpyxl.load_workbook({file})",
+            f"{prefix}except FileNotFoundError:",
+            f"{inner}_unresolved_vb_expr('Use Excel File requires an existing workbook')",
+            *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
+        ])
+        return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, ReadRangeXNode):
         todo = []
         sheet = _render_value_or_todo(node.sheet_name, prefix, todo)
         target = _render_target_or_todo(node.data_table, prefix, todo)
-        return todo or [f"{prefix}_ws = {node.scope_var}[{sheet}]",
-                        *_read_rows_lines(prefix, target, node.add_headers)]
+        lines = todo or [f"{prefix}_ws = {node.scope_var}[{sheet}]",
+                         *_read_rows_lines(prefix, target, node.add_headers, node.visible_only)]
+        return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, ExcelApplicationScopeNode):
         return _generate_excel_application_scope(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, ReadRangeNode):
@@ -2523,7 +2524,6 @@ def _generate_sequence(
 ) -> list[str]:
     prefix = INDENT * indent
     if isinstance(node, SequenceXNode):
-        # 知見393: Only unknown Modern Excel descendants need the process guard.
         if not _contains_modern_excel_activity(node.body):
             modern = _contains_node(node.body, lambda obj: isinstance(
                 obj, (ExcelApplicationCardNode, ExcelProcessScopeXNode, ReadRangeXNode)))
@@ -2700,12 +2700,22 @@ def _list_rows_ignore() -> str:
     return "  # pyright: ignore[reportAssignmentType]" if _var_annotations.get() is not None else ""
 
 
-def _read_rows_lines(prefix: str, target: str, add_headers: str) -> list[str]:
+def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: bool = False) -> list[str]:
     """Read Range: シート `_ws` の行を DataTable `target` に入れる。AddHeaders なら 1 行目を列の名前にした辞書行。
     `--layout package` の辞書行は部品の `_vb_dt_from_rows`(openpyxl の値の型を `_vb_DataTable` に入れる)。"""
+    lines = []
+    rows = "_ws.iter_rows(values_only=True)"
+    if visible_only:
+        if add_headers == "True":
+            lines.extend([
+                f"{prefix}if _ws.row_dimensions[1].hidden:",
+                f"{prefix}{INDENT}_unresolved_vb_expr('ReadRangeX hidden header row')",
+            ])
+        rows = (f"(_row for _i, _row in enumerate({rows}, 1) "
+                "if not getattr(_ws.row_dimensions.get(_i), 'hidden', False))")
     if add_headers == "True" and _var_annotations.get() is not None:
-        return [f"{prefix}{target} = _vb_dt_from_rows(_ws.iter_rows(values_only=True))"]
-    lines = [f"{prefix}_rows = list(_ws.iter_rows(values_only=True))"]
+        return [*lines, f"{prefix}{target} = _vb_dt_from_rows({rows})"]
+    lines.append(f"{prefix}_rows = list({rows})")
     if add_headers == "True":
         return [*lines, f"{prefix}{target} = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []"]
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
@@ -13022,40 +13032,13 @@ def _generate_unknown(node: UnknownActivityNode, indent: int) -> list[str]:
 # --- 複数ファイル結線(generate_project_python) -----------------------------
 
 def _contains_modern_excel_activity(nodes: list[Node]) -> bool:
-    """子孫に Modern Excel 活動(`UiPath.Excel.Activities` 系の名前空間の
-    未対応活動)があるかを調べる(知見296、`SequenceX` のスコープ判定用)。
-
-    入れ物の種類によらず見落とさないよう `_contains_node` でたどる(コードレビューの指摘、2026-12-01)。
-    """
-    return _contains_node(nodes, lambda obj: (
-        isinstance(obj, UnknownActivityNode) and "UiPath.Excel.Activities" in obj.tag
-    ) or (isinstance(obj, ExcelApplicationCardNode) and obj.reason is not None))
+    """Whether any descendant requires the Modern Excel scope guard."""
+    return modern_excel_issue(nodes) is not None
 
 
 def _contains_node(nodes: list[Node], predicate) -> bool:
     """子孫(dataclass のフィールドの総当たり。未知の活動の中はたどらない)に predicate を満たす物があるか。"""
     return any(predicate(obj) for obj in _iter_descendants(nodes))
-
-
-def _iter_descendants(nodes: list[Node], opaque: tuple[type, ...] = (UnknownActivityNode,)):
-    """`nodes` とその子孫を、dataclass のフィールドを総当たりして文書の順に返す。入れ物の種類を
-    並べないので新しい入れ物も見落とさない。Flowchart は循環しうるので id で 1 回にする。"""
-    seen: set[int] = set()
-    stack: list[object] = list(reversed(nodes))
-    while stack:
-        obj = stack.pop()
-        if id(obj) in seen:
-            continue
-        seen.add(id(obj))
-        yield obj
-        if isinstance(obj, opaque):
-            continue
-        if isinstance(obj, (list, tuple)):
-            stack.extend(reversed(obj))
-        elif isinstance(obj, dict):
-            stack.extend(reversed(list(obj.values())))
-        elif dataclasses.is_dataclass(obj) and not isinstance(obj, type):
-            stack.extend(reversed([getattr(obj, f.name) for f in dataclasses.fields(obj)]))
 
 
 def _iter_invoke_nodes(nodes: list[Node]):

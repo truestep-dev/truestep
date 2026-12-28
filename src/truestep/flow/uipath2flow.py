@@ -716,6 +716,12 @@ class UiPathConverter:
 
     def _node(self, n: Any, path: str, root_level: bool) -> list[dict[str, Any]]:
         c = type(n).__name__
+        if c in ("SequenceXNode", "ExcelProcessScopeXNode", "ExcelApplicationCardNode", "ReadRangeXNode"):
+            from truestep.uipath.dsl.traversal import modern_excel_issue
+
+            issue = modern_excel_issue([n], flow=True)
+            if issue:
+                raise Unsupported(issue)
         h = getattr(self, f"n_{c}", None)
         if h is not None:
             return h(n, path, root_level) if c in ("SequenceNode", "SequenceXNode", "FlowchartNode") else h(n, path)
@@ -1116,8 +1122,6 @@ class UiPathConverter:
     # ---- office scopes (resources)
     def n_office_scope(self, n: Any, path: str) -> list[dict[str, Any]]:
         c = type(n).__name__
-        if c == "ExcelApplicationCardNode" and n.reason:
-            raise Unsupported(f"Use Excel File {n.reason}")
         kind, argname, pathfield = _SCOPES[c]
         self.res_n += 1
         rname = safe_name(f"{self.flow}_{n.scope_var}_{self.res_n}")
@@ -1141,8 +1145,7 @@ class UiPathConverter:
         auto = getattr(n, "auto_save", None)
         save = not (isinstance(auto, str) and auto.strip().lower() == "false")
         if c == "ExcelApplicationCardNode":
-            save = save and n.read_only == "False"
-            open_args.update(readOnly=n.read_only == "True", createNewFile=n.create_new_file, autoSave=n.auto_save == "True")
+            save = False  # Supported Modern activities only read existing files.
             if n.resize_window:
                 self.cur_notes.append("ResizeWindow ignored because the workbook has no Excel window")
         self.resources.append((rname, argname))

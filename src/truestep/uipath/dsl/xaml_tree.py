@@ -12,10 +12,9 @@ design/uipath_xaml_findings.md 知見1の利点をそのまま活かす設計)�
 """
 from __future__ import annotations
 
-import keyword
-import math
 import functools
 import keyword
+import math
 import re
 from contextvars import ContextVar
 from pathlib import Path
@@ -4480,7 +4479,8 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
     if kind == "Literal":
         return _in_argument_property_expr(elem, name)
     if kind in ("VisualBasicValue", "VisualBasicReference"):
-        return VbExpr(value)
+        value = nested[0].get("ExpressionText", value).strip()
+        return VbExpr(value) if value else None
     if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
         r'\w+(?:\.Sheet\((?:"[^"\\]*"|\w+)\))?', value
     ):
@@ -4574,16 +4574,19 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
             path, handle, _unwrap_body_sequence(_excel_action(elem)), auto, readonly,
             create_new_file=elem.get("CreateNewFile", "True") == "True",
             resize_window=elem.get("ResizeWindow") not in (None, "{x:Null}"),
+            display_name=elem.get("DisplayName"),
             reason=_excel_card_reason(elem, path, handle),
         )
     if local == "ReadRangeX":
         source = _excel_argument(elem, "Range")
         target = _excel_argument(elem, "SaveTo")
         headers = elem.get("HasHeaders", "True")
+        visible = elem.get("VisibleOnly", "True")
         if (not isinstance(source, VbExpr) or not isinstance(target, VbExpr)
                 or not target.text.isidentifier() or headers not in ("True", "False")
-                or not _excel_options_supported(elem, {"Range", "SaveTo", "HasHeaders"},
-                                                {"VisibleOnly": "False", "ReadFormatting": "Default"})):
+                or visible not in ("True", "False")
+                or not _excel_options_supported(elem, {"Range", "SaveTo", "HasHeaders", "VisibleOnly"},
+                                                {"ReadFormatting": "Default"})):
             return None
         from truestep.uipath.expr import FuncCall, parse_vb_expr
 
@@ -4598,7 +4601,7 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
                 and isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
                 and text.startswith(prefix) and text.endswith(")")):
             sheet = VbExpr(text[len(prefix):-1].strip())
-            return ReadRangeXNode(handle, sheet, target, headers, elem.get("DisplayName"))
+            return ReadRangeXNode(visible == "True", handle, sheet, target, headers, elem.get("DisplayName"))
     # WriteRangeX includes headers by default. Classic ExcelAppendRange emits data rows only.
     return None
 

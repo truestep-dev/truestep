@@ -5095,11 +5095,13 @@ class ExcelApplicationCardNode:
     read_only: str
     create_new_file: bool = True
     resize_window: bool = False
+    display_name: str | None = None
     reason: str | None = None
 
 
 @dataclass
 class ReadRangeXNode:
+    visible_only: bool
     scope_var: str
     sheet_name: Expr
     data_table: VbExpr
