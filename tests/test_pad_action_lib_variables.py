@@ -768,3 +768,18 @@ def test_dict_rows_are_ordered_by_datatable_columns() -> None:
     va.merge_datatables(table, va.DataTable([{"c": 3, "b": 4}]))
     assert table.columns == ["a", "b", "c"]
     assert va.find_item_in_datatable_everywhere(table, "2") == [(0, 1)]
+
+
+def test_datatable_column_index_follows_columns_when_row_lacks_key() -> None:
+    # キーが欠けた行でも、列番号は行のキー順でなく`.columns`の順で数える。
+    table = va.DataTable(columns=["a", "b"])
+    va.add_row_to_datatable(table, {"b": "x"})
+    va.add_row_to_datatable(table, {"a": "y", "b": "x"})
+    assert va.find_item_in_datatable_everywhere(table, "x") == [(0, 1), (1, 1)]
+    assert va.find_and_replace_in_datatable_everywhere(table, "x", "z") == [(0, 1), (1, 1)]
+    assert table == [{"b": "z"}, {"a": "y", "b": "z"}]
+
+    va.insert_column_to_datatable(table, "new", 1)
+    assert table.columns == ["a", "new", "b"]
+    assert [list(row) for row in table] == [["new", "b"], ["a", "new", "b"]]
+    assert va.find_item_in_datatable_everywhere(table, "z") == [(0, 2), (1, 2)]

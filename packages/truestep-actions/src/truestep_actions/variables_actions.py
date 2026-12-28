@@ -207,6 +207,14 @@ def _coerce_row(table: DataTable, row: Row | list[object]) -> Row:
     return result
 
 
+def _column_order(table: DataTable, row: Row) -> list[str]:
+    """行の列番号の基準。DataTableは`.columns`の順(キーが欠けた行でも番号がずれない)、
+    `.columns`に無いキーはその後ろに行の順で続ける。通常のlistは従来どおり行のキー順。
+    """
+    names = list(table.columns) if isinstance(table, DataTable) else []
+    return names + [key for key in row if key not in names]
+
+
 def insert_row_to_datatable(table: DataTable, row: Row | list[object], index: int) -> None:
     """`Variables.AddRowToDataTable`の兄弟セレクタ`InsertItemToDataTable`に対応する。
 
@@ -304,8 +312,8 @@ def find_and_replace_in_datatable_everywhere(
     resolved_column = _resolve_column_name(table, column) if column is not None else None
     matches: list[tuple[int, int]] = []
     for row_idx, row in enumerate(table):
-        for col_idx, col_name in enumerate(list(row.keys())):
-            if resolved_column is not None and col_name != resolved_column:
+        for col_idx, col_name in enumerate(_column_order(table, row)):
+            if col_name not in row or (resolved_column is not None and col_name != resolved_column):
                 continue
             cell = row[col_name]
             if not _cell_matches(cell, value_to_find, use_regex, not match_case, match_entire_cell_contents):
@@ -386,9 +394,10 @@ def find_item_in_datatable_everywhere(
     resolved_column = _resolve_column_name(table, column) if column is not None else None
     matches: list[tuple[int, int]] = []
     for row_idx, row in enumerate(table):
-        for col_idx, (col_name, cell) in enumerate(row.items()):
-            if resolved_column is not None and col_name != resolved_column:
+        for col_idx, col_name in enumerate(_column_order(table, row)):
+            if col_name not in row or (resolved_column is not None and col_name != resolved_column):
                 continue
+            cell = row[col_name]
             if _cell_matches(cell, value_to_find, use_regex, not match_case, match_entire_cell_contents):
                 matches.append((row_idx, col_idx))
                 if not all_matches:
@@ -429,6 +438,13 @@ def insert_column_to_datatable(table: DataTable, column: str, index: int, defaul
     if isinstance(table, DataTable):
         table.columns.insert(index, column)
         table.columns[:] = dict.fromkeys(table.columns)
+        # キーが欠けた行でも新しい列を`.columns`の位置に置く(行のキー順に挿入すると番号がずれる)。
+        for row in table:
+            row[column] = default_value
+            items = [(key, row[key]) for key in _column_order(table, row) if key in row]
+            row.clear()
+            row.update(items)
+        return
     for row in table:
         items = list(row.items())
         items.insert(index, (column, default_value))
