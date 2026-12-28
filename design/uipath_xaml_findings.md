@@ -17753,8 +17753,8 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
 - [Regex.Matches](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.matches)：入力を左から
   走査し、重ならない一致をすべて返す。[Capture.Value](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.capture.value)
   は一致した部分の文字列。Python の `re.finditer` と `Match.group(0)` に当たる。
-- codegen：`(From m In Regex.Matches(入力, "リテラル") Select m.Value)` を遅延の列
-  `_vb_regex_matches(パターン, 入力)`（`re.finditer` の `group(0)` の遅延の列）にし、`.ToList()`・`.ToArray()` で list にする（既存の LINQ の扱い、遅延のまま
+- codegen：`(From m In Regex.Matches(入力, "リテラル") Select m.Value)` を `_vb_regex_matches(パターン, 入力)`
+  （`re.finditer` の `group(0)` の遅延の列）にし、`.ToList()`・`.ToArray()` で list にする（既存の LINQ の扱い、遅延のまま
   使うと TODO）。それ以外（Regex.Matches 以外の元、3 引数の RegexOptions、Select が `.Value` 以外、パターンが変数）は TODO。
 - パターンの方言：.NET と Python の re で意味が同じ字句だけを通す（`_is_plain_regex` の許可リスト）。文字・`\d`・`\D`・`.`・
   記号のエスケープ・`[…]`（中に `[` を含まない）・`(…)`（`(?` は不可）・`|`・`^`・`$`・量指定子 `*`・`+`・`?`・`{n}`・`{n,}`・
@@ -17769,3 +17769,4 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
 - 実行時：`_vb_regex_matches`（runtime の vb.py）が入力に BMP の外の文字（サロゲートペア）があれば止める
   （UnresolvedVbExpression）。.NET は UTF-16 の単位で照合するので `.`・`\D`・`[^…]` の一致が違い、`\d` は U+1D7CE（Nd）に
   一致しない（レビューで pwsh と比べた）。String.Chars・Substring（知見360）と同じ扱い。実機の UiPath では試していない。
+- 確かめていないこと：`\d` の Nd の範囲の Unicode の版の差（Python と .NET で BMP の中の Nd が違うか）。
