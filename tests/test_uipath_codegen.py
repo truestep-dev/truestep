@@ -7070,13 +7070,62 @@ def test_retry_scope_waits_a_literal_retry_interval_between_attempts():
     _compiles(code)
 
 
-def test_retry_scope_with_dynamic_retry_interval_is_todo_not_guessed():
+def test_retry_scope_waits_an_expression_retry_interval_between_attempts(monkeypatch):
+    """式の RetryInterval は VB の式の変換で timedelta にし、試行の前に 1 回だけ評価して失敗の後に待つ。"""
+    wf = _wrap(
+        [
+            RetryScopeNode(
+                body=[ThrowNode(exception=VbExpr(text='New Exception("x")'))],
+                number_of_retries=Literal(value="3"),
+                retry_interval=VbExpr(text="TimeSpan.FromSeconds(5)"),
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert "            time.sleep(_retry_interval)\n" in code
+    _compiles(code)
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == [5.0, 5.0]
+
+
+def test_nested_retry_scopes_keep_their_own_counts_and_intervals(monkeypatch):
+    """入れ子の RetryScope は回数・試行・待ち時間の変数を分ける(内側が外側を上書きして外側の raise が消えない)。"""
+    inner = RetryScopeNode(
+        body=[ThrowNode(exception=VbExpr(text='New Exception("x")'))],
+        number_of_retries=Literal(value="2"),
+        retry_interval=VbExpr(text="TimeSpan.FromSeconds(7)"),
+    )
+    wf = _wrap([RetryScopeNode(body=[inner], number_of_retries=Literal(value="3"),
+                               retry_interval=VbExpr(text="TimeSpan.FromSeconds(1)"))])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    _compiles(code)
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == [7.0, 1.0, 7.0, 1.0, 7.0]
+
+
+def test_retry_scope_with_unconvertible_retry_interval_is_todo_not_guessed():
     wf = _wrap(
         [
             RetryScopeNode(
                 body=[LogMessageNode(message=Literal(value="x"), level="Info")],
                 number_of_retries=Literal(value="3"),
-                retry_interval=VbExpr(text="TimeSpan.FromSeconds(5)"),
+                retry_interval=VbExpr(text="TimeSpan.Parse(Unknown.Thing)"),
             )
         ]
     )

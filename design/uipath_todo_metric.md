@@ -592,3 +592,16 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 276 | 58 | 640 |
 | 変更後 | 974 | 278 | 58 | 638 |
+
+## 知見400 RetryScope の式の RetryInterval
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測。
+式の RetryInterval を持つ 3 件のうち、Api_FetchInvoices.xaml と OrchestratorManager の DownloadQueueItemsRequest.xaml を含む
+2 単位から RetryInterval の TODO が消えた（jeandrad1__Bill_Dispatcher の Open_Log_in_Acme.xaml は Condition が空でないので
+前から Condition の TODO が先に出る）。
+どの単位にもほかの TODO が残るので done は変わらない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 278 | 58 | 638 |
+| 変更後 | 974 | 278 | 58 | 638 |

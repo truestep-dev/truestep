@@ -17309,3 +17309,22 @@ codegen は `Environment.UserName`（大文字小文字は問わない）を `wi
 `System.Environment.UserName`・`Environment.UserName.ToUpper()` は従来どおり TODO（CurrentDirectory と同じ）。
 `cred.UserName` などほかの変数のメンバは変えない。
 flow には利用者名を返す式がないので、uipath2flow は従来どおり未対応（`Environment` を未対応の組み込みとして報告）。
+
+## 知見400: RetryScope の式の RetryInterval（2026-12-28）
+
+知見398 の続き。コーパスの RetryInterval の式は `[TimeSpan.FromSeconds(5)]`・`[TimeSpan.FromSeconds(15)]`・
+`[TimeSpan.FromMilliseconds(in_Config("…"))]` の 3 件。codegen には `TimeSpan.FromX` を `timedelta` にする VB の式の変換が
+既にある（tick に丸める規則は実機の調べ run55 で確かめ済み。`tests/test_uipath_net_exprs.py`）。
+
+codegen は式の RetryInterval をその変換で描き、ループの前に 1 回だけ `_retry_interval = (式).total_seconds()` を評価し、
+知見398 と同じく失敗した試行の後・次の試行の前に `time.sleep(_retry_interval)` で待つ。
+1 回だけ評価するのは InArgument が活動の開始時に評価されるという読みによる（実機未確認）。
+変換できない式は従来どおり TODO。`TimeSpan` 以外の値になる式は `.total_seconds()` で AttributeError になる
+（`Exception` の子なので外側の TryCatch には捕まる。VB では TimeSpan 型の引数なので、起きるのは式の変換の誤りのとき）。
+入れ子の RetryScope は `_retry_max`・`_retry_attempt`・`_retry_interval` に深さの接尾辞（`_1` など）を付ける。
+以前は同じ名前で、内側が外側の回数を上書きして外側の最後の `raise` が実行されず、例外が握りつぶされていた（レビューの指摘で修正）。
+負の値は Python の `time.sleep` が ValueError を出す（.NET 側の挙動は未確認）。
+
+uipath2flow は数値リテラルの `FromX` だけを読む（`timespan_ms`）。`in_Config(…)` を含む式は codegen だけが変換する（差）。
+ただし Config から読んだ値はふつう文字列で、`_vb_timespan_from` は文字列を受けると止まる（`UnresolvedVbExpression`）。
+その場合は TODO の代わりにループの前で実行時に止まるだけになる。
