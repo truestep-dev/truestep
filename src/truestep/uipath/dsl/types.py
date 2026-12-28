@@ -5967,6 +5967,9 @@ class GetOutlookMailMessagesNode:
     top: Expr = None
     timeout_ms: Expr = None
     display_name: str | None = None
+    # 1.10 以降の属性(知見450)。OrderByDate は並べる向き、FilterByMessageIds は未対応
+    order_by_date: str | None = None
+    filter_by_message_ids: Expr = None
 
 
 @dataclass

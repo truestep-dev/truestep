@@ -5057,6 +5057,8 @@ def _parse_get_outlook_mail_messages(elem: etree._Element) -> GetOutlookMailMess
         top=_attr_expr(elem, "Top"),
         timeout_ms=_attr_expr(elem, "TimeoutMS"),
         display_name=_attr(elem, "DisplayName"),
+        order_by_date=_attr(elem, "OrderByDate"),
+        filter_by_message_ids=_attr_expr(elem, "FilterByMessageIds"),
     )
 
 

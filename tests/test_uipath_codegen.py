@@ -12713,7 +12713,8 @@ def test_get_outlook_mail_messages_with_confirmed_defaults_generates_real_code()
     code = generate_python(wf)
     assert "_outlook = win32com.client.Dispatch('Outlook.Application')" in code
     assert "_items = _outlook.GetNamespace('MAPI').GetDefaultFolder(6).Items" in code
-    assert "EmailMessages = list(_items)[:int(_vb_num('30'))]" in code
+    assert "_items.Sort('[ReceivedTime]', True)" in code
+    assert "EmailMessages = _items[:int(_vb_num('30'))]" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -12729,12 +12730,87 @@ def test_get_outlook_mail_messages_with_filter_generates_restrict_call():
     _compiles(code)
 
 
-def test_get_outlook_mail_messages_without_top_returns_all_items():
+def test_get_outlook_mail_messages_without_top_takes_30():
+    """知見450: Top の既定は 30(GetMailActivity の構築子)。"""
     wf = _wrap([_get_outlook_mail_messages_node(top=None)])
     code = generate_python(wf)
-    assert "EmailMessages = list(_items)" in code
-    assert "[:int(" not in code
+    assert "EmailMessages = _items[:30]" in code
     _compiles(code)
+
+
+class _FakeOutlookItems:
+    def __init__(self, items):
+        self.items = list(items)
+        self.restricted = None
+
+    def Sort(self, prop, descending):
+        assert prop == "[ReceivedTime]"
+        self.items.sort(key=lambda item: item.ReceivedTime, reverse=descending)
+
+    def Restrict(self, text):
+        self.restricted = text
+        return self
+
+    def __iter__(self):
+        return iter(self.items)
+
+
+def _run_get_outlook_mail_messages(node, items, version=None):
+    from types import SimpleNamespace
+
+    from truestep.codegen.uipath import _mail_activities_version
+
+    token = _mail_activities_version.set(version)
+    try:
+        code = generate_python(_wrap([node]))
+    finally:
+        _mail_activities_version.reset(token)
+    assert "# TODO" not in code
+    fake = _FakeOutlookItems(items)
+    outlook = SimpleNamespace(GetNamespace=lambda name: SimpleNamespace(GetDefaultFolder=lambda n: SimpleNamespace(Items=fake)))
+    namespace = {}
+    exec(code.replace("import win32com.client\n", "") + "\n    return EmailMessages", namespace)  # noqa: S102
+    namespace["win32com"] = SimpleNamespace(client=SimpleNamespace(Dispatch=lambda name: outlook))
+    return [item.Subject for item in namespace["Test"]()]
+
+
+@pytest.mark.parametrize(("version", "order", "expected"), [
+    # 1.9 以前は MailItem(Class 43)だけ、常に新しい順
+    ((1, 8, 6), None, ["m4", "m2", "m1"]),
+    # 1.10 以降は MeetingItem(53〜57・181)・ReportItem(46)も。OrderByDate で向きが変わる
+    (None, None, ["m4", "r3", "m2"]),
+    ((1, 12, 3), "NewestFirst", ["m4", "r3", "m2"]),
+    ((1, 12, 3), "OldestFirst", ["m1", "c1", "m2"]),
+])
+def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, expected):
+    """知見450: UiPath は ReceivedTime で並べ、メールの項目だけを Top 件まで取る。"""
+    from types import SimpleNamespace
+
+    items = [SimpleNamespace(Subject=subject, Class=cls, ReceivedTime=t) for subject, cls, t in [
+        ("m2", 43, 5), ("task", 48, 9), ("m1", 43, 1), ("r3", 46, 6), ("c1", 53, 2), ("m4", 43, 8),
+    ]]
+    node = _get_outlook_mail_messages_node(top=Literal(value="3"), order_by_date=order)
+    assert _run_get_outlook_mail_messages(node, items, version) == expected
+
+
+@pytest.mark.parametrize("overrides", [
+    {"only_unread_messages": None},  # 既定は True(未読だけ)
+    {"order_by_date": "Other"},
+    {"filter_by_message_ids": VbExpr(text="ids")},
+])
+def test_get_outlook_mail_messages_unconfirmed_options_are_todo(overrides):
+    assert "# TODO: Get Outlook Mail Messages" in generate_python(_wrap([_get_outlook_mail_messages_node(**overrides)]))
+
+
+def test_get_outlook_mail_messages_order_by_date_on_old_version_is_todo():
+    from truestep.codegen.uipath import _mail_activities_version
+
+    token = _mail_activities_version.set((1, 8, 6))
+    try:
+        code = generate_python(_wrap([_get_outlook_mail_messages_node(order_by_date="NewestFirst")]))
+    finally:
+        _mail_activities_version.reset(token)
+    assert "# TODO: Get Outlook Mail Messages with OrderByDate" in code
 
 
 def test_get_outlook_mail_messages_display_name_becomes_a_comment_even_when_falling_back_to_todo():

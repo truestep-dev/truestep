@@ -13140,7 +13140,8 @@ def _generate_get_outlook_mail_messages_body(
             f"{prefix}# TODO: Get Outlook Mail Messages with MarkAsRead set "
             f"({node.mark_as_read!r}) — refusing to guess"
         ]
-    if node.only_unread_messages not in _OUTLOOK_FALSE_ONLY_VALUES:
+    # OnlyUnreadMessages の既定は True(1.3.0〜1.12.3 の構築子、知見450)。属性が無ければ未読だけになる
+    if node.only_unread_messages != "False":
         return [
             f"{prefix}# TODO: Get Outlook Mail Messages with OnlyUnreadMessages "
             f"set ({node.only_unread_messages!r}) — refusing to guess"
@@ -13149,6 +13150,16 @@ def _generate_get_outlook_mail_messages_body(
         return [
             f"{prefix}# TODO: Get Outlook Mail Messages with TimeoutMS set "
             f"({_describe_expr_for_comment(node.timeout_ms)}) — refusing to guess"
+        ]
+    if node.filter_by_message_ids is not None:
+        return [
+            f"{prefix}# TODO: Get Outlook Mail Messages with FilterByMessageIds set "
+            f"({_describe_expr_for_comment(node.filter_by_message_ids)}) — refusing to guess"
+        ]
+    old_version = _old_mail_activities()
+    if node.order_by_date not in (None, "NewestFirst", "OldestFirst") or (old_version and node.order_by_date is not None):
+        return [
+            f"{prefix}# TODO: Get Outlook Mail Messages with OrderByDate {node.order_by_date!r} — refusing to guess"
         ]
     todo: list[str] = []
     target = _render_value_or_todo(node.messages, prefix, todo)
@@ -13164,10 +13175,14 @@ def _generate_get_outlook_mail_messages_body(
     ]
     if filter_expr is not None:
         lines.append(f"{prefix}_items = _items.Restrict({VB_CSTR_HELPER_NAME}({filter_expr}))")
-    if top is not None:
-        lines.append(f"{prefix}{target} = list(_items)[:int({VB_NUM_HELPER_NAME}({top}))]")
-    else:
-        lines.append(f"{prefix}{target} = list(_items)")
+    # UiPath は ReceivedTime で並べ(既定・1.9 以前は新しい順)、MailItem(1.10 以降は MeetingItem・ReportItem も)だけを
+    # Top 件まで取る(1.3.0〜1.24.2 の逆コンパイル、知見450)。Class は OlObjectClass(olMail 43・olReport 46・会議 53〜57・181)
+    classes = "(43,)" if old_version else "(43, 46, 53, 54, 55, 56, 57, 181)"
+    lines.append(f"{prefix}_items.Sort('[ReceivedTime]', {node.order_by_date != 'OldestFirst'})")
+    lines.append(f"{prefix}_items = [_item for _item in _items if _item.Class in {classes}]")
+    # Top の既定は 30(GetMailActivity の構築子、1.8.6・1.12.3)
+    count = f"int({VB_NUM_HELPER_NAME}({top}))" if top is not None else "30"
+    lines.append(f"{prefix}{target} = _items[:{count}]")
     return lines
 
 

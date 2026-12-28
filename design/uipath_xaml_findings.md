@@ -18372,7 +18372,23 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 逆コンパイル（UiPath.Mail.Activities 1.3.0・1.23.1・1.24.2・2.13.11 の Windows 版）：Get Outlook Mail Messages は Outlook の MailItem から MailMessage を作るとき `mailmessage.Body = mailItem.Body`（平文の本文。HTMLBody は Headers("HtmlBody") に入れるだけ）。
 - 生成コードの Get Outlook Mail Messages は COM の MailItem をそのまま返す（知見120・229）ので、宣言型が MailMessage だけの変数・引数・ForEach の項目の `.Body` は `.Body` を読む（`.Subject` と同じ、知見383）。続く ToString なども既存の文字列の変換。代入先の `.Body` は TODO。
 - Get IMAP Mail Messages・Get POP3 Mail Messages の `_ImapMailMessage` の Body（text/plain と text/html の選び方、デコード）は確かめていないので、`Body` を読むと Catch に捕まらない BaseException で止める（これまでは生成で TODO）。
-- 確かめた版は上の 4 つだけ（コーパスの例は 1.8.6）。生成は版を見ない。受信トレイの MailItem でない項目（会議の通知・配信レポート。2.13.11 は別に変換する）は `.Subject` と同じく追っていない。
+- 確かめた版は 1.3.0・1.23.1・1.24.2・1.24.11・2.13.11（Windows）（コーパスの例の 1.8.6 は下の GetMessages だけを見た）。生成は版を見ない。
+- MailItem の Body は UiPath が取得したときの写し。生成コードは後で COM の項目から読むので、間に Delete・Move をすると違いうる（`.Subject` と同じ、確かめていない）。
+
+### Get Outlook Mail Messages の取り方（レビューで分かった誤り）
+
+これまでの生成は `list(_items)[:Top]` で、並べ替えも項目の種類の絞り込みもしていなかった（違う 30 通を見せる）。逆コンパイル（UiPath.Mail の OutlookAPI.GetMessages と活動の構築子）で次を確かめて直した。
+
+| 版 | 並べ方 | 取る項目 |
+| --- | --- | --- |
+| 1.3.0・1.4.0・1.8.6・1.9.5 | 常に `Items.Sort("[ReceivedTime]", true)`（新しい順） | `is MailItem` だけ |
+| 1.10.5・1.12.3・1.23.1・1.24.2 | OrderByDate（既定 NewestFirst、OldestFirst は昇順） | MailItem・MeetingItem・ReportItem |
+
+- Top は取った項目の数で数える。境目は既存の `_old_mail_activities()`（< 1.10、知見405）と同じ。版が分からなければ新しい版として扱う。
+- 生成：Restrict（Filter）の後に `_items.Sort('[ReceivedTime]', 降順か)`、`Class` が olMail（43）だけ（1.9 以前）、または olMail・olReport（46）・MeetingItem の 53〜57・181（Microsoft Learn「OlObjectClass」）の項目だけを Top 件。新しい版の会議・レポートも MailMessage の Subject・Body はその項目の Subject・Body（1.10.5）。
+- 構築子の既定：OnlyUnreadMessages は True（1.3.0〜1.12.3）、Top は 30（GetMailActivity、1.8.6・1.12.3）。これまでは属性が無いと「既読も」「全部」にしていた。OnlyUnreadMessages は `"False"` のときだけ変換し、Top が無ければ 30 件。
+- 1.9 以前の OrderByDate、OrderByDate の知らない値、FilterByMessageIds は TODO。
+- UiPath は Filter を Items.Find・FindNext で、生成は Items.Restrict で読む（知見120 のまま）。同じ時刻の項目の順は確かめていない。
 - 実例：cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml・GetOutlookMessageBody/Main.xaml（`email.Body.ToString` を Message Box に出す）。
 
 指標は done 324 → 326（todo 592 → 590）。
