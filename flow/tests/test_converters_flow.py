@@ -528,3 +528,21 @@ def test_loop_max_outside_the_schema_range_is_refused(main, value, tmp_path):
     with pytest.raises(SystemExit) as e:
         main(["in", "-o", str(tmp_path / "o"), "--report", str(tmp_path / "r"), "--loop-max", value])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize(("option", "value"), [
+    ("--repeat-max", "0"), ("--repeat-max", "101"), ("--repeat-max", "abc"),
+    ("--repeat-delay-ms", "-1"), ("--repeat-delay-ms", "3600001"), ("--repeat-delay-ms", "1.5"),
+])
+def test_repeat_options_outside_the_schema_range_are_refused(option, value, tmp_path):
+    with pytest.raises(SystemExit) as e:
+        pad2flow.main(["in", "-o", str(tmp_path / "o"), "--report", str(tmp_path / "r"), option, value])
+    assert e.value.code == 2
+
+
+@pytest.mark.parametrize(("option", "value"), [
+    ("--repeat-max", "1"), ("--repeat-max", "100"), ("--repeat-delay-ms", "0"), ("--repeat-delay-ms", "3600000"),
+])
+def test_repeat_options_at_the_schema_bounds_are_accepted(option, value, tmp_path):
+    out, rep = tmp_path / "o.json", tmp_path / "r.json"
+    assert pad2flow.main([str(PAD_FIXTURES[0]), "-o", str(out), "--report", str(rep), option, value]) == 0

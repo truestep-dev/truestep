@@ -13,6 +13,7 @@ import argparse
 import dataclasses
 import json
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
@@ -459,15 +460,20 @@ def literal_concat(parts: list[Any]) -> Any:
     return op("concat", *merged)
 
 
-def loop_max_arg(text: str) -> int:
-    """argparse type for --loop-max: the default lands in a statement's `max`, which the schema bounds."""
-    try:
-        n = int(text)
-    except ValueError:
-        n = 0
-    if not 1 <= n <= MAX_LOOP_MAX:
-        raise argparse.ArgumentTypeError(f"must be an integer between 1 and {MAX_LOOP_MAX}")
-    return n
+def int_range_arg(lo: int, hi: int) -> Callable[[str], int]:
+    """argparse type for an option whose value lands in a schema field bounded by [lo, hi]."""
+    def parse(text: str) -> int:
+        try:
+            n = int(text)
+        except ValueError:
+            n = lo - 1
+        if not lo <= n <= hi:
+            raise argparse.ArgumentTypeError(f"must be an integer between {lo} and {hi}")
+        return n
+    return parse
+
+
+loop_max_arg = int_range_arg(1, MAX_LOOP_MAX)
 
 
 def loop_bound(requested: int | None, default: int) -> tuple[int, bool]:
