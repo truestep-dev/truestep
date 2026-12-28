@@ -18196,3 +18196,5 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - `x.Cast(Of String)`・`JsonConvert.DeserializeObject(Of JObject)(…)` のような総称のメソッドの呼び出しも、IDENT がドットを含むので
   この節点に読む（codegen では TODO のまま）。レビュアーがコーパスの式 6854 個を変更の前後で比べ、変わったのは読めなかった 6 個が
   読めるようになったものだけで、TryCast の例のほかは TODO のままだった。
+- 再レビューの気付き（未対応）：Excel Application Scope・NApplicationCard などのスコープが宣言する変数も、同じ名前の変数を隠しうるが除いていない
+  （名前の衝突と宣言と違う型への Cast が重なるときだけ）。
