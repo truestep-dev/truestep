@@ -20302,7 +20302,6 @@ def test_linq_where_on_datarow_array_argument_reads_rows():
     assert ns["Test"](rows) == {"n": ["a", "b"], "f": 3}
 
 
-
 def test_linq_concat_of_a_string_array_argument():
     """知見422: String[] の Out 引数に String の変数を 1 個ずつ足す(Silamir の ExtraireNumeroSocietaire の形)。
     同じ名前を List(Of Int32) でも宣言すると型が決まらないので TODO。"""
@@ -20321,6 +20320,7 @@ def test_linq_concat_of_a_string_array_argument():
     exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
     assert ns["Test"]("a") == {"out_p": ["a", "b"]}
     assert "Concat" in generate_python(workflow("scg:List(x:Int32)"))
+
 
 def test_linq_helpers_stop_through_an_outer_try_catch():
     """知見359 のレビュー: ヘルパーが止める(確かめていない形)ときは外側の Catch(System.Exception)に入らない。"""

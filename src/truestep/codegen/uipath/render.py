@@ -2208,7 +2208,6 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
     return (kind, code, lazy) if special else None
 
 
-
 def _is_string_concat(head: ExprNode, args, scope: ScopeInfo | None) -> bool:
     """`String の列の変数.Concat(String だけの配列リテラル か String の列の変数)`(知見422)。"""
     if scope is None or args is None or len(args) != 1 or not isinstance(head, Ident) \
@@ -2220,6 +2219,7 @@ def _is_string_concat(head: ExprNode, args, scope: ScopeInfo | None) -> bool:
     return isinstance(arg, ArrayLiteral) and bool(arg.items) and all(
         (isinstance(item, StringLiteral) and not item.char) or isinstance(item, NothingLiteral)
         or (isinstance(item, Ident) and item.name.lower() in scope.string_vars) for item in arg.items)
+
 
 # .NET と Python の re で意味が同じと分かっている字句だけ(知見416)。\d はどちらも Unicode の Nd。\w・\s・\b は Unicode の
 # 範囲が違い、{,n} は .NET では文字どおり、a++ は .NET ではエラーで Python 3.11 以上では所有量指定子なので通さない。
