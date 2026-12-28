@@ -1157,6 +1157,14 @@ def _web_find_element(find: _web_Find, *, continue_on_error: _web_Any = False, t
         raise TimeoutError("Find Element: the element did not appear before the timeout")
 
 
+def _web_close_page_quietly(page: _web_Any):
+    """知見411: UiPath の閉じる処理(Retry<T>.Do)は失敗を捨てる。"""
+    try:
+        _web_close_page(page)
+    except Exception:  # noqa: BLE001, S110 - 閉じる失敗はカードの結果を変えない
+        pass
+
+
 @_web_contextmanager
 def _web_scope(page: _web_Any, *, close: _web_Any = False, close_if_opened: _web_Any = False):
     if close_if_opened:
@@ -1164,17 +1172,16 @@ def _web_scope(page: _web_Any, *, close: _web_Any = False, close_if_opened: _web
     _web_scopes.append(page)
     try:
         yield
+    except NotImplementedError:
+        raise  # 変換していない所で止まったときは閉じない(UiPath ならその活動は失敗しないかもしれない)
     except Exception:
-        # 知見407: UiPath のカードは本体の例外でも閉じてから投げ直す(OnFault → Cleanup)。閉じる失敗は元の例外を隠さない
+        # 知見407・411: UiPath のカードは本体の例外でも閉じてから投げ直す(OnFault → Cleanup)
         if close:
-            try:
-                _web_close_page(page)
-            except Exception:  # noqa: BLE001, S110 - どちらにしても本体の例外を投げ直す
-                pass
+            _web_close_page_quietly(page)
         raise
     else:
         if close:
-            _web_close_page(page)
+            _web_close_page_quietly(page)
     finally:
         _web_scopes.pop()
 
@@ -1226,4 +1233,5 @@ extract_data_changed = _web_extract_data_changed
 extract_data_merge = _web_extract_data_merge
 wait = _web_wait
 find_element = _web_find_element
+close_page_quietly = _web_close_page_quietly
 scope = _web_scope

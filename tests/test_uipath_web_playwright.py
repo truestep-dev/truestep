@@ -3078,7 +3078,27 @@ def test_web_scope_closes_on_body_exception_and_keeps_the_error(options, fail_cl
     with pytest.raises(ValueError, match="body failed"), ns["_web_scope"](arg, **options):
         raise ValueError("body failed")
     assert page.closed is not fail_close and not ns["_web_scopes"]
+    ok = _FakeScopePage(fail=fail_close)
+    module = ns["_web_close_page"].__globals__  # run_path の戻り値は写しなので、関数の見る辞書を使う
+    module["_web_page"], module["_web_contexts"] = ok, []
+    with ns["_web_scope"]((ok, True) if "close_if_opened" in options else ok, **options):
+        pass  # 成功のときも閉じる失敗は捨てる
+    assert ok.closed is not fail_close and (module["_web_page"] is None) is not fail_close
     kept = _FakeScopePage()
     with pytest.raises(ValueError), ns["_web_scope"]((kept, False), close_if_opened=True):
         raise ValueError("body failed")  # 開いていたページに結び付いただけなら閉じない
     assert not kept.closed
+
+
+@pytest.mark.parametrize("error", [NotImplementedError, KeyboardInterrupt])
+def test_web_scope_keeps_tab_when_stopped_unconverted_or_interrupted(error):
+    """知見411: 変換していない所での停止(NotImplementedError)と、Exception でないものでは閉じない。"""
+    import runpy
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ns = runpy.run_path(str(RUNTIME_DIR / "web.py"))
+    page = _FakeScopePage()
+    with pytest.raises(error), ns["_web_scope"](page, close=True):
+        raise error
+    assert not page.closed and not ns["_web_scopes"]

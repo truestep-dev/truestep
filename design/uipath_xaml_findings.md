@@ -17611,6 +17611,11 @@ codegen：
 知見407 の `NApplicationCard.OnFault` は `Cleanup`（`IsCloseEnabled` なら `CloseApplication`）を呼んでから例外を投げ直す。
 ブラウザーのカードも同じ `NApplicationCard` なので、実行時の `_web_scope`（runtime/src/pad2py_runtime/web.py）を、本体の例外
 （`Exception` の子）のときも結び付けたタブを閉じてから投げ直すようにした（`close`、`close_if_opened` で自分が開いたとき）。
-閉じる失敗は捨てて元の例外を投げる（UiPath の `ComSafe` は COM などの例外だけを捨てるが、どちらでも本体の例外が投げられる）。
+閉じる失敗は、本体が成功したときも例外のときも捨てる（レビューで確かめた：22.4.5 の `DriverApplicationService.CloseApplication`
+のブラウザーの経路は `TryClose` → `Retry<bool>.Do` で、`Retry<T>.Execute` はすべての `Exception` を捕まえてログに書き、
+投げ直さない。`ComSafe` が包むのは `IsValid`・`GetBrowser` だけ）。変換していない所での停止（`NotImplementedError`）では閉じない
+（UiPath ならその活動は失敗しないかもしれない。止まった時点のタブも調べられる）。
 閉じるのは結び付けたタブだけで、ブラウザー全体ではない（前からの近似、生成コードの NOTE のとおり）。KeyboardInterrupt など
 `Exception` でないもの（UiPath の取り消しに当たる）では閉じない（取り消しのときの Cleanup は確かめていない）。
+CloseMode の無いブラウザーのカードは、codegen が IfOpenedByAppBrowser とみなしている（OpenMode=Always なら閉じる）。既定は
+プロジェクトの活動設定（`NextArgumentSetting`）から来るが読んでいない（前からの推測。デスクトップのカードは閉じない）。
