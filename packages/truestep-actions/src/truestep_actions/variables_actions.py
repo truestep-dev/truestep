@@ -211,8 +211,10 @@ def _column_order(table: DataTable, row: Row) -> list[str]:
     """行の列番号の基準。DataTableは`.columns`の順(キーが欠けた行でも番号がずれない)、
     `.columns`に無いキーはその後ろに行の順で続ける。通常のlistは従来どおり行のキー順。
     """
-    names = list(table.columns) if isinstance(table, DataTable) else []
-    return names + [key for key in row if key not in names]
+    if not isinstance(table, DataTable):
+        return list(row)
+    known = set(table.columns)
+    return [*table.columns, *(key for key in row if key not in known)]
 
 
 def insert_row_to_datatable(table: DataTable, row: Row | list[object], index: int) -> None:
@@ -313,6 +315,7 @@ def find_and_replace_in_datatable_everywhere(
     matches: list[tuple[int, int]] = []
     for row_idx, row in enumerate(table):
         for col_idx, col_name in enumerate(_column_order(table, row)):
+            # DataTableではキーが欠けた行がある(欠けたセルの照合はPADの実機で未確認なので飛ばす)。
             if col_name not in row or (resolved_column is not None and col_name != resolved_column):
                 continue
             cell = row[col_name]
@@ -395,6 +398,7 @@ def find_item_in_datatable_everywhere(
     matches: list[tuple[int, int]] = []
     for row_idx, row in enumerate(table):
         for col_idx, col_name in enumerate(_column_order(table, row)):
+            # DataTableではキーが欠けた行がある(欠けたセルの照合はPADの実機で未確認なので飛ばす)。
             if col_name not in row or (resolved_column is not None and col_name != resolved_column):
                 continue
             cell = row[col_name]
@@ -433,14 +437,16 @@ def insert_column_to_datatable(table: DataTable, column: str, index: int, defaul
     design/dsl_format_findings.md 知見135(VM上で`AddColumnToDataTableAction.Execute()`を
     `PositionToAddColumn: BeforeColumnIndex`で直接呼び出して確認済み): `ColumnIndex`は
     0始まり(知見133参照)で、指定位置の**前**に新しい列が挿入される(既存列の値は
-    空文字列`""`で埋まる、`add_column_to_datatable()`と同じ既定値)。
+    空文字列`""`で埋まる、`add_column_to_datatable()`と同じ既定値)。DataTableでは
+    各行を`.columns`の順に並べ直す(キーが欠けた行でも位置がずれない)。
     """
     if isinstance(table, DataTable):
         table.columns.insert(index, column)
         table.columns[:] = dict.fromkeys(table.columns)
         # キーが欠けた行でも新しい列を`.columns`の位置に置く(行のキー順に挿入すると番号がずれる)。
         for row in table:
-            row[column] = default_value
+            # 既にある列名の値は従来どおり残す(PADの挙動は未確認)。
+            row.setdefault(column, default_value)
             items = [(key, row[key]) for key in _column_order(table, row) if key in row]
             row.clear()
             row.update(items)
