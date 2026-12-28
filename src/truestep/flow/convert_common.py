@@ -9,6 +9,7 @@ The module has no dependency on the parsers; it only builds JSON-compatible valu
 """
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import re
@@ -456,6 +457,14 @@ def literal_concat(parts: list[Any]) -> Any:
     if len(merged) == 1:
         return merged[0]
     return op("concat", *merged)
+
+
+def loop_max_arg(text: str) -> int:
+    """argparse type for --loop-max: the default lands in a statement's `max`, which the schema bounds."""
+    n = int(text)
+    if not 1 <= n <= MAX_LOOP_MAX:
+        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_LOOP_MAX}")
+    return n
 
 
 def loop_bound(requested: int | None, default: int) -> tuple[int, bool]:

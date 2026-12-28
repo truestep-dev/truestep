@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .convert_common import (
-    CONVERTER_VERSION, DEFAULT_LOOP_MAX, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
+    CONVERTER_VERSION, DEFAULT_LOOP_MAX, loop_max_arg, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
@@ -1475,7 +1475,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("input", help="a .xaml file or a project directory")
     ap.add_argument("-o", "--output", required=True)
     ap.add_argument("--report", required=True)
-    ap.add_argument("--loop-max", type=int, default=DEFAULT_LOOP_MAX)
+    ap.add_argument("--loop-max", type=loop_max_arg, default=DEFAULT_LOOP_MAX)
     a = ap.parse_args(argv)
     program, report = convert_path(a.input, Config(a.loop_max))
     Path(a.output).write_text(dumps(program), encoding="utf-8")
