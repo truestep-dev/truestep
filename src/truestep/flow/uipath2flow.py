@@ -44,7 +44,8 @@ _READER_OUT_NAMES = {"data_table", "content", "text", "value", "file_path", "out
                      "output_value", "path", "is_match", "files", "count", "mail_messages", "table", "string_value"}
 _SECRET_FIELD = re.compile(r"(password|passphrase|secret|secure_string|secure_connection_string|credential|api_?key|token)", re.I)
 _CONN_FIELD = re.compile(r"connection_?string", re.I)
-_NOT_SECRET_FIELD = re.compile(r"_(type|name|source)$", re.I)   # credential_type, credential_name, credentials_source
+# credential_type, credential_name, credentials_source; is_password is a flag that asks for masked input
+_NOT_SECRET_FIELD = re.compile(r"_(type|name|source)$|^is_password$", re.I)
 # activities whose password/credential field is an OUTPUT: the variable is assigned from a secret reference
 _CRED_OUTPUT_NODES = {"GetSecureCredentialNode", "RequestCredentialNode", "GetUsernamePasswordXNode"}
 
@@ -84,7 +85,7 @@ _BOOL_ARGS = frozenset({
     "create_if_not_exists", "add_headers", "auto_detect_types", "enable_ssl", "mark_as_read", "only_unread_messages",
     "get_attachments", "match_case", "whole_words_only", "keep_extension", "kill_on_timeout", "wait_for_output",
     "use_transaction", "should_quote", "ignore_duplicates", "unicode_support", "skip_unsupported_files",
-    "skip_without_permission", "extract_to_a_dedicated_folder", "use_column_header",
+    "skip_without_permission", "extract_to_a_dedicated_folder", "use_column_header", "is_password",
 })
 _INT_ARGS = frozenset({"timeout_ms", "cursor_offset_x", "cursor_offset_y", "decimal_digits", "image_dpi"})
 
