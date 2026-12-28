@@ -20363,6 +20363,7 @@ _NESTED_CARD = (
     '</ActivityAction></e:ExcelApplicationCard.Body></e:ExcelApplicationCard>')
 
 
+# 同じファイルを開くもの(入れ子のカード・Invoke 先・Classic の Excel)があると、片方の保存が他方の書き込みを消す
 @pytest.mark.parametrize("extra", [
     _NESTED_CARD,
     '<ui:InvokeWorkflowFile xmlns:ui="http://schemas.uipath.com/workflow/activities" WorkflowFileName="Sub.xaml" />',  # 同じファイルを開くカードの入れ子は、外の保存が内の書き込みを消す
@@ -20376,7 +20377,7 @@ def test_modern_excel_write_refuses_shared_files(tmp_path, monkeypatch, extra):
 
 
 def test_modern_excel_write_refuses_a_card_in_a_classic_scope(tmp_path, monkeypatch):
-    code = _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input"))
+    _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input"))  # Main.xaml を書く
     xml = (tmp_path / "Main.xaml").read_text()
     a, b = xml.index("<e:SequenceX>"), xml.index("</Activity>")
     xml = (xml[:a] + '<Sequence><ui:ExcelApplicationScope xmlns:ui="http://schemas.uipath.com/workflow/activities" '
