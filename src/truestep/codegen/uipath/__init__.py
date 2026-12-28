@@ -11416,6 +11416,11 @@ def _generate_write_line(node: WriteLineNode, indent: int) -> list[str]:
 
 def _generate_write_line_body(node: WriteLineNode, indent: int) -> list[str]:
     prefix = INDENT * indent
+    # 知見391: 出力先が既定で、Text が未設定または null と確定した場合だけ空行。
+    if node.has_text_writer:
+        return [f"{prefix}# TODO: Write Line with a TextWriter"]
+    if node.blank_line:
+        return [f"{prefix}print()"]
     if node.text is None:
         return [f"{prefix}# TODO: Write Line with no Text captured"]
     todo: list[str] = []

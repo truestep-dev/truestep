@@ -17121,6 +17121,33 @@ TargetObject の InArgument にある `x:TypeArguments` の接頭辞をその場
 ImportRow・Merge・ShowDialog・Sort 各 1）。静的呼び出しや CSharpValue など構文が対象外の
 16 件（Add 8、Dispose・Remove・Save 各 2、CopyFromScreen・ExtractToDirectory 各 1）は未知の活動に残る。
 
+## 知見391: Text のない WF の WriteLine（2026-12-28）
+
+.NET の `System.Activities.Statements.WriteLine` の `Text` は必須引数ではない。
+未設定または null なら `WriteLine((string)null)` で改行だけを書く。
+既定の出力先なら Python の `print()` に対応する。実機（VM）では未確認。
+
+コーパスで Text 属性のない 3 か所のうち、2 か所は子なしの
+`<WriteLine />`、残りは次の形だった（表示用の属性は省略）。
+
+```xml
+<WriteLine>
+  <x:Null />
+  <WriteLine.TextWriter><x:Null /></WriteLine.TextWriter>
+</WriteLine>
+```
+
+ContentProperty は Text なので、直接の子の `x:Null` は Text を、
+TextWriter 内の `x:Null` は出力先を null にする。TextWriter が未指定または
+null なら既定の出力先（ホストが登録した TextWriter の拡張、なければ Console.Out。
+UiPath の Studio・ロボットは出力パネル・ログへ送る拡張を登録していると思われるが未確認で、
+その拡張が null の Text を空行として出すかも確かめていない）に書く。式で指定された出力先はファイルや
+メモリ上のバッファかもしれず、print に置き換えると本来の出力先に届かない。
+そのため Text が読めても TODO にする。デザイナー要素は無視し、
+`WriteLine.Text` や直接の子の `InArgument` など、内容を読めない場合も TODO に残す。
+
+flow への変換（uipath2flow）も同じ区別をする：空行は空文字のログ、TextWriter あり・Text が読めない形は Unsupported。
+
 ## 知見392: DataTable の `.RowCount`（2026-12-28）
 
 [UiPath フォーラムの回答](https://forum.uipath.com/t/difference-between-rowcount-and-rows-count/728004)

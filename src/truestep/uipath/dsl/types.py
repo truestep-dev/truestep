@@ -4743,6 +4743,12 @@ class WriteLineNode:
 
     text: Expr
     display_name: str | None = None
+    # 知見391: text=None だけでは未取得。空行と確定した場合だけ区別する。
+    blank_line: bool = False
+    has_text_writer: bool = False
+
+    def __post_init__(self) -> None:
+        assert not (self.blank_line and self.text is not None), "blank_line excludes text"
 
 
 @dataclass

@@ -714,6 +714,20 @@ def test_pad_template_of_a_string_valued_expression_is_not_double_wrapped():
     assert not pad2flow._is_string_valued({"var": "A"})
 
 
+@pytest.mark.parametrize("activity, status", [
+    ('<WriteLine />', "approximated"),
+    ('<WriteLine><x:Null /><WriteLine.TextWriter><x:Null /></WriteLine.TextWriter></WriteLine>', "approximated"),
+    ('<WriteLine Text="hi" TextWriter="[w]" />', "unsupported"),
+    ('<WriteLine><WriteLine.Text>hi</WriteLine.Text></WriteLine>', "unsupported"),
+])
+def test_uipath_write_line_blank_and_unreadable(tmp_path, activity, status):
+    # 知見391: 空行は空文字のログ。TextWriter あり・読めない Text は推測しない。
+    p, r = _ui(tmp_path, activity)
+    assert [i["status"] for i in r["items"] if i["action"] == "WriteLine"] == [status]
+    if status == "approximated":
+        assert '"message": ""' in json.dumps(p)
+
+
 @pytest.mark.parametrize("expr", ["dt.RowCount", "dt.rowcount()", "dt.Rows.Count"])
 def test_uipath_data_table_row_count(tmp_path, expr):
     # 知見392: UiPath の拡張 RowCount は Rows.Count と同じ行数。
