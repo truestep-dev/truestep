@@ -523,7 +523,7 @@ def test_uipath_input_dialog_options_string_is_an_argument(tmp_path):
 
 
 @pytest.mark.parametrize("main", [pad2flow.main, uipath2flow.main])
-@pytest.mark.parametrize("value", ["0", "10000001"])
+@pytest.mark.parametrize("value", ["0", "10000001", "abc"])
 def test_loop_max_outside_the_schema_range_is_refused(main, value, tmp_path):
     with pytest.raises(SystemExit) as e:
         main(["in", "-o", str(tmp_path / "o"), "--report", str(tmp_path / "r"), "--loop-max", value])

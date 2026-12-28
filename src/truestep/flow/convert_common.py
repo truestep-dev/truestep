@@ -461,9 +461,12 @@ def literal_concat(parts: list[Any]) -> Any:
 
 def loop_max_arg(text: str) -> int:
     """argparse type for --loop-max: the default lands in a statement's `max`, which the schema bounds."""
-    n = int(text)
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
     if not 1 <= n <= MAX_LOOP_MAX:
-        raise argparse.ArgumentTypeError(f"must be between 1 and {MAX_LOOP_MAX}")
+        raise argparse.ArgumentTypeError(f"must be an integer between 1 and {MAX_LOOP_MAX}")
     return n
 
 
