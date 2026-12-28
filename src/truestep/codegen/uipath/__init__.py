@@ -108,6 +108,7 @@ from truestep.uipath.dsl.types import (
     CombineTextNode,
     GetIMAPMailMessagesNode,
     GetPOP3MailMessagesNode,
+    MoveIMAPMailMessageToFolderNode,
     SaveMailAttachmentsNode,
     SelectFolderNode,
     GetUsernamePasswordXNode,
@@ -1342,9 +1343,10 @@ def _collect_imports(body: list[str]) -> list[str]:
         # `_ImapMailMessage`(`GetIMAPMailMessages`→`.Subject`属性アクセス
         # 先、知見250)。
         (
-            (f"{_IMAP_MAIL_MESSAGE_HELPER_NAME}(",),
+            (f"{_IMAP_MAIL_MESSAGE_HELPER_NAME}(", f"{_IMAP_MAIL_MESSAGE_HELPER_NAME})"),  # 後者は _imap_move_message の isinstance
             (_IMAP_MAIL_MESSAGE_HELPER_SOURCE.rstrip("\n"),),
         ),
+        (("_imap_move_message(",), (runtime_block("vb", "_imap_quote", "_imap_connect", "_imap_move_message").rstrip("\n"),)),
         # `_Win32Credential`(`GetUsernamePasswordX`→`.Username`/
         # `.Password`属性アクセス先、知見253)。
         (
@@ -1991,6 +1993,8 @@ def _generate_node(
         return _generate_get_pop3_mail_messages(node, indent)
     if isinstance(node, SaveMailAttachmentsNode):
         return _generate_save_mail_attachments(node, indent)
+    if isinstance(node, MoveIMAPMailMessageToFolderNode):
+        return _with_scope_child_display_name(node, _generate_move_imap_mail_message(node, indent), INDENT * indent)
     if isinstance(node, MarkMailAsReadXNode):
         return _generate_mark_mail_as_read_x(node, indent)
     if isinstance(node, DeleteMailXNode):
@@ -12775,7 +12779,8 @@ def _generate_get_imap_mail_messages_body(
         f"int({VB_NUM_HELPER_NAME}({port})))",
         f"{prefix}_imap.login({VB_CSTR_HELPER_NAME}({email_addr}), "
         f"{VB_CSTR_HELPER_NAME}({password}))",
-        f"{prefix}_imap.select({VB_CSTR_HELPER_NAME}({mail_folder}))",
+        f"{prefix}_imap_folder = {VB_CSTR_HELPER_NAME}({mail_folder})",
+        f"{prefix}_imap.select(_imap_folder)",
         f"{prefix}_typ, _imap_data = _imap.search(None, {search_criteria})",
         f"{prefix}_imap_uids = _imap_data[0].split()",
     ]
@@ -12789,9 +12794,10 @@ def _generate_get_imap_mail_messages_body(
         [
             f"{prefix}_imap_messages = []",
             f"{prefix}for _imap_uid in _imap_uids:",
-            f"{INDENT * (indent + 1)}_typ, _imap_msg_data = _imap.fetch(_imap_uid, '(RFC822)')",
-            f"{INDENT * (indent + 1)}_imap_messages.append("
-            f"{_IMAP_MAIL_MESSAGE_HELPER_NAME}(email.message_from_bytes(_imap_msg_data[0][1])))",
+            f"{INDENT * (indent + 1)}_typ, _imap_msg_data = _imap.fetch(_imap_uid, '(UID RFC822)')",
+            # UID と読んだフォルダーは Move IMAP Mail Message が使う(知見413)
+            f"{INDENT * (indent + 1)}_imap_messages.append({_IMAP_MAIL_MESSAGE_HELPER_NAME}(email.message_from_bytes("
+            f"_imap_msg_data[0][1]), _imap_msg_data, _imap_folder))",
         ]
     )
     if node.mark_as_read == "True":
@@ -12807,6 +12813,47 @@ def _generate_get_imap_mail_messages_body(
         ]
     )
     return lines
+
+
+# 知見413: Move IMAP Mail Message。確かめたのは UiPath.Mail.Activities 1.24.2・1.24.11(同じ実装)だけ。
+# 1.24 では UseISConnection は常に False(ConnectionId は読まれない)、EnableSSL は使われない。
+_MOVE_IMAP_ACCEPTED_ATTRS = {
+    "SecureConnection": ("Auto",), "IgnoreCRL": ("False",), "UseISConnection": ("False", "True"),
+    "EnableSSL": ("True", "False"), "ClientName": (), "ClientVersion": (), "UseOAuth": ("False",),
+}
+
+
+def _generate_move_imap_mail_message(node: MoveIMAPMailMessageToFolderNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    version = _mail_activities_version.get()
+    if version is None or not (1, 24, 2) <= version <= (1, 24, 11):
+        return [(f"{prefix}# TODO: Move IMAP Mail Message with UiPath.Mail.Activities {version} — only 1.24.2 to "
+                 "1.24.11 are confirmed, refusing to guess")]
+    unknown = {
+        k: v for k, v in node.extra_attrs.items()
+        if v != "{x:Null}" and k != "ConnectionId" and v not in _MOVE_IMAP_ACCEPTED_ATTRS.get(k, (v + "?",))
+    }
+    if unknown:
+        return [f"{prefix}# TODO: Move IMAP Mail Message with {_comment_attrs(unknown)} — refusing to guess"]
+    password_expr = node.password if node.password is not None else node.secure_password
+    if None in (node.mail_message, node.mail_folder, node.server, node.port, node.email, password_expr) or (
+        node.password is not None and node.secure_password is not None
+    ):
+        return [(f"{prefix}# TODO: Move IMAP Mail Message with missing MailMessage/MailFolder/Server/Port/Email/"
+                 "Password (or both Password and SecurePassword)")]
+    todo: list[str] = []
+    args = [
+        f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(node.server, prefix, todo)})",
+        f"{VB_NUM_HELPER_NAME}({_render_value_or_todo(node.port, prefix, todo)})",
+        f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(node.email, prefix, todo)})",
+        f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(password_expr, prefix, todo)})",
+        _render_value_or_todo(node.mail_message, prefix, todo),
+        _render_value_or_todo(node.mail_folder, prefix, todo),
+        "None" if node.from_folder is None else _render_value_or_todo(node.from_folder, prefix, todo),
+    ]
+    if todo:
+        return todo
+    return [f"{prefix}_imap_move_message({', '.join(args)})"]
 
 
 _POP3_SECURE_CONNECTION_VALUES = (None, "Auto")

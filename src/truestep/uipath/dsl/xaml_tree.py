@@ -66,6 +66,7 @@ from .types import (
     CombineTextNode,
     GetIMAPMailMessagesNode,
     GetPOP3MailMessagesNode,
+    MoveIMAPMailMessageToFolderNode,
     SaveMailAttachmentsNode,
     SelectFolderNode,
     GetUsernamePasswordXNode,
@@ -5024,6 +5025,28 @@ def _parse_get_pop3_mail_messages(elem: etree._Element) -> GetPOP3MailMessagesNo
     )
 
 
+_MOVE_IMAP_EXPR_ATTRS = {
+    "MailMessage": "mail_message", "MailFolder": "mail_folder", "FromFolder": "from_folder", "Server": "server",
+    "Port": "port", "Email": "email", "Password": "password", "SecurePassword": "secure_password",
+}
+
+
+def _parse_move_imap_mail_message_to_folder(elem: etree._Element) -> MoveIMAPMailMessageToFolderNode:
+    exprs = {field: _attr_expr(elem, name) or _in_argument_property_expr(elem, name)
+             for name, field in _MOVE_IMAP_EXPR_ATTRS.items()}
+    extra = {
+        k: v for k, v in elem.attrib.items()
+        if not k.startswith("{") and k not in _MOVE_IMAP_EXPR_ATTRS and k != "DisplayName"
+    }
+    for child in _direct_children(elem):
+        owner, _, prop = _split_tag(child.tag)[1].partition(".")
+        # ConnectionDetailsBackupSlot はデザイナーが残す控え(実行時は読まない)
+        if (prop and prop not in _MOVE_IMAP_EXPR_ATTRS and prop != "ConnectionDetailsBackupSlot"
+                and owner not in ("WorkflowViewStateService", "VirtualizedContainerService", "Annotation")):
+            extra[prop] = "<element>"
+    return MoveIMAPMailMessageToFolderNode(**exprs, display_name=_attr(elem, "DisplayName"), extra_attrs=extra)
+
+
 def _parse_save_mail_attachments(elem: etree._Element) -> SaveMailAttachmentsNode:
     return SaveMailAttachmentsNode(
         message=_attr_expr(elem, "Message") or _in_argument_property_expr(elem, "Message"),
@@ -5600,6 +5623,7 @@ _DISPATCH = {
     (UI_NS, "GetIMAPMailMessages"): _parse_get_imap_mail_messages,
     (UI_NS, "GetPOP3MailMessages"): _parse_get_pop3_mail_messages,
     (UI_NS, "SaveMailAttachments"): _parse_save_mail_attachments,
+    (UI_NS, "MoveIMAPMailMessageToFolder"): _parse_move_imap_mail_message_to_folder,
     (MAIL_BUSINESS_NS, "MarkMailAsReadX"): _parse_mark_mail_as_read_x,
     (MAIL_BUSINESS_NS, "DeleteMailX"): _parse_delete_mail_x,
     (MAIL_BUSINESS_NS, "MoveMailX"): _parse_move_mail_x,

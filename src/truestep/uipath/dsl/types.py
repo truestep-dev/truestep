@@ -6048,6 +6048,23 @@ class GetPOP3MailMessagesNode:
 
 
 @dataclass
+class MoveIMAPMailMessageToFolderNode:
+    """`<ui:MoveIMAPMailMessageToFolder MailMessage="..." MailFolder="..." FromFolder="..." Server="..." Port="..."
+    Email="..." Password="..." />`(知見413)。読まない属性と要素の形のプロパティは `extra_attrs` に残す。"""
+
+    mail_message: Expr = None
+    mail_folder: Expr = None
+    from_folder: Expr = None
+    server: Expr = None
+    port: Expr = None
+    email: Expr = None
+    password: Expr = None
+    secure_password: Expr = None
+    display_name: str | None = None
+    extra_attrs: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class SaveMailAttachmentsNode:
     """`<ui:SaveMailAttachments Message="..." FolderPath="..."
     ExcludeInlineAttachments="..." OverwriteExisting="..."
@@ -6417,6 +6434,7 @@ Node = (
     | CombineTextNode
     | GetIMAPMailMessagesNode
     | GetPOP3MailMessagesNode
+    | MoveIMAPMailMessageToFolderNode
     | SaveMailAttachmentsNode
     | SelectFolderNode
     | GetUsernamePasswordXNode

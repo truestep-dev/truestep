@@ -47,6 +47,7 @@ from truestep.uipath.dsl import (
     CombineTextNode,
     GetIMAPMailMessagesNode,
     GetPOP3MailMessagesNode,
+    MoveIMAPMailMessageToFolderNode,
     SaveMailAttachmentsNode,
     SelectFolderNode,
     GetUsernamePasswordXNode,
@@ -4085,6 +4086,28 @@ def test_save_mail_attachments_with_overwrite_and_exclude_inline():
     assert node.folder_path == VbExpr(text='Config("PathToSaveExcel").ToString')
     assert node.exclude_inline_attachments == "False"
     assert node.overwrite_existing == "True"
+
+
+def test_move_imap_mail_message_to_folder_properties():
+    """知見413: rpapub/PurposefulPromethium の MoveSingleMailMessage.xaml の形。控え(BackupSlot)は読まない。"""
+    xml = (
+        f"<ui:MoveIMAPMailMessageToFolder {_UI_XMLNS} ClientName=\"{{x:Null}}\" Password=\"{{x:Null}}\" "
+        'DisplayName="Move" Email="[u]" EnableSSL="True" FromFolder="[f]" IgnoreCRL="False" MailFolder="[t]" '
+        'MailMessage="[m]" Port="[CInt(p)]" SecureConnection="Auto" SecurePassword="[pw]" Server="s" '
+        'UseISConnection="False"><ui:MoveIMAPMailMessageToFolder.ConnectionDetailsBackupSlot><x /></ui:'
+        "MoveIMAPMailMessageToFolder.ConnectionDetailsBackupSlot></ui:MoveIMAPMailMessageToFolder>"
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, MoveIMAPMailMessageToFolderNode)
+    assert (node.mail_message, node.mail_folder, node.from_folder) == (VbExpr(text="m"), VbExpr(text="t"), VbExpr(text="f"))
+    assert (node.server, node.port, node.email) == (Literal(value="s"), VbExpr(text="CInt(p)"), VbExpr(text="u"))
+    assert node.password is None and node.secure_password == VbExpr(text="pw")
+    assert node.extra_attrs == {
+        "ClientName": "{x:Null}", "EnableSSL": "True", "IgnoreCRL": "False", "SecureConnection": "Auto",
+        "UseISConnection": "False",
+    }
+    other = xml.replace("ConnectionDetailsBackupSlot", "TimeoutMS")  # 要素の形のプロパティは黙って捨てない
+    assert parse_activity(etree.fromstring(other)).extra_attrs["TimeoutMS"] == "<element>"
 
 
 _MAIL_BUSINESS_XMLNS = (

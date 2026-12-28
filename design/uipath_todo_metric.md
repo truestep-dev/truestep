@@ -737,3 +737,13 @@ UiBank Version・Loan Result Rate LoanID の 4 単位が通る。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 290 | 58 | 626 |
 | 変更後 | 974 | 294 | 58 | 622 |
+
+## 知見413 Move IMAP Mail Message
+
+UiPath.Mail.Activities 1.24.2〜1.24.11 の MoveIMAPMailMessageToFolder を TODO から外した（知見413）。
+rpapub/PurposefulPromethium の MoveSingleMailMessage・MoveSingleMailMessageImapByMessageid の 2 単位が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 294 | 58 | 622 |
+| 変更後 | 974 | 296 | 58 | 620 |
