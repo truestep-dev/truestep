@@ -17075,3 +17075,10 @@ UiPath の公式文書にあるのは「シートの末尾に足す」「シー�
 値のある最後の行の次の A 列から列名を付けずに書く、書式だけのセルは最後の行に数えない
 （openpyxl の `max_row` は書式だけのセルや空のシートの 1 行目も数えるので使わない）。
 実機の probe の候補。
+
+## 知見386: VB の `Date.Now`・`Date.Today`（2026-12-27）
+
+VB の `Date` は System.DateTime の別名（VB 言語仕様の Date データ型）なので、`Date.Now`・`Date.Today` は
+知見273 の `DateTime.Now`・`DateTime.Today` と同じ変換にする（`.ToString(書式)` の連鎖も同じ扱い）。
+コーパスの 3 か所（miyaichi__BatchJobController）はどれも書式文字列が変数の `String.Format` の中にあり、
+次は `.Format(…)` が残る。

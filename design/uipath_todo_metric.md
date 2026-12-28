@@ -391,3 +391,15 @@ Consolidate table.xaml は AppendRange だけが残る。
 IncrementerFixeValue.xaml、setFixValue.xaml、setValue.xaml と、
 upenbendre__UiPath-projects の Consolidate table.xaml の変換が完了した。
 新たに出た TODO の種類はない。
+
+## VB の `Date.Now`（2026-12-27）
+
+単位 974、変換し終えた 253、拒否 58、TODO 663（変わらない。Append Range（PR #27）の後に測った値）。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unsupported static member: Date.Now` | 2 / 3 | 0 / 0 |
+| `unsupported chained method call: .Format(…)` | 0 / 19 | 2 / 22 |
+
+知見386。miyaichi__BatchJobController の 2 単位は、書式文字列が変数（`in_Config(…).ToString`）の
+`String.Format` が次に残る。
