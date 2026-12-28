@@ -2968,7 +2968,7 @@ requires-dist = [
     { name = "mss", specifier = ">=9.0.0" },
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pdfplumber", specifier = ">=0.11.10" },
-    { name = "pillow", specifier = ">=10.0.0" },
+    { name = "pillow", specifier = ">=12.2.0" },
     { name = "playwright", marker = "extra == 'web'", specifier = ">=1.38" },
     { name = "psutil", specifier = ">=6.0.0" },
     { name = "pyautogui", marker = "sys_platform == 'win32' and extra == 'desktop-input'", specifier = ">=0.9.54" },
@@ -3002,8 +3002,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anyio", specifier = ">=4" },
-    { name = "jsonschema", specifier = ">=4.18" },
+    { name = "anyio", specifier = ">=4.9" },
+    { name = "jsonschema", specifier = ">=4.20" },
     { name = "mcp", specifier = ">=2.0" },
     { name = "pywin32", marker = "sys_platform == 'win32'", specifier = ">=306" },
     { name = "pywinauto", marker = "sys_platform == 'win32'", specifier = ">=0.6.8" },

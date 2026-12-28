@@ -100,8 +100,29 @@ jobs:
           uv pip install --python smoke-low --resolution lowest-direct -r requirements-low.txt dist/*.whl
           smoke-low/bin/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
           smoke-low/bin/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
-          smoke-low/bin/python -c "import truestep_actions.text_actions, truestep_actions.datetime_actions, truestep_pywinauto"
-          smoke-low/bin/python -c 'from truestep_pywinauto.runner import check; problems = check._schema_problems({}); assert problems and not any("cannot load" in p for p in problems), problems'
+          smoke-low/bin/python - <<'PY'
+          import importlib
+          import json
+          import pkgutil
+          from pathlib import Path
+
+          import truestep_actions
+          from truestep_pywinauto.runner import check, expr, uiside
+
+          # 下限の版で壊れていないかを見るため、win32 が要る UI の部品以外をすべて import する
+          for module in pkgutil.iter_modules(truestep_actions.__path__):
+              if module.name not in ("pad_ui_helpers", "uipath_ui_helpers"):
+                  importlib.import_module(f"truestep_actions.{module.name}")
+          assert expr._case("upper", "abc") == "ABC"
+          for kind in ("selectors", "expectations"):
+              path = Path(f"flow/spec/examples/ui/valid/gauntlet.{kind}.json")
+              problems = uiside._validate(kind, json.loads(path.read_text(encoding="utf-8")))
+              assert not problems, problems
+          problems = check._schema_problems({})
+          assert problems and not any("cannot load" in p for p in problems), problems
+          PY
+          # 推移的な依存に押し上げられて宣言した下限が入らないものは、ここで分かるように残す
+          uv pip freeze --python smoke-low
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
