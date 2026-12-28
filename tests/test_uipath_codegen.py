@@ -1506,6 +1506,41 @@ def test_interpolation_with_nested_quoted_expression_now_renders_correctly():
     assert stdout.getvalue().strip() == "Alice is old."
 
 
+def test_dynamic_string_format(capsys):
+    def generate(template):
+        wf = WorkflowFile(
+            class_name="Test",
+            arguments={"fmt": "InArgument(x:String)", "in_Config": "InArgument(scg:Dictionary(x:String, x:Object))"},
+            root=SequenceNode(body=[
+                MessageBoxNode(text=VbExpr(text=f'String.Format({template}, True, 4.0, "ok")')),
+            ]),
+        )
+        code = generate_python(wf)
+        assert "# TODO" not in code
+        namespace = {}
+        exec(code, namespace)  # noqa: S102
+        return namespace["Test"]
+
+    fmt = "{{{1}}} {0 } {2} {0}"
+    for template in (f'"{fmt}"', 'in_Config("Key")', 'in_Config("Key").ToString', "fmt"):
+        generate(template)(fmt=fmt, in_Config={"Key": fmt})
+        assert capsys.readouterr().out == "{4} True ok True\n"
+
+    run = generate("fmt")
+    for invalid in ("{3}", "a}", "{", "{x}", "{ 0}"):
+        with pytest.raises(ValueError, match="FormatException"):
+            run(fmt=invalid, in_Config={})
+    for unsupported in ("{0:D3}", "{0,-5}"):
+        with pytest.raises(BaseException) as error:  # Catch に飲まれない UnresolvedVbExpression
+            run(fmt=unsupported, in_Config={})
+        assert type(error.value).__name__ == "UnresolvedVbExpression" and unsupported in str(error.value)
+    with pytest.raises(BaseException) as error:
+        generate('in_Config("Key")')(fmt="", in_Config={"Key": 5})
+    assert type(error.value).__name__ == "UnresolvedVbExpression"
+    with pytest.raises(TypeError, match="ArgumentNullException"):
+        run(fmt=None, in_Config={})
+
+
 @pytest.mark.parametrize(
     ("vb_text", "expected"),
     [

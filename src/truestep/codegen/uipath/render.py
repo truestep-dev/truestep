@@ -1917,6 +1917,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_row": runtime_block("vb", "_vb_dt_row"),
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
     "_vb_split": runtime_block("vb", "_vb_split"),
+    "_vb_string_format": runtime_block("vb", "_vb_string_format"),
     "_vb_scalar": runtime_block("vb", "_vb_scalar"),
     "_vb_distinct": runtime_block("vb", "_vb_distinct"),
     "_vb_first": runtime_block("vb", "_vb_first"),
@@ -2230,8 +2231,8 @@ def _render_net_static_call(node: FuncCall) -> str | None:
             key = key[len(qualifier):]
             break
     args = node.args
-    if key == "string.format" and args and isinstance(args[0], StringLiteral) and not args[0].char:
-        return _render_string_format(args[0].value, args[1:])
+    if key == "string.format" and args and not (isinstance(args[0], StringLiteral) and args[0].char):
+        return _render_string_format(args[0], args[1:])
     if key == "string.join" and len(args) == 2:
         scope = _ACTIVE_SCOPE.get() or ScopeInfo()
         if isinstance(args[1], ArrayLiteral) or (isinstance(args[1], Ident) and args[1].name.lower() in scope.sequence_vars):
@@ -2281,7 +2282,7 @@ def _parse_exact_pattern(fmt: str) -> str:
     return "".join(out)
 
 
-def _render_string_format(fmt: str, args: tuple[ExprNode, ...]) -> str:
+def _render_string_format(template: ExprNode, args: tuple[ExprNode, ...]) -> str:
     """String.Format の書式を読み、各項目を ToString する(実機 run 47 の fm1〜fm13)。"""
     if not args:
         raise NotImplementedError("String.Format without arguments")
@@ -2291,6 +2292,9 @@ def _render_string_format(fmt: str, args: tuple[ExprNode, ...]) -> str:
             isinstance(args[0], Ident) and (_ACTIVE_SCOPE.get() or ScopeInfo()).sequence_vars & {args[0].name.lower()})):
         # 1 つの Nothing・配列は ParamArray そのものとして渡る(実機 run 47 の fm4 は ArgumentNullException)
         raise NotImplementedError("String.Format with a single Nothing or array argument")
+    if not isinstance(template, StringLiteral):
+        return f"_vb_string_format({', '.join(_render_node(a) for a in (template, *args))})"
+    fmt = template.value
     parts: list[str] = []
     literal: list[str] = []
     i = 0

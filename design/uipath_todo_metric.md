@@ -403,3 +403,15 @@ upenbendre__UiPath-projects の Consolidate table.xaml の変換が完了した�
 
 知見386。miyaichi__BatchJobController の 2 単位は、書式文字列が変数（`in_Config(…).ToString`）の
 `String.Format` が次に残る。
+
+## 書式が変数の String.Format（2026-12-28）
+
+単位 974、変換し終えた 253 → 255、拒否 58、TODO 663 → 661。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unsupported chained method call: .Format(…)` | 2 / 22 | 0 / 0 |
+| `unsupported chained method call: .Select(…)` | 3 / 6 | 4 / 6 |
+
+知見387。miyaichi__BatchJobController の InitProcess.xaml と Framework/GetTransactionData.xaml の
+変換が完了した。EndProcess.xaml は `.Select` だけが残る。新たに出た TODO の種類はない。
