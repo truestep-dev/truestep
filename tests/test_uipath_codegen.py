@@ -1366,8 +1366,8 @@ def test_vb_char_constants_are_converted_unless_shadowed():
 
 
 def test_assign_date_static_property_translations_are_converted():
-    """知見273: `DateAndTime.Now`/`DateTime.Now`/`DateAndTime.Today`/
-    `DateTime.Today`(いずれも実機確認済みの表記ゆれ、知見257の
+    """知見273・386: `DateAndTime.Now`/`DateTime.Now`/`DateAndTime.Today`/
+    `DateTime.Today`/`Date.Now`/`Date.Today`(いずれも実機確認済みの表記ゆれ、知見257の
     `WriteRangeNode`docstring参照)が`_STATIC_PROPERTY_TRANSLATIONS`
     経由で正しく変換されることを確認する。"""
     for vb_expr, expected in [
@@ -1383,6 +1383,15 @@ def test_assign_date_static_property_translations_are_converted():
         assert f"x = {expected}" in code
         assert "import datetime" in code
         _compiles(code)
+
+
+def test_date_alias_members_match_datetime():
+    """知見386: `Date.Now.Year` などメンバーの連鎖も `DateTime` と同じ変換になる。"""
+    for member in ("Now.Year", "Today.ToString(\"yyyyMMdd\")"):
+        codes = [generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=f"{t}.{member}"))]))
+                 for t in ("Date", "DateTime")]
+        assert "# TODO" not in codes[0]
+        assert codes[0] == codes[1]
 
 
 def test_assign_bare_today_and_now_builtins_are_converted():
