@@ -1007,3 +1007,7 @@ allenlooplee__RPABook の Demo2/Framework/AppendTextEnd.xaml が done になっ�
 ## 知見442 全角の二重引用符 U+FF02
 
 コーパスに U+FF02 の例は無いので、指標は変わらない（974 / 320 / 58 / 596）。
+
+## 知見444 スコープのパスの `[式]`
+
+ExcelApplicationScope などのパスの `[式]` が角括弧ごとの固定の文字列になっていた誤変換を直した。指標は変わらない（974 / 320 / 58 / 596）。

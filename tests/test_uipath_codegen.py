@@ -12360,6 +12360,22 @@ def test_excel_application_scope_uses_custom_scope_var_as_real_variable_name():
     _compiles(code)
 
 
+def test_office_scope_path_expression_is_evaluated_once():
+    """知見444: スコープのパスの `[式]` は角括弧ごとの固定の文字列ではなく、開く前に 1 回だけ評価した値で開いて保存する。"""
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path='[folder & "a.xlsx"]', scope_var="wb")]))
+    assert "_wb_path = _vb_cstr(folder) + _vb_cstr('a.xlsx')" in code
+    assert "wb = openpyxl.load_workbook(_wb_path)" in code
+    assert "wb.save(_wb_path)" in code
+    code = generate_python(_wrap([WordApplicationScopeNode(file_name="[p]", scope_var="doc")]))
+    assert "_doc_path = p" in code and "doc = docx.Document(_doc_path)" in code and "doc.save(_doc_path)" in code
+    code = generate_python(_wrap([PowerPointApplicationScopeNode(presentation_path="[p]", scope_var="ppt",
+                                                                 create_if_not_exists="True", auto_save="False")]))
+    assert "ppt = pptx.Presentation(_ppt_path) if os.path.exists(_ppt_path) else pptx.Presentation()" in code
+    # 式を読めなければ TODO(開くパスを決めない)
+    assert "TODO" in generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="[Foo.Bar(1)]")]))
+    _compiles(code)
+
+
 def test_http_client_todo_includes_extra_attrs():
     """知見92: `extra_attrs`(`EndPoint`/`Method`/`Body`/`TimeoutMS`以外の
     全属性、実機フィクスチャでは`AcceptFormat`等)は`xaml_tree._parse_http_client`

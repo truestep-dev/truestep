@@ -18246,3 +18246,17 @@ truestep.uipath.expr に置き、dsl/types.py はそれを読み込む。
 あわせて、codegen の文字列補間で、リテラルの部分の `""` が 1 文字に戻っていなかった（`$"u""v"` が `u""v`、VB は `u"v`。
 flow は正しかった）のを直した。
 全角の `Ｃ`・`ｃ` の文字リテラルの接尾辞や全角の演算子（`＆`）は Roslyn では正しい式だが、今の文法は読まないので TODO になる。
+
+## 知見444: Excel・Word・PowerPoint のスコープのパスの `[式]`（2026-12-28）
+
+ExcelApplicationScope の `WorkbookPath`・WordApplicationScope の `FileName`/`FilePath`・PowerPointApplicationScope の `PresentationPath` は、
+構文木に生の文字列のまま入り、codegen が `repr` で描いていた。そのため `WorkbookPath="[BatchJobStatus]"` が
+`openpyxl.load_workbook('[BatchJobStatus]')` という角括弧ごとの固定のパスになっていた（知見13 の「`[...]` は VB の式」に反する）。
+コーパスでは 43 単位がこの形で、うち 4 単位（miyaichi__BatchJobController/Framework/GetTransactionData.xaml、
+MalikaRPA__MGMotors_Process_Cars_and_Cables の 3.Contacts_Emails・9.Lecture_Facture_Excel_Car・10.Prix_cable）は TODO なしの
+done と数えられていた。flow（uipath2flow の `field_value`）は前から `[...]` を式として読んでいた。
+- 属性を `_parse_expr` で読み、式なら開く前に 1 回だけ評価して `_<スコープの変数>_path` に置き、開くのと保存（Excel・Word のスコープの末尾の
+  `.save`）・PowerPoint の `os.path.exists` に同じ値を使う。スコープの中でパスの変数が書き換わっても、開いたファイルへ保存する
+  （UiPath のスコープはパスを開くときに 1 回読む）。
+- 式を読めなければ、ほかの活動と同じく TODO の行を出す。式でない値は前と同じ文字列（`{}` のエスケープは `_parse_expr` が外す）。
+指標は変わらない（974 / 320 / 58 / 596）。done の 4 単位は正しい変換のまま done。
