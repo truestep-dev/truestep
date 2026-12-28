@@ -21983,7 +21983,7 @@ def test_excel_read_range_with_duplicate_headers_stops(tmp_path, monkeypatch):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "S"
-    for row in (["A", 1, "1", "A"], [1, 2, 3, 4]):
+    for row in (["A", 1, "1"], [1, 2, 3]):  # UiPath の列名は 1 も "1" も "1"
         ws.append(row)
     wb.save("wb.xlsx")
     wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[

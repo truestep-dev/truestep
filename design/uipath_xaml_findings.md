@@ -17951,6 +17951,6 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - 空の見出しが 2 つ以上（見出しの行の右に値のある列が続く場合も）も止まる。UiPath では空の列名は DataColumnCollection が
   Column1・Column2 と名付けるので例外ではないが、辞書行は None の 1 つのキーにまとめるので止める。空の見出しが 1 つなら
   従来どおり None のキーになる（UiPath は Column1。前からの差）。`str()` は .NET の ToString と違う（1.0 は "1.0"、日時）
-  ので、数の 1.0 と文字の "1" の重複は見逃す。None と文字の "None" は誤って止まる（どちらもまれ）。
+  ので、数の 1.0 と文字の "1" の重複は見逃す（Excel は 1.0 を 1 で保存し openpyxl は int を返すので、Excel 以外が浮動小数で書いたファイルだけ）。None と文字の "None" は誤って止まる（どちらもまれ）。
 - 気付き（未対応）：Read Cell・Read Column・Read Row（Workbook と Classic）にも PreserveFormat があるが、パーサーも生成コードも
   見ていない（レビューで逆コンパイルを確認）。
