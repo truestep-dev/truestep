@@ -721,7 +721,8 @@ def _parse_input_dialog(elem: etree._Element) -> InputDialogNode:
         title=_attr_expr(elem, "Title"),
         label=_attr_expr(elem, "Label"),
         is_password=_attr(elem, "IsPassword"),
-        options=_attr_expr(elem, "Options"),
+        # OptionsString("0,1" など)も選択肢のダイアログなので Options と同じく TODO にする。
+        options=_attr_expr(elem, "Options") or _attr_expr(elem, "OptionsString"),
         result=_in_argument_property_expr(elem, "Result"),
         display_name=_attr(elem, "DisplayName"),
     )

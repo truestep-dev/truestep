@@ -535,7 +535,11 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 
 知見396。`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再集計した。
 
-| 時点 | units | done | refused | todo | Input Dialog with no Label だけ / 含む |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 変更前 | 974 | 269 | 58 | 647 | 2 / 3 |
-| 変更後 | 974 | 271 | 58 | 645 | 0 / 0 |
+| 時点 | units | done | refused | todo | no Label だけ / 含む | Options captured だけ / 含む |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 269 | 58 | 647 | 2 / 3 | 1 / 3 |
+| Label だけ直した時点 | 974 | 271 | 58 | 645 | 0 / 0 | 1 / 3 |
+| 変更後（OptionsString も TODO） | 974 | 268 | 58 | 648 | 0 / 0 | 4 / 13 |
+
+done が 1 減るのは、`OptionsString` で選択肢を指定したダイアログを素の `input()` に変換していた単位を
+TODO に戻したため（誤った変換を止めた分）。

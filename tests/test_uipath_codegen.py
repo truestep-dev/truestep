@@ -19962,10 +19962,26 @@ def test_input_dialog_with_no_label_reads_input(monkeypatch, title, prompt):
     # Label="{x:Null}" でも入力を読む。Label は表示だけ。
     wf = _wrap([InputDialogNode(title=title, is_password="False", result=VbExpr(text="name"))])
     code = generate_python(wf)
-    assert "# TODO" not in code
+    assert ("name = input(_vb_cstr('Enter the Name'))" if title else "name = input()") in code
     shown = []
     monkeypatch.setattr("builtins.input", lambda p="": shown.append(p) or "Bob")
     namespace = {}
     exec(compile(code, "<dialog>", "exec"), namespace)
     namespace["Test"]()
     assert shown == [prompt]
+
+
+def test_input_dialog_xaml_null_label_and_options_string(tmp_path):
+    xml = ('<Activity x:Class="D" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+           ' xmlns:ui="http://schemas.uipath.com/workflow/activities"'
+           ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
+           '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="n" /></Sequence.Variables>'
+           '<ui:InputDialog Label="{x:Null}" Options="{x:Null}" OptionsString="{x:Null}" IsPassword="False"'
+           ' Title="T"><ui:InputDialog.Result><OutArgument x:TypeArguments="x:String">[n]</OutArgument>'
+           '</ui:InputDialog.Result></ui:InputDialog></Sequence></Activity>')
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml)
+    assert "n = input(_vb_cstr('T'))" in generate_python(parse_workflow_file(path))
+    path.write_text(xml.replace('OptionsString="{x:Null}"', 'OptionsString="0,1"'))
+    code = generate_python(parse_workflow_file(path))
+    assert "# TODO: Input Dialog with Options captured" in code and "input(" not in code

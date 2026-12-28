@@ -17234,7 +17234,10 @@ flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず�
 ## 知見396: Label の無い Input Dialog（2026-12-28）
 
 コーパスの `ui:InputDialog` には `Label="{x:Null}"` で Title だけのものがある（Uipathtutorials__Usecases の
-UpdateStatusWithRespectToName.xaml・UpdateStatusWithRespectToName_LookupDt.xaml）。Label と Title は
+UpdateStatusWithRespectToName.xaml・_LookupDt.xaml・_LookupExcel.xaml）。Label と Title は
 ダイアログに出す文字だけで、Result に入る値（入力した文字列）には関わらないので、無い方を `input()` の
-prompt から省く（Title だけなら Title、どちらも無ければ空の prompt）。IsPassword・Options の扱いは
-知見131 のまま。
+prompt から省く（Title だけなら Title、どちらも無ければ空の prompt）。UiPath の公式文書でも
+Label・Title は必須とされていない（Label が無いときの表示は書かれておらず、実機未確認）。
+IsPassword・Options の扱いは知見131 のまま。レビューで、選択肢を文字列で指定する `OptionsString`
+（sarincr__Fundamentals-of-RPA-with-UiPath の 11.Switch/Main.xaml の `"0,1"`）を読んでおらず、選択肢の
+ダイアログが素の `input()` になっていたと分かったので、Options と同じく TODO にした。
