@@ -580,7 +580,8 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
         first = safe_render(p.get("FirstDataTable"))
         second = safe_render(p.get("SecondDataTable"))
         merge_mode = enum_last(p.get("MergeMode"))
-        if first is None or second is None or merge_mode != "AddExtraColumns":
+        # 同じ変数どうしのマージはPADの挙動が未確認(design/pad_todo.md)なのでTODOにする。
+        if first is None or second is None or merge_mode != "AddExtraColumns" or (first == second and first.isidentifier()):
             return None
         return [f"{prefix}variables_actions.merge_datatables({first}, {second})"]
 
