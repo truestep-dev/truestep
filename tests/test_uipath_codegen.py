@@ -1386,6 +1386,37 @@ def test_new_random_next_is_randrange_of_int32_arguments():
         nxt(0, 2**31)
 
 
+def test_int32_parse_follows_number_styles_integer():
+    def assigned(expr):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=expr))]))
+        return [line.strip() for line in code.splitlines() if line.strip().startswith(("x =", "# TODO"))], code
+
+    lines, code = assigned("Integer.Parse(s)")
+    assert lines == ["x = _net_int32_parse(s)"]
+    _compiles(code)
+    assert assigned("System.Int32.Parse(s)")[0] == ["x = _net_int32_parse(s)"]
+    # 書式・カルチャを渡す形と Long.Parse は変換しない。
+    for expr in ("Int32.Parse(s, NumberStyles.Any)", "Long.Parse(s)"):
+        assert assigned(expr)[0][0].startswith("# TODO"), expr
+
+    namespace = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は自作のコード
+    parse = namespace["_net_int32_parse"]
+    assert parse(" \t+42\r\n") == 42
+    assert parse("-2147483648") == -(2**31)
+    for bad in ("1_000", "\u0663", "\u30001", "1.0", "", "+-1", "0x10"):
+        with pytest.raises(ValueError, match="FormatException"):
+            parse(bad)
+    with pytest.raises(OverflowError):
+        parse("2147483648")
+    with pytest.raises(TypeError, match="ArgumentNullException"):
+        parse(None)
+    # VB が String に変換して通す型は、生成した TryCatch(except Exception)に捕まらずに止める。
+    with pytest.raises(BaseException) as info:
+        parse(5.0)
+    assert not isinstance(info.value, Exception)
+
+
 def test_unix_time_milliseconds_is_epoch_ms():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="DateTimeOffset.UtcNow.ToUnixTimeMilliseconds.ToString"))])
     code = generate_python(wf)
