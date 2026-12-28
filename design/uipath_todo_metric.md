@@ -1039,3 +1039,7 @@ MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/12.Création_Fac
 ## 知見450 MailMessage の `.Body`
 
 Outlook の MailMessage の `.Body` を変換した。cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml と GetOutlookMessageBody/Main.xaml が done になった。974 / 326 / 58 / 590（done +2）。
+
+## 知見451 Get Outlook Mail Messages の OnlyUnreadMessages
+
+未読だけの Get Outlook Mail Messages を変換した。cameronmcnz__uipath-tutorials の Xample02/Main.xaml が done になった。974 / 327 / 58 / 589（done +1）。

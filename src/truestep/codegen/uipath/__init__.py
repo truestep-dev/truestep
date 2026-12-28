@@ -13141,7 +13141,7 @@ def _generate_get_outlook_mail_messages_body(
             f"({node.mark_as_read!r}) — refusing to guess"
         ]
     # OnlyUnreadMessages の既定は True(1.3.0〜1.12.3 の構築子、知見450)。属性が無ければ未読だけになる
-    if node.only_unread_messages != "False":
+    if node.only_unread_messages not in (None, "True", "False"):
         return [
             f"{prefix}# TODO: Get Outlook Mail Messages with OnlyUnreadMessages "
             f"set ({node.only_unread_messages!r}) — refusing to guess"
@@ -13177,8 +13177,18 @@ def _generate_get_outlook_mail_messages_body(
         f"{prefix}_outlook = win32com.client.Dispatch('Outlook.Application')",
         f"{prefix}_items = _outlook.GetNamespace('MAPI').GetDefaultFolder(6).Items",
     ]
-    if filter_expr is not None:
+    # 未読だけは UiPath と同じ条件で絞る(1.3.0〜1.24.11 の OutlookAPI.GetMessages が Find に渡す文字列、知見451)
+    unread = node.only_unread_messages != "False"
+    if filter_expr is not None and unread:
+        lines += [
+            f"{prefix}_filter = {VB_CSTR_HELPER_NAME}({filter_expr})",
+            f"{prefix}_items = _items.Restrict('@SQL=((' + _filter[5:] + ') AND (\"urn:schemas:httpmail:read\" = 0))' "
+            + "if _filter[:5].upper() == '@SQL=' else '(' + _filter + ') and [UnRead] = True')",
+        ]
+    elif filter_expr is not None:
         lines.append(f"{prefix}_items = _items.Restrict({VB_CSTR_HELPER_NAME}({filter_expr}))")
+    elif unread:
+        lines.append(f"{prefix}_items = _items.Restrict('[UnRead] = True')")
     # UiPath は ReceivedTime で並べ(既定・1.9 以前は新しい順)、MailItem(1.10 以降は MeetingItem・ReportItem も)だけを
     # Top 件まで取る(1.3.0〜1.24.2 の逆コンパイル、知見450)。Class は OlObjectClass(olMail 43・olReport 46・会議 53〜57・181)
     classes = "(43,)" if old_version else "(43, 46, 53, 54, 55, 56, 57, 181)"
