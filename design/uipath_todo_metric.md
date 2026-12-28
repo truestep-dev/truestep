@@ -637,3 +637,15 @@ TODO を足すだけなので数は変わらない。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 281 | 58 | 635 |
 | 変更後 | 974 | 281 | 58 | 635 |
+
+## 知見403 RetryScope の省略時の既定値
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測。
+「RetryScope with no NumberOfRetries captured」を含んでいた 11 単位のうち 9 単位からその TODO が消えた。残る 2 単位（ShonHarsh の GetTransactionData・SetTransactionStatus）は NumberOfRetries を C# の要素の形で書いており、「RetryScope with NumberOfRetries set in a form that could not be read」に変わった。消えた単位のうち、それだけが残っていた
+`UiPath-Services__Prebuilts_AddBookmarksToPdf/PDF/ConvertPdf_ToHtml.xaml` は、本体が生成されるようになって
+中の OnUiElementAppear が TODO として出るので、数は変わらない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 281 | 58 | 635 |
+| 変更後 | 974 | 281 | 58 | 635 |

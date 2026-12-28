@@ -7091,17 +7091,91 @@ def test_retry_scope_display_name_becomes_a_comment():
     _compiles(code)
 
 
-def test_retry_scope_with_no_number_of_retries_is_todo():
-    wf = _wrap(
-        [
-            RetryScopeNode(
-                body=[LogMessageNode(message=Literal(value="x"), level="Info")],
-                number_of_retries=None,
-            )
-        ]
-    )
+def test_retry_scope_omitted_options_use_uipath_defaults(monkeypatch):
+    """知見403: 省略時は 3 回・5 秒(UiPath.System.Activities の RetryScope の実装)。"""
+    wf = _wrap([RetryScopeNode(body=[ThrowNode(exception=VbExpr(text='New Exception("x")'))], number_of_retries=None)])
     code = generate_python(wf)
-    assert "# TODO: RetryScope with no NumberOfRetries captured" in code
+    assert "# TODO" not in code
+    assert "_retry_max = 3\n" in code
+    _compiles(code)
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == [5.0, 5.0]
+
+
+def _retry_scope_code(tmp_path, attrs="", props=""):
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        f'<ui:RetryScope DisplayName="Retry" {attrs}>{props}<ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+        '<Throw Exception="[New Exception(&quot;x&quot;)]" /></Sequence></ActivityAction></ui:RetryScope.ActivityBody>'
+        '</ui:RetryScope></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    return generate_python(parse_workflow_file(path))
+
+
+@pytest.mark.parametrize("prop", ["NumberOfRetries", "RetryInterval", "ContinueOnError"])
+def test_retry_scope_property_element_that_cannot_be_read_is_todo_not_default(tmp_path, prop):
+    """知見403: 要素の形(C# の式)の値を省略と取り違えて既定値にしない。"""
+    code = _retry_scope_code(
+        tmp_path,
+        props=f'<ui:RetryScope.{prop}><InArgument><CSharpValue>in_Config["n"]</CSharpValue></InArgument>'
+        f'</ui:RetryScope.{prop}>',
+    )
+    assert f"# TODO: RetryScope with {prop} set in a form that could not be read" in code
+    assert "_retry_max" not in code
+    _compiles(code)
+
+
+def test_retry_scope_reads_a_vb_property_element(tmp_path, monkeypatch):
+    code = _retry_scope_code(
+        tmp_path,
+        props='<ui:RetryScope.NumberOfRetries><InArgument><mva:VisualBasicValue ExpressionText="2" /></InArgument>'
+        "</ui:RetryScope.NumberOfRetries>",
+    )
+    assert "# TODO" not in code
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == [5.0]
+
+
+@pytest.mark.parametrize(("attrs", "expected"), [('NumberOfRetries="2"', [5.0]), ('RetryInterval="00:00:01"', [1.0, 1.0])])
+def test_retry_scope_defaults_one_omitted_option(tmp_path, monkeypatch, attrs, expected):
+    """知見403: 片方だけ省略しても、省略した方に既定値(3 回・5 秒)を使う。"""
+    code = _retry_scope_code(tmp_path, attrs=attrs)
+    assert "# TODO" not in code
+    import time
+
+    sleeps: list[float] = []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(Exception, match="x"):
+        ns["Test"]()
+    assert sleeps == expected
+
+
+@pytest.mark.parametrize(("value", "todo"), [("False", False), ("True", True)])
+def test_retry_scope_continue_on_error(tmp_path, value, todo):
+    """知見403: True は最後の例外を捨てて待ってから抜ける。未対応なので TODO にする。"""
+    code = _retry_scope_code(tmp_path, attrs=f'ContinueOnError="{value}"')
+    assert ("# TODO: RetryScope with ContinueOnError set" in code) is todo
     _compiles(code)
 
 
@@ -20263,3 +20337,24 @@ def test_modern_check_exists_output(tmp_path, web, found, disabled):
     node.wait_for_disappearance = False
     node.exists = VbExpr(text="state.Value")
     assert "Exists requires a simple variable" in "\n".join(_generate_modern_check_state(node, 0))
+
+
+def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it(tmp_path):
+    """知見403: `.settings` の活動設定が既定値を上書きしうるなら、省略を既定値にしない。"""
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:RetryScope NumberOfRetries="2"><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+        '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+        "</ui:RetryScope.ActivityBody></ui:RetryScope></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    assert "_retry_interval" not in generate_project_from_json(tmp_path)
+    assert "time.sleep(5.0)" in generate_project_from_json(tmp_path)
+    (tmp_path / ".settings").mkdir()
+    (tmp_path / ".settings" / "x.json").write_text('{"RetryScope.RetryInterval": 1000}', encoding="utf-8")
+    code = generate_project_from_json(tmp_path)
+    assert "# TODO: RetryScope with an omitted option that the project's activity settings (.settings) may override" in code
+    assert "_retry_max" not in code

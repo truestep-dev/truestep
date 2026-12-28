@@ -17293,6 +17293,7 @@ codegen は `HH:MM:SS[.fff]` のリテラル（Delay と同じ `_parse_timespan_
 `[TimeSpan.FromSeconds(5)]` のような式や日を含むリテラルは TODO のまま。
 RetryInterval を省略したときの既定値は公式資料に書かれておらず、codegen は従来どおり待たない
 （uipath2flow は既定を 3 秒と仮定して assume に記録している。食い違いは未解決）。
+→ 知見403 で既定値（3 回・5 秒）を確かめ、両方をそれに揃えた。
 uipath2flow はもともとリテラルと `TimeSpan.FromSeconds(数値)` などを `delayMs` に変換している。
 
 ## 知見399: Environment.UserName（2026-12-28）
@@ -17360,3 +17361,37 @@ Try Catch の中でも True ならエラーは捕まらない、と説明する�
 包むのは Path・Destination の評価から `shutil.copy`・`shutil.move` まで全体（Overwrite が False のときの
 `FileExistsError` も捕まる。UiPath でも上書きの失敗は活動のエラーと読む）。Resource の付いた形・Overwrite の不明な形は
 本体が TODO だけなので包まない。uipath2flow は両活動とも汎用のプレースホルダーのまま（揃える対象なし）。
+
+## 知見403: RetryScope の NumberOfRetries・RetryInterval の既定値（2026-12-28）
+
+[公式 Retry Scope](https://docs.uipath.com/activities/other/latest/workflow/retry-scope) には Number of attempts・Retry Interval の
+既定値が書かれていない（知見398）。そこで UiPath の公開 NuGet フィード（UiPath-Official）から UiPath.System.Activities
+（19.4.0・20.10.4・22.10.4・25.12.2）と UiPath.System.Activities.Runtime.Windows（24.10.7）を取り、`ilspycmd` で
+`UiPath.Core.Activities.RetryScope` を読んだ（dsl_format_findings 知見90 と同じく、逆コンパイルの結果はコミットせず要旨だけを記す）。
+コーパスの版（18.3〜26.2）をおおむね挟む。既定値はどの版も同じ。19.4.0 だけは仕組みが違い、コンストラクターで
+`NumberOfRetries = 3`・`RetryInterval = 00:00:05` を入れている（下の活動設定の仕組みは無い）。
+
+- 2 つとも `InArgument`（`[DefaultValue(null)]`）。式が無いとき、プロジェクトの活動設定（`ArgumentSetting("RetryScope", …)`）の
+  値を使い、それも無ければ NumberOfRetries は 3、RetryInterval は 5 秒（`TimeSpan.FromSeconds(5.0)`）。
+- 本体は `While retryNo > 0`。成功すれば `retryNo = 0` で抜け、例外なら `retryNo - 1` し、0 になったら（ContinueOnError が False なら）
+  その例外を投げ直し、そうでなければ `Delay(retryInterval)` してから次の試行に入る。つまり回数は最初の実行を含む総数で、
+  待つのは失敗した試行の後・次の試行の前だけ、最後の失敗では待たない（知見398 の読みと一致）。回数が 0 以下なら本体を 1 回も実行しない。
+  ただし ContinueOnError が True だと、最後の失敗では例外を Trace のログにして捨て、待ってから抜ける。
+- `retryNo`・`retryInterval` は While の変数の初期値として 1 回だけ評価される（知見400 の読みと一致）。
+- Condition があれば本体の後に評価し、False なら例外「Action failed to execute as expected.」を投げて同じ経路で再試行する（未対応のまま）。
+
+codegen は NumberOfRetries を省略したとき、TODO にせず 3 回にする。RetryInterval を省略したときは待たなかったが、5 秒待つようにした。
+uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 秒と仮定していたので 5 秒に直し、assume の記録（`uipath-default`）も 5000 にした。
+
+- 省略と、要素の形（`<ui:RetryScope.NumberOfRetries><InArgument><CSharpValue>…`）で書かれた値を取り違えない。パーサーは以前、属性しか
+  読まず、要素の形の値（コーパスでは ShonHarsh の GetTransactionData・SetTransactionStatus の C# の Config 参照）を省略と同じ None にしていた。
+  今は Condition と同じ読み方（`_condition_expr`。VisualBasicValue と素の文字は読む）で読み、読めない要素は `unread_properties` に
+  残して、codegen は TODO、uipath2flow は Unsupported にする（レビューの指摘）。
+- ContinueOnError はこれまで読んでいなかった。False・省略以外は codegen で TODO、uipath2flow で Unsupported にする（コーパスに使用例は無い）。
+- プロジェクトの活動設定（`ArgumentSetting`）は、[Configuring Activity Project Settings](https://docs.uipath.com/studio/docs/configuring-activity-project-settings)
+  によるとプロジェクトの `.settings` フォルダに保存される（レビューの指摘）。ファイル形式は確かめていないので値は読まず、
+  `.settings` の下のファイルに `RetryScope` の文字があれば、省略を既定値にせず codegen は TODO、uipath2flow は Unsupported にする
+  （`activity_settings_mention`。どちらも project.json のある一番近い親をプロジェクトとみなす。codegen は単体のファイルの変換では見ない。読めないファイルがあれば上書きしうるとみなす）。25.x では LogRetriedExceptions も活動設定で変えられるが、ログだけの差なので見ていない。
+  コーパスには隠しフォルダが 1 つも無いので、コーパスでこの判定に掛かるものは無い。
+- 19.x の版では既定値をコンストラクターで入れるので、`NumberOfRetries="{x:Null}"` は既定値を消して 0 回になると思われる（未確認、
+  コーパスに例は無い）。今の実装は `{x:Null}` を省略と同じに扱い、20.10 以降の挙動（3 回）にする。

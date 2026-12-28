@@ -25,6 +25,7 @@ from .convert_common import (
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
+from truestep.uipath.dsl.xaml_tree import activity_settings_mention
 from truestep.uipath.dsl.types import VB_DOUBLE_QUOTES
 from truestep.uipath import expr as vb
 
@@ -131,6 +132,7 @@ class UiPathConverter:
         self.cfg = cfg or Config()
         self.source = source
         self.files = files
+        self.retry_settings = False  # 知見403: .settings が RetryScope の既定値を上書きしうる(convert_path が設定する)
         self.flow_names: dict[str, str] = {}
         for rel in sorted(files):
             base = safe_name(rel[:-5] if rel.lower().endswith(".xaml") else rel, "flow")
@@ -966,6 +968,12 @@ class UiPathConverter:
     def n_RetryScopeNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         if n.condition_has_body:
             raise Unsupported("RetryScope with a condition activity")
+        if n.unread_properties:
+            raise Unsupported(f"RetryScope with {', '.join(n.unread_properties)} set in a form that could not be read")
+        if n.continue_on_error not in (None, vb_types().Literal(value="False")):
+            raise Unsupported("RetryScope with ContinueOnError set")
+        if self.retry_settings and (n.number_of_retries is None or n.retry_interval is None):
+            raise Unsupported("RetryScope with an omitted option that the project's activity settings (.settings) may override")
         def lit(e: Any, default: int) -> int:
             if e is None:
                 return default
@@ -976,11 +984,12 @@ class UiPathConverter:
         retries = lit(n.number_of_retries, 3)
         if not 1 <= retries <= 100:
             raise Unsupported("RetryScope count outside 1..100")
-        delay = self.timespan_ms(n.retry_interval) if n.retry_interval is not None else 3000
+        delay = self.timespan_ms(n.retry_interval) if n.retry_interval is not None else 5000
+        # 知見403: UiPath.System.Activities の既定。プロジェクト設定による上書きは読まない。
         if n.number_of_retries is None:
             self.report.assume("uipath-default", path, "RetryScope NumberOfRetries not set: UiPath default 3 used", 3)
         if n.retry_interval is None:
-            self.report.assume("uipath-default", path, "RetryScope RetryInterval not set: UiPath default 3 s used", 3000)
+            self.report.assume("uipath-default", path, "RetryScope RetryInterval not set: UiPath default 5 s used", 5000)
         st = self.stmt("retry", path, "RetryScope", max=retries, delayMs=min(delay, 3_600_000), on=["*"],
                        body=self.block(n.body, f"{path}/body"))
         self.report.assume("catch-before-effect-only", path,
@@ -1450,7 +1459,13 @@ def find_project(path: Path) -> tuple[str, dict[str, Path], str]:
 
 def convert_path(path: str | Path, cfg: Config | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     source, files, entry = find_project(Path(path))
-    return UiPathConverter(source, files, cfg).convert(entry)
+    conv = UiPathConverter(source, files, cfg)
+    start = Path(path).resolve()
+    start = start if start.is_dir() else start.parent
+    # codegen の _render_project と同じく project.json のある親をプロジェクトとみなす
+    root = next((d for d in (start, *start.parents) if (d / "project.json").is_file()), start)
+    conv.retry_settings = activity_settings_mention(root, "RetryScope")
+    return conv.convert(entry)
 
 
 def main(argv: list[str] | None = None) -> int:

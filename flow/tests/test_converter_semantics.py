@@ -878,3 +878,39 @@ def test_uipath_curly_double_quotes_delimit_strings(tmp_path):
     flow = next(iter(p["flows"].values()))
     assert flow["locals"]["Yy"] == {"type": "string", "init": "ab"}
     assert flow["body"][-1]["message"] == {"op": "concat", "args": ["yy", 'a"b']}
+
+
+def test_uipath_retry_scope_omitted_options_use_uipath_defaults(tmp_path):
+    # 知見403: UiPath.System.Activities の RetryScope は省略時 3 回・5 秒
+    p, r = _ui(tmp_path, '<ui:RetryScope><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    st = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "retry")
+    assert (st["max"], st["delayMs"]) == (3, 5000)
+    assert {a["value"] for a in r["assumptions"] if a["code"] == "uipath-default"} == {3, 5000}
+
+
+@pytest.mark.parametrize("props", [
+    '<ui:RetryScope.NumberOfRetries><InArgument><CSharpValue>in_Config["n"]</CSharpValue></InArgument></ui:RetryScope.NumberOfRetries>',
+    '', ])
+def test_uipath_retry_scope_unreadable_option_or_continue_on_error_is_unsupported(tmp_path, props):
+    # 知見403: 読めない要素の形を省略と取り違えない。ContinueOnError True は最後の例外を捨てる(未対応)
+    attrs = '' if props else ' ContinueOnError="True"'
+    p, r = _ui(tmp_path, f'<ui:RetryScope{attrs}>{props}<ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    assert not any(s["kind"] == "retry" for f in p["flows"].values() for s in walk_statements(f["body"]))
+    assert any(i["status"] == "unsupported" and "RetryScope with" in i["reason"] for i in r["items"])
+
+
+def test_uipath_retry_scope_defaults_are_unsupported_when_project_activity_settings_mention_it(tmp_path):
+    # 知見403: .settings の活動設定が既定値を上書きしうる
+    (tmp_path / ".settings").mkdir()
+    (tmp_path / ".settings" / "x.json").write_text('{"RetryScope.NumberOfRetries": 10}', encoding="utf-8")
+    _, r = _ui(tmp_path, '<ui:RetryScope RetryInterval="00:00:01"><ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path / "Main.xaml")  # ファイルを渡しても project.json の親の .settings を見る
+    assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])
