@@ -995,6 +995,37 @@ class _vb_dt_column:
         self.row[self.column] = x
 
 
+def _vb_string_format(fmt: Any, *args: Any) -> str:
+    import re
+
+    if fmt is None:
+        raise ValueError("ArgumentNullException: String.Format format")
+    pattern = re.compile(r"\{([0-9]+) *(, *-?[0-9]+ *)?(:[^{}]*)?\}")
+    parts = []
+    i = 0
+    while i < len(fmt):
+        c = fmt[i]
+        if c not in "{}":
+            parts.append(c)
+            i += 1
+        elif fmt[i + 1:i + 2] == c:
+            parts.append(c)
+            i += 2
+        else:
+            item = pattern.match(fmt, i)
+            if item is None:
+                raise ValueError(f"FormatException: String.Format {fmt!r}")
+            digits = item[1].lstrip("0") or "0"
+            if len(digits) > len(str(len(args))) or int(digits) >= len(args):
+                raise ValueError(f"FormatException: String.Format {fmt!r}")
+            # shortcut: 実行時に決まる書式では幅と書式指定子に未対応。
+            if item[2] or item[3]:
+                raise NotImplementedError(f"String.Format {fmt!r}")
+            parts.append(_vb_cstr(_vb_scalar(args[int(digits)]), g=True))
+            i = item.end()
+    return "".join(parts)
+
+
 def _vb_fmt_item(x: Any, format_date: "Callable[[_vb_datetime.datetime], str]") -> str:
     import datetime as _dt
 
@@ -1257,6 +1288,7 @@ str_search = _vb_str_search
 str_search_char_safe = _vb_str_search_char_safe
 dt_cell = _vb_dt_cell
 dt_column = _vb_dt_column
+string_format = _vb_string_format
 fmt_item = _vb_fmt_item
 parse_exact = _vb_parse_exact
 net_fi = _net_fi

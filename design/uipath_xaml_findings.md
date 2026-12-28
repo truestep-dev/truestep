@@ -17082,3 +17082,11 @@ VB の `Date` は System.DateTime の別名（VB 言語仕様の Date データ�
 知見273 の `DateTime.Now`・`DateTime.Today` と同じ変換にする（`.ToString(書式)` の連鎖も同じ扱い）。
 コーパスの 3 か所（miyaichi__BatchJobController）はどれも書式文字列が変数の `String.Format` の中にあり、
 次は `.Format(…)` が残る。
+
+## 知見387: 書式が変数の String.Format（2026-12-28）
+
+`String.Format(in_Config("Key"), a, b)` などは、静的呼び出しの変換がリテラル書式だけを扱い、
+後段で `.Format` をメソッドチェーンと解釈するため TODO になっていた。
+変数書式は実機未確認。リテラル書式の実機 run 47 の結果に合わせ、実行時に `{{`・`}}` と
+`{n}` を読み、値を `_vb_cstr(_vb_scalar(x), g=True)` で文字列化する。
+幅・書式指定子は実行時に NotImplementedError とし、単独の Nothing・配列などは ParamArray のため TODO に残す。

@@ -195,7 +195,8 @@ def test_string_format_dates_and_refusals():
     with pytest.raises(_STOPS):
         _ev('String.Format("{0:D3}", 5)')  # 数値の書式は変換しない(実行時に止める)
     for expr in ('String.Format("{0} {1}", "only")', 'String.Format("a}b", 1)', 'String.Format("[{0}]", Nothing)',
-                 'String.Format("{0,5}", 1)', 'String.Format(fmt, 1)', 'String.Format("{ 0}", 1)'):
+                 'String.Format("{0,5}", 1)', 'String.Format(fmt)', 'String.Format(fmt, Nothing)',
+                 'String.Format(fmt, xs.Split(","c))', 'String.Format("{ 0}", 1)'):
         with pytest.raises(_STOPS):
             _render(expr)
 
