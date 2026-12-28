@@ -18037,9 +18037,11 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   後ろに `{` が続けば今までどおり配列の構築（知見125）。引数の無い `New Exception()` などは許可リストに無いので TODO のまま。
 - System.Random.Next(Int32 minValue, Int32 maxValue) の公式の説明（Microsoft Learn）：minValue 以上 maxValue 未満、両者が
   等しければ minValue、minValue > maxValue なら ArgumentOutOfRangeException。
-- 生成コードは runtime の `_vb_random_next(min, max)`（vb.py）：bool でない Int32 の範囲の int でなければ TypeError、
-  min > max は ValueError、等しければ min、ほかは `random.randrange(min, max)`。乱数の列そのものは .NET と同じにならない
+- 生成コードは runtime の `_vb_random_next(min, max)`（vb.py）：bool でない int でなければ BaseException の派生で止める
+  （VB は Double・String・GenericValue を Int32 に変換して通すので、生成した TryCatch に捕まらないように。知見358 と同じ）。
+  Int32 の範囲の外は OverflowError（.NET は OverflowException）、min > max は ValueError、等しければ min、ほかは `random.randrange(min, max)`。乱数の列そのものは .NET と同じにならない
   （種の無い Random は毎回違う列なので、分布だけを合わせる）。
 - 変換するのは `New Random()`・`New System.Random()`（種の無いもの）の `.Next(a, b)` だけ。種のある `New Random(n)`（同じ列を
-  再現できない）、`.Next(max)`・`.Next()`・`.NextDouble()`・`NextInt64`（C#）は TODO のまま。VB が Double の引数を Int32 に
-  暗黙に変換する形（Option Strict Off）は実行時に止める。
+  再現できない）、`.Next(max)`・`.Next()`・`.NextDouble()`・`NextInt64`（C#）は TODO のまま。メンバー名の大文字小文字は問わない。
+- レビューで残した差（Minor）：引数の無いほかのクラス（`New JObject()` など）の TODO の文言は「not a confirmed-safe exception
+  constructor」のまま（前からの文言）。

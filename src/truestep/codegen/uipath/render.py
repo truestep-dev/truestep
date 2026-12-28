@@ -900,7 +900,7 @@ def _render_chained_access(node: ChainedAccess) -> str:
         return credential
     target = node.target
     if (isinstance(target, NewObject) and target.class_name.lower() in ("random", "system.random") and not target.args
-            and not target.type_args and target.from_items is None and node.members == ("Next",)
+            and not target.type_args and target.from_items is None and len(node.members) == 1 and node.members[0].lower() == "next"
             and node.args is not None and len(node.args) == 2):
         # 知見430: 種の無い New Random().Next(min, max)。種のあるものは同じ列を再現できないので TODO
         return f"{VB_RANDOM_NEXT_HELPER_NAME}({_render_node(node.args[0])}, {_render_node(node.args[1])})"
