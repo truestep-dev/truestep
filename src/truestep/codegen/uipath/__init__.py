@@ -62,6 +62,7 @@ import dataclasses
 import json
 import os
 import re
+from collections.abc import Callable
 from contextvars import ContextVar
 from pathlib import Path, PureWindowsPath
 
@@ -4520,7 +4521,10 @@ def _generate_highlight(node: HighlightNode, indent: int) -> list[str]:
 # 効果なので、`ActivateNode`は再利用せず専用のノード型にした。
 def _generate_close_application(node: CloseApplicationNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    lines = _generate_close_application_body(node, indent)
+    lines = _with_continue_on_error(
+        "CloseApplication", node.continue_on_error, indent, lambda i: _generate_close_application_body(node, i),
+        node.selector,
+    )
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -4528,8 +4532,6 @@ def _generate_close_application_body(node: CloseApplicationNode, indent: int) ->
     prefix = INDENT * indent
     if not node.selector:
         return [f"{prefix}# TODO: CloseApplication with no selector captured"]
-    if node.continue_on_error is not None:
-        return [_unconfirmed_attr_todo(prefix, "CloseApplication", "ContinueOnError", node.continue_on_error)]
     rendered = selector_text_to_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
@@ -7174,7 +7176,9 @@ def _generate_get_processes_body(node: GetProcessesNode, indent: int) -> list[st
 # (`ProcessName`経由の`taskkill`より直接的)。
 def _generate_kill_process(node: KillProcessNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    lines = _generate_kill_process_body(node, indent)
+    lines = _with_continue_on_error(
+        "KillProcess", node.continue_on_error, indent, lambda i: _generate_kill_process_body(node, i)
+    )
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -7191,8 +7195,6 @@ def _generate_kill_process_body(node: KillProcessNode, indent: int) -> list[str]
             'confirmed "All" (default) value is implemented, refusing to '
             "guess"
         ]
-    if node.continue_on_error is not None:
-        return [_unconfirmed_attr_todo(prefix, "KillProcess", "ContinueOnError", node.continue_on_error)]
     if node.process is not None:
         try:
             process = render_expr(node.process)
@@ -9997,13 +9999,49 @@ def _generate_build_data_table_body(node: BuildDataTableNode, indent: int) -> li
 
 
 # `ContinueOnError`(知見72、実機XAMLで確認した`ui:InvokeWorkflowFile`の
-# 属性)が`True`相当の場合、VBは呼び出し先が例外を出しても継続する——
+# 属性、InvokeWorkflowFile についての話)が`True`相当の場合、VBは呼び出し先が例外を出しても継続する——
 # 現在の生成コード(単純な関数呼び出し)は例外をそのまま伝播させるため、
 # 食い違う。実機で`ContinueOnError="True"`の実例・正確な継続後の挙動
 # (戻り値をどう扱うか等)を未確認のため、でっち上げたtry/except変換は
 # せず`# TODO`に倒す——未設定(`None`)/明示的な`"False"`は現在の挙動
 # (伝播)と一致するため確認済みの安全な値として扱う。
 _CONTINUE_ON_ERROR_SAFE_VALUES = (None, Literal(value="False"))
+
+
+# 知見401: Kill Process・Close Application の公式資料は ContinueOnError が True なら「エラーが出ても実行を続ける」、
+# Try Catch の中でも捕まらないと書く。出力の無い活動だけに使う(継続後の出力の値は未確認)。
+# 変換できない値の停止(BaseException の子)と実行時ヘルパーの NotImplementedError は捕まえない。
+# 変換の誤りによる NameError・TypeError などは捕まえてしまう(UiPath では起きない種類の誤り)。
+# WARNING の付いた本体(セレクターの属性を落とした変換)と、ワイルドカードを含むセレクター(pywinauto の title は
+# 完全一致)は、食い違いで失敗しても黙って進むので TODO にする(WARNING の行は残す)。
+def _with_continue_on_error(
+    activity: str, value: Expr | None, indent: int, body: Callable[[int], list[str]], selector: str | None = None
+) -> list[str]:
+    if value in _CONTINUE_ON_ERROR_SAFE_VALUES:
+        return body(indent)
+    prefix = INDENT * indent
+    if value != Literal(value="True"):
+        return [_unconfirmed_attr_todo(prefix, activity, "ContinueOnError", value)]
+    lines = body(indent + 1)
+    if all(line.lstrip().startswith("#") for line in lines):
+        return body(indent)  # TODO だけの本体は包まない
+    warnings = [prefix + line.lstrip() for line in lines if line.lstrip().startswith("# WARNING")]
+    wildcard = selector is not None and ("*" in selector or "?" in selector)  # 外れても TODO に倒れるだけ
+    if warnings or wildcard:
+        reason = f"a wildcard in the selector {selector!r}" if wildcard else "see the WARNING"
+        return [
+            *warnings,
+            f"{prefix}# TODO: {activity} with ContinueOnError True and a lossy conversion "
+            f"({reason}) — a mismatch would fail and be skipped silently, refusing to guess",
+        ]
+    return [
+        f"{prefix}try:",
+        *lines,
+        f"{prefix}except NotImplementedError:",
+        f"{prefix}{INDENT}raise",
+        f"{prefix}except Exception:",
+        f"{prefix}{INDENT}pass",
+    ]
 
 
 def _generate_invoke_workflow_file(

@@ -17328,3 +17328,24 @@ codegen は式の RetryInterval をその変換で描き、ループの前に 1 
 uipath2flow は数値リテラルの `FromX` だけを読む（`timespan_ms`）。`in_Config(…)` を含む式は codegen だけが変換する（差）。
 ただし Config から読んだ値はふつう文字列で、`_vb_timespan_from` は文字列を受けると止まる（`UnresolvedVbExpression`）。
 その場合は TODO の代わりにループの前で実行時に止まるだけになる。
+
+## 知見401: Kill Process・Close Application の ContinueOnError（2026-12-28）
+
+公式資料（[Kill Process](https://docs.uipath.com/activities/other/latest/workflow/kill-process)・
+[Close Application](https://docs.uipath.com/activities/other/latest/ui-automation/close-application)）は ContinueOnError を
+「Specifies if the automation should continue even when the activity throws an error.」と書き、既定値は False、
+True ならエラーが出ても実行を続け、Try Catch の中に置いても True ならエラーは捕まらない、と説明する。
+
+コーパスでは KillProcess に True が 3 件・False が 1 件、CloseApplication に True が 1 件（ほかは `{x:Null}`）。
+codegen は False を未設定と同じに扱い、True なら活動の生成コードを `try:` / `except Exception: pass` で包む
+（外側の生成された TryCatch にも届かない）。式の値（`[True]` を含む）・小文字の `true` は従来どおり TODO。
+変換できない値の停止（`_unresolved_vb_expr`、BaseException の子）と実行時ヘルパーの NotImplementedError（変換が再現しない
+ときの停止）は捕まえない。変換の誤りによる NameError・TypeError などは捕まえてしまう（UiPath では起きない種類の誤り）。
+本体に `# WARNING`（セレクターの属性を落とした変換）があるとき、またはセレクターのどこかに `*`・`?`（ワイルドカード。
+値の外の `?` でも TODO に倒す）があるときは包まずに TODO にする（WARNING の行は残す）。たとえば
+`UiPath-Services__Prebuilts_AddBookmarksToPdf` の CloseApplication は title が `*- Adobe Acrobat …` のワイルドカードで、
+pywinauto の title は完全一致なので見つからず、包むと黙って閉じずに進む（レビューの指摘）。本体が TODO だけなら包まない。
+KillProcess の taskkill は `check=True` が無いので、対象のプロセスが無くても例外にならない（UiPath 側がその場合に
+エラーを出すかは未確認）。包んで効くのは taskkill が無い・`.kill()` の失敗のときだけ。
+出力の無いこの 2 活動だけに使う。出力のある活動で継続した後の出力の値は確かめていないので、ほかの活動は従来どおり TODO。
+uipath2flow は両活動とも未対応のまま（揃える対象なし）。

@@ -3145,16 +3145,44 @@ def test_kill_process_with_applies_to_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_kill_process_with_continue_on_error_is_todo_not_guessed():
-    wf = _wrap(
-        [
-            KillProcessNode(
-                process_name=Literal(value="msedge"), continue_on_error=Literal(value="True")
-            )
-        ]
-    )
+def test_kill_process_with_continue_on_error_true_continues_past_the_error(monkeypatch):
+    """知見401: 公式資料は True なら「エラーが出ても実行を続ける」(Try Catch の中でも捕まらない)。"""
+    import subprocess
+
+    wf = _wrap([
+        KillProcessNode(process_name=Literal(value="msedge"), continue_on_error=Literal(value="True")),
+        MessageBoxNode(text=Literal(value="after")),
+    ])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert "    try:\n        subprocess.run([\"taskkill\"" in code
+    _compiles(code)
+
+    def fail(*args, **kwargs):
+        raise OSError("taskkill failed")
+
+    monkeypatch.setattr(subprocess, "run", fail)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ns["Test"]()
+    assert out.getvalue() == "after\n"
+
+
+def test_kill_process_with_continue_on_error_false_is_the_default():
+    wf = _wrap([KillProcessNode(process_name=Literal(value="msedge"), continue_on_error=Literal(value="False"))])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert "try:" not in code
+    _compiles(code)
+
+
+def test_kill_process_with_expression_continue_on_error_is_todo_not_guessed():
+    wf = _wrap([KillProcessNode(process_name=Literal(value="msedge"), continue_on_error=VbExpr(text="flag"))])
     code = generate_python(wf)
     assert "# TODO: KillProcess with ContinueOnError set" in code
+    assert "taskkill" not in code
     _compiles(code)
 
 
@@ -3195,7 +3223,7 @@ def test_close_application_with_unmappable_selector_is_todo():
     _compiles(code)
 
 
-def test_close_application_with_continue_on_error_is_todo_not_guessed():
+def test_close_application_with_continue_on_error_true_continues_past_the_error():
     wf = _wrap(
         [
             CloseApplicationNode(
@@ -3204,8 +3232,37 @@ def test_close_application_with_continue_on_error_is_todo_not_guessed():
         ]
     )
     code = generate_python(wf)
-    assert "# TODO: CloseApplication with ContinueOnError set" in code
+    assert "# TODO" not in code
+    assert "    try:\n" in code
+    assert ".close()\n    except NotImplementedError:\n        raise\n    except Exception:\n        pass\n" in code
+    _compiles(code)
+
+
+def test_close_application_with_continue_on_error_and_a_lossy_selector_is_todo_not_guessed():
+    """WARNING の付いた変換(落とした属性)を包むと、見つからない失敗が黙って捨てられる。"""
+    wf = _wrap([CloseApplicationNode(selector="<wnd app='acrobat.exe' cls='AcrobatSDIWindow' />",
+                                     continue_on_error=Literal(value="True"))])
+    code = generate_python(wf)
+    assert "# WARNING:" in code and "app='acrobat.exe'" in code
+    assert "# TODO: CloseApplication with ContinueOnError True and a lossy conversion" in code
     assert ".close()" not in code
+    _compiles(code)
+
+
+def test_close_application_with_continue_on_error_and_a_wildcard_title_is_todo_not_guessed():
+    wf = _wrap([CloseApplicationNode(selector="<wnd cls='AcrobatSDIWindow' title='*- Adobe' />",
+                                     continue_on_error=Literal(value="True"))])
+    code = generate_python(wf)
+    assert "# TODO: CloseApplication with ContinueOnError True and a lossy conversion" in code
+    assert ".close()" not in code
+    _compiles(code)
+
+
+def test_close_application_with_continue_on_error_keeps_a_todo_body_unwrapped():
+    wf = _wrap([CloseApplicationNode(selector=None, continue_on_error=Literal(value="True"))])
+    code = generate_python(wf)
+    assert "# TODO: CloseApplication with no selector captured" in code
+    assert "try:" not in code
     _compiles(code)
 
 

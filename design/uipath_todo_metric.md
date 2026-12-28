@@ -605,3 +605,14 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 278 | 58 | 638 |
 | 変更後 | 974 | 278 | 58 | 638 |
+
+## 知見401 Kill Process・Close Application の ContinueOnError
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測（知見400 の PR #43 を取り込んだ後）。
+KillProcess の ContinueOnError だけが残っていた Silamir-RPA__PerformerProjet1LRE の 2 単位
+（Framework/KillAllProcesses.xaml・Tests/TestVerificationSante.xaml）が変換し終わった。CloseApplication の 2 単位は WARNING の付いたセレクターなので TODO のまま。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 278 | 58 | 638 |
+| 変更後 | 974 | 280 | 58 | 636 |
