@@ -501,15 +501,16 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 `io_dt_TransactionData(…)` の関数呼び出しが 2 単位、`.Select(…)`、`ExcelProcessScopeX`、
 既存の DB 接続を取得できない Execute Query が各 1 単位。
 
-## Modern Excel のプロセスと既存ブックの読み込み（知見393、2026-12-28）
+## Modern Excel のプロセス、ブックの作成と読み込み（知見393、2026-12-28）
 
 `uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で測定。
 
 | 時点 | units | done | refused | todo |
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 268 | 58 | 648 |
-| 変更後 | 974 | 268 | 58 | 648 |
+| 変更後 | 974 | 269 | 58 | 647 |
 
 `unknown activity: ExcelProcessScopeX` は「だけ」5 /「含む」17 から 0 / 0 になった。
-Body 内にある活動が判定対象に移り、`unknown activity: ExcelApplicationCard` は 4 / 16。
-新規作成の既定が有効なカードやテンプレート付きのカードなどが残り、完了単位数は変わらなかった。
+初回の対応後に 4 / 16 残った `unknown activity: ExcelApplicationCard` も 0 / 0 になった。
+テンプレート指定の TODO（`Use Excel File with TemplatePath set`）は 0 / 7。
+カードの子活動も判定対象に含まれ、完了単位数は 1 増えた。

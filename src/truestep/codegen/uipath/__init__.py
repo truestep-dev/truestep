@@ -1881,15 +1881,38 @@ def _generate_node(
         ]
     if isinstance(node, ExcelApplicationCardNode):
         todo = []
-        path = _render_value_or_todo(node.workbook_path, prefix, todo)
+        if node.reason:
+            todo.append(f"{prefix}# TODO: Use Excel File {node.reason} — ExcelApplicationCard unsupported")
+        else:
+            path = _render_value_or_todo(node.workbook_path, prefix, todo)
         if todo:
-            return todo
+            body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
+            return [*todo, f"{prefix}if False:  # unsupported ExcelApplicationCard",
+                    *_ensure_nonempty_suite(body, indent + 1)]
         var = node.scope_var
-        lines = [f"{prefix}_path_{var} = {path}",
-                 f"{prefix}{var} = openpyxl.load_workbook(_path_{var})",
-                 *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver)]
+        file = f"_path_{var}"
+        inner = prefix + INDENT
+        lines = []
+        if node.resize_window:
+            lines.append(f"{prefix}# NOTE: ResizeWindow ignored because openpyxl has no Excel window")
+        lines.append(f"{prefix}{file} = {path}")
+        if not isinstance(node.workbook_path, Literal):
+            lines.extend([
+                f"{prefix}if not str({file}).lower().endswith(('.xlsx', '.xlsm')):",
+                f"{inner}raise NotImplementedError('TODO: Use Excel File requires .xlsx or .xlsm')",
+            ])
+        load = f"{var} = openpyxl.load_workbook({file}, keep_vba=str({file}).lower().endswith('.xlsm'))"
+        if node.create_new_file:
+            lines.extend([f"{prefix}if os.path.exists({file}):", f"{inner}{load}", f"{prefix}else:"])
+            if node.read_only == "True":
+                lines.append(f"{inner}raise NotImplementedError('TODO: Use Excel File cannot create a read-only workbook')")
+            else:
+                lines.extend([f"{inner}{var} = openpyxl.Workbook()", f"{inner}{var}.active.title = 'Sheet1'"])
+        else:
+            lines.append(f"{prefix}{load}")
+        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
         if node.auto_save == "True" and node.read_only == "False":
-            lines.append(f"{prefix}{var}.save(_path_{var})")
+            lines.append(f"{prefix}{var}.save({file})")
         return lines
     if isinstance(node, ReadRangeXNode):
         todo = []
@@ -13004,8 +13027,9 @@ def _contains_modern_excel_activity(nodes: list[Node]) -> bool:
 
     入れ物の種類によらず見落とさないよう `_contains_node` でたどる(コードレビューの指摘、2026-12-01)。
     """
-    return _contains_node(nodes, lambda obj: isinstance(obj, UnknownActivityNode)
-                          and "UiPath.Excel.Activities" in obj.tag)
+    return _contains_node(nodes, lambda obj: (
+        isinstance(obj, UnknownActivityNode) and "UiPath.Excel.Activities" in obj.tag
+    ) or (isinstance(obj, ExcelApplicationCardNode) and obj.reason is not None))
 
 
 def _contains_node(nodes: list[Node], predicate) -> bool:

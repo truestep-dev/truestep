@@ -4532,6 +4532,33 @@ def _excel_options_supported(elem: etree._Element, fields: set[str], defaults: d
     return True
 
 
+def _excel_card_reason(elem: etree._Element, path: Expr, handle: str) -> str | None:
+    # Keep the property name only. Never retain passwords or other option values.
+    fields = {"WorkbookPath", "Body", "ResizeWindow", "CreateNewFile", "ReadOnly", "AutoSave", "DisplayName"}
+    defaults = {"UseTemplate": "False", "SensitivityOperation": "None"}
+    for key in _modern_unknown_attrs(elem, frozenset(fields)):
+        if elem.get(key) not in ("{x:Null}", defaults.get(key)):
+            return f"with {key} set"
+    for child in _direct_children(elem):
+        ns, local = _split_tag(child.tag)
+        prop = local.rpartition(".")[2]
+        if ns == EXCEL_BUSINESS_NS and prop not in ("Body", "WorkbookPath"):
+            return f"with {prop} set"
+    for key in ("CreateNewFile", "ReadOnly", "AutoSave"):
+        if elem.get(key, "False") not in ("True", "False"):
+            return f"with non-literal {key}"
+    if path is None or path == Literal(""):
+        return "with missing or unreadable WorkbookPath"
+    if isinstance(path, Literal) and not path.value.lower().endswith((".xlsx", ".xlsm")):
+        return "with unsupported WorkbookPath extension (expected .xlsx or .xlsm)"
+    if not handle.isidentifier() or keyword.iskeyword(handle):
+        return "with missing or invalid workbook handle"
+    if any(_excel_handle(parent) == handle for parent in
+           elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard")):
+        return "with shadowed workbook handle"
+    return None
+
+
 def _modern_excel(elem: etree._Element, local: str) -> Node | None:
     # 知見393。未対応形は Unknown のままにして SequenceX の実行も止める。
     if local == "ExcelProcessScopeX":
@@ -4543,15 +4570,12 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
         handle = _excel_handle(elem)
         auto = elem.get("AutoSave", "True")
         readonly = elem.get("ReadOnly", "False")
-        if (path is not None and path != Literal("") and handle.isidentifier()
-                and not any(_excel_handle(parent) == handle for parent in
-                            elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"))
-                and not keyword.iskeyword(handle) and elem.get("CreateNewFile") == "False"
-                and auto in ("True", "False") and readonly in ("True", "False")
-                and _excel_options_supported(elem, {"WorkbookPath", "Body", "ResizeWindow",
-                                                    "CreateNewFile", "ReadOnly", "AutoSave"},
-                                             {"UseTemplate": "False", "SensitivityOperation": "None"})):
-            return ExcelApplicationCardNode(path, handle, _unwrap_body_sequence(_excel_action(elem)), auto, readonly)
+        return ExcelApplicationCardNode(
+            path, handle, _unwrap_body_sequence(_excel_action(elem)), auto, readonly,
+            create_new_file=elem.get("CreateNewFile", "True") == "True",
+            resize_window=elem.get("ResizeWindow") not in (None, "{x:Null}"),
+            reason=_excel_card_reason(elem, path, handle),
+        )
     if local == "ReadRangeX":
         source = _excel_argument(elem, "Range")
         target = _excel_argument(elem, "SaveTo")
@@ -4570,7 +4594,8 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
         text = source.text.strip()
         call, _ = parse_vb_expr(text)
         prefix = f"{handle}.Sheet("
-        if (isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
+        if (handle.isidentifier() and not keyword.iskeyword(handle)
+                and isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
                 and text.startswith(prefix) and text.endswith(")")):
             sheet = VbExpr(text[len(prefix):-1].strip())
             return ReadRangeXNode(handle, sheet, target, headers, elem.get("DisplayName"))

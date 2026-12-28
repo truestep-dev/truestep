@@ -19833,7 +19833,7 @@ def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
 
 
 @pytest.mark.parametrize(("old", "new"), [
-    ('CreateNewFile="False"', ''), ('CreateNewFile="False"', 'CreateNewFile="True"'),
+    ('book.xlsx', 'book.xls'), ('book.xlsx', 'book.csv'),
     ('Password="{x:Null}"', 'Password="secret123"'), ('Password="{x:Null}"', 'UseTemplate="True"'),
     ('Book.Sheet', 'Other.Sheet'), ('Input&quot;)', 'Input&quot;).Range(&quot;A1:B2&quot;)'),
     ('<WriteLine Text="[dt]" />', '<e:WriteRangeX Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />'),
@@ -19853,7 +19853,47 @@ def test_modern_excel_unsupported(tmp_path, monkeypatch, old, new):
     path.write_text((_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace(old, new))
     code = generate_python(parse_workflow_file(path))
     assert "TODO: SequenceX" in code and "secret123" not in code
+    if "secret123" in new:
+        assert "TODO: Use Excel File with Password set" in code
+        guarded = code.split("if False:  # unsupported ExcelApplicationCard")[1]
+        assert "_ws = Book[" in guarded and "print(" in guarded
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
     namespace["ModernRead"]()
     assert (tmp_path / "book.xlsx").read_bytes() == before
+
+
+@pytest.mark.parametrize("exists", [True, False])
+@pytest.mark.parametrize("option", ["", 'CreateNewFile="True"', 'AutoSave="False"', 'ReadOnly="True"'])
+def test_modern_excel_create(tmp_path, monkeypatch, capsys, exists, option):
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    file = tmp_path / "book.xlsx"
+    if exists:
+        book = openpyxl.Workbook()
+        book.active.title = "Sheet1"
+        book.active.append(["item"])
+        book.active.append([42])
+        book.save(file)
+    xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text()
+    xml = xml.replace('CreateNewFile="False"', f'ResizeWindow="Maximize" {option}').replace("Input", "Sheet1")
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml)
+    code = generate_python(parse_workflow_file(path))
+    assert "# NOTE: ResizeWindow" in code
+    namespace = {}
+    exec(compile(code, "<modern>", "exec"), namespace)
+    if not exists and "ReadOnly" in option:
+        with pytest.raises(NotImplementedError, match="TODO: Use Excel File"):
+            namespace["ModernRead"]()
+        assert not file.exists()
+        return
+    namespace["ModernRead"]()
+    assert capsys.readouterr().out.strip() == ("[{'item': 42}]" if exists else "[]")
+    if not exists and "AutoSave" in option:
+        assert not file.exists()
+    else:
+        saved = openpyxl.load_workbook(file)
+        assert saved.sheetnames == ["Sheet1"]
+        assert saved.active["A2"].value == (42 if exists else None)

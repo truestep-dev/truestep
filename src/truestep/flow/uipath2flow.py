@@ -1116,6 +1116,8 @@ class UiPathConverter:
     # ---- office scopes (resources)
     def n_office_scope(self, n: Any, path: str) -> list[dict[str, Any]]:
         c = type(n).__name__
+        if c == "ExcelApplicationCardNode" and n.reason:
+            raise Unsupported(f"Use Excel File {n.reason}")
         kind, argname, pathfield = _SCOPES[c]
         self.res_n += 1
         rname = safe_name(f"{self.flow}_{n.scope_var}_{self.res_n}")
@@ -1124,7 +1126,7 @@ class UiPathConverter:
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         for f in dataclasses.fields(n):
-            if f.name in (pathfield, "scope_var", "body", "display_name"):
+            if c == "ExcelApplicationCardNode" or f.name in (pathfield, "scope_var", "body", "display_name"):
                 continue
             v = getattr(n, f.name)
             if v is None:
@@ -1140,7 +1142,9 @@ class UiPathConverter:
         save = not (isinstance(auto, str) and auto.strip().lower() == "false")
         if c == "ExcelApplicationCardNode":
             save = save and n.read_only == "False"
-            open_args.update(readOnly=n.read_only == "True", createNewFile=False, autoSave=n.auto_save == "True")
+            open_args.update(readOnly=n.read_only == "True", createNewFile=n.create_new_file, autoSave=n.auto_save == "True")
+            if n.resize_window:
+                self.cur_notes.append("ResizeWindow ignored because the workbook has no Excel window")
         self.resources.append((rname, argname))
         body = self.block(n.body, f"{path}/body")
         self.resources.pop()

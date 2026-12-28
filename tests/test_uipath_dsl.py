@@ -6498,8 +6498,10 @@ def test_studiox_sequence_x_preserves_root_and_nested_variables():
     assert isinstance(inner, SequenceXNode)
     assert [(var.name, var.default) for var in inner.variables] == [("innerMessage", "inner value")]
     excel = inner.body[1]
-    assert isinstance(excel, UnknownActivityNode)
-    assert excel.tag.endswith("}ExcelApplicationCard")
+    from truestep.uipath.dsl import ExcelApplicationCardNode
+
+    assert isinstance(excel, ExcelApplicationCardNode)
+    assert "WorkbookPath" in excel.reason
 
 
 @pytest.mark.parametrize(("xml", "kind"), [

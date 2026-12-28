@@ -767,3 +767,29 @@ def test_modern_excel_write_is_unsupported(tmp_path, append):
     (tmp_path / "Main.xaml").write_text(xml.replace('<WriteLine Text="[dt]" />', write))
     _, report = uipath2flow.convert_path(tmp_path)
     assert any(i["status"] == "unsupported" and i["action"] == "WriteRangeX" for i in report["items"])
+
+
+@pytest.mark.parametrize("create", ["", 'CreateNewFile="True"', 'CreateNewFile="False"'])
+def test_modern_excel_create_and_resize(tmp_path, create):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    (tmp_path / "Main.xaml").write_text(xml.replace('CreateNewFile="False"', f'ResizeWindow="Maximize" {create}'))
+    program, report = uipath2flow.convert_path(tmp_path)
+    scope = next(iter(program["flows"].values()))["body"][0]
+    assert scope["open"]["args"]["createNewFile"] == ("False" not in create)
+    assert scope["close"]["args"]["save"] is True
+    assert "ResizeWindow" in json.dumps(report)
+    assert "resizeWindow" not in scope["open"]["args"]
+
+
+@pytest.mark.parametrize(("old", "new", "reason"), [
+    ('Password="{x:Null}"', 'Password="secret123"', "Password set"),
+    ("book.xlsx", "book.csv", "extension"),
+])
+def test_modern_excel_unsupported_card(tmp_path, old, new, reason):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    (tmp_path / "Main.xaml").write_text(xml.replace(old, new))
+    program, report = uipath2flow.convert_path(tmp_path)
+    card = next(iter(program["flows"].values()))["body"][0]
+    assert card["kind"] == "unsupported" and reason in card["reason"]
+    assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
+    assert "secret123" not in json.dumps([program, report])

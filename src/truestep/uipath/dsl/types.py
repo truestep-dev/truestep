@@ -5093,6 +5093,9 @@ class ExcelApplicationCardNode:
     body: list["Node"]
     auto_save: str
     read_only: str
+    create_new_file: bool = True
+    resize_window: bool = False
+    reason: str | None = None
 
 
 @dataclass

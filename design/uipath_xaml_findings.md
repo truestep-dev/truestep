@@ -17167,8 +17167,15 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 
 `ExcelProcessScopeX` は Body の ActivityAction を順に展開する。openpyxl は Excel プロセスを起動しないので、ForceKill などは実行せず NOTE を出す。知見296 の SequenceX は未対応の Modern Excel 活動が残る場合に限って本体を `if False:` に入れる。flow では両方を展開し、未対応の活動は Unsupported にする。
 
-- [Use Excel File](https://docs.uipath.com/activities/other/latest/productivity/excel-application-card) の Create if not exists と Save changes はどちらも既定でオン。新規作成は扱わず、`CreateNewFile="False"`、WorkbookPath、DelegateInArgument の Name がそろう ExcelApplicationCard だけを開く。パスが存在しなければ load_workbook で止まる。ReadOnly が True または AutoSave が False なら保存しない。公式の自動保存は変更のたびに行うが、生成コードでは Classic と同じく正常終了時に一度保存する。パスワード、テンプレート、感度ラベル操作、未対応の設定がある場合は TODO。
+- [Use Excel File](https://docs.uipath.com/activities/other/latest/productivity/excel-application-card) の Create if not exists と Save changes はどちらも既定でオン。WorkbookPath と DelegateInArgument の Name を使い、ファイルがない場合は CreateNewFile の値で処理を分ける。ReadOnly が True または AutoSave が False なら保存しない。公式の自動保存は変更のたびに行うが、生成コードでは Classic と同じく正常終了時に一度保存する。パスワード、テンプレート、感度ラベル操作、未対応の設定がある場合は TODO。
 - [Read Range](https://docs.uipath.com/activities/other/latest/productivity/read-range-x) の ReadRangeX は直近のカードの `ハンドル.Sheet(式)` と変数への SaveTo に限定。HasHeaders は指定された既定値 True を採用した。公式ページには先頭行の扱いの説明はあるが、既定値の明記は確認できなかった。False なら先頭行もデータに含める。VisibleOnly=True は非表示行の除外が必要なので TODO。部分範囲、別ハンドルも TODO。WorkbookPath、Range、SaveTo は属性と引数要素を読み、C# の子要素は単純な名前と単純な Sheet 呼び出しに限定する。flow では uipath.excel_workbook と Classic の excelReadRange を使う。
 - [Write DataTable to Excel](https://docs.uipath.com/activities/other/latest/productivity/write-range-x) では Append、Exclude headers とも既定でオフ。Append は最初の空行から書く指定で、ヘッダーを自動的に除くとの記述はない。[Classic Append Range](https://docs.uipath.com/activities/other/latest/productivity/excel-append-range) の説明にもヘッダーの明記はなく、既存の生成処理はデータ行だけを末尾に加える。この処理で同じ結果になると確認できないので、Append=True も含め WriteRangeX は TODO。ExcludeHeaders 指定、IgnoreEmptySource=True、上書きも対象外。ForEachSheetX、SaveExcelFileX なども引き続き Unknown。
 
 UiPath 実機では未確認。特に読み込みの既定値、途中に空行がある場合の追記位置、追記時のヘッダーは実機での確認が必要。テストは再構成した XAML と openpyxl の実ファイルで、読み込み結果と未対応の追記でファイルが変化しないことを確認した。
+
+### ExcelApplicationCard の新規作成と未対応の設定（追記）
+
+- CreateNewFile が未指定または True なら、既存ファイルを開き、ファイルがない場合だけ openpyxl.Workbook() の先頭シートを Sheet1 に改名して使う。AutoSave=False なら新規ブックも保存しない。ReadOnly=True で新規作成が必要な場合は実行時に TODO で止める。CreateNewFile=False でファイルがなければ load_workbook のエラーになる。
+- 拡張子は .xlsx と .xlsm に限定し、既存の .xlsm は keep_vba=True で開く。リテラルの対象外拡張子は生成時、式の結果は実行時に判定する。Excel 実機での .xlsm の再保存と新規作成は未検証。
+- ResizeWindow は指定に従ってウィンドウ表示の設定として扱う。openpyxl には Excel ウィンドウがないため NOTE を残す。上記の公式 Use Excel File ページには ResizeWindow の説明が見当たらず、他の設定にはこの扱いを広げていない。
+- パスワードやテンプレートなどを指定したカードも Body を解析し、設定名だけを理由に示す。生成した子活動は `if False:` の下に保持する。flow では理由付き Unsupported とし、子もレポートに残す。対応するカードでは open の createNewFile、readOnly、autoSave と close の save に条件を渡す。flow のテストでは変換結果を検証し、ファイルの有無による分岐は Python の実ファイルで検証した。
