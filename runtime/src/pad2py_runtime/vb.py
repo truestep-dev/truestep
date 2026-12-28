@@ -598,8 +598,22 @@ class _Timer:
 
 
 class _ImapMailMessage:
-    def __init__(self, msg: Any):
+    def __init__(self, msg: Any, fetched: Any = None, folder: Any = None):
+        # UiPath の Get IMAP Mail Messages は Headers("Uid")・Headers("Folder") に UID と読んだフォルダーを入れる(知見413)
+        import re
+
         self._msg = msg
+        self._folder = folder
+        self._uid = None
+        # 本文の literal を持つ応答(最初の tuple)と、その続き(UID が本文の後に来るとき)だけを見る。
+        # ほかのメールの FETCH(フラグの変化の知らせなど)の UID を拾わない
+        fetched = list(fetched or ())
+        first = next((i for i, part in enumerate(fetched) if isinstance(part, tuple)), None)
+        if first is not None and isinstance(fetched[first][0], bytes):
+            rest = fetched[first + 1] if first + 1 < len(fetched) and isinstance(fetched[first + 1], bytes) else b""
+            found = re.search(rb"\bUID (\d+)", fetched[first][0]) or re.match(rb"[^{]*?\bUID (\d+)", rest)
+            if found:
+                self._uid = found[1].decode()
 
     @property
     def Subject(self):
@@ -633,6 +647,91 @@ class _ImapMailMessage:
                 continue
             result.append((filename, disposition, part))
         return result
+
+
+def _imap_quote(name: Any) -> str:
+    if not isinstance(name, str):
+        _unresolved_vb_expr("IMAP folder name that is not a String")
+    if not name.isascii():
+        # shortcut: MailKit は modified UTF-7 に直す。ASCII でない名前が要るなら UTF-7 の変換を足す
+        _unresolved_vb_expr("IMAP folder name with non-ASCII characters")
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _imap_connect(server: Any, port: Any):
+    """SecureSocketOptions.Auto(MailKit): 993 は接続時から TLS、ほかは STARTTLS を使えるときだけ使う。0 は 143。時間切れは 30 秒。"""
+    import imaplib
+    import ssl
+
+    port = int(port)
+    if port == 993:
+        return imaplib.IMAP4_SSL(server, port, ssl_context=ssl.create_default_context(), timeout=30)
+    imap = imaplib.IMAP4(server, port or 143, timeout=30)
+    try:
+        if "STARTTLS" in imap.capabilities:
+            imap.starttls(ssl.create_default_context())
+    except BaseException:
+        imap.shutdown()
+        raise
+    return imap
+
+
+def _imap_uid_move(imap: Any, uid: str, target: str, capabilities: "list[str]"):
+    """MailKit の MoveTo: MOVE が無ければ COPY・削除の印・UIDPLUS があれば UID EXPUNGE。"""
+    import imaplib
+
+    if "MOVE" in capabilities:
+        typ, data = imap.uid("MOVE", uid, target)
+    else:
+        typ, data = imap.uid("COPY", uid, target)
+        if typ == "OK":
+            typ, data = imap.uid("STORE", uid, "+FLAGS.SILENT", "(\\Deleted)")
+        if typ == "OK" and "UIDPLUS" in capabilities:
+            typ, data = imap.uid("EXPUNGE", uid)
+    if typ != "OK":
+        raise imaplib.IMAP4.error(f"MOVE failed: {data!r}")
+
+
+def _imap_move_message(server: Any, port: Any, user: Any, password: Any, message: Any, to_folder: Any, from_folder: Any):
+    """Move IMAP Mail Message(UiPath.Mail.Activities 1.24.2〜1.24.11、知見413)。
+
+    shortcut: MailKit の認証(NTLM・SASL を選ぶ)の代わりに LOGIN、CheckCertificateRevocation(IgnoreCRL False)は見ない。
+    shortcut: 元のフォルダー(FromFolder が無いとき)は Get IMAP Mail Messages の MailFolder の文字列で、サーバーの FullName ではない。
+    shortcut: 先のフォルダーが無いと UiPath は FolderNotFoundException、こちらは MOVE・COPY の NO で imaplib.IMAP4.error。
+    """
+    import imaplib
+
+    if not isinstance(message, _ImapMailMessage) or message._uid is None:
+        _unresolved_vb_expr("Move IMAP Mail Message with a message that Get IMAP Mail Messages did not read")
+    imap = _imap_connect(server, port)
+    try:
+        imap.login(user, password)
+        if from_folder is None:
+            from_folder = message._folder
+        if from_folder is None:
+            raise TypeError("source folder is not set")  # UiPath は接続・認証の後に ArgumentNullException(SourceFolderNotSet)
+        source, target = _imap_quote(from_folder), _imap_quote(to_folder)
+        _typ, data = imap.capability()  # 認証の後に変わる(MailKit も取り直す)
+        capabilities = data[-1].decode().upper().split()
+        typ, data = imap.select(source)
+        if typ != "OK":
+            raise imaplib.IMAP4.error(f"SELECT failed: {data!r}")
+        try:
+            _imap_uid_move(imap, message._uid, target, capabilities)
+        except BaseException:
+            try:
+                imap.close()
+            except Exception:  # noqa: BLE001, S110 - 元の例外を隠さない
+                pass
+            raise
+        imap.close()  # Close(true): \\Deleted の付いたメールを消す
+    except BaseException:
+        try:
+            imap.logout()
+        except Exception:  # noqa: BLE001, S110 - 元の例外を隠さない
+            pass
+        raise
+    imap.logout()
 
 
 def _outlook_find_folder(root: Any, name: Any):
@@ -1317,6 +1416,10 @@ log_fields_suffix = _log_fields_suffix
 TimeSpan = _TimeSpan
 Timer = _Timer
 ImapMailMessage = _ImapMailMessage
+imap_quote = _imap_quote
+imap_connect = _imap_connect
+imap_uid_move = _imap_uid_move
+imap_move_message = _imap_move_message
 outlook_find_folder = _outlook_find_folder
 ui_input_dialog = _ui_input_dialog
 ui_input_int32 = _ui_input_int32

@@ -17653,3 +17653,37 @@ codegen：
 - 版の判定は `_testing_activities_version`（`_package_version_of(root, 包み, exact=True)`。`_mail_activities_version_of` を改名）。
 - 既定の文言のとき（OutputMessageFormat なし）は今までどおりログを出さず、"…failed" で投げ、ContinueOnFailure の未設定は
   False とみなし、Result を投げる前に入れる（1.4.6 とは既定と順番が違う。版を見ていない前からの経路なので直していない）。
+
+## 知見413: Move IMAP Mail Message（UiPath.Mail.Activities 1.24.2・1.24.11、2026-12-28）
+
+根拠：UiPath.Mail.Activities 1.24.2（既存の逆コンパイル）と 1.24.11（net461 の UiPath.Mail.Activities.dll・UiPath.Mail.dll を
+ilspycmd で逆コンパイル）。`MoveIMAPMailMessageToFolder`・`MimeMailService.MoveIMAPMailToFolder`・
+`MailServiceFactory.CreateMailKitService` は両版で同じ。
+
+- 活動：`MailFolder`・`FromFolder`・`MailMessage` を読み、`GetActivityLevelConnectionData` の Server・Port・Email・Password・
+  SecurePassword・UseOAuth・IgnoreCRL・SecureConnection・ClientName・ClientVersion で接続する。`UseISConnection` は常に false
+  （読み取り専用）なので ConnectionId は使われない。`EnableSSL` はどこにも使われない。`ConnectionDetailsBackupSlot` はデザイナーの控え。
+- サービス：`fromFolder` が null なら `mailMessage.Headers["Folder"]`、それも null なら ArgumentNullException。UID は
+  `uint.Parse(mailMessage.Headers["Uid"])`。両フォルダーを `GetFolder` し、元を ReadWrite で開いて `MoveTo(uid, 先)`、finally で
+  `Close(true)`（\Deleted を消す）。Get IMAP Mail Messages は `Headers["Uid"]` に UID、`Headers["Folder"]` に読んだフォルダーの
+  FullName を入れる。
+- 接続：`SecureSocketOptions` は SecureConnection の名前のまま（Auto）。Timeout 30 秒。認証は XOAUTH2（UseOAuth のとき）・NTLM
+  （提示されていれば）・既定の順。ClientName・ClientVersion があれば IMAP ID。IgnoreCRL False は CheckCertificateRevocation true。
+
+codegen：
+- project.json の UiPath.Mail.Activities が `[1.24.2]`〜`[1.24.11]`（その版だけの書き方、`_mail_activities_exact_version`）のときだけ
+  `_imap_move_message(…)`（runtime の vb.py）に変換する。1.24.3〜1.24.10 は逆コンパイルしておらず、両端が同じなので同じとみなした。
+  「1.24.2」（以上）・範囲・prerelease・ほかの版・版の分からないもの、SecureConnection が Auto 以外、IgnoreCRL が False 以外、
+  UseISConnection が False 以外（読み取り専用）、UseOAuth・ClientName・ClientVersion、知らない属性と要素の形のプロパティ
+  （C# の式など読めない要素の形の FromFolder も）、欠けた引数、Password と SecurePassword の両方は TODO。
+- UID は本文の literal を持つ応答とその続きだけから取る（ほかのメールの FETCH の知らせの UID を拾わない）。元のフォルダーが無いのは
+  UiPath と同じく接続・認証の後に TypeError（ArgumentNullException）。CLOSE・LOGOUT の失敗は元の例外を隠さない。
+- Get IMAP Mail Messages は `fetch(n, '(UID RFC822)')` にし、応答の UID と読んだフォルダー（MailFolder を文字列にしたもの。
+  サーバーの FullName ではない）を `_ImapMailMessage` に持たせる。
+- `_imap_connect`：MailKit の Auto と同じく 993 は接続時から TLS、ほかは STARTTLS を提示していれば使う、0 は 143、30 秒。
+  `_imap_move_message`：LOGIN の後に CAPABILITY を取り直し、元を SELECT、MOVE があれば `UID MOVE`、無ければ `UID COPY`・
+  `UID STORE +FLAGS.SILENT (\Deleted)`・UIDPLUS があれば `UID EXPUNGE`、finally で CLOSE・LOGOUT。フォルダー名は引用符で囲む。
+- shortcut：認証は LOGIN だけ（NTLM・SASL を選ばない）、証明書の失効は見ない、ASCII でないフォルダー名（modified UTF-7）と
+  Get IMAP Mail Messages 以外のメール（UID の無いもの）は `_unresolved_vb_expr` で止める。存在しない先のフォルダーは UiPath では
+  GetFolder の FolderNotFoundException、こちらは MOVE・COPY の NO で `imaplib.IMAP4.error`（例外の型が違う）。
+- 既存の Get IMAP Mail Messages は今も `IMAP4_SSL` だけで、SecureConnection Auto の 993 以外のポートの扱いが MailKit と違う（前から）。
