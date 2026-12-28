@@ -4859,6 +4859,10 @@ def _parse_send_outlook_mail(elem: etree._Element) -> SendOutlookMailNode:
     extra = {
         k: v for k, v in elem.attrib.items() if _split_tag(k)[1] not in _SEND_OUTLOOK_MAIL_KNOWN_ATTRS
     }
+    for child in _direct_children(elem):
+        owner, _, prop = _split_tag(child.tag)[1].partition(".")
+        if prop and prop != "Files" and owner not in ("WorkflowViewStateService", "VirtualizedContainerService"):
+            extra[prop] = "<element>"  # 要素の形のプロパティは読まないので、黙って捨てずに TODO の判定へ回す
     files: list[Expr] = []
     files_elem = _find_property_element(elem, "Files")
     if files_elem is not None:

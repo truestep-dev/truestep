@@ -12245,8 +12245,12 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     is_draft = node.is_draft if node.is_draft is not None else "False"
     if (
         None in node.files
-        # 添付・送信元を変える属性を黙って捨てない(レビュー)
-        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("MailMessage", "ReplyTo"))
+        # 知らない属性(MailMessage・ReplyTo・SentOnBehalfOfName・ContinueOnError="True"・TimeoutMS・要素の形)を黙って捨てない
+        or any(
+            v != "{x:Null}" for k, v in node.extra_attrs.items()
+            if not k.startswith("{") and k != "DisplayName"
+            and not (k == "ContinueOnError" and v == "False")
+        )
         or (node.account is not None and (is_draft != "False" or _old_mail_activities.get()))
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES

@@ -676,3 +676,14 @@ Options・OptionsString のある Input Dialog を `_ui_input_dialog` に変換�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 284 | 58 | 632 |
 | 変更後 | 974 | 287 | 58 | 629 |
+
+## Send Outlook Mail の知らない属性
+
+知らない属性（SentOnBehalfOfName など）・`ContinueOnError="True"`・値のある TimeoutMS・要素の形のプロパティ（Files を除く）を
+黙って捨てずに TODO にした。DisplayName と `ContinueOnError="False"` は今までどおり無視する。`ContinueOnError="True"` の 1 件と
+`TimeoutMS="200000"` の 2 件が TODO に戻った。flow IR（uipath2flow）の側は extra_attrs を見ないので、まだ黙って近似する。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 287 | 58 | 629 |
+| 変更後 | 974 | 284 | 58 | 632 |

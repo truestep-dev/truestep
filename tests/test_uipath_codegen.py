@@ -11656,9 +11656,9 @@ def test_send_outlook_mail_account_is_todo_for_old_mail_activities(tmp_path, ver
     assert ("_oleobj_.Invoke(64209" in code) != todo
 
 
-@pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo"])
-def test_send_outlook_mail_with_mail_message_or_reply_to_falls_back_to_todo(attr):
-    """レビュー: 送信元のアカウント・元のメールを無視して既定のアカウントで送らない。"""
+@pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo", "SentOnBehalfOfName", "ContinueOnError", "TimeoutMS"])
+def test_send_outlook_mail_with_unknown_attribute_falls_back_to_todo(attr):
+    """レビュー: 送信元・元のメール・エラーの扱い・時間切れを無視して送らない。"""
     node = SendOutlookMailNode(
         to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),
         files=[Literal(value="a.txt")], extra_attrs={attr: "[x]"},
@@ -20561,3 +20561,39 @@ def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it
     code = generate_project_from_json(tmp_path)
     assert "# TODO: RetryScope with an omitted option that the project's activity settings (.settings) may override" in code
     assert "_retry_max" not in code
+
+
+@pytest.mark.parametrize(
+    ("attrs", "child", "todo"),
+    [
+        (
+            'ContinueOnError="False" TimeoutMS="{x:Null}" DisplayName="d" sap2010:WorkflowViewState.IdRef="S_1" '
+            'sap:VirtualizedContainerService.HintSize="1,2"',
+            "<sap:WorkflowViewStateService.ViewState><scg:Dictionary x:TypeArguments=\"x:String, x:Object\" />"
+            "</sap:WorkflowViewStateService.ViewState>",
+            False,
+        ),
+        ('SentOnBehalfOfName="boss@example.com"', "", True),
+        ('ContinueOnError="True"', "", True),
+        ('TimeoutMS="200000"', "", True),
+        ("", '<ui:SendOutlookMail.Cc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMail.Cc>', True),
+        ("", '<ui:SendOutlookMailBase.Bcc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMailBase.Bcc>', True),
+    ],
+)
+def test_send_outlook_mail_unknown_properties_are_not_dropped(tmp_path, attrs, child, todo):
+    """PR #52 のレビュー: 知らない属性・要素の形のプロパティを黙って捨てない。"""
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+        'xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation" '
+        'xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib"><Sequence>'
+        f'<ui:SendOutlookMail To="a@b.com" Subject="Hi" Body="x" {attrs}>{child}</ui:SendOutlookMail>'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert ("# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code) == todo
+    assert ("_mail.Send()" in code) != todo
