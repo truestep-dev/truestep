@@ -134,6 +134,7 @@ from truestep.uipath.dsl.types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    BuildDictionaryNode,
     ClearCollectionNode,
     AppendRangeNode,
     ReadCellNode,
@@ -1870,6 +1871,11 @@ def _generate_node(
         return _generate_read_range(node, indent)
     if isinstance(node, WriteRangeNode):
         return _generate_write_range(node, indent)
+    if isinstance(node, BuildDictionaryNode):
+        prefix = INDENT * indent
+        todo: list[str] = []
+        target = _render_target_or_todo(node.result, prefix, todo)
+        return _with_scope_child_display_name(node, todo or [f"{prefix}{target} = {{}}"], prefix)
     if isinstance(node, (AddToCollectionNode, ClearCollectionNode)):
         lines = _generate_collection_change(node, indent)
         return _with_scope_child_display_name(node, lines, INDENT * indent)

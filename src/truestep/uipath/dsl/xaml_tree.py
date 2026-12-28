@@ -95,6 +95,7 @@ from .types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    BuildDictionaryNode,
     ClearCollectionNode,
     AppendRangeNode,
     ReadCellNode,
@@ -265,6 +266,8 @@ from .types import (
 
 # 知見1〜36で確認済みの主要XML名前空間URI。
 WF_NS = "http://schemas.microsoft.com/netfx/2009/xaml/activities"
+WF_2012_NS = "http://schemas.microsoft.com/workflow/2012/07/xaml/activities"
+SAP2010_NS = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
 EXCEL_BUSINESS_NS = "clr-namespace:UiPath.Excel.Activities.Business;assembly=UiPath.Excel.Activities"
 UI_NS = "http://schemas.uipath.com/workflow/activities"
 X_NS = "http://schemas.microsoft.com/winfx/2006/xaml"
@@ -617,6 +620,18 @@ def _parse_add_to_collection(elem: etree._Element) -> AddToCollectionNode:
         item=item,
         type_argument=_arg_type(elem),
         display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_build_dictionary(elem: etree._Element) -> BuildDictionaryNode | UnknownActivityNode:
+    result = _attr_expr(elem, "Result")
+    allowed = {"Result", "DisplayName", f"{{{X_NS}}}TypeArguments"}
+    if result is None or _direct_children(elem) or any(
+        key not in allowed and _split_tag(key)[0] not in (SAP_NS, SAP2010_NS) for key in elem.attrib
+    ):
+        return UnknownActivityNode(tag=elem.tag, display_name=_attr(elem, "DisplayName"), attrs=dict(elem.attrib))
+    return BuildDictionaryNode(
+        result=result, type_arguments=_arg_type(elem), display_name=_attr(elem, "DisplayName")
     )
 
 
@@ -5037,6 +5052,7 @@ _DISPATCH = {
     (WF_NS, "Sequence"): _parse_sequence,
     (EXCEL_BUSINESS_NS, "SequenceX"): _parse_sequence,
     (WF_NS, "AddToCollection"): _parse_add_to_collection,
+    (WF_2012_NS, "BuildDictionary"): _parse_build_dictionary,
     (WF_NS, "ClearCollection"): _parse_clear_collection,
     (WF_NS, "Assign"): _parse_assign,
     (WF_NS, "If"): _parse_if,
