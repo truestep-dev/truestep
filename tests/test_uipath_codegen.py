@@ -1404,11 +1404,17 @@ def test_int32_parse_follows_number_styles_integer():
     parse = namespace["_net_int32_parse"]
     assert parse(" \t+42\r\n") == 42
     assert parse("-2147483648") == -(2**31)
-    for bad in ("1_000", "\u0663", "\u30001", "1.0", "", "+-1", "0x10"):
+    assert parse("2147483647") == 2**31 - 1
+    assert parse("007") == 7 and parse("-0") == 0 and parse("0") == 0
+    assert parse("42 \x00\x00") == 42  # .NET Core は末尾の NUL を許す
+    assert parse("0" * 5000 + "1") == 1
+    for bad in ("1_000", "\u0663", "\uff11", "\u30001", "\u00a01", "\u00851", "\u001c1", "1.0", "", " ", "+-1", "0x10",
+                "- 1", "1-", "(1)", "1 2", "42\x00 ", "\x0042", "4\x002"):
         with pytest.raises(ValueError, match="FormatException"):
             parse(bad)
-    with pytest.raises(OverflowError):
-        parse("2147483648")
+    for big in ("2147483648", "-2147483649", "1" * 5000):
+        with pytest.raises(OverflowError):
+            parse(big)
     with pytest.raises(TypeError, match="ArgumentNullException"):
         parse(None)
     # VB が String に変換して通す型は、生成した TryCatch(except Exception)に捕まらずに止める。
