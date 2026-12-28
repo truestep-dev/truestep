@@ -21,7 +21,9 @@ import io
 import json
 import logging
 import os
+import sys
 import tempfile
+import types
 import unittest.mock
 import zipfile
 from pathlib import Path
@@ -20597,3 +20599,84 @@ def test_send_outlook_mail_unknown_properties_are_not_dropped(tmp_path, attrs, c
     code = generate_python(parse_workflow_file(path))
     assert ("# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code) == todo
     assert ("_mail.Send()" in code) != todo
+
+
+
+class _FakeCardWindow:
+    def __init__(self, log, kw, fail):
+        self.log, self.kw, self.fail = log, kw, fail
+
+    def wrapper_object(self):
+        self.log.append(("found", self.kw["title"]))
+        return self
+
+    def close(self):
+        self.log.append(("close", self.kw["title"]))
+        if self.fail:
+            raise RuntimeError("window is gone")
+
+
+def _run_card(monkeypatch, cards, fail=False):
+    log = []
+    desktop = type("D", (), {"window": lambda self, **kw: _FakeCardWindow(log, kw, fail)})
+    monkeypatch.setitem(sys.modules, "pywinauto", types.SimpleNamespace(Desktop=lambda backend: desktop()))
+    code = generate_python(_wrap(cards))
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    return code, ns, log
+
+
+def _closing_card(title, body, close_mode="Always", **kw):
+    return ModernApplicationCardNode(
+        attach_mode="ByInstance", open_mode="Never", close_mode=close_mode,
+        selector=f"<wnd cls='A' title='{title}' />", body=body, **kw,
+    )
+
+
+@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("throws", [False, True])
+def test_modern_application_card_close_mode_always_closes_after_body(monkeypatch, throws, fail):
+    """知見407: CloseMode=Always は開始時に捕まえた窓を、本体の後と例外のときに閉じる。閉じる失敗は無視する。"""
+    body = [ThrowNode(exception=VbExpr(text='New Exception("x")'))] if throws else [WriteLineNode(text=Literal(value="b"))]
+    code, ns, log = _run_card(monkeypatch, [_closing_card("T", body)], fail)
+    assert "# TODO" not in code
+    if throws:
+        with pytest.raises(Exception, match="x"):
+            ns["Test"]()
+    else:
+        ns["Test"]()
+    assert log == [("found", "T"), ("close", "T")]
+
+
+def test_modern_application_card_close_mode_nested_cards_close_their_own_window(monkeypatch):
+    inner = _closing_card("inner", [WriteLineNode(text=Literal(value="b"))])
+    _, ns, log = _run_card(monkeypatch, [_closing_card("outer", [inner])])
+    ns["Test"]()
+    assert log == [("found", "outer"), ("found", "inner"), ("close", "inner"), ("close", "outer")]
+
+
+@pytest.mark.parametrize(
+    ("open_mode", "close_mode", "selector", "extra", "todo"),
+    [
+        ("Never", "IfOpenedByAppBrowser", "<wnd cls='A' />", {}, False),
+        ("Never", "[UiPath.UIAutomationNext.Enums.NAppCloseMode.IfOpenedByAppBrowser]", "<wnd cls='A' />", {}, False),
+        ("Always", "IfOpenedByAppBrowser", "<wnd cls='A' />", {}, True),
+        (None, "IfOpenedByAppBrowser", "<wnd cls='A' />", {}, True),  # UWP などは FilePath が無くても起動しうる
+        ("Always", "Always", "<wnd cls='A' />", {}, True),
+        ("Never", "Always", None, {}, True),
+        ("Never", "Always", "<wnd unknown='A' />", {}, True),
+        ("Never", "Always", "<wnd cls='A' />", {"unsupported_launch_options": ["InUiElement"]}, True),
+        ("Never", "Always", "<wnd cls='A' />", {"browser_type": "Chrome"}, True),
+        ("Never", "[mode]", "<wnd cls='A' />", {}, True),
+    ],
+)
+def test_modern_application_card_close_mode_todo(open_mode, close_mode, selector, extra, todo):
+    """知見407: 接続だけのカードの IfOpenedByAppBrowser は閉じない。確かめていない組み合わせは TODO。"""
+    card = ModernApplicationCardNode(
+        open_mode=open_mode, close_mode=close_mode, selector=selector,
+        file_path=Literal(value="C:\\app\\app.exe"), body=[], **extra,
+    )
+    code = generate_python(_wrap([card]))
+    assert ("closing is not implemented" in code) == todo
+    assert ".close()" not in code
+    _compiles(code)

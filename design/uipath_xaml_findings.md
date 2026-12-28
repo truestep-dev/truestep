@@ -17473,3 +17473,33 @@ codegen：選択肢がある Input Dialog を `_ui_input_dialog(prompt, options)
 `IsNothing` や `.Length` で差が出る。shortcut）。
 次は TODO のまま：Options と OptionsString の両方、読めない要素の形の選択肢、Result の型が String・GenericValue・Object 以外
 （型が分からない属性の形の Result を含む）、IsPassword が True。
+
+## 知見407: Modern の Use Application（NApplicationCard）の CloseMode は Close Application と同じ閉じ方（2026-12-28）
+
+UiPath.UIAutomation.Activities 22.4.5（コーパスの Fakturama・MGMotors は 21.10.3・22.4.5）の net5.0-windows7.0 を逆コンパイルして確かめた
+（UiPath.UIAutomationNext.Activities.dll の `NApplicationCard`、UiPath.UIAutomationNext.dll の `DriverApplicationService`・
+`UiSystemService`、UiPath.UiAutomation.Activities.dll の `Setup.CloseApplication`）。
+
+- 閉じるかどうか：`CloseMode` が Never 以外で、`Always` か、カードが自分でアプリを起動した（`StartApplicationAsync`・
+  `StartBrowserAsync` が返す `UiWindowNode`）ときだけ閉じる。つまり `IfOpenedByAppBrowser` は既に開いていた窓に接続しただけなら
+  閉じない（OpenMode=Never なら決して閉じない）。CloseMode の既定はプロジェクトの活動設定（`NextArgumentSetting`）から来る。
+- いつ：本体が終わったときと、本体で例外が起きたとき（`OnFault` も `Cleanup` を呼んでから例外を投げ直す）の両方。
+- 閉じ方：窓が既に無効（`IsValid` が偽）なら何もしない。300 ミリ秒待ってから、ブラウザーならブラウザーを閉じる。
+  `explorer.exe` と（版によって）`AttachMode=SingleWindow` はトップレベルの窓を閉じる。それ以外は
+  `IUiSystem.CloseApp(要素)` を 3 回まで試す。これは Classic の Close Application（`Setup.CloseApplication`）が呼ぶのと同じ
+  ネイティブの呼び出しで、中身（WM_CLOSE か終了か）はネイティブのドライバの中なので逆コンパイルでは見えない。
+
+- 21.10.3 も同じ（`IsCloseEnabled` の決め方・`OnFault` → `Cleanup`・`CloseApplication` の分岐。SingleWindow の修正
+  （`EnableSingleWindowCloseFix`）が無いことだけが違う）。
+- 閉じる窓はカードの開始時に捕まえた窓（`MainWindow`）で、閉じるときにセレクターで探し直さない。`ComSafe` は COM・
+  InvalidOperation・Argument・NotImplemented の例外を握りつぶすので、閉じるのに失敗しても本体の結果は変わらない。
+- InUiElement があるとセレクターではなくその要素の窓を、BrowserType があるとブラウザーを閉じる。
+
+codegen：OpenMode=Never で InUiElement・BrowserType の無いデスクトップのカードだけを扱う。CloseMode=Always なら、カードの
+開始時にセレクターの窓を `wrapper_object()` で捕まえ（見つからなければ止まる。UiPath も窓が無ければ止まる）、本体を
+`try` に入れ、`finally` でその窓を `.close()` し、失敗は無視する。閉じ方は Classic の Close Application の変換（知見171、
+`.close()`）を引き継いだもので、`CloseApp` の中身（WM_CLOSE か、アプリの窓をすべて閉じるか、終了させるか）は
+どちらも確かめていない。`IfOpenedByAppBrowser` は閉じないので TODO にしない。次は TODO のまま：起動しうるカード
+（OpenMode が Never 以外か無い）の IfOpenedByAppBrowser・Always、InUiElement・BrowserType のあるカード、セレクターが無いか
+対応づけられない Always、CloseMode が式。CloseMode が無いカードは今までどおり閉じない（活動設定の既定は読んでいない）。
+ブラウザーのカードの CloseMode も例外のときは閉じていない（`OnFault` も閉じるのとは違う。未対応）。

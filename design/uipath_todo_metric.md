@@ -687,3 +687,12 @@ Options・OptionsString のある Input Dialog を `_ui_input_dialog` に変換�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 287 | 58 | 629 |
 | 変更後 | 974 | 284 | 58 | 632 |
+
+## 知見407 Modern の Use Application の CloseMode
+
+デスクトップのカードの CloseMode=Always を try/finally の `.close()` にし、起動しないカードの IfOpenedByAppBrowser を TODO から外した（知見407）。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 284 | 58 | 632 |
+| 変更後 | 974 | 286 | 58 | 630 |

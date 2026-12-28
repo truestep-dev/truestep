@@ -10376,18 +10376,49 @@ def _generate_modern_application_card_body(
         not is_window_selector(node.selector) and (node.browser_type is not None or node.url is not None)
     ):
         return _generate_modern_browser_card(node, indent, lines, invoke_resolver, out_arg_resolver)
-    lines.extend(_generate_modern_card_launch(node, indent))
+    launch = _generate_modern_card_launch(node, indent)
+    lines.extend(launch)
     if node.selector:
         selector_comment = node.selector.replace("\r", "\\r").replace("\n", "\\n")
         lines.append(f"{prefix}# Attach window: {selector_comment}")
+    close_mode = _modern_card_mode(node.close_mode, "Close")
+    # 知見407: 閉じ方を確かめたのは、既に開いている窓にセレクターだけで接続するカード(OpenMode=Never)。
+    attach_only = (
+        _modern_card_mode(node.open_mode, "Open") == "Never"
+        and not node.unsupported_launch_options  # InUiElement ならその要素の窓を閉じる
+        and node.browser_type is None  # ブラウザーとして閉じる
+    )
+    if close_mode == "IfOpenedByAppBrowser" and attach_only:
+        close_mode = None  # カードが起動したときだけ閉じる
+    rendered = selector_text_to_pywinauto(node.selector) if close_mode == "Always" and attach_only and node.selector else None
+    if rendered is not None and rendered.expr == 'Desktop(backend="uia")':
+        rendered = None
+    body_indent = indent + 1 if rendered is not None else indent
     token = _web_card_interaction_mode.set(None)
     scope_token = _in_classic_web_scope.set(False)
     try:
-        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+        body = _generate_body(node.body, body_indent, invoke_resolver, out_arg_resolver)
     finally:
         _in_classic_web_scope.reset(scope_token)
         _web_card_interaction_mode.reset(token)
-    if _modern_card_mode(node.close_mode, "Close") not in (None, "Never"):
+    if rendered is not None:
+        # 知見407: カードの開始時に捕まえた窓を、本体の後と例外のときに閉じる。閉じ方は Close Application と同じ(知見171)
+        window = f"_card_window_{indent}"  # 入れ子のカードと名前を分ける
+        i1, i2 = INDENT, INDENT * 2
+        lines.extend(f"{prefix}# WARNING: {w}" for w in rendered.warnings)
+        lines += [
+            f"{prefix}{window} = {rendered.expr}.wrapper_object()",
+            f"{prefix}try:", *_ensure_nonempty_suite(body, body_indent),
+            f"{prefix}finally:",
+            f"{prefix}{i1}try:",
+            f"{prefix}{i2}{window}.close()",
+            # shortcut: UiPath は窓が無効なら閉じず、閉じる失敗(COM など)も ComSafe で無視する。例外の種類は絞っていない
+            f"{prefix}{i1}except Exception:",
+            f"{prefix}{i2}pass",
+        ]
+        return lines
+    lines.extend(body)
+    if close_mode not in (None, "Never"):
         lines.append(f"{prefix}# TODO: Modern ApplicationCard CloseMode={node.close_mode!r} — closing is not implemented")
     return _ensure_nonempty_suite(lines, indent)
 
