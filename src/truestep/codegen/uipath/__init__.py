@@ -7050,7 +7050,7 @@ def _generate_invoke_vbscript_body(node: InvokeVBScriptNode, indent: int) -> lis
 # `ActivityBody`内部の`TryCatch`+`Rethrow`で例外を伝播させる——を
 # 「本体が例外無しで完了するまで最大`NumberOfRetries`回まで再試行し、
 # 全回失敗したら最後の例外を伝播させる」という確認済みの意味論として
-# 実装する。`Condition`が空でない・`RetryInterval`設定・
+# 実装する。`Condition`が空でない・`RetryInterval`がリテラルの TimeSpan でない・
 # `LogRetriedExceptions`/`RetriedExceptionsLogLevel`設定の場合は
 # `# TODO`へ倒す。
 def _generate_retry_scope(
@@ -7072,7 +7072,11 @@ def _generate_retry_scope_body(
             f"{prefix}# TODO: RetryScope with a non-empty Condition — "
             "value-based retry conditions not modeled, refusing to guess"
         ]
-    if node.retry_interval is not None:
+    # 知見398: RetryInterval は「各リトライの間の時間」(公式資料)。リテラルの TimeSpan だけ試行の間で待つ。
+    interval = None
+    if isinstance(node.retry_interval, Literal):
+        interval = _parse_timespan_literal_seconds(node.retry_interval.value)
+    if node.retry_interval is not None and interval is None:
         return [
             f"{prefix}# TODO: RetryScope with RetryInterval set "
             f"({_describe_expr_for_comment(node.retry_interval)}) — exact "
@@ -7108,6 +7112,8 @@ def _generate_retry_scope_body(
     lines.append(f"{inner}except Exception:")
     lines.append(f"{INDENT * (indent + 2)}if _retry_attempt == _retry_max - 1:")
     lines.append(f"{INDENT * (indent + 3)}raise")
+    if interval is not None:
+        lines.append(f"{INDENT * (indent + 2)}time.sleep({interval!r})")
     return lines
 
 

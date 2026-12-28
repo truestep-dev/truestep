@@ -2512,8 +2512,8 @@ class RetryScopeNode:
     完了するまで、最大`NumberOfRetries`回まで再試行し、全回失敗したら
     最後の例外を伝播させる」という、最もシンプルで確認済みの意味論
     だと判断した。`Condition`が空でない場合(Modern活動の要素状態
-    チェック等、未確認の価値ベース条件)・`RetryInterval`が設定されて
-    いる場合(再試行間隔の正確な待機時間変換が未確認)・
+    チェック等、未確認の価値ベース条件)・`RetryInterval`がリテラルの
+    TimeSpan でない場合(知見398。リテラルなら試行の間で待つ)・
     `LogRetriedExceptions`/`RetriedExceptionsLogLevel`が設定されている
     場合は`# TODO`へ倒す。"""
 

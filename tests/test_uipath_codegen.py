@@ -7032,18 +7032,42 @@ def test_retry_scope_with_non_empty_condition_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_retry_scope_with_retry_interval_is_todo_not_guessed():
+def test_retry_scope_waits_a_literal_retry_interval_between_attempts():
+    """知見398: 待つのは失敗した試行の後、次の試行の前だけ。最後の失敗では待たずに raise する。"""
     wf = _wrap(
         [
             RetryScopeNode(
                 body=[LogMessageNode(message=Literal(value="x"), level="Info")],
                 number_of_retries=Literal(value="3"),
-                retry_interval=Literal(value="00:10:00"),
+                retry_interval=Literal(value="00:00:04.5"),
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    assert (
+        "        except Exception:\n"
+        "            if _retry_attempt == _retry_max - 1:\n"
+        "                raise\n"
+        "            time.sleep(4.5)\n"
+    ) in code
+    assert "import time" in code
+    _compiles(code)
+
+
+def test_retry_scope_with_dynamic_retry_interval_is_todo_not_guessed():
+    wf = _wrap(
+        [
+            RetryScopeNode(
+                body=[LogMessageNode(message=Literal(value="x"), level="Info")],
+                number_of_retries=Literal(value="3"),
+                retry_interval=VbExpr(text="TimeSpan.FromSeconds(5)"),
             )
         ]
     )
     code = generate_python(wf)
     assert "# TODO: RetryScope with RetryInterval set" in code
+    assert "time.sleep" not in code
     _compiles(code)
 
 
