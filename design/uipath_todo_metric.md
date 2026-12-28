@@ -379,9 +379,22 @@ Click の既定と異なる CursorPosition、VB 式の `New Random(…).Next(…
 marcelocruzrpa__uipath-ai-skills の if_else_control_flow.xaml も変換し終わった。
 Consolidate table.xaml は AppendRange だけが残る。
 
+## Workbook の Append Range（2026-12-27）
+
+単位 974、変換し終えた 248 → 253、拒否 58、TODO 668 → 663。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unknown activity: AppendRange` | 5 / 17 | 0 / 0 |
+
+知見385の対応で、Silamir-RPA__PerformerProjet1LRE の AppendErreur.xaml、
+IncrementerFixeValue.xaml、setFixValue.xaml、setValue.xaml と、
+upenbendre__UiPath-projects の Consolidate table.xaml の変換が完了した。
+新たに出た TODO の種類はない。
+
 ## VB の `Date.Now`（2026-12-27）
 
-単位 974、変換し終えた 248、拒否 58、TODO 668（変わらない）。
+単位 974、変換し終えた 253、拒否 58、TODO 663（変わらない。Append Range（PR #27）の後に測った値）。
 
 | TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
 |---|---:|---:|

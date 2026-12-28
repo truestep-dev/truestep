@@ -94,6 +94,7 @@ from .types import (
     ExcelCopySheetNode,
     ReadRangeNode,
     WriteRangeNode,
+    AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
     ReadColumnNode,
@@ -4108,6 +4109,18 @@ def _parse_write_range(elem: etree._Element) -> WriteRangeNode:
     )
 
 
+def _parse_append_range(elem: etree._Element) -> AppendRangeNode:
+    return AppendRangeNode(
+        workbook_path=_attr_expr(elem, "WorkbookPath")
+        or _in_argument_property_expr(elem, "WorkbookPath"),
+        sheet_name=_attr_expr(elem, "SheetName")
+        or _in_argument_property_expr(elem, "SheetName"),
+        data_table=_attr_expr(elem, "DataTable")
+        or _in_argument_property_expr(elem, "DataTable"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
 def _parse_read_cell(elem: etree._Element) -> ReadCellNode:
     return ReadCellNode(
         workbook_path=_attr_expr(elem, "WorkbookPath")
@@ -5197,6 +5210,7 @@ _DISPATCH = {
     (UI_NS, "ExcelAppendRange"): _parse_excel_append_range,
     (UI_NS, "ReadRange"): _parse_read_range,
     (UI_NS, "WriteRange"): _parse_write_range,
+    (UI_NS, "AppendRange"): _parse_append_range,
     (UI_NS, "ReadCell"): _parse_read_cell,
     (UI_NS, "WriteCell"): _parse_write_cell,
     (UI_NS, "ReadColumn"): _parse_read_column,
