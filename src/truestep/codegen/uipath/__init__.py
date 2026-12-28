@@ -10025,7 +10025,8 @@ def _with_continue_on_error(
         return [_unconfirmed_attr_todo(prefix, activity, "ContinueOnError", value)]
     lines = body(indent + 1)
     if all(line.lstrip().startswith("#") for line in lines):
-        return body(indent)  # TODO だけの本体は包まない
+        # TODO だけの本体は包まない。ContinueOnError True が出力から消えないよう注記を残す
+        return [*body(indent), f"{prefix}# TODO: {activity} with ContinueOnError True — wrap in try/except once converted"]
     warnings = [prefix + line.lstrip() for line in lines if line.lstrip().startswith("# WARNING")]
     wildcard = selector is not None and ("*" in selector or "?" in selector)  # 外れても TODO に倒れるだけ
     if warnings or wildcard:

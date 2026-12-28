@@ -627,3 +627,13 @@ Copy File の ContinueOnError を含む 1 単位はほかの TODO も残る。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 280 | 58 | 636 |
 | 変更後 | 974 | 281 | 58 | 635 |
+
+## ContinueOnError True の本体が TODO だけのときの注記
+
+本体が TODO だけで `try` に包まないとき、ContinueOnError True を 1 行の TODO で残すようにした（KillProcess・CloseApplication・Copy File・MoveFile）。
+TODO を足すだけなので数は変わらない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 281 | 58 | 635 |
+| 変更後 | 974 | 281 | 58 | 635 |

@@ -3262,9 +3262,25 @@ def test_close_application_with_continue_on_error_keeps_a_todo_body_unwrapped():
     wf = _wrap([CloseApplicationNode(selector=None, continue_on_error=Literal(value="True"))])
     code = generate_python(wf)
     assert "# TODO: CloseApplication with no selector captured" in code
+    assert "# TODO: CloseApplication with ContinueOnError True" in code
     assert "try:" not in code
     _compiles(code)
 
+
+
+@pytest.mark.parametrize(
+    ("node", "activity"),
+    [
+        (KillProcessNode(process_name=None, continue_on_error=Literal(value="True")), "KillProcess"),
+        (CopyFileNode(path=None, continue_on_error=Literal(value="True")), "Copy File"),
+        (MoveFileNode(path=None, continue_on_error=Literal(value="True")), "MoveFile"),
+    ],
+)
+def test_continue_on_error_true_on_a_todo_body_keeps_a_note(node, activity):
+    code = generate_python(_wrap([node]))
+    assert f"# TODO: {activity} with ContinueOnError True" in code
+    assert "try:" not in code
+    _compiles(code)
 
 _CLOSE_WINDOW_SELECTOR = "<wnd cls='Notepad' />"
 
