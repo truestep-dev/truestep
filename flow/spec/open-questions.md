@@ -1,6 +1,7 @@
 # Open questions (v0)
 
-Not decided in this draft. Each item says what v0 does meanwhile.
+Not decided in this draft, except the items marked *Decided*. Each open item says what v0 does
+meanwhile.
 
 ## Program
 
@@ -14,11 +15,18 @@ Not decided in this draft. Each item says what v0 does meanwhile.
    lowering inside one flow) a converter should attempt is open; measure on real flows first.
 3. **Catching `MaybeAfterEffect`.** v0 requires an explicit per-arm opt-in. Should the opt-in also
    require a reconcile step (call a read capability) before continuing? Not specified.
-4. **Loop limit defaults.** A converted `while` has no natural limit. v0: the converter picks one
-   and reports it. A program-level default may be simpler.
+4. **Loop limit defaults.** *Decided:* every loop keeps its own literal `max` (program.md §3);
+   there is no program-level default. A converter that cannot infer a limit uses its option
+   `--loop-max` (default 100 000, both converters) and reports `loop-max-default`; a literal count
+   above the `max` ceiling (10 000 000) is clamped to it and reported as `loop-max-clamped`
+   (conversion-report.md). A
+   program-level default would hide the limit from the statement and from the load-time check of
+   `max`.
 5. **Conversion report schema.** Fixed in [conversion-report.md](conversion-report.md) (v0.1); whether it should carry source line numbers (the PAD parser does not keep them) is open.
-6. **`switch`.** Lowered to `if` chains in v0. A native `switch` would keep positions shorter and
-   closer to the source.
+6. **`switch`.** *Decided:* no native `switch`; both converters lower PAD `SWITCH` and UiPath
+   `Switch` to an `if` chain and say so in the report item of the source construct. A native
+   statement would need a new statement kind in every runner and in the conformance vectors for
+   shorter positions only. Revisit together with stable statement ids (item 1).
 
 ## Values and expressions
 
