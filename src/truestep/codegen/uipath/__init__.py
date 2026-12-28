@@ -1905,14 +1905,18 @@ def _generate_node(
                 f"{prefix}if not str({file}).lower().endswith(('.xlsx', '.xlsm')):",
                 f"{inner}_unresolved_vb_expr('Use Excel File requires .xlsx or .xlsm')",
             ])
-        # A new workbook's first sheet name depends on Excel's locale.
-        lines.extend([
-            f"{prefix}try:",
-            f"{inner}{node.scope_var} = openpyxl.load_workbook({file})",
-            f"{prefix}except FileNotFoundError:",
-            f"{inner}_unresolved_vb_expr('Use Excel File requires an existing workbook')",
-            *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
-        ])
+        if node.create_new_file:
+            # A new workbook's first sheet name depends on Excel's locale.
+            lines.extend([
+                f"{prefix}try:",
+                f"{inner}{node.scope_var} = openpyxl.load_workbook({file})",
+                f"{prefix}except FileNotFoundError:",
+                f"{inner}_unresolved_vb_expr('Use Excel File requires an existing workbook')",
+            ])
+        else:
+            # CreateNewFile=False: UiPath raises a catchable error for a missing file, like FileNotFoundError here.
+            lines.append(f"{prefix}{node.scope_var} = openpyxl.load_workbook({file})")
+        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
         return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, ReadRangeXNode):
         todo = []

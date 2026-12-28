@@ -17190,3 +17190,5 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 数式セルは Classic と同じく data_only を指定せず式の文字列で読む。ReadFormatting による表示形式は再現しない。使用範囲が A1 から始まらない場合の挙動は実機未確認。`TakeScreenshots.xaml` のようにカード内で Excel ウィンドウを UI 操作する処理は openpyxl では動かない。
 
 再構成した XAML と openpyxl の実ファイルで、非表示行・列の読み込み、非表示ヘッダーとファイル欠落時の停止、読み込み前後のファイル内容と更新時刻の一致を確認した。UiPath 実機では未確認。
+
+再レビューを受けて、`CreateNewFile="False"` でブックが無いときは、実行時に止めずに `FileNotFoundError`（ワークフローの Try/Catch・RetryScope で受けられる例外）にした。UiPath でもこの場合は Catch できるエラーになる。新規作成が既定の形（省略・True）は、シート名が Excel の言語で変わるので今まで通り止める。flow では Classic と共用の open に渡すので、ファイルが無いときに作られるかは binding による（未対応の差として残す）。

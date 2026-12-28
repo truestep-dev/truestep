@@ -19884,6 +19884,10 @@ def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, optio
     assert "# NOTE: ResizeWindow" in code
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
+    if not exists and option == 'CreateNewFile="False"':
+        with pytest.raises(FileNotFoundError):  # UiPath も Catch できるエラー(知見393 のレビュー)
+            namespace["ModernRead"]()
+        return
     if not exists:
         error = namespace["UnresolvedVbExpression"]
         assert not issubclass(error, Exception)
