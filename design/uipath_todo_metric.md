@@ -461,3 +461,24 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 知見390。List の Add が変換でき、upenbendre__UiPath-projects の
 `Assignments/Lesson 3 - Data Manipulation - Workflows/Array & List.xaml` の変換が完了した。
 未知の InvokeMethod だけが残るのは `bad_ui_invoke_method.xaml`（ここにあるのは ui: 名前空間の別の活動 `ui:InvokeMethod`）。
+
+## Text のない WriteLine（2026-12-28）
+
+単位 974、変換し終えた 261 → 265、拒否 58、TODO 655 → 651。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `Write Line with no Text captured` | 4 / 14 | 0 / 0 |
+| `Write Line with a TextWriter` | 0 / 0 | 0 / 0 |
+| `Invoke Workflow File passes argument '…', which GetTransactionData does not declare (…); UiPath refuses to publish this` | 0 / 4 | 1 / 4 |
+
+知見391。空行を `print()` に変換でき、次の 4 ファイルの変換が完了した。
+
+- `Silamir-RPA__PerformerProjet1LRE/Process/Rapports/AppendRejet.xaml`
+- `Silamir-RPA__PerformerProjet1LRE/Process/utilities/IncrementerValue.xaml`
+- `Silamir-RPA__PerformerProjet1LRE/Process/utilities/getIntValue.xaml`
+- `TestGit221994__RPA---HR_GreetingCardsProcess/Framework/GetTransactionData.xaml`
+
+新設した TextWriter の TODO はコーパスには出なかった。
+同じ HR_GreetingCardsProcess の `Tests/GetTransactionDataTestCase.xaml` では、
+既存の GetTransactionData の引数不一致だけが残った。新しく出現した種類はない。

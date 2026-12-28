@@ -4743,6 +4743,9 @@ class WriteLineNode:
 
     text: Expr
     display_name: str | None = None
+    # 知見391: text=None だけでは未取得。空行と確定した場合だけ区別する。
+    blank_line: bool = False
+    has_text_writer: bool = False
 
 
 @dataclass

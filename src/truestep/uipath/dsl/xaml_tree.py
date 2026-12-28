@@ -4052,8 +4052,30 @@ def _parse_delay(elem: etree._Element) -> DelayNode:
 
 
 def _parse_write_line(elem: etree._Element) -> WriteLineNode:
+    # 知見391: Text は ContentProperty。直接の x:Null と出力先の null を区別する。
+    def is_null(child: etree._Element) -> bool:
+        return child.tag == f"{{{X_NS}}}Null" and not len(child) and not (child.text or "").strip()
+
+    writer = _attr(elem, "TextWriter") not in (None, "{x:Null}")
+    content = []
+    for child in _direct_children(elem):
+        if _split_tag(child.tag)[0] in (SAP_NS, SAP2010_NS):
+            continue
+        if child.tag == f"{{{WF_NS}}}WriteLine.TextWriter":
+            values = _direct_children(child)
+            if len(values) != 1 or not is_null(values[0]) or child.xpath("text()[normalize-space()]"):
+                writer = True
+        else:
+            content.append(child)
+
+    text = _attr_expr(elem, "Text")
+    known = not elem.xpath("text()[normalize-space()]") and (
+        not content or ("Text" not in elem.attrib and len(content) == 1 and is_null(content[0]))
+    )
     return WriteLineNode(
-        text=_attr_expr(elem, "Text"),
+        text=text if known else None,
+        blank_line=known and text is None and not writer,
+        has_text_writer=writer,
         display_name=_attr(elem, "DisplayName"),
     )
 
