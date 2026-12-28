@@ -32,6 +32,7 @@ from truestep.uipath.expr import (
     InterpolatedString,
     Invoke,
     Lambda,
+    GenericTypeName,
     NewObject,
     NothingLiteral,
     NumberLiteral,
@@ -124,6 +125,8 @@ class ScopeInfo:
     string_vars: frozenset[str] = frozenset()
     # 宣言型が String[]・List(Of String) だけの変数・引数(小文字)。Concat の要素の型を確かめる(知見422)。
     string_sequence_vars: frozenset[str] = frozenset()
+    # 宣言型が 1 つだけの変数・引数(小文字の名前 → 小文字の XAML の型)。TryCast を恒等として描けるかを見る。
+    single_declared_types: dict[str, str] = field(default_factory=dict)
     web_workflow_functions: frozenset[str] | None = None
 
 
@@ -1440,6 +1443,8 @@ def _render_func_call(node: FuncCall) -> str:
         # Char は文字コードとして変わる(Convert.ToInt32("5"c) は 53)。1 文字の文字列としては描かない(レビュー)
         # Len(Char) は 2(Char の大きさ)。s(i)・s.Chars(i) の Char も同じ(知見369 のレビュー)
         raise NotImplementedError(f"{node.name} of a Char")
+    if key in ("trycast", "directcast"):
+        return _render_same_type_cast(node)
     # CType の第 2 引数は型名で、値としては描かない(知見255、下の ctype の分岐で捨てる)。
     args = ["" if key == "ctype" and index == 1 else _render_node(a) for index, a in enumerate(node.args)]
     if key == "chrw" and len(node.args) == 1 and isinstance(node.args[0], NumberLiteral):
@@ -2384,10 +2389,36 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         mail_message_vars=scope.mail_message_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
         string_sequence_vars=scope.string_sequence_vars - {lower},
+        single_declared_types={k: v for k, v in scope.single_declared_types.items() if k != lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )
     with use_scope(inner):
         return _render_node(lam.body)
+
+
+def _normalized_type(text: str, xaml: bool) -> str:
+    text = re.sub(r"\s+", "", text.lower())
+    if xaml:  # scg: は System.Collections.Generic、x: は System の型。ほかの接頭辞は残して一致させない
+        return re.sub(r"\b(?:scg\d*|x):", "", text)
+    return re.sub(r"\bsystem\.(?:collections\.generic\.)?", "", text).replace("(of", "(")
+
+
+def _render_same_type_cast(node: FuncCall) -> str:
+    """`TryCast(x, T)`・`DirectCast(x, T)` は、x が T とだけ宣言された変数なら値をそのまま返す(Nothing も Nothing)。"""
+    if len(node.args) != 2 or not isinstance(node.args[0], Ident):
+        raise NotImplementedError(f"{node.name} of a value whose type is not known")
+    type_node = node.args[1]
+    if isinstance(type_node, GenericTypeName):
+        type_text = f"{type_node.name}(Of {','.join(type_node.type_args)})"
+    elif isinstance(type_node, Ident):
+        type_text = type_node.name
+    else:
+        raise NotImplementedError(f"{node.name} to an unsupported type")
+    scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+    declared = scope.single_declared_types.get(node.args[0].name.lower())
+    if declared is None or _normalized_type(declared, xaml=True) != _normalized_type(type_text, xaml=False):
+        raise NotImplementedError(f"{node.name} to a type other than the declared type")
+    return _render_node(node.args[0])
 
 
 def _render_net_static_call(node: FuncCall) -> str | None:

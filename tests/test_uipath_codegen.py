@@ -22600,3 +22600,51 @@ def test_get_from_dictionary_without_outputs_and_with_property_elements(tmp_path
 ])
 def test_get_from_dictionary_unconfirmed_is_todo(tmp_path, attrs, dependency, types, todo):
     assert todo in _get_from_dictionary_code(tmp_path, attrs, dependency, types)
+
+
+_TRYCAST_XAML = """<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+ xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence>
+    <Sequence.Variables>
+      <Variable x:TypeArguments="scg:Dictionary(x:String, x:String)" Name="dict" />
+      <Variable x:TypeArguments="x:Object" Name="o" />
+    </Sequence.Variables>
+    <Assign>
+      <Assign.To><OutArgument x:TypeArguments="scg:Dictionary(x:String, x:String)">[dict]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="scg:Dictionary(x:String, x:String)">[EXPR]</InArgument></Assign.Value>
+    </Assign>
+  </Sequence>
+</Activity>
+"""
+
+
+@pytest.mark.parametrize(
+    ("expr", "expected"),
+    [
+        ("TryCast(dict, Dictionary(Of String,String))", "dict = dict"),
+        ("DirectCast(dict, System.Collections.Generic.Dictionary(Of String, String))", "dict = dict"),
+        # 宣言の型と違う型・型の分からない値への TryCast は、変換できるかで値が変わるので TODO
+        ("TryCast(dict, Dictionary(Of String,Object))", "TODO"),
+        ("TryCast(o, Dictionary(Of String,String))", "TODO"),
+        ("TryCast(Nothing, Dictionary(Of String,String))", "TODO"),
+    ],
+)
+def test_trycast_to_the_declared_type_is_the_value(tmp_path, expr, expected):
+    """TryCast は型が合えば値そのもの、合わなければ Nothing(Microsoft Learn「TryCast Operator」)。宣言の型と同じなら恒等。"""
+    from truestep.codegen.uipath import generate_project_python
+
+    path = tmp_path / "Main.xaml"
+    path.write_text(_TRYCAST_XAML.replace("EXPR", expr), encoding="utf-8")
+    code = generate_project_python(path)
+    body = code.split("o = None\n", 1)[1]  # 宣言の初期化の後ろ
+    assert expected in body.strip().splitlines()[0]
+
+
+def test_generic_type_name_parses_as_cast_argument():
+    from truestep.uipath.expr import FuncCall, GenericTypeName, Ident, parse_vb_expr
+    from truestep.uipath.expr import render_expr as render_vb
+
+    node, _ = parse_vb_expr("TryCast(d, Dictionary(Of String, Int32))")
+    assert node == FuncCall(name="TryCast", args=(Ident(name="d"), GenericTypeName("Dictionary", ("String", "Int32"))))
+    assert render_vb(node) == "TryCast(d, Dictionary(Of String, Int32))"

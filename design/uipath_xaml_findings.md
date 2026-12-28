@@ -18175,3 +18175,17 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   MaxineXiong__Roulette-Bot-RPA/Main.xaml の `"You now have $" + …`）。
 - レビューの気付き（前からの問題で未対応）：全角の引用符 U+FF02 を引用符として扱っていない（dsl/types.py の `VB_DOUBLE_QUOTES` は
   U+201C・U+201D だけ）。VB の仕様で U+FF02 も引用符なら `"a＂＂b"` が違う値になる。コーパスには 0 件、仕様と Roslyn で確かめてから。
+
+## 知見439: 宣言の型と同じ型への TryCast・DirectCast（2026-12-28）
+
+- Uipathtutorials__Usecases の TryCast.xaml が `TryCast(dict, Dictionary(Of String,String))`（dict は `scg:Dictionary(x:String, x:String)`）と書く。
+  式のパーサーは `New` の後ろでしか `X(Of A, B)` の総称型の名前を読まず、構文解析に失敗して TODO になっていた。
+- パーサーに総称型の名前 `GenericTypeName`（`IDENT "(" Of IDENT ("," IDENT)* ")"`）を足した。値としては描かない（codegen では未知の節点として TODO）。
+  入れ子の総称型（`Dictionary(Of String, List(Of String))`）は読まない。
+- Microsoft Learn「TryCast Operator」（https://learn.microsoft.com/dotnet/visual-basic/language-reference/operators/trycast-operator）：
+  変換できれば値そのもの、できなければ Nothing。「DirectCast Operator」も型が合えば値そのもの。どちらも値の表現は変えない。
+- 第 1 引数が、ワークフローで宣言の型が 1 つだけの変数・引数（ForEach の項目・Catch の変数などは除く。ScopeInfo.single_declared_types）で、
+  第 2 引数がその型と同じときだけ、値をそのまま描く（Nothing も Nothing）。型の比べ方は、XAML の `scg:`・`x:` の接頭辞と VB の
+  `System.`・`System.Collections.Generic.` を外し、`Of` と空白を除いて小文字で比べる。ほかの接頭辞（`sd:` など）や VB の別名
+  （`Integer` と `x:Int32`）は一致させない（TODO）。宣言の型と違う型・Nothing・式への TryCast は、変換できるかで値が変わるので TODO のまま。
+- CType は前から恒等（知見255）で、総称型の名前も第 2 引数として捨てるので読めるようになった。
