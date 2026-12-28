@@ -604,9 +604,17 @@ def _value_arg_type(prop_elem: etree._Element | None) -> str | None:
 
 
 def _parse_add_to_collection(elem: etree._Element) -> AddToCollectionNode:
+    raw_item = _attr(elem, "Item")
+    if raw_item == "{x:Null}":  # WF は Nothing を足す
+        item: Expr = VbExpr(text="Nothing")
+    elif raw_item is not None:
+        item = _parse_expr(raw_item, _arg_type(elem))  # 角括弧の無いリテラルも T の型で読む
+    else:
+        item_elem = _find_property_element(elem, "Item")
+        item = _parse_expr(_argument_text(item_elem), _value_arg_type(item_elem))
     return AddToCollectionNode(
         collection=_attr_expr(elem, "Collection") or _in_argument_property_expr(elem, "Collection"),
-        item=_attr_expr(elem, "Item") or _in_argument_property_expr(elem, "Item"),
+        item=item,
         type_argument=_arg_type(elem),
         display_name=_attr(elem, "DisplayName"),
     )

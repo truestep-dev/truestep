@@ -19662,3 +19662,23 @@ def test_wf_collection_missing_argument(tag):
 
     node = parse_activity(etree.fromstring(f'<{tag} xmlns="{WF_NS}"/>'))
     assert f"# TODO: {tag.split()[0]} with no" in generate_python(_wrap([node]))
+
+
+def test_wf_add_to_collection_types_literal_item_and_null():
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_NS, X_NS, parse_activity
+
+    root = parse_activity(etree.fromstring(f'''
+        <Sequence xmlns="{WF_NS}" xmlns:x="{X_NS}">
+          <Sequence.Variables>
+            <Variable Name="ids" x:TypeArguments="scg:List(x:Int32)" Default="[New List(Of Int32) From {{}}]"/>
+            <Variable Name="names" x:TypeArguments="scg:List(x:String)" Default="[New List(Of String) From {{}}]"/>
+          </Sequence.Variables>
+          <AddToCollection x:TypeArguments="x:Int32" Collection="[ids]" Item="5"/>
+          <AddToCollection x:TypeArguments="x:String" Collection="[names]" Item="{{x:Null}}"/>
+        </Sequence>'''))
+    code = generate_python(WorkflowFile(class_name="Test", root=root))
+    assert "# TODO" not in code
+    namespace = {}
+    exec(code + "\n    return ids, names", namespace)
+    assert namespace["Test"]() == ([5], [None])
