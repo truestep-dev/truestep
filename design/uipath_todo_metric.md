@@ -747,3 +747,13 @@ rpapub/PurposefulPromethium の MoveSingleMailMessage・MoveSingleMailMessageIma
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 294 | 58 | 622 |
 | 変更後 | 974 | 296 | 58 | 620 |
+
+## 知見414 デスクトップのセレクターのワイルドカード
+
+wnd・ctrl の title・name・cls の `*`・`?` を、文字どおりの完全一致から値全体の正規表現（`title_re`・`class_name_re`）に直した
+（知見414）。TODO の数は変えない修正なので指標は動かない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 296 | 58 | 620 |
+| 変更後 | 974 | 296 | 58 | 620 |
