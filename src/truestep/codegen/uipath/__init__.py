@@ -8253,6 +8253,9 @@ def _generate_ui_element_exists_body(node: UiElementExistsNode, indent: int) -> 
             f"{prefix}# TODO: Element Exists selector had no mappable "
             f"attributes: {node.selector}"
         ]
+    if rendered.literal_wildcard:
+        # 知見414: 文字どおりの照合では見つからないことが黙って False になる
+        return [f"{prefix}# TODO: Element Exists with a wildcard in automationid — pywinauto cannot match it"]
     todo: list[str] = []
     target = _render_value_or_todo(node.exists, prefix, todo)
     if todo:
@@ -8427,6 +8430,11 @@ def _generate_modern_check_state(
     if rendered.expr == 'Desktop(backend="uia")':
         return _modern_check_state_todo(
             node, lines, "Check App State selector had no mappable attributes",
+            indent, invoke_resolver, out_arg_resolver,
+        )
+    if rendered.literal_wildcard:
+        return _modern_check_state_todo(
+            node, lines, "Check App State with a wildcard in automationid — pywinauto cannot match it",
             indent, invoke_resolver, out_arg_resolver,
         )
     lines.extend(f"{prefix}# WARNING: {warning}" for warning in rendered.warnings)

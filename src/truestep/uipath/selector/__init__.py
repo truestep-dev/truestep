@@ -135,6 +135,8 @@ class RenderedSelector:
 
     expr: str
     warnings: list[str] = field(default_factory=list)
+    # automationid の * ? を文字どおりに照合した(知見414)。見つからないことを結果にする活動は TODO にする
+    literal_wildcard: bool = False
 
 
 def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
@@ -148,8 +150,10 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
     """
     expr = 'Desktop(backend="uia")'
     warnings: list[str] = []
+    literal_wildcard = False
     for i, mn in enumerate(mapped_nodes):
         if any(c in mn.kwargs.get("auto_id", "") for c in "*?"):
+            literal_wildcard = True
             # pywinauto に auto_id の正規表現は無い。文字どおりに照合する(前から。Element Exists などは黙って False になる)
             warnings.append(f"node {i} ({mn.source_tag}): wildcard in automationid is matched literally")
         if mn.unmapped:
@@ -167,7 +171,7 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
         call = "window" if i == 0 else "child_window"
         kwargs_str = ", ".join(f"{k}={v!r}" for k, v in mn.kwargs.items())
         expr += f".{call}({kwargs_str})"
-    return RenderedSelector(expr=expr, warnings=warnings)
+    return RenderedSelector(expr=expr, warnings=warnings, literal_wildcard=literal_wildcard)
 
 
 def selector_text_to_pywinauto(selector_text: str) -> RenderedSelector:
