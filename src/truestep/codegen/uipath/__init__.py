@@ -3507,7 +3507,7 @@ def _generate_replace_body(node: ReplaceNode, indent: int) -> list[str]:
     flags = ", flags=re.IGNORECASE" if "IgnoreCase" in options else ""
     return [
         f"{prefix}{result} = re.sub({pattern}, "
-        f"{VB_CSTR_HELPER_NAME}({replacement}), "
+        f"_vb_regex_replacement({VB_CSTR_HELPER_NAME}({replacement})), "
         f"{VB_CSTR_HELPER_NAME}({input_}){flags})"
     ]
 

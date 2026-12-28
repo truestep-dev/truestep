@@ -1002,6 +1002,14 @@ def _vb_regex_matches(pattern: str, s: Any):
     return (m.group(0) for m in re.finditer(pattern, s))
 
 
+def _vb_regex_replacement(replacement: Any):
+    # Regex.Replace の置換文字列(知見417)。.NET は $ の置換だけを解釈して \ は文字どおり、Python の re.sub は \ を解釈する。
+    # $ を含むもの($1・$$・${name} など)は写していないので止める
+    if isinstance(replacement, str) and "$" in replacement:
+        _unresolved_vb_expr("Regex.Replace replacement with a $ substitution")
+    return lambda _m: replacement
+
+
 def _net_char_is(kind: Any, c: Any):
     import unicodedata
 
@@ -1459,6 +1467,7 @@ str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars
 regex_matches = _vb_regex_matches
+regex_replacement = _vb_regex_replacement
 net_char_is = _net_char_is
 intdiv = _vb_intdiv
 net_to_double = _net_to_double

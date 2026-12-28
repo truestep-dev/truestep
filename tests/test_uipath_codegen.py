@@ -698,10 +698,25 @@ def test_regex_replace_renders_as_re_sub():
         ]
     )
     code = generate_python(wf)
-    assert "x = re.sub(pattern, '***', input)" in code
+    assert "x = re.sub(pattern, _vb_regex_replacement('***'), input)" in code
     assert "import re" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_regex_replacement_is_literal_like_dotnet():
+    """知見417: .NET の置換文字列は \\ を文字どおりに扱う(Python の re.sub は解釈する)。$ の置換は写さずに止める。"""
+    import re
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    repl = vb["_vb_regex_replacement"]
+    # GSA の Replace(Pattern="\\" Replacement="\\\\"): .NET は \ を \\ に、素の re.sub は \ のままにしていた
+    assert re.sub(r"\\", repl("\\\\"), "a\\b") == "a\\\\b"
+    assert re.sub(r"\\", "\\\\", "a\\b") == "a\\b"  # 素の re.sub との差
+    assert re.sub("X", repl(r"C:\Users\n"), "X") == r"C:\Users\n"  # 素の re.sub は \U で re.error
+    with pytest.raises(vb["UnresolvedVbExpression"]):
+        repl("$1")
 
 
 def test_regex_matches_query_select_value_to_list():
