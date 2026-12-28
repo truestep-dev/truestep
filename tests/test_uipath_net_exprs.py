@@ -828,3 +828,24 @@ def test_possible_data_table_name_is_not_read_as_another_type():
     scope = ScopeInfo(data_table_vars=frozenset({"x"}), sequence_vars=frozenset({"x"}))
     with pytest.raises(NotImplementedError):
         _ev('x.Where(Function(a) a <> "").ToList', scope, x=["a"])
+
+
+def test_linq_concat_of_arrays():
+    """Enumerable.Concat: 前の列の後に引数の列を続ける(Silamir の `out_perimetre.Concat({input}).ToArray()`)。"""
+    scope = ScopeInfo(sequence_vars=frozenset({"arr", "lst", "rows"}), data_row_sequence_vars=frozenset({"rows"}))
+    assert _ev("arr.Concat({s}).ToArray()", scope, arr=["a", "b"], s="c") == ["a", "b", "c"]
+    assert _ev("arr.Concat({s}).ToArray", scope, arr=[], s="c") == ["c"]
+    assert _ev("arr.Concat(lst).ToList", scope, arr=["a"], lst=["b", "c"]) == ["a", "b", "c"]
+    assert _ev('arr.Where(Function(a) a <> "").Concat({"z"}).ToArray', scope, arr=["a", "", "b"]) == ["a", "b", "z"]
+    arr = ["a"]
+    result = _ev("arr.Concat({}).ToArray", scope, arr=arr)
+    assert result == ["a"] and result is not arr  # ToArray は新しい配列
+    with pytest.raises(TypeError):  # .NET は Nothing の列で ArgumentNullException
+        _ev("arr.Concat({s}).ToArray", scope, arr=None, s="c")
+    for expr in ("arr.Concat({s})",  # 遅延のまま
+                 "arr.Concat(s).ToArray",  # 型の分からない引数(String は Char の列)
+                 "arr.Concat(rows).ToArray", "rows.Concat(arr).ToArray",  # DataRow の列
+                 'arr.Concat({"z"}).First',  # Concat を先に評価するので途中で止まる LINQ は通さない
+                 "xs.Concat({s}).ToArray"):  # 型の分からない変数
+        with pytest.raises(_STOPS):
+            _render(expr, scope)

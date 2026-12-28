@@ -2157,6 +2157,13 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                     code = code[:-1] + f", {_LINQ_NO_MATCH})"
                 kind = "row" if kind == "rowseq" and m in ("first", "last") else "other"
                 lazy, special = False, True
+            elif kind == "seq" and m == "concat" and args is not None and len(args) == 1 \
+                    and (isinstance(args[0], ArrayLiteral) or (
+                        isinstance(args[0], Ident) and scope is not None
+                        and args[0].name.lower() in scope.sequence_vars - scope.data_row_sequence_vars)):
+                # Enumerable.Concat は前の列の後に引数の列を続ける遅延の列(文書)。先に全部を評価するので eager
+                code = f"[*{code}, *{_render_node(args[0])}]"
+                lazy, special, fresh, eager = True, True, True, True
             elif kind in ("seq", "rowseq") and m in ("tolist", "toarray") and not args:
                 code = code if fresh else f"list({code})"  # AsEnumerable().ToList は新しいリスト
                 kind, lazy, special, fresh, eager = "seq", False, True, False, False
