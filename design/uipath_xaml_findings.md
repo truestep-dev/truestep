@@ -18144,3 +18144,22 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - カルチャ（ja-JP 前提）・"G" の形の前提は知見349 と同じで、新しい意味論は足していない。
 - レビューの気付き（前からの問題で未対応）：型の分からない値の `AddDays` の後も日付として扱うので、DateTimeOffset の
   `o.AddDays(1).ToString()` も同じ "G" の形になる（.NET は時差を付ける）。
+
+## 知見437: `String.Split(x.ToCharArray)`（2026-12-28）
+
+- Uipathtutorials__Usecases の GetEachCharCountFromString.xaml が `InputString.Split(item.ToString.ToCharArray).Count.ToString`
+  と書く（item は String の For Each の Char）。`.ToCharArray` が未対応のメンバーで TODO になっていた。
+- 引数が Char() のとき VB は `String.Split(ParamArray separator As Char())` を選ぶ。公式資料
+  （https://learn.microsoft.com/dotnet/api/system.string.split）のとおり配列のどの文字でも区切り、空の要素も残し、
+  配列が空か Nothing なら空白文字で区切る。レビュアーが .NET 10 の VB（`dotnet new console -lang VB`）で、Char() が String への変換で
+  `Split(String, …)` に解決されないこと・空の配列が空白で区切ることを確かめた。手元の pwsh（.NET）でも `"a,b;;c".Split(",;".ToCharArray())` が 4 個、
+  `"x,,y".Split(",".ToCharArray())` が `x||y` になることを確かめた。
+- `s.Split(x.ToCharArray)`・`s.Split(x.ToCharArray())` だけを `_vb_split(s, _vb_char_array(x), False)` に変換する。
+  `_vb_split`（区切りの列、StringSplitOptions.None）は前からの部品で、空の区切りだけのときは実行時に止める（空の配列＝空白で区切る形は写していない）。
+  新しい部品 `_vb_char_array`（vb.py）は String.ToCharArray：Nothing は AttributeError（NullReferenceException に当たる）、
+  String でない値と BMP の外の文字（.NET は UTF-16 の 2 つの単位に分ける）・単独のサロゲート（.NET では受け手の BMP の外の文字を割る）は止める。
+- `x.ToCharArray(start, length)` と、Split 以外での `.ToCharArray` は TODO のまま。
+- レビューの気付き（未対応）：Object 型の変数に入った Char の `.ToCharArray` は VB では MissingMemberException（Char に ToCharArray は無い）だが、
+  生成コードは Char も長さ 1 の str なので分割する（実例は `item.ToString.ToCharArray` で当たらない）。受け手が Nothing の Split は
+  前からの `_vb_split` の TypeError で止まる（.NET は NullReferenceException）。Object 型の受け手の `String.Join("|", o.Split(…))` は
+  .NET では `System.String[]` になる（前からの `s.Split(","c)` と同じ差）。

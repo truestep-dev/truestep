@@ -948,6 +948,16 @@ def _vb_split(s: Any, separators: Any, remove_empty: Any) -> list[str]:
     return [x for x in parts if x] if remove_empty else parts
 
 
+def _vb_char_array(s: Any) -> list[str]:
+    # String.ToCharArray は UTF-16 の単位の配列。BMP の外の文字は 2 つの単位に分かれるので Python の文字と違い、
+    # 単独のサロゲートの区切りは .NET では受け手の BMP の外の文字を割る(レビュー 0b8d067)ので、どちらも止める
+    if s is None:
+        raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
+    if not isinstance(s, str) or any(ord(ch) > 0xFFFF or 0xD800 <= ord(ch) <= 0xDFFF for ch in s):
+        _unresolved_vb_expr("ToCharArray of a value that is not a String or with surrogates or characters outside the BMP")
+    return list(s)
+
+
 def _vb_scalar(x: "_T") -> "_T":
     if isinstance(x, (list, tuple, dict)):  # 配列・DataRow の ToString は型名(System.String[] など)。再現しない
         _unresolved_vb_expr("String.Format/String.Join of an array, list or DataRow")
@@ -1509,6 +1519,7 @@ array_index = _vb_array_index
 dt_row = _vb_dt_row
 dt_rows = _vb_dt_rows
 split = _vb_split
+char_array = _vb_char_array
 scalar = _vb_scalar
 distinct = _vb_distinct
 first = _vb_first

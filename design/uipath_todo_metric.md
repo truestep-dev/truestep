@@ -954,3 +954,13 @@ allenlooplee__RPABook の Demo2/Subprocesses/FileSystemProcess.xaml が done に
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 314 | 58 | 602 |
 | 変更後 | 974 | 315 | 58 | 601 |
+
+## 知見437 `String.Split(x.ToCharArray)`
+
+`s.Split(x.ToCharArray)` を `_vb_split(s, _vb_char_array(x), False)` に変換した。
+Uipathtutorials__Usecases の GetEachCharCountFromString.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 315 | 58 | 601 |
+| 変更後 | 974 | 316 | 58 | 600 |

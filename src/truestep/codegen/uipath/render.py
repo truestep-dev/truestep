@@ -1994,6 +1994,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_row": runtime_block("vb", "_vb_dt_row"),
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
     "_vb_split": runtime_block("vb", "_vb_split"),
+    "_vb_char_array": runtime_block("vb", "_vb_char_array"),
     "_vb_string_format": runtime_block("vb", "_vb_string_format"),
     "_vb_scalar": runtime_block("vb", "_vb_scalar"),
     "_vb_distinct": runtime_block("vb", "_vb_distinct"),
@@ -2220,6 +2221,10 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                     raise NotImplementedError("String.Split with these separators or options is unconfirmed")
                 kind, code, special = "seq", f"_vb_split({code}, {seps}, {_SPLIT_OPTIONS[options]})", True
             elif m == "split" and args is not None and len(args) == 1 and kind == "other" \
+                    and (chars := _to_char_array_source(args[0])) is not None:
+                # String.Split(Char()) は配列のどの文字でも区切り、空の要素も残す。空の配列は空白で区切る(_vb_split が止める)
+                kind, code, special = "seq", f"_vb_split({code}, _vb_char_array({_render_node(chars)}), False)", True
+            elif m == "split" and args is not None and len(args) == 1 and kind == "other" \
                     and isinstance(args[0], StringLiteral) and args[0].char:
                 kind, code, special = "seq", f"({code}).split({args[0].value!r})", True
             elif kind == "seq" and m in _STRING_ONLY_ON_SEQUENCES:
@@ -2327,6 +2332,17 @@ def _file_info_member(code: str, member: str, args, new: bool) -> str:
 _LINQ_CONSUMERS = {"any": "any({})", "all": "all({})", "count": "sum(1 for _ in {})",
                    "first": "_vb_first({})", "last": "_vb_last({})"}
 _LINQ_NO_MATCH = "'Sequence contains no matching element'"  # 条件つきの First が見つけられないときの .NET の文
+
+
+def _to_char_array_source(node: ExprNode) -> ExprNode | None:
+    """`x.ToCharArray`・`x.ToCharArray()` の `x`。ほかの形は None。"""
+    if isinstance(node, Ident) and node.name.lower().endswith(".tochararray"):
+        return Ident(name=node.name[: -len(".tochararray")])
+    if isinstance(node, FuncCall) and not node.args and node.name.lower().endswith(".tochararray"):
+        return Ident(name=node.name[: -len(".tochararray")])
+    if isinstance(node, ChainedAccess) and node.members[-1].lower() == "tochararray" and not node.args:
+        return node.target if len(node.members) == 1 else ChainedAccess(target=node.target, members=node.members[:-1], args=None)
+    return None
 
 
 def _split_separators(node: ExprNode) -> str | None:
