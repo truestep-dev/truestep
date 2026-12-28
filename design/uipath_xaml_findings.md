@@ -17231,6 +17231,17 @@ codegen では `Split(a & b, ":")` の第 1 引数全体を括弧で囲む。浮
 flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず、区切りが文字リテラルか
 1 文字の文字列リテラルの場合だけ扱う。Split の結果の添字と Rows の行番号は int 型に限る。
 
+## 知見396: Label の無い Input Dialog（2026-12-28）
+
+コーパスの `ui:InputDialog` には `Label="{x:Null}"` で Title だけのものがある（Uipathtutorials__Usecases の
+UpdateStatusWithRespectToName.xaml・_LookupDt.xaml・_LookupExcel.xaml）。Label と Title は
+ダイアログに出す文字だけで、Result に入る値（入力した文字列）には関わらないので、無い方を `input()` の
+prompt から省く（Title だけなら Title、どちらも無ければ空の prompt）。UiPath の公式文書でも
+Label・Title は必須とされていない（Label が無いときの表示は書かれておらず、実機未確認）。
+IsPassword・Options の扱いは知見131 のまま。レビューで、選択肢を文字列で指定する `OptionsString`
+（sarincr__Fundamentals-of-RPA-with-UiPath の 11.Switch/Main.xaml の `"0,1"`）を読んでおらず、選択肢の
+ダイアログが素の `input()` になっていたと分かったので、Options と同じく TODO にした。
+
 ## 知見395: VB 式の全角の二重引用符（2026-12-28）
 
 VB 言語仕様の字句では、文字列の区切り（DoubleQuoteCharacter）は `"` と U+201C（“）・U+201D（”）で、

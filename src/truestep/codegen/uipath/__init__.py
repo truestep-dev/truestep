@@ -2143,24 +2143,17 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
             f"({_describe_expr_for_comment(node.options)}) — only the plain-text "
             "(no Options) case is confirmed, refusing to guess"
         ]
-    if node.label is None:
-        return [f"{prefix}# TODO: Input Dialog with no Label captured"]
     if node.result is None:
         return [f"{prefix}# TODO: Input Dialog with no output Result captured"]
     todo: list[str] = []
-    label = _render_value_or_todo(node.label, prefix, todo)
     target = _render_target_or_todo(node.result, prefix, todo)
-    if node.title is None:
-        if todo:
-            return todo
-        return [f"{prefix}{target} = input({VB_CSTR_HELPER_NAME}({label}))"]
-    title = _render_value_or_todo(node.title, prefix, todo)
+    # Label・Title は表示だけ。無ければ prompt から省く(入力の値は変わらない)。
+    parts = [f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(e, prefix, todo)})"
+             for e in (node.title, node.label) if e is not None]
     if todo:
         return todo
-    return [
-        f"{prefix}{target} = input({VB_CSTR_HELPER_NAME}({title}) + ': ' "
-        f"+ {VB_CSTR_HELPER_NAME}({label}))"
-    ]
+    prompt = " + ': ' + ".join(parts)
+    return [f"{prefix}{target} = input({prompt})"]
 
 
 def _generate_if(
