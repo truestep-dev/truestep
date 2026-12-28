@@ -17230,3 +17230,11 @@ codegen では `Split(a & b, ":")` の第 1 引数全体を括弧で囲む。浮
 
 flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず、区切りが文字リテラルか
 1 文字の文字列リテラルの場合だけ扱う。Split の結果の添字と Rows の行番号は int 型に限る。
+
+## 知見396: Label の無い Input Dialog（2026-12-28）
+
+コーパスの `ui:InputDialog` には `Label="{x:Null}"` で Title だけのものがある（Uipathtutorials__Usecases の
+UpdateStatusWithRespectToName.xaml・UpdateStatusWithRespectToName_LookupDt.xaml）。Label と Title は
+ダイアログに出す文字だけで、Result に入る値（入力した文字列）には関わらないので、無い方を `input()` の
+prompt から省く（Title だけなら Title、どちらも無ければ空の prompt）。IsPassword・Options の扱いは
+知見131 のまま。

@@ -19955,3 +19955,17 @@ def test_modern_excel_guard_without_sequence_x(tmp_path, monkeypatch, process):
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
     namespace["ModernRead"]()
+
+
+@pytest.mark.parametrize(("title", "prompt"), [(Literal(value="Enter the Name"), "Enter the Name"), (None, "")])
+def test_input_dialog_with_no_label_reads_input(monkeypatch, title, prompt):
+    # Label="{x:Null}" でも入力を読む。Label は表示だけ。
+    wf = _wrap([InputDialogNode(title=title, is_password="False", result=VbExpr(text="name"))])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    shown = []
+    monkeypatch.setattr("builtins.input", lambda p="": shown.append(p) or "Bob")
+    namespace = {}
+    exec(compile(code, "<dialog>", "exec"), namespace)
+    namespace["Test"]()
+    assert shown == [prompt]
