@@ -5645,6 +5645,20 @@ class WriteRangeNode:
 
 
 @dataclass
+class AddToCollectionNode:
+    collection: Expr = None
+    item: Expr = None
+    type_argument: str | None = None
+    display_name: str | None = None
+
+
+@dataclass
+class ClearCollectionNode:
+    collection: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
 class AppendRangeNode:
     """Workbook の Append Range。指定シートの末尾に見出しなしで追記する。"""
 
@@ -6472,6 +6486,8 @@ Node = (
     | ExcelCopySheetNode
     | ReadRangeNode
     | WriteRangeNode
+    | AddToCollectionNode
+    | ClearCollectionNode
     | AppendRangeNode
     | ReadCellNode
     | WriteCellNode

@@ -19629,3 +19629,36 @@ def test_wf_explicit_body_control_keeps_todo_context():
     reason = "Break/Continue inside a System.Activities While/DoWhile"
     assert f"# TODO: {reason} (確認) attrs={{'Condition': '[True]'}}" in code
     assert todo_kinds(code) == {reason}
+
+
+@pytest.mark.parametrize("clear, expected", [(False, ["first", "second"]), (True, [])])
+def test_wf_collection_changes(clear, expected):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_NS, X_NS, parse_activity
+
+    last = '<ClearCollection Collection="[parts]"/>' if clear else ""
+    root = parse_activity(etree.fromstring(f'''
+        <Sequence xmlns="{WF_NS}" xmlns:x="{X_NS}">
+          <Sequence.Variables>
+            <Variable Name="parts" x:TypeArguments="scg:List(x:String)" Default="[New List(Of String) From {{}}]"/>
+          </Sequence.Variables>
+          <AddToCollection Collection="[parts]" Item="first"/>
+          <AddToCollection Collection="[parts]">
+            <AddToCollection.Item><InArgument>["second"]</InArgument></AddToCollection.Item>
+          </AddToCollection>
+          {last}
+        </Sequence>'''))
+    code = generate_python(WorkflowFile(class_name="Test", root=root))
+    assert "# TODO" not in code
+    namespace = {}
+    exec(code + "\n    return parts", namespace)
+    assert namespace["Test"]() == expected
+
+
+@pytest.mark.parametrize("tag", ["AddToCollection", "ClearCollection", 'AddToCollection Collection="[parts]"'])
+def test_wf_collection_missing_argument(tag):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'<{tag} xmlns="{WF_NS}"/>'))
+    assert f"# TODO: {tag.split()[0]} with no" in generate_python(_wrap([node]))

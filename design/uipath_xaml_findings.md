@@ -17090,3 +17090,9 @@ VB の `Date` は System.DateTime の別名（VB 言語仕様の Date データ�
 変数書式は実機未確認。リテラル書式の実機 run 47 の結果に合わせ、実行時に `{{`・`}}` と
 `{n}` を読み、値を `_vb_cstr(_vb_scalar(x), g=True)` で文字列化する。
 幅・書式指定子と文字列でない書式は実行時に UnresolvedVbExpression（Catch に飲まれない）で止め、単独の Nothing・配列などは ParamArray のため TODO に残す。
+
+## 知見388: WF の AddToCollection・ClearCollection（2026-12-28）
+
+WF 標準の活動で、それぞれ `ICollection<T>.Add(Item)`、`ICollection<T>.Clear()` と同じ。
+Collection と Item は属性形・InArgument 要素形の両方を読み、Python の list では
+`.append(item)`、`.clear()` に変換する。必須引数が欠けた場合は TODO。実機未確認。

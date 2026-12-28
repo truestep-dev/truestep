@@ -415,3 +415,20 @@ upenbendre__UiPath-projects の Consolidate table.xaml の変換が完了した�
 
 知見387。miyaichi__BatchJobController の InitProcess.xaml と Framework/GetTransactionData.xaml の
 変換が完了した。EndProcess.xaml は `.Select` だけが残る。新たに出た TODO の種類はない。
+
+## WF の AddToCollection・ClearCollection（2026-12-28）
+
+単位 974、変換し終えた 255 → 257、拒否 58、TODO 661 → 659。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unknown activity: AddToCollection` | 2 / 29 | 0 / 0 |
+| `unknown activity: ClearCollection` | 0 / 1 | 0 / 0 |
+| `unsupported call of a call result: (…)(…)` | 2 / 41 | 2 / 48 |
+| `unsupported member access: .Value` | 1 / 10 | 1 / 13 |
+| `unsupported chained member access: .Text` | 0 / 9 | 0 / 11 |
+| `unsupported function call (…): Package(…)` | 0 / 0 | 0 / 4 |
+| `unsupported function call (…): OUData(…)` | 0 / 0 | 0 / 2 |
+
+知見388。Uipathtutorials__Usecases の Beginners/ExceptionHandlingSequenceChild.xaml と
+List.xaml の変換が完了した。新たに出た TODO は `Package(…)` と `OUData(…)` の 2 種類。

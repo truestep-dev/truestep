@@ -94,6 +94,8 @@ from .types import (
     ExcelCopySheetNode,
     ReadRangeNode,
     WriteRangeNode,
+    AddToCollectionNode,
+    ClearCollectionNode,
     AppendRangeNode,
     ReadCellNode,
     WriteCellNode,
@@ -599,6 +601,22 @@ def _argument_text(prop_elem: etree._Element | None) -> str | None:
 def _value_arg_type(prop_elem: etree._Element | None) -> str | None:
     children = _direct_children(prop_elem) if prop_elem is not None else []
     return _arg_type(children[0]) if children else None
+
+
+def _parse_add_to_collection(elem: etree._Element) -> AddToCollectionNode:
+    return AddToCollectionNode(
+        collection=_attr_expr(elem, "Collection") or _in_argument_property_expr(elem, "Collection"),
+        item=_attr_expr(elem, "Item") or _in_argument_property_expr(elem, "Item"),
+        type_argument=_arg_type(elem),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_clear_collection(elem: etree._Element) -> ClearCollectionNode:
+    return ClearCollectionNode(
+        collection=_attr_expr(elem, "Collection") or _in_argument_property_expr(elem, "Collection"),
+        display_name=_attr(elem, "DisplayName"),
+    )
 
 
 def _parse_assign(elem: etree._Element) -> AssignNode:
@@ -5010,6 +5028,8 @@ _DISPATCH = {
     (WF_NS, "Flowchart"): _parse_flowchart,
     (WF_NS, "Sequence"): _parse_sequence,
     (EXCEL_BUSINESS_NS, "SequenceX"): _parse_sequence,
+    (WF_NS, "AddToCollection"): _parse_add_to_collection,
+    (WF_NS, "ClearCollection"): _parse_clear_collection,
     (WF_NS, "Assign"): _parse_assign,
     (WF_NS, "If"): _parse_if,
     (WF_NS, "TryCatch"): _parse_try_catch,

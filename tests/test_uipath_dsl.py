@@ -6535,3 +6535,29 @@ def test_condition_in_argument_literal_without_brackets():
         'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">False</InArgument></If.Condition></If>'
     )
     assert node.condition == Literal(value="False")
+
+
+@pytest.mark.parametrize("element_form", [False, True])
+def test_wf_collection_arguments(element_form):
+    from truestep.uipath.dsl import AddToCollectionNode, ClearCollectionNode
+
+    def activity(tag):
+        args = {"Collection": "parts"}
+        if tag == "AddToCollection":
+            args["Item"] = "file.ToString"
+        attrs = 'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:TypeArguments="x:String"'
+        if element_form:
+            body = "".join(
+                f"<{tag}.{name}><InArgument>[{expr}]</InArgument></{tag}.{name}>"
+                for name, expr in args.items()
+            )
+        else:
+            attrs += "".join(f' {name}="[{expr}]"' for name, expr in args.items())
+            body = ""
+        return _parse_wf_fragment(f'<{tag} {attrs} DisplayName="操作">{body}</{tag}>')
+
+    parts = VbExpr(text="parts")
+    assert activity("AddToCollection") == AddToCollectionNode(
+        collection=parts, item=VbExpr(text="file.ToString"), type_argument="x:String", display_name="操作"
+    )
+    assert activity("ClearCollection") == ClearCollectionNode(collection=parts, display_name="操作")
