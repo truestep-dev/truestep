@@ -22763,3 +22763,41 @@ def test_vb_raw_parse_and_interpolation_read_doubled_quotes(q):
     ns = {}
     exec(code + "\n    return x", ns)  # noqa: S102 - テスト対象は自作のコード
     assert ns["Test"]() == 'u"v1'
+
+
+def test_excel_scope_children_render_sheet_name_expression():
+    """知見445: スコープの中の活動の SheetName `[式]` は角括弧ごとの固定の名前ではなく、式を `_vb_cstr` で添字にする。"""
+    sheet = "[strSheet]"
+    wf = _wrap(
+        [
+            ExcelApplicationScopeNode(
+                workbook_path="wb.xlsx",
+                body=[
+                    ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name=sheet, text=Literal(value="hi")),
+                    ExcelReadCellNode(cell=Literal(value="A1"), sheet_name=sheet, result=VbExpr(text="v")),
+                    ExcelReadRangeNode(sheet_name=sheet, data_table=VbExpr(text="dt")),
+                    ExcelWriteRangeNode(sheet_name=sheet, data_table=VbExpr(text="dt")),
+                    ExcelAppendRangeNode(sheet_name=sheet, data_table=VbExpr(text="dt")),
+                ],
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "'[strSheet" not in code
+    assert code.count("ExcelWorkbookScope[_vb_cstr(strSheet)]") == 5
+    _compiles(code)
+
+
+def test_excel_scope_child_with_null_sheet_name_is_todo():
+    wf = _wrap(
+        [
+            ExcelApplicationScopeNode(
+                workbook_path="wb.xlsx",
+                body=[ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="{x:Null}", text=Literal(value="hi"))],
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "# TODO: Excel activity with no SheetName ('{x:Null}')" in code
+    assert "ExcelWorkbookScope[" not in code
+    _compiles(code)

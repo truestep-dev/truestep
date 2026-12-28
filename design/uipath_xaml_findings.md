@@ -18289,3 +18289,16 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
   （コーパスの 16 単位、done の単位はない）。
 
 指標は変わらない（974 / 320 / 58 / 596）。done の 4 単位は正しい変換のまま done。
+
+## 知見445 スコープの中の Excel の活動の SheetName の `[式]`
+
+- ExcelApplicationScope の中の ExcelWriteCell・ExcelReadCell・ExcelReadRange・ExcelWriteRange・ExcelAppendRange の `SheetName` はパーサーが生の文字列で持ち、
+  codegen は `repr` で描いていた。`SheetName="[in_Config(&quot;Sheet&quot;)]"` が `ExcelWorkbookScope['[in_Config("Sheet")]']` という
+  角括弧ごとのシート名になっていた（知見444 の残り、コーパスの 16 単位、done の単位はない）。
+- codegen の `_scope_sheet` が `_parse_expr` で読み、`[式]` はスコープの外の Read Range などと同じく `_vb_cstr(式)` で添字にする。
+  リテラルは前と同じ `'Sheet1'`。`{x:Null}`・空は TODO（前は `wb['{x:Null}']`・`wb['']` で実行時に KeyError）。
+- flow（uipath2flow の generic_call）も同じで、生の文字列の引数は `[式]` でも文字列 `"[s]"` のまま渡していた。
+  生の文字列の引数が `_parse_expr` で VbExpr になるなら式として渡すようにした（SheetName に限らず、生の文字列で持つほかの引数も同じ）。
+- 型（`str`）はパーサーで変えていない。ほかに生の文字列を `!r` で描いている所はコーパスの生成コードを `'[` で探して見つからなかった（残りはリテラル・TODO のコメント・CSS セレクター）。
+
+指標は変わらない（974 / 320 / 58 / 596）。

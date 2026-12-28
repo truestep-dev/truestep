@@ -1015,3 +1015,7 @@ allenlooplee__RPABook の Demo2/Framework/AppendTextEnd.xaml が done になっ�
 ## 知見444 スコープのパスの `[式]`
 
 ExcelApplicationScope などのパスの `[式]` が角括弧ごとの固定の文字列になっていた誤変換を直した。指標は変わらない（974 / 320 / 58 / 596）。
+
+## 知見445 スコープの中の Excel の活動の SheetName の `[式]`
+
+スコープの中の Excel の活動の SheetName の `[式]` が角括弧ごとのシート名になっていた誤変換を直した（flow も同じ）。指標は変わらない（974 / 320 / 58 / 596）。
