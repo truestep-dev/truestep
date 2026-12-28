@@ -5,6 +5,14 @@ description = "truestep のフローの IR(truestep.flow)を実行する runner 
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Natural Language :: Japanese",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+]
 dependencies = [
     "truestep>=0.1.0,<0.2",
     "truestep-actions>=0.1.0,<0.2",
