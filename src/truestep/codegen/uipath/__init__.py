@@ -7204,16 +7204,23 @@ _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
-_old_mail_activities: ContextVar[bool] = ContextVar("_old_mail_activities", default=False)
+# プロジェクトの UiPath.Mail.Activities の版(major, minor, patch)。分からなければ None。
+_mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("_mail_activities_version", default=None)
 
 
-def _mail_activities_before_1_10(project_dir: Path) -> bool:
+def _mail_activities_version_of(project_dir: Path) -> tuple[int, int, int] | None:
     try:
         deps = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("dependencies", {})
     except (OSError, ValueError, AttributeError):
-        return False
-    m = re.match(r"\[?(\d+)\.(\d+)", str(deps.get("UiPath.Mail.Activities", "")))
-    return bool(m) and (int(m[1]), int(m[2])) < (1, 10)
+        return None
+    m = re.match(r"\[?(\d+)\.(\d+)(?:\.(\d+))?", str(deps.get("UiPath.Mail.Activities", "")))
+    return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
+
+
+def _old_mail_activities() -> bool:
+    """1.9.x 以前(知見405)。版が分からなければ新しい版として扱う。"""
+    version = _mail_activities_version.get()
+    return version is not None and version < (1, 10)
 
 
 # 知見169: `ui:KillProcess`(GitHub code searchで1514件ヒット——
@@ -12303,15 +12310,20 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     知見382: 添付のいずれかが読めなければ、活動全体を TODO にする。
     知見405: Account は送信時に DisplayName を大文字小文字を無視して探し、
     `SendUsingAccount` に入れる。下書き(IsDraft)では共有の下書きフォルダを探すので TODO。
-    知見410: ContinueOnError True(1.10 以降)は活動の例外を捨てる。TimeoutMS はリテラルの整数だけ受け付ける。
+    知見410: ContinueOnError True(1.23.1〜1.24.2)は活動の例外を捨てる。TimeoutMS はリテラルの 0 か 30000 以上だけ受け付ける。
     shortcut: TimeoutMS(省略時の 30 秒も)は守らない。Outlook が固まると TimeoutException でなく待ち続ける。
     """
     extra = dict(node.extra_attrs)
     continue_on_error = extra.pop("ContinueOnError", None)
-    if continue_on_error == "True" and _old_mail_activities.get():
-        extra["ContinueOnError"] = continue_on_error  # 1.9.x 以前の捨てる例外の範囲は未確認
+    if continue_on_error == "{x:Null}":
+        continue_on_error = None  # IsThrowable は ContinueOnError が null なら投げる(False と同じ)
+    version = _mail_activities_version.get()
+    if continue_on_error == "True" and not (version is not None and (1, 23, 1) <= version <= (1, 24, 2)):
+        extra["ContinueOnError"] = continue_on_error  # 確かめた版(1.23.1・1.24.2)の間だけ。1.12.3 以前にはこのプロパティが無い
         continue_on_error = None
-    if re.fullmatch(r"\d+", extra.get("TimeoutMS", "")):
+    timeout = extra.get("TimeoutMS", "")
+    # 0 以下と省略は 30 秒。それより短い時間切れは、送ったのに失敗になりうるので変換しない
+    if re.fullmatch(r"\d+", timeout) and (int(timeout) == 0 or 30000 <= int(timeout) < 2**31):
         del extra["TimeoutMS"]
     # 引数の式は活動の実行の前に評価され、その失敗は ContinueOnError でも捨てられない(WF4)ので try の外に出す
     hoisted: list[str] | None = [] if continue_on_error == "True" else None
@@ -12338,7 +12350,7 @@ def _generate_send_outlook_mail_body(
             v != "{x:Null}" for k, v in node.extra_attrs.items()
             if not k.startswith("{") and k != "DisplayName"
         )
-        or (node.account is not None and (is_draft != "False" or _old_mail_activities.get()))
+        or (node.account is not None and (is_draft != "False" or _old_mail_activities()))
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
@@ -13437,11 +13449,11 @@ def _render_project(
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
     retry_settings = activity_settings_mention(root, "RetryScope")
-    old_mail = _mail_activities_before_1_10(root)
+    mail_version = _mail_activities_version_of(root)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
-        mail_token = _old_mail_activities.set(old_mail)
+        mail_token = _mail_activities_version.set(mail_version)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13452,7 +13464,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
-            _old_mail_activities.reset(mail_token)
+            _mail_activities_version.reset(mail_token)
             _retry_settings.reset(token)
 
     rendered = {p: render_file(p, frozenset()) for p in order}

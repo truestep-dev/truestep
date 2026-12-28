@@ -17591,13 +17591,17 @@ UiPath.Mail.Activities 1.23.1（と 1.24.2）の lib の UiPath.Mail.Activities.
 - TimeoutMS：`SendMailActivity.ExecuteAsync` は `SendMailTask(…).TimeoutAfter(timeoutMs)`。`TaskExtensions.TimeoutAfter` は
   `Task.WhenAny(task, Task.Delay(既定 30000 ms、0 以下なら既定))` で、時間切れなら `TimeoutException`（送信の Task は止めない）。
 - ContinueOnError：`SendOutlookMail.IsContinuableException` は `RuleViolationException`（ガバナンスの規則違反）以外を捨てる。
-  基底の `IsThrowable` は `ContinueOnError.Get(context)` が True のときだけ捨てる。1.9.x 以前の範囲は確かめていない。
+  基底の `IsThrowable` は `ContinueOnError.Get(context)` が True のときだけ捨てる（null なら投げる＝False と同じ）。レビューで、
+  1.10.5・1.12.3（net461）の SendOutlookMail には ContinueOnError も IsThrowable も TimeoutAfter も無いと分かった。1.12.3 と
+  1.23.1 の間のどこで入ったか、2.x（手元の 2.13.11 の UiPath.Mail.dll には SendOutlookMail が無い）は確かめていない。
 - 引数の式（To・Subject・Files など）は WF4 が活動の実行の前に評価するので、その失敗は ContinueOnError で捨てられない。
 
 codegen：
-- ContinueOnError="True"（UiPath.Mail.Activities 1.10 以降）は送信を `try: … except Exception: pass` で包む（知見401 の
-  `_with_continue_on_error`）。引数の式の評価は一時変数（`_mail_to` など）に入れて try の外に出す。1.9.x 以前は TODO のまま。
-  式の ContinueOnError は TODO。
-- TimeoutMS はリテラルの整数なら受け付けて、守らない（shortcut）。今までも省略時の 30 秒を守っていなかったのと同じ扱い。
-  Outlook が固まると TimeoutException ではなく待ち続ける。式の TimeoutMS は TODO のまま。
+- ContinueOnError="True" は、project.json の UiPath.Mail.Activities が確かめた 1.23.1〜1.24.2 のときだけ、送信を
+  `try: … except Exception: pass` で包む（知見401 の `_with_continue_on_error`）。引数の式の評価は一時変数（`_mail_to` など）に
+  入れて try の外に出す。ほかの版・版の分からないもの・式の ContinueOnError は TODO。`{x:Null}` は False と同じ。
+- TimeoutMS はリテラルの 0 か 30000 以上（Int32 の範囲）なら受け付けて、守らない（shortcut）。今までも省略時の 30 秒を
+  守っていなかったのと同じ扱い。Outlook が固まると TimeoutException ではなく待ち続ける。30 秒より短い値は、送信は裏で続くのに
+  活動が失敗する（ContinueOnError なら黙って進む）ことが起こりうるので TODO。式の TimeoutMS も TODO。
+- 版の判定は `_mail_activities_version`（版の組の ContextVar）にまとめた。知見405 の 1.9.x 以前の判定もこれで行う。
 - flow（uipath2flow）は extra_attrs を見ないので変えていない（PR #54 のレビューの気付きのまま）。

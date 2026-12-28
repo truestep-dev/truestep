@@ -17,6 +17,7 @@ design/evidence/uipath_xaml_probe/Main.xaml(実機フィクスチャ)を通し�
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import logging
@@ -34,6 +35,7 @@ import math
 
 from truestep.codegen.uipath import (
     _TYPE_KEYS_ESCAPE_HELPER_SOURCE,
+    _mail_activities_version,
     generate_project_from_json,
     generate_project_python,
     generate_python,
@@ -20793,9 +20795,13 @@ def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it
             False,
         ),
         ('SentOnBehalfOfName="boss@example.com"', "", True),
-        ('ContinueOnError="True"', "", False),
+        ('ContinueOnError="True"', "", True),  # 版が分からない
+        ('ContinueOnError="{x:Null}"', "", False),
         ('ContinueOnError="[c]"', "", True),
         ('TimeoutMS="200000"', "", False),
+        ('TimeoutMS="0"', "", False),
+        ('TimeoutMS="29999"', "", True),
+        ('TimeoutMS="2147483648"', "", True),
         ('TimeoutMS="[t]"', "", True),
         ("", '<ui:SendOutlookMail.Cc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMail.Cc>', True),
         ("", '<ui:SendOutlookMailBase.Bcc><InArgument x:TypeArguments="x:String">c@d.com</InArgument></ui:SendOutlookMailBase.Bcc>', True),
@@ -20821,10 +20827,12 @@ def test_send_outlook_mail_unknown_properties_are_not_dropped(tmp_path, attrs, c
 
 
 @pytest.mark.parametrize(("continue_on_error", "version", "raises"), [
-    ("True", "[1.23.1]", False), ("False", "[1.23.1]", True), ("True", "[1.9.3]", None),
+    ("True", "[1.23.1]", False), ("True", "1.24.2", False), ("False", "[1.23.1]", True), ("False", "[1.9.3]", True),
+    ("True", "[1.9.3]", None), ("True", "[1.12.3]", None), ("True", "[1.23.0]", None), ("True", "[1.24.3]", None),
+    ("True", "[2.13.11]", None),
 ])
 def test_send_outlook_mail_continue_on_error_drops_the_error(tmp_path, monkeypatch, continue_on_error, version, raises):
-    """知見410: ContinueOnError True(1.10 以降)は送信の例外を捨てて次へ進む。1.9.x 以前は TODO。"""
+    """知見410: ContinueOnError True は確かめた版(1.23.1〜1.24.2)だけ、送信の例外を捨てて次へ進む。ほかは TODO。"""
     (tmp_path / "project.json").write_text(json.dumps({
         "main": "Main.xaml", "dependencies": {"UiPath.Mail.Activities": version}}), encoding="utf-8")
     (tmp_path / "Main.xaml").write_text(
@@ -20864,7 +20872,13 @@ def test_send_outlook_mail_continue_on_error_keeps_argument_errors(monkeypatch):
         attachments_collection=VbExpr(text="paths"), account=VbExpr(text="x"),
         extra_attrs={"ContinueOnError": "True"},
     )
-    code = generate_python(_wrap([node]))
+    token = _mail_activities_version.set((1, 23, 1))
+    try:
+        code = generate_python(_wrap([node]))
+        todo = generate_python(_wrap([dataclasses.replace(node, extra_attrs={"ContinueOnError": "True", "ReplyTo": "[r]"})]))
+    finally:
+        _mail_activities_version.reset(token)
+    assert "_mail_to" not in todo and "# TODO: SendOutlookMail with ContinueOnError True" in todo
     assert "    _mail_to = _vb_cstr(x)\n    _mail_subject" in code and "\n    _account = _vb_cstr(x)\n    try:\n" in code
     assert "_mail.Attachments.Add(os.path.abspath(_mail_file0))" in code and "for _attachment in _mail_attachments:" in code
 
