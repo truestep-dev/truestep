@@ -757,3 +757,8 @@ wnd・ctrl の title・name・cls の `*`・`?` を、文字どおりの完全�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 296 | 58 | 620 |
 | 変更後 | 974 | 296 | 58 | 620 |
+
+## 知見414 追記：automationid のワイルドカードの Element Exists・Check App State
+
+automationid の `*`・`?`（pywinauto では文字どおりの照合になる）を持つ Element Exists・Check App State を TODO にした。
+コーパスの automationid の `*` は Click などにしか無いので指標は動かない（974 / 296 / 58 / 620）。

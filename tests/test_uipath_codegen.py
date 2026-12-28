@@ -9277,6 +9277,13 @@ def test_ui_element_exists_with_unmappable_selector_is_todo():
     _compiles(code)
 
 
+def test_ui_element_exists_with_automationid_wildcard_is_todo():
+    """知見414: automationid の * は文字どおりの照合になり、見つからないことが黙って False になる。"""
+    wf = _wrap([UiElementExistsNode(selector="<wnd title='A' /><ctrl automationid='*' />", exists=VbExpr(text="x"))])
+    code = generate_python(wf)
+    assert "# TODO: Element Exists with a wildcard in automationid" in code and ".exists()" not in code
+    _compiles(code)
+
 def test_wait_ui_element_appear_with_known_selector_generates_wait_call():
     wf = _wrap([WaitUiElementAppearNode(selector=_ELEMENT_EXISTS_SELECTOR)])
     code = generate_python(wf)
@@ -19039,6 +19046,24 @@ def test_modern_check_state_modes_flags_and_unsupported_options(tmp_path, replac
     assert absent not in code
     _compiles(code)
 
+
+def test_modern_check_state_with_automationid_wildcard_is_todo():
+    from truestep.codegen.uipath import _generate_modern_check_state
+    from truestep.uipath.dsl import (
+        MessageBoxNode,
+        ModernCheckStateNode,
+        ModernTargetInfo,
+    )
+    from truestep.uipath.dsl.types import Literal
+
+    node = ModernCheckStateNode(
+        selector="<wnd title='A' /><ctrl automationid='btn*' />",
+        modern_target=ModernTargetInfo(),
+        then_body=[MessageBoxNode(text=Literal("found"))],
+    )
+    code = "\n".join(_generate_modern_check_state(node, 0))
+    assert "# TODO: Check App State with a wildcard in automationid" in code and ".wait(" not in code
+    compile(code, "<generated>", "exec")
 
 def test_modern_select_check_mit_excerpt_compiles():
     wf = parse_workflow_file(_MODERN_FIXTURE_DIR / "uix_select_check_web_form_reconstructed.xaml")
