@@ -2450,6 +2450,7 @@ def _parse_filter_operation_argument(elem: etree._Element) -> FilterOperationArg
         column=_in_argument_property_expr(elem, "Column"),
         column_type=_in_argument_type_arguments(elem, "Column"),
         operand=_attr_expr(elem, "Operand") or _in_argument_property_expr(elem, "Operand"),
+        operand_type=_in_argument_type_arguments(elem, "Operand"),
     )
 
 
@@ -2734,6 +2735,8 @@ def _parse_read_csv_file(elem: etree._Element) -> ReadCsvFileNode:
         delimitator=_attr_or_none(elem, "Delimitator"),
         encoding=_attr_expr(elem, "Encoding"),
         display_name=_attr(elem, "DisplayName"),
+        include_column_names=_attr_or_none(elem, "IncludeColumnNames"),
+        ignore_quotes=_attr_expr(elem, "IgnoreQuotes"),
     )
 
 

@@ -98,6 +98,8 @@ class ScopeInfo:
     exception_vars: frozenset[str] = frozenset()
     # Extract Structured Data の出力先(既定値 New DataTable を空の辞書行リストにしてよい変数)。
     extract_data_tables: frozenset[str] = frozenset()
+    # Read CSV の出力先(小文字)。列は分からないが dict 行で値は文字列(知見418)。
+    csv_data_tables: frozenset[str] = frozenset()
     # 宣言型が DataTable の変数・引数(小文字)。確かめた変換の無いメンバーを TODO にする。
     data_table_vars: frozenset[str] = frozenset()
     # そのうち、すべての宣言が DataTable の名前。行数などへ変換するのはこちらだけ(知見392)。

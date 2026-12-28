@@ -7974,6 +7974,8 @@
           "delimitator": {},
           "encoding": {},
           "filePath": {},
+          "ignoreQuotes": {},
+          "includeColumnNames": {},
           "pathResource": {}
         },
         "additionalProperties": false

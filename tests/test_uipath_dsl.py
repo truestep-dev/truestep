@@ -2614,6 +2614,7 @@ def test_filter_data_table_properties_with_string_columns_and_no_select_columns(
     assert filt.column == VbExpr(text="0")
     assert filt.column_type == "x:Int32"
     assert filt.operand is None
+    assert filt.operand_type is None
 
 
 def test_filter_data_table_properties_with_select_columns_and_multiple_filters():
@@ -2671,6 +2672,7 @@ def test_filter_data_table_properties_with_select_columns_and_multiple_filters()
     assert node.filters[0].column == VbExpr(text='"Age"')
     assert node.filters[0].column_type == "x:String"
     assert node.filters[0].operand == VbExpr(text="60.0")
+    assert node.filters[0].operand_type == "x:Double"
     assert node.filters[1].column == VbExpr(text='"Salary"')
     assert node.filters[1].operand == VbExpr(text="70000.0")
 
@@ -3186,6 +3188,20 @@ def test_read_csv_file_properties():
     assert node.delimitator == "Comma"
     assert node.encoding is None
     assert node.path_resource is None
+    assert node.include_column_names is None
+    assert node.ignore_quotes is None
+
+
+def test_read_csv_file_include_column_names_and_ignore_quotes():
+    """知見418: 2.24.3 の逆コンパイルにある IncludeColumnNames・IgnoreQuotes を読む。"""
+    xml = (
+        f"<ui:ReadCsvFile {_UI_XMLNS} FilePath=\"a.csv\" DataTable=\"[dt]\" "
+        'IncludeColumnNames="False" IgnoreQuotes="True" />'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, ReadCsvFileNode)
+    assert node.include_column_names == "False"
+    assert node.ignore_quotes is not None
 
 
 def test_read_pdf_text_with_range_all():

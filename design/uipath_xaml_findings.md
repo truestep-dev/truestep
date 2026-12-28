@@ -17788,3 +17788,39 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
   順（.NET は入力・パターン・置換、生成コードはパターン・置換・入力）は副作用のある式でだけ違う。
 - パターンの方言の差（知見416 の許可リスト）は Regex.Replace・IsMatch では前のまま。コーパスのパターンは `\s`・`\S`・`\w`・
   先読み・後読みを使うものが多く、許可リストをかけると今変換しているものの多くが TODO になる。
+
+## 知見418: Read CSV の表の Filter Data Table（2026-12-28）
+
+Filter Data Table（知見207）は BuildDataTable で列が分かる表だけを変換していた。Read CSV（知見185）の出力も dict 行なので、
+文字列の列での EQ（String の Operand）・EMPTY を変換する。
+
+- 逆コンパイル（UiPath.System.Activities 19.4.0 の net461 と 25.12.2 の Runtime.Windows の net6.0-windows。OperationComparer・
+  EqualsOperation・ComparableOperation・IsEmptyOperation・FilterOperationArgument・列を探す GetColumnIndex は 2 版で同じ。
+  25 版の FilterRows は FilterDataTableBase にある）：EQ は `EqualsOperation.Validate` が型の違う値（数値どうしを除く）を偽にし、
+  欄が DBNull なら Operand が null でも偽。`OperationComparer.Equals` は文字列なら `string.Equals`（序数、大文字小文字を区別）。
+  EMPTY は `string.IsNullOrEmpty(値?.ToString())`（DBNull も空）。GTE（ComparableOperation）は文字列の列なら Validate が偽で、
+  どの行も一致しない。出力は `Clone()` した表への `ImportRow`（行の写し）。
+- 逆コンパイル（UiPath.Excel.Activities 2.8.6 の net461 と 2.24.3 の CSVHelper.ReadCSV・ReadCsvFile）：2 版で同じなのは、
+  列が `new DataColumn(名前)`（String）、Encoding が無ければ UTF8 で StreamReader が BOM を判別して外すこと、見出しより欄が多い
+  行で CsvParseException。**違う**のは見出しより欄が足りない行：2.8.6 は見出しの列の数だけ `ElementAt` して例外、2.24.3 は
+  足りない欄が DBNull。解析のライブラリも違う（2.8.6 は CsvHelper 2.13.5、2.24.3 は 15.0.5、BadDataFound = null）。
+- 版：cameronmcnz の ReadWriteCSV には project.json が無い。同じリポジトリのほかのプロジェクトは System 20.4.0・Excel 2.8.6。
+  欄の数が見出しと同じ行だけなら、上の意味論は両端の版（System 19.4.0 と 25.12.2、Excel 2.8.6 と 2.24.3）で同じなので、
+  版を問わず変換する（間の版も同じとみなしている）。生成コードの Read CSV は、欄の数が見出しと違う行があれば ValueError で
+  止める（多い行は両版とも例外、足りない行は版で違う）。
+- 変換：ScopeInfo.csv_data_tables（Read CSV を dict 行に変換する形の出力先。FilePath が無いなど Read CSV が TODO になる形は除く）にある表なら、列名（x:String）の EQ（Operand が
+  x:String のプロパティ要素）・EMPTY を変換する。EQ は欄が None なら偽（`_frow[c] is not None and …`。Read CSV が欄の足りない
+  行で止めるので今は None の欄は無いが、Operand が Nothing でも空の欄と一致させないための形として残す）。列番号（x:Int32、列の
+  並びが分からない）・GTE・String でない Operand・BuildDataTable も同じ名前に書く表は TODO。同じ名前に Read CSV 以外が list 行を
+  書いていれば、実行時に TypeError で止める（名前だけで決めているため）。dict 行なら、String の Operand の EQ と EMPTY は値の型に
+  よらず UiPath と同じ（型が違えば偽）。出力の行は `dict(_frow)` で写す（BuildDataTable の表も。前は同じ dict を共有していた）。
+- Read CSV：IncludeColumnNames（既定 True）と IgnoreQuotes を読み、False と IgnoreQuotes の設定は TODO にした（前は読まずに
+  見出しありとして変換していた。コーパスに使う例は無い）。ファイルを `encoding="utf-8-sig", errors="replace"` で開く（前は
+  ロケールの文字コードで、BOM が 1 列目の名前に残っていた。.NET の UTF8 の既定も正しくないバイトを U+FFFD にする）。
+  UTF-16・UTF-32 の BOM の判別は写していない。dict 行かの実行時の検査を通っても、EQ（String の Operand）・EMPTY 以外の演算子を
+  足すときは値の型を見直すこと（Read Range の dict 行は文字列でない値を持つ）。
+- 確かめていないこと・違い：表に無い列名（UiPath は行が 0 件でも ArgumentException、生成コードは行があるときだけ KeyError）。
+  列名の大文字小文字（.NET の DataColumnCollection.IndexOf は完全一致が無ければ大文字小文字を区別せずに探す。生成コードは
+  KeyError）。1 行目の列名が空・重複（UiPath は空なら Column1 などの名前を付け、重複なら DuplicateNameException。DictReader は
+  そのまま・後の列が勝つ。前から）。CsvHelper（2.13.5・15.0.5）と DictReader の崩れた引用符・空行の解析の差。BuildDataTable の String の列への GTE は
+  Python の文字列の比較のまま（UiPath は常に偽。前から）。
