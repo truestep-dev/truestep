@@ -563,7 +563,7 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 ## 知見397 Check App State の Exists 出力
 
 `uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測。
-出現待ちの結果を単純な変数に代入できるようになり、4 単位で TODO がなくなった。
+出現待ちで分岐が無効のとき、待機の成否を単純な変数に代入できるようになり、4 単位で TODO がなくなった（分岐があるものは TODO のまま）。
 
 | 時点 | units | done | refused | todo |
 | --- | ---: | ---: | ---: | ---: |

@@ -20035,28 +20035,22 @@ def test_modern_check_exists_output(tmp_path, web, found, disabled):
     if web:
         node.selector = "<html title='Demo' /><webctrl tag='BUTTON' />"
     code = "\n".join(_generate_modern_check_state(node, 0))
+    if not disabled:
+        assert "Exists output with an enabled branch" in code
+        return
     assert "# TODO" not in code
     desktop = MagicMock()
     wait = desktop.return_value.window.return_value.child_window.return_value.wait
     if not found:
         wait.side_effect = TimeoutError
-    seen = []
     ns = {
         "Desktop": desktop,
         "pywinauto": SimpleNamespace(timings=SimpleNamespace(TimeoutError=TimeoutError)),
         "_web_wait": lambda *args, **kwargs: found,
         "_vb_cstr": str,
-        "print": lambda message: seen.append((message, ns["state"])),
     }
     exec(code, ns)
     assert ns["state"] is found
-    message = "Wait succeeded" if found else "Wait timed out"
-    assert seen == ([] if disabled else [(message, found)])
-    if not disabled:
-        ns["print"] = MagicMock(side_effect=TimeoutError("branch"))
-        with pytest.raises(TimeoutError, match="branch"):
-            exec(code, ns)
-        assert ns["state"] is found
 
     node.wait_for_disappearance = True
     assert "Exists output with WaitDisappear" in "\n".join(_generate_modern_check_state(node, 0))

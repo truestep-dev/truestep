@@ -8257,6 +8257,12 @@ def _generate_modern_check_state(
                 node, lines, "Check App State Exists requires a simple variable",
                 indent, invoke_resolver, out_arg_resolver,
             )
+        if node.then_body or node.else_body:
+            # 分岐の中で変数が持つ値（代入が分岐の前か後か）は公式資料・実例で確かめていない
+            return _modern_check_state_todo(
+                node, lines, "Check App State Exists output with an enabled branch — the value seen inside the branch is unverified",
+                indent, invoke_resolver, out_arg_resolver,
+            )
     if not node.selector:
         return _modern_check_state_todo(
             node, lines, "Check App State with no selector captured",

@@ -17268,12 +17268,14 @@ TODO・Unsupported の文言に出る式は置き換えた後の文字列で、�
 ## 知見397: Check App State の Exists 出力（2026-12-28）
 
 [UiPath 公式 Check App State](https://docs.uipath.com/activities/other/latest/ui-automation/n-check-state)
-では、Properties の出力は Result と表記され、要素が存在するかを Boolean 変数に保存できる。
-Seconds は分岐の実行前に要素の出現または消失を待つ秒数で、既定値は 5 秒。
-このページでは XAML 属性名と Result の対応や、消失待ち成功時の出力値は確認できなかった。
+の Windows / Cross-platform の Properties では、出力は State（「対象の検出された状態を示す true / false」）、
+Windows - Legacy では Result（「要素が存在するかどうか」）と書かれている。どちらも XAML の `Exists` 属性との
+対応は書かれていない。待機の成否（出現待ちの成功で True、タイムアウトで False）を入れるというのは、
+コーパスの使い方（両分岐を無効にして `Exists="[ButtonAvailable]"` を受ける。UiBank の 3 ファイルなど）と
+この記述からの読みで、実機では確かめていない。
 
-UiBank Main Page.xaml には両分岐を無効にして `Exists="[ButtonAvailable]"` を受ける例がある。
-出現待ちの `Exists="[変数名]"` は、待機成功時に True、タイムアウト時に False を分岐の前に代入する。
-分岐本体の例外はそのまま伝播させる。WaitDisappear の出力と単純な変数以外への出力は TODO に残す。
+対応するのは、出現待ちで、両方の分岐が無効か空で、`Exists="[変数名]"` が単純な変数のときだけ。
+分岐がある場合は、分岐の中で変数が持つ値（代入が分岐の前か後か）を確かめていないので TODO に残す。
+WaitDisappear のとき（Legacy の「存在するかどうか」と待機の成否が食い違いうる）と、変数でない式も TODO。
 uipath2flow は exists を出力名として認識するが、分岐を含む活動には専用の変換がない。
-分岐なしの最小例でも timeout_seconds（float）が汎用変換で未対応となる。秘密扱いはせず、活動全体を未対応のままとした。
+分岐なしの最小例でも timeout_seconds（float）が汎用変換で未対応になる。秘密扱いはせず、活動全体を未対応のままとした。
