@@ -18305,3 +18305,21 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 型（`str`）はパーサーで変えていない。ほかに生の文字列を `!r` で描いている所はコーパスの生成コードを `'[` で探して見つからなかった（残りはリテラル・TODO のコメント・CSS セレクター）。
 
 指標は変わらない（974 / 320 / 58 / 596）。
+
+## 知見446: ExcelApplicationScope の直下でない Excel の活動（2026-12-28）
+
+- ExcelApplicationScope の中でも If・For Each などの中にある ExcelWriteCell などは「unsupported in v1 codegen」の TODO だった（直下の子だけを描いていた）。
+- 逆コンパイルした UiPath.Excel.Activities 2.11.4（net461）と 2.24.3 の `ExcelInteropActivity.BeginExecute` は、どちらも `context.DataContext.GetWorkbookApplication()` でブックを得る。
+  `WorkflowDataContextExtensions.GetWorkbookApplication` は DataContext のプロパティを順に見て、型が IWorkbookQuickHandle の DelegateInArgument（モダンの ExcelApplicationCard の Body の引数）か、
+  名前が `ExcelApplicationScope.WorkbookScopePropertyTag`（= `"ExcelWorkbookScope"`）のもの（旧来のスコープの Body の引数）を最初に見つけたものを使う。
+  DataContext は囲むスコープの変数・引数が見えるので、深さを問わずスコープのブックを使う。親の制約（GetCheckParentConstraint）も ExcelApplicationScope と ExcelApplicationCard を祖先に求める。
+  2.0.6526 の UiPath Academy の解答らしい例（upenbendre__UiPath-projects の Lesson 9 Practice 2）も For Each Row の中に Write Cell を置く。ほかの版は逆コンパイルで見ていない。
+- codegen は ContextVar `_excel_scope_vars` に囲むスコープの変数を積み、`_generate_node` で `_EXCEL_IN_SCOPE_GENERATORS` の活動を直下と同じ関数で描く。
+  - スコープの Body の引数の名前が `ExcelWorkbookScope` でなければ、名前では見つからないので変換しない（コーパスの 197 個はすべてこの名前）。
+  - Excel のスコープ・カードが重なる所（スコープの中のカード、カードの中のスコープ、スコープ 2 重）の直下でない子は TODO。DataContext の列挙の順を確かめていない。直下の子は前から内側のスコープ。
+  - カードだけの中の旧来の活動は前と同じ unsupported。スコープの外も前と同じ。Invoke Workflow の先は別の関数なので届かない（UiPath でも別のワークフローの DataContext）。
+- 型の解析（Read Range の表を辞書の行として扱うか）も、生成と同じ条件の子孫の ExcelReadRange をスコープで読むものとして数える（`_excel_scope_reads`。入れ子のスコープ・カードの中には入らない）。
+  知見423 のテストの「If の中の Read Range はスコープで読まないので RemoveDuplicateRows は TODO」は前提が変わり、TODO でなくなった。
+- 既知の差（前から）：ExcelWriteCell などは UiPath では `SetSheet(sheetName, CreateNew)` でシートが無ければ作るが、生成コードの `wb[sheet]` は KeyError。
+
+指標は done 320 → 321（todo 596 → 595）。
