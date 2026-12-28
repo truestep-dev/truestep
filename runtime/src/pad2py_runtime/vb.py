@@ -597,6 +597,21 @@ def _log_fields_suffix(fields: Any):
     return " | " + ", ".join(f"{k}={v}" for k, v in fields.items())
 
 
+def _vb_timespan_format(seconds: float, tokens: list[str]) -> str:
+    # TimeSpan のカスタム書式の数値とエスケープした区切りはカルチャに依存しない。
+    whole, fraction = divmod(int(seconds * 10_000_000), 10_000_000)
+    parts = {"h": whole // 3600 % 24, "m": whole // 60 % 60, "s": whole % 60}
+    result = []
+    for token in tokens:
+        if token[0] == "\\":
+            result.append(token[1])
+        elif token[0] == "f":
+            result.append(f"{fraction:07d}"[:len(token)])
+        else:
+            result.append(str(parts[token[0]]).zfill(len(token)))
+    return "".join(result)
+
+
 class _TimeSpan:
     def __init__(self, seconds: Any):
         self._seconds = seconds
@@ -1509,6 +1524,7 @@ pywinauto_type_keys_escape = _pywinauto_type_keys_escape
 pptx_delete_slide = _pptx_delete_slide
 word_replace_picture = _word_replace_picture
 log_fields_suffix = _log_fields_suffix
+timespan_format = _vb_timespan_format
 TimeSpan = _TimeSpan
 Timer = _Timer
 ImapMailMessage = _ImapMailMessage

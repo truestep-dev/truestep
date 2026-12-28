@@ -556,6 +556,8 @@ def _render_node_uncached(node: ExprNode) -> str:
         # ため従来通り(無変換でそのまま)の挙動を変えない、安全な追加
         # (ただし先頭が .NET の型名の静的メンバーは、下の _DOTNET_STATIC_TYPES で TODO にする)。
         if "." in node.name:
+            if _is_stopwatch_start_new(node.name):
+                return "_Timer()"
             exc_type = _render_exception_type_name(node.name)
             if exc_type is not None:
                 return exc_type
@@ -1426,8 +1428,26 @@ def _renders_as_chars(node: ExprNode) -> bool:
         return False
 
 
+def _is_stopwatch_start_new(name: str) -> bool:
+    return (name.lower() in ("stopwatch.startnew", "system.diagnostics.stopwatch.startnew")
+            and not _is_declared("Stopwatch") and not _is_declared(name.partition(".")[0]))
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
+    if not node.args and _is_stopwatch_start_new(key):
+        return "_Timer()"
+    if key.endswith(".elapsed.tostring") and len(node.args) == 1:
+        name = node.name.split(".")[0]
+        scope = _ACTIVE_SCOPE.get()
+        declared = scope.single_declared_types.get(name.lower(), "") if scope else ""
+        if key.count(".") == 2 and re.fullmatch(r"sd\d*:stopwatch|system\.diagnostics\.stopwatch", declared):
+            fmt = node.args[0]
+            if isinstance(fmt, StringLiteral) and not fmt.char and len(fmt.value) > 1:
+                tokens = re.findall(r"\\.|h+|m+|s+|f+", fmt.value, re.DOTALL)
+                if "".join(tokens) == fmt.value and all(len(t) <= (7 if t[0] == "f" else 2) for t in tokens):
+                    return f"_vb_timespan_format({_canonical_name(name)}.Elapsed.TotalSeconds, {tokens!r})"
+            raise NotImplementedError("unsupported Stopwatch.Elapsed format")
     # `System.IO.File.Exists` / `System.Convert.ToInt32` を短縮形と同じ表で引く。
     for qualifier in ("system.io.", "system."):
         if key.startswith(qualifier) and key[len(qualifier):].split(".")[0] in (

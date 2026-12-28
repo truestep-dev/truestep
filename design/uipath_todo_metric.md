@@ -994,3 +994,7 @@ Uipathtutorials__Usecases の TryParseExact.xaml が done になった。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 318 | 58 | 598 |
 | 変更後 | 974 | 319 | 58 | 597 |
+
+## 知見441 Stopwatch.StartNew と Elapsed のカスタム書式
+
+測定待ち。

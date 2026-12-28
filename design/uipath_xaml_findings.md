@@ -18211,3 +18211,14 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - レビュアーが 6 つの書式で、形の正しい日付 12000 件と崩れた文字列 15125 件を pwsh と突き合わせ、不一致は 0 件だった。
 - レビューの気付き（未対応、前からの ParseExact と同じ）：String でない第 1 引数（Object 型の変数の数値など）は、VB では遅延バインディングで
   文字列にしてから調べる（`20200201` と "yyyyMMdd" で True）が、生成コードは re.fullmatch の TypeError で止まる。黙って違う値は出さない。
+
+## 知見441: Stopwatch.StartNew と Elapsed のカスタム書式（2026-12-28）
+
+- allenlooplee__RPABook の Demo2/RunAllTests.xaml で `Stopwatch.StartNew()`、Framework/AppendTextEnd.xaml で
+  `InArgument(sd:Stopwatch)` の `in_TestsRunTime.Elapsed.ToString("hh\:mm\:ss\.fff")` を確認した。
+  StartNew は生成時に計測を始める既存の `_Timer()` に変換する。完全修飾名と括弧省略にも対応し、同名の宣言があれば変換しない。
+- [Microsoft Learn の TimeSpan カスタム書式](https://learn.microsoft.com/dotnet/standard/base-types/custom-timespan-format-strings)
+  に従い、時分秒の成分（h・m・s 各 1〜2 桁）、秒の小数部（f 1〜7 桁、切り捨て）、バックスラッシュでエスケープした文字だけを扱う。
+  pwsh で en-US・ar-SA・fr-FR とも 3725.1239 秒が上記書式で 01:02:05.123 になり、hhh・h・ffffffff は FormatException になることを確認した。
+- 宣言型が sd（数字付きも可）接頭辞の Stopwatch または System.Diagnostics.Stopwatch に一意に決まる名前だけを対象とする。
+  型不明、書式の変数、標準書式、日数・引用符・%・未対応の桁数、Elapsed 単独や Elapsed.TotalSeconds は TODO のまま。

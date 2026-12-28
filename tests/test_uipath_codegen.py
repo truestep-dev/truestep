@@ -22669,3 +22669,45 @@ def test_trycast_reference_types_only_and_not_loop_variables():
     assert "TODO" in gen("TryCast(s, String)", loop=True)
     # CType の総称型は値を変換しうる(CType("5", Nullable(Of Integer)) は 5)
     assert "TODO" in gen("CType(s, Nullable(Of Integer))")
+
+
+def _stopwatch_code(expr, declared="sd:Stopwatch", name="watch"):
+    arguments = {name: f"InArgument({declared})"} if declared else {}
+    body = [AssignNode(target=VbExpr(text="result"), value=VbExpr(text=expr))]
+    return generate_python(WorkflowFile(class_name="Test", arguments=arguments, root=SequenceNode(body=body)))
+
+
+@pytest.mark.parametrize("prefix", ["", "System.Diagnostics."])
+@pytest.mark.parametrize("suffix", ["", "()"])
+def test_stopwatch_start_new(prefix, suffix):
+    expr = f"{prefix}Stopwatch.StartNew{suffix}"
+    code = _stopwatch_code(expr)
+    assert "result = _Timer()" in code
+    assert "class _Timer" in code
+    assert "# TODO" in _stopwatch_code(expr, name="Stopwatch")
+
+
+@pytest.mark.parametrize("declared", ["sd:Stopwatch", "sd2:Stopwatch", "System.Diagnostics.Stopwatch"])
+def test_stopwatch_elapsed_format(declared):
+    code = _stopwatch_code(r'watch.Elapsed.ToString("hh\:mm\:ss\.fff")', declared)
+    assert "result = _vb_timespan_format(watch.Elapsed.TotalSeconds," in code
+    ns = {}
+    exec(_stopwatch_code("Stopwatch.StartNew()"), ns)  # noqa: S102
+    exec(code + "\n    return result", ns)  # noqa: S102
+    watch = ns["_Timer"]()
+    watch.stop()
+    for seconds in (3725.1239, 90125.1239):
+        watch._elapsed = seconds
+        assert ns["Test"](watch=watch) == "01:02:05.123"
+    code = _stopwatch_code(r'watch.Elapsed.ToString("h\:m\:s\.fffffff")', declared)
+    exec(code + "\n    return result", ns)  # noqa: S102
+    assert ns["Test"](watch=watch) == "1:2:5.1239000"
+
+
+@pytest.mark.parametrize("fmt", ['"hhh"', '"h"', r'"d\.hh"', '"ffffffff"', '"mm:ss"', '"%h"', "fmt"])
+def test_stopwatch_unsupported_format(fmt):
+    assert "# TODO" in _stopwatch_code(f"watch.Elapsed.ToString({fmt})")
+
+
+def test_stopwatch_unknown_type():
+    assert "# TODO" in _stopwatch_code('watch.Elapsed.ToString("hh")', None)
