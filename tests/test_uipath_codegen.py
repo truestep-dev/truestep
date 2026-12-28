@@ -12726,7 +12726,7 @@ def test_get_outlook_mail_messages_with_filter_generates_restrict_call():
         [_get_outlook_mail_messages_node(filter=Literal(value="[importance]='normal'"))]
     )
     code = generate_python(wf)
-    assert "_items = _items.Restrict(_vb_cstr(\"[importance]='normal'\"))" in code
+    assert "_filter = _vb_cstr(\"[importance]='normal'\")" in code and "_items = _items.Restrict(_filter)" in code
     _compiles(code)
 
 
@@ -12829,15 +12829,19 @@ def test_get_outlook_mail_messages_only_unread_keeps_unread_items(only_unread):
     assert _run_get_outlook_mail_messages(node, items, (1, 12, 3)) == ["d", "c"]
 
 
-@pytest.mark.parametrize(("text", "expected"), [
-    ("[Subject] = 'x'", "([Subject] = 'x') and [UnRead] = True"),
-    ('@sql="urn:schemas:httpmail:subject" = \'x\'',
+@pytest.mark.parametrize(("text", "unread", "expected"), [
+    # 空の Filter は使わない(1.9 以前は IsNullOrEmpty、1.10 以降は FilterVariant が Empty)
+    ("", "True", "[UnRead] = True"),
+    ("", "False", None),
+    ("[Subject] = 'x'", "False", "[Subject] = 'x'"),
+    ("[Subject] = 'x'", "True", "([Subject] = 'x') and [UnRead] = True"),
+    ('@sql="urn:schemas:httpmail:subject" = \'x\'', "True",
      '@SQL=(("urn:schemas:httpmail:subject" = \'x\') AND ("urn:schemas:httpmail:read" = 0))'),
 ])
-def test_get_outlook_mail_messages_only_unread_with_filter_joins_like_uipath(text, expected):
+def test_get_outlook_mail_messages_filter_and_only_unread_like_uipath(text, unread, expected):
     """知見451: Filter があれば UiPath と同じく Jet は and で、@SQL= は DASL の AND でつなぐ。"""
     fake = _FakeOutlookItems([])
-    node = _get_outlook_mail_messages_node(only_unread_messages="True", filter=Literal(value=text))
+    node = _get_outlook_mail_messages_node(only_unread_messages=unread, filter=Literal(value=text))
     code = generate_python(_wrap([node]))
     from types import SimpleNamespace
 

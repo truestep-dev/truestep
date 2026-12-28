@@ -13177,16 +13177,21 @@ def _generate_get_outlook_mail_messages_body(
         f"{prefix}_outlook = win32com.client.Dispatch('Outlook.Application')",
         f"{prefix}_items = _outlook.GetNamespace('MAPI').GetDefaultFolder(6).Items",
     ]
-    # 未読だけは UiPath と同じ条件で絞る(1.3.0〜1.24.11 の OutlookAPI.GetMessages が Find に渡す文字列、知見451)
+    # 未読だけは UiPath と同じ条件で絞る(1.3.0〜1.24.11 の OutlookAPI.GetMessages が Find に渡す文字列、知見451)。
+    # 空の Filter は使わない(1.9 以前は IsNullOrEmpty、1.10 以降は FilterVariant が Empty)
     unread = node.only_unread_messages != "False"
-    if filter_expr is not None and unread:
+    if filter_expr is not None:
+        restrict = (
+            "'@SQL=((' + _filter[5:] + ') AND (\"urn:schemas:httpmail:read\" = 0))' "
+            "if _filter[:5].upper() == '@SQL=' else '(' + _filter + ') and [UnRead] = True'"
+        ) if unread else "_filter"
         lines += [
             f"{prefix}_filter = {VB_CSTR_HELPER_NAME}({filter_expr})",
-            f"{prefix}_items = _items.Restrict('@SQL=((' + _filter[5:] + ') AND (\"urn:schemas:httpmail:read\" = 0))' "
-            + "if _filter[:5].upper() == '@SQL=' else '(' + _filter + ') and [UnRead] = True')",
+            f"{prefix}if _filter:",
+            f"{prefix}{INDENT}_items = _items.Restrict({restrict})",
         ]
-    elif filter_expr is not None:
-        lines.append(f"{prefix}_items = _items.Restrict({VB_CSTR_HELPER_NAME}({filter_expr}))")
+        if unread:
+            lines += [f"{prefix}else:", f"{prefix}{INDENT}_items = _items.Restrict('[UnRead] = True')"]
     elif unread:
         lines.append(f"{prefix}_items = _items.Restrict('[UnRead] = True')")
     # UiPath は ReceivedTime で並べ(既定・1.9 以前は新しい順)、MailItem(1.10 以降は MeetingItem・ReportItem も)だけを
