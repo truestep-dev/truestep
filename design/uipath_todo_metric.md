@@ -844,3 +844,7 @@ Read Range の PreserveFormat・UseFilter を TODO にし、見出しの重複�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 307 | 58 | 609 |
 | 変更後 | 974 | 307 | 58 | 609 |
+
+## 知見425 Read Cell・Read Column・Read Row の PreserveFormat
+
+PreserveFormat が True のものを TODO にした。コーパスには無く、指標は動かない（974/307/58/609）。

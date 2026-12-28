@@ -17954,3 +17954,11 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   ので、数の 1.0 と文字の "1" の重複は見逃す（Excel は 1.0 を 1 で保存し openpyxl は int を返すので、Excel 以外が浮動小数で書いたファイルだけ）。None と文字の "None" は誤って止まる（どちらもまれ）。
 - 気付き（未対応）：Read Cell・Read Column・Read Row（Workbook と Classic）にも PreserveFormat があるが、パーサーも生成コードも
   見ていない（レビューで逆コンパイルを確認）。
+
+## 知見425: Read Cell・Read Column・Read Row の PreserveFormat（2026-12-28）
+
+- 知見424 のレビューの気付きの対応。Classic の `ui:ExcelReadCell` と Workbook の `ui:ReadCell`・`ui:ReadColumn`・`ui:ReadRow` も
+  PreserveFormat（bool。True なら表示の書式の文字列で読む。UiPath.Excel.Activities 2.24.3 の逆コンパイルでプロパティを確認）を
+  持つ。生成コードは openpyxl でセルの値を読むだけなので、None・"False" 以外なら TODO にする。
+- コーパスにはこれらの PreserveFormat が無く（ExcelReadCell 19・ExcelReadColumn 1 箇所、どれも属性なし）、指標は動かない。
+- Classic の `ui:ExcelReadColumn`・`ui:ExcelReadRow` はパーサーが専用のノードにしていない（未対応の活動の TODO のまま）。

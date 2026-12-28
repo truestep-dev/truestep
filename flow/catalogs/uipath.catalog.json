@@ -2925,6 +2925,7 @@
         "type": "object",
         "properties": {
           "cell": {},
+          "preserveFormat": {},
           "result": {},
           "sheetName": {}
         },
@@ -7846,6 +7847,7 @@
         "type": "object",
         "properties": {
           "cell": {},
+          "preserveFormat": {},
           "result": {},
           "sheetName": {},
           "workbookPath": {}
@@ -7909,6 +7911,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "preserveFormat": {},
           "result": {},
           "sheetName": {},
           "startingCell": {},
@@ -8245,6 +8248,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "preserveFormat": {},
           "result": {},
           "sheetName": {},
           "startingCell": {},
