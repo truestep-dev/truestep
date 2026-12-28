@@ -102,6 +102,7 @@ from .types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    AddToDictionaryNode,
     InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
@@ -332,6 +333,8 @@ SYSTEM_TEXT_NS = (
 # 名前空間(`.Text`サブパッケージが無い、`UiPath.Activities.System`
 # 直下)——同じ`UiPath.System.Activities`アセンブリ内の別パッケージ。
 SYSTEM_NS = "clr-namespace:UiPath.Activities.System;assembly=UiPath.System.Activities"
+# 知見428: Microsoft.Activities.Extensions(NuGet、UiPath の古いテンプレートが依存に入れていた)の Statements。
+MAES_NS = "clr-namespace:Microsoft.Activities.Extensions.Statements;assembly=Microsoft.Activities.Extensions"
 # 知見258: `UiPath.Word.Activities`——知見121実装時の実機ground-truth
 # (`UiPath/skills`の`word-scope-file-path`テストタスク)は`ui:`の
 # 汎用カタログ名前空間(`UI_NS`)+`FileName`属性だったが、独立に発見した
@@ -647,6 +650,24 @@ def _parse_invoke_method(elem: etree._Element) -> InvokeMethodNode | UnknownActi
     if target is None:
         return unknown
     return InvokeMethodNode(target, method, arguments, target_type, display, target_is_list=target_is_list)
+
+
+def _parse_add_to_dictionary(elem: etree._Element) -> AddToDictionaryNode:
+    raw_value = _attr(elem, "Value")
+    value_elem = _find_property_element(elem, "Value")
+    if raw_value is None and value_elem is None or raw_value == "{x:Null}":  # 既定値(TValue が参照型なら Nothing)
+        value: Expr = VbExpr(text="Nothing")
+    elif raw_value is not None:
+        value = _parse_expr(raw_value)
+    else:  # 読めない形(C# など)は None のまま。生成側が TODO にする
+        value = _in_argument_property_expr(elem, "Value")
+    return AddToDictionaryNode(
+        dictionary=_attr_expr(elem, "Dictionary") or _in_argument_property_expr(elem, "Dictionary"),
+        key=_attr_expr(elem, "Key") or _in_argument_property_expr(elem, "Key"),
+        value=value,
+        type_arguments=_attr(elem, "TypeArguments", X_NS),
+        display_name=_attr(elem, "DisplayName"),
+    )
 
 
 def _parse_add_to_collection(elem: etree._Element) -> AddToCollectionNode:
@@ -5415,6 +5436,7 @@ _DISPATCH = {
     (EXCEL_BUSINESS_NS, "SequenceX"): _parse_sequence,
     (WF_NS, "InvokeMethod"): _parse_invoke_method,
     (WF_NS, "AddToCollection"): _parse_add_to_collection,
+    (MAES_NS, "AddToDictionary"): _parse_add_to_dictionary,
     (WF_2012_NS, "BuildDictionary"): _parse_build_dictionary,
     (WF_NS, "ClearCollection"): _parse_clear_collection,
     (WF_NS, "Assign"): _parse_assign,

@@ -17995,3 +17995,21 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   ほかのリパースポイントは止めない）。rmtree はリンクで OSError になり、UiPath はリンクだけを消して進むので、止める。
   ファイルのリンクは `os.remove` がリンクだけを消す（.NET の File.Delete と同じ）。ContinueOnError の要素の形も読み、読めない
   値は省略と取り違えず TODO にする。
+
+## 知見428: `maes:AddToDictionary`（2026-12-28）
+
+- Microsoft.Activities.Extensions（nuget.org の `Microsoft.Activities.Extensions`、UiPath の古いプロジェクトが依存に入れていた。
+  XAML の名前空間は `clr-namespace:Microsoft.Activities.Extensions.Statements;assembly=Microsoft.Activities.Extensions`）の
+  `AddToDictionary<TKey, TValue>`（CodeActivity）。2.0.6.9（nuget.org の最後の版。版は 2.0.0.13〜2.0.6.9）の lib/Net45 を
+  逆コンパイルした：Dictionary・Key は RequiredArgument、Value は省略可。Execute は Dictionary が null なら
+  InvalidOperationException、そうでなければ `dictionary.Add(key, value)`（重複のキーは ArgumentException、null のキーは
+  ArgumentNullException）。
+- 生成コードは Dictionary・Key・Value の順に評価し、Python の dict に `d[key] = value` で足す。重複のキー・dict でない
+  Dictionary（Nothing を含む）・str でない Key（Nothing を含む）・TValue が String で str でも Nothing でもない Value は
+  実行時に止める（例外の型と文言は .NET の版で違い、VB の暗黙の型変換は確かめていない）。
+- 変換するのは project.json の依存が `[2.0.6.9]` か `2.0.6.9`（「以上」。nuget.org に新しい版は無いので 2.0.6.9 に決まる）で、
+  型引数が `x:String, x:String` か `x:String, x:Object` のときだけ。ほかは TODO。project.json が無いもの
+  （cristinegulescu の 3 単位）も TODO。
+- 角括弧の無い Key と、TValue が String の Value は文字列のリテラル（知見13）。TValue が Object の角括弧の無い Value は
+  読み方を確かめていないので TODO。Value の `{x:Null}` と省略は Nothing。要素の形の Value が読めない（C# など）ときは
+  Nothing と取り違えず TODO（レビューの Major）。

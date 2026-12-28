@@ -143,6 +143,7 @@ from truestep.uipath.dsl.types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    AddToDictionaryNode,
     InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
@@ -2002,6 +2003,8 @@ def _generate_node(
     if isinstance(node, InvokeMethodNode):
         prefix = INDENT * indent
         return _with_scope_child_display_name(node, _generate_invoke_method(node, indent), prefix)
+    if isinstance(node, AddToDictionaryNode):
+        return _with_scope_child_display_name(node, _generate_add_to_dictionary(node, indent), INDENT * indent)
     if isinstance(node, (AddToCollectionNode, ClearCollectionNode)):
         lines = _generate_collection_change(node, indent)
         return _with_scope_child_display_name(node, lines, INDENT * indent)
@@ -7477,6 +7480,8 @@ _mail_activities_exact_version: ContextVar[tuple[int, int, int] | None] = Contex
 _system_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_system_activities_version", default=None
 )
+# 知見428: project.json の Microsoft.Activities.Extensions の依存の書き方そのまま。無ければ None。
+_activities_extensions_dependency: ContextVar[str | None] = ContextVar("_activities_extensions_dependency", default=None)
 # 知見412: プロジェクトの UiPath.Testing.Activities の版。分からなければ None。
 _testing_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_testing_activities_version", default=None
@@ -7487,13 +7492,19 @@ def _package_version_of(
     project_dir: Path, package: str = "UiPath.Mail.Activities", *, exact: bool = False
 ) -> tuple[int, int, int] | None:
     """project.json の依存の版。`exact` なら `[x.y.z]`(その版だけ)の形だけを読む。"""
+    pattern = r"\[(\d+)\.(\d+)\.(\d+)\]$" if exact else r"\[?(\d+)\.(\d+)(?:\.(\d+))?"
+    m = re.match(pattern, _dependency_of(project_dir, package) or "")
+    return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
+
+
+def _dependency_of(project_dir: Path, package: str) -> str | None:
+    """project.json の依存の書き方そのまま。"""
     try:
         deps = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("dependencies", {})
+        value = deps.get(package)
     except (OSError, ValueError, AttributeError):
         return None
-    pattern = r"\[(\d+)\.(\d+)\.(\d+)\]$" if exact else r"\[?(\d+)\.(\d+)(?:\.(\d+))?"
-    m = re.match(pattern, str(deps.get(package, "")))
-    return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
+    return None if value is None else str(value)
 
 
 def _old_mail_activities() -> bool:
@@ -12463,6 +12474,48 @@ def _generate_collection_change(
     return todo or [f"{prefix}{collection}.append({item})"]
 
 
+# 知見428: `maes:AddToDictionary`。2.0.6.9(nuget.org の最後の版。「2.0.6.9 以上」もこの版に決まる)の逆コンパイルで、
+# 引数を Dictionary・Key・Value の順に評価して `IDictionary.Add` を呼ぶと確かめた。
+_ADD_TO_DICTIONARY_CONFIRMED_DEPENDENCIES = ("[2.0.6.9]", "2.0.6.9")
+_ADD_TO_DICTIONARY_TYPES = {"x:String, x:String": True, "x:String, x:Object": False}  # 値が String か
+
+
+def _generate_add_to_dictionary(node: AddToDictionaryNode, indent: int) -> list[str]:
+    prefix = INDENT * indent
+    dependency = _activities_extensions_dependency.get()
+    if dependency not in _ADD_TO_DICTIONARY_CONFIRMED_DEPENDENCIES:
+        return [f"{prefix}# TODO: AddToDictionary with Microsoft.Activities.Extensions {dependency!r} — "
+                "only 2.0.6.9 is confirmed, refusing to guess"]
+    types = " ".join((node.type_arguments or "").split())
+    if types not in _ADD_TO_DICTIONARY_TYPES:
+        return [f"{prefix}# TODO: AddToDictionary with type arguments {node.type_arguments!r} — "
+                "only String keys with String or Object values are converted"]
+    if node.dictionary is None or node.key is None or node.value is None:
+        return [f"{prefix}# TODO: AddToDictionary with no Dictionary, Key or Value captured"]
+    if not _ADD_TO_DICTIONARY_TYPES[types] and isinstance(node.value, Literal):
+        # 知見13: 角括弧の無い値を文字列と読めるのは単純型だけ。Object の値のリテラルの読み方は確かめていない
+        return [f"{prefix}# TODO: AddToDictionary with a literal Object Value — refusing to guess its type"]
+    todo: list[str] = []
+    dictionary = _render_value_or_todo(node.dictionary, prefix, todo)
+    key = _render_value_or_todo(node.key, prefix, todo)
+    value = _render_value_or_todo(node.value, prefix, todo)
+    if todo:
+        return todo
+    # 値の暗黙の型変換・例外(InvalidOperationException・ArgumentNullException・ArgumentException)の型と文言は
+    # 確かめていないので止める
+    checks = "not isinstance(_add_dict, dict) or not isinstance(_add_key, str)"
+    if _ADD_TO_DICTIONARY_TYPES[types]:
+        checks += " or _add_value is not None and not isinstance(_add_value, str)"
+    return [
+        f"{prefix}_add_dict, _add_key, _add_value = {dictionary}, {key}, {value}",
+        f"{prefix}if {checks}:",
+        f"{prefix}{INDENT}_unresolved_vb_expr('AddToDictionary with a Dictionary, Key or Value of an unconverted type')",
+        f"{prefix}if _add_key in _add_dict:",
+        f"{prefix}{INDENT}_unresolved_vb_expr('AddToDictionary with a duplicate Key (ArgumentException in .NET)')",
+        f"{prefix}_add_dict[_add_key] = _add_value",
+    ]
+
+
 def _generate_append_range(node: AppendRangeNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_append_range_body(node, indent)
@@ -13934,6 +13987,7 @@ def _render_project(
     mail_exact_version = _package_version_of(root, exact=True)
     testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
     system_version = _package_version_of(root, "UiPath.System.Activities", exact=True)
+    extensions_dependency = _dependency_of(root, "Microsoft.Activities.Extensions")
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
@@ -13941,6 +13995,7 @@ def _render_project(
         mail_exact_token = _mail_activities_exact_version.set(mail_exact_version)
         testing_token = _testing_activities_version.set(testing_version)
         system_token = _system_activities_version.set(system_version)
+        extensions_token = _activities_extensions_dependency.set(extensions_dependency)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13951,6 +14006,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
+            _activities_extensions_dependency.reset(extensions_token)
             _system_activities_version.reset(system_token)
             _testing_activities_version.reset(testing_token)
             _mail_activities_exact_version.reset(mail_exact_token)

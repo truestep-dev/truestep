@@ -862,3 +862,13 @@ UiPath-Services__Prebuilts_AddBookmarksToPdf/Common/DeleteHTML.xaml（19.10.1）
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 307 | 58 | 609 |
 | 変更後 | 974 | 308 | 58 | 608 |
+
+## 知見428 `maes:AddToDictionary`
+
+`maes:AddToDictionary`（Microsoft.Activities.Extensions 2.0.6.9）を変換した。allenlooplee__RPABook/src/Demo1/ClickNums.xaml
+が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 308 | 58 | 608 |
+| 変更後 | 974 | 309 | 58 | 607 |
