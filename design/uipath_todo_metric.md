@@ -882,3 +882,14 @@ UiPath-Services__Prebuilts_AddBookmarksToPdf/Common/DeleteHTML.xaml（19.10.1）
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 309 | 58 | 607 |
 | 変更後 | 974 | 310 | 58 | 606 |
+
+## 知見430 `New Random().Next(min, max)`
+
+引数の無い `New X()` を読めるようにし、種の無い `New Random().Next(a, b)` を `_vb_random_next` に変換した。
+mehmetbesli__UiPathExamples/GuesssingGame2 と HarshadRanganathan__uipath-learning の Ifs_And_Loops.xaml が done になった。
+ほかの `New JObject()`・`New WebClient()` などは「failed to parse」から「not a confirmed-safe」の TODO に変わった（数は同じ）。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 310 | 58 | 606 |
+| 変更後 | 974 | 312 | 58 | 604 |

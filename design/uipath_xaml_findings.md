@@ -18029,3 +18029,17 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   代入先を評価する（Result の代入先の添字が範囲外なら、Value だけ書かれた状態で例外になる）。また、要素の形で読めない出力の
   印（`<unreadable property element>` の Literal）は、flow の変換では文字列の引数として出る（雛形のノードは出力を結び付けない
   ので、読める出力でも結び付かない点は前と同じ）。
+
+## 知見430: 種の無い `New Random().Next(min, max)`（2026-12-28）
+
+- 式の文法が引数の無い `New X()` を読めず（後ろに `{` が無いとき）、`new Random().Next(0,50)` が「failed to parse」の TODO に
+  なっていた（mehmetbesli の GuesssingGame2、HarshadRanganathan の Ifs_And_Loops ほか）。文法に `New IDENT "(" ")"` を足した。
+  後ろに `{` が続けば今までどおり配列の構築（知見125）。引数の無い `New Exception()` などは許可リストに無いので TODO のまま。
+- System.Random.Next(Int32 minValue, Int32 maxValue) の公式の説明（Microsoft Learn）：minValue 以上 maxValue 未満、両者が
+  等しければ minValue、minValue > maxValue なら ArgumentOutOfRangeException。
+- 生成コードは runtime の `_vb_random_next(min, max)`（vb.py）：bool でない Int32 の範囲の int でなければ TypeError、
+  min > max は ValueError、等しければ min、ほかは `random.randrange(min, max)`。乱数の列そのものは .NET と同じにならない
+  （種の無い Random は毎回違う列なので、分布だけを合わせる）。
+- 変換するのは `New Random()`・`New System.Random()`（種の無いもの）の `.Next(a, b)` だけ。種のある `New Random(n)`（同じ列を
+  再現できない）、`.Next(max)`・`.Next()`・`.NextDouble()`・`NextInt64`（C#）は TODO のまま。VB が Double の引数を Int32 に
+  暗黙に変換する形（Option Strict Off）は実行時に止める。

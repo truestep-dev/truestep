@@ -348,6 +348,8 @@ from .render import (
     NET_TO_INT32_HELPER_SOURCE,
     VB_FLOOR_HELPER_NAME,
     VB_FLOOR_HELPER_SOURCE,
+    VB_RANDOM_NEXT_HELPER_NAME,
+    VB_RANDOM_NEXT_HELPER_SOURCE,
     VB_CMP_HELPER_NAME,
     VB_CMP_HELPER_SOURCE,
     VB_CSTR_HELPER_NAME,
@@ -1340,6 +1342,7 @@ def _collect_imports(body: list[str]) -> list[str]:
         ((f"{NET_TO_INT32_HELPER_NAME}(",), ("import re", NET_TO_INT32_HELPER_SOURCE.rstrip("\n"))),
         ((f"{NET_TO_BOOLEAN_HELPER_NAME}(",), (NET_TO_BOOLEAN_HELPER_SOURCE.rstrip("\n"),)),
         ((f"{VB_FLOOR_HELPER_NAME}(",), (VB_FLOOR_HELPER_SOURCE.rstrip("\n"),)),
+        ((f"{VB_RANDOM_NEXT_HELPER_NAME}(",), (VB_RANDOM_NEXT_HELPER_SOURCE.rstrip("\n"),)),
         # `_vb_mod`(`Mod`のゼロ除算の型依存処理先、知見54)。
         ((f"{VB_MOD_HELPER_NAME}(",), (VB_MOD_HELPER_SOURCE.rstrip("\n"),)),
         # `_vb_and`/`_vb_or`/`_vb_xor`(`And`/`Or`/`Xor`の`Nothing`処理先、
