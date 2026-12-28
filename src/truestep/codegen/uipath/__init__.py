@@ -627,8 +627,15 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
         elif isinstance(obj, ReadCsvFileNode):
-            # 読めない形(Encoding など)なら Read CSV 自身が TODO になるので、ここでは絞らない。
-            if isinstance(obj.data_table, VbExpr):
+            # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
+            if (
+                isinstance(obj.data_table, VbExpr)
+                and obj.path_resource is None
+                and obj.encoding is None
+                and obj.delimitator in (None, "Comma")
+                and obj.include_column_names in (None, "True")
+                and obj.ignore_quotes is None
+            ):
                 csv_data_tables.add(obj.data_table.text.lower())
         elif isinstance(obj, BuildDataTableNode):
             if isinstance(obj.data_table, VbExpr):
@@ -5527,7 +5534,12 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
         scope.data_table_columns.get(node.data_table.text.lower()) if scope else None
     )
     # 知見418: Read CSV の表は dict 行で、値はすべて文字列(列は DataColumn(名前))。
-    from_csv = not columns and scope is not None and node.data_table.text.lower() in scope.csv_data_tables
+    from_csv = scope is not None and node.data_table.text.lower() in scope.csv_data_tables
+    if columns and from_csv:
+        return [
+            f"{prefix}# TODO: FilterDataTable — DataTable is written by both "
+            "BuildDataTable and Read CSV, refusing to guess"
+        ]
     if not columns and not from_csv:
         return [
             f"{prefix}# TODO: FilterDataTable — DataTable's row "
@@ -5554,12 +5566,18 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             ]
         if filt.column is None:
             return [f"{prefix}# TODO: FilterDataTable with missing filter Column"]
-        if from_csv and (filt.column_type != "x:String" or filt.operator == "GTE"):
+        if from_csv and (
+            filt.column_type != "x:String"
+            or filt.operator == "GTE"
+            or (filt.operator == "EQ" and filt.operand_type != "x:String")
+        ):
             # 列番号は列の並びが要る。GTE は UiPath では文字列の列に常に偽(ComparableOperation.Validate)。
+            # EQ は型が違えば偽(EqualsOperation.Validate)なので、String の Operand だけ。
             return [
                 f"{prefix}# TODO: FilterDataTable on a Read CSV table with "
-                f"Operator {filt.operator!r} and Column type "
-                f"{filt.column_type!r} — refusing to guess"
+                f"Operator {filt.operator!r}, Column type "
+                f"{filt.column_type!r} and Operand type "
+                f"{filt.operand_type!r} — refusing to guess"
             ]
         if filt.column_type == "x:Int32":
             col_index = _render_value_or_todo(filt.column, prefix, todo)
@@ -5584,7 +5602,11 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                 ]
             operand = _render_value_or_todo(filt.operand, prefix, todo)
             op_py = _FILTER_DATA_TABLE_BINARY_OPERATORS[filt.operator]
-            conditions.append(f"(_frow[{col_access}] {op_py} {operand})")
+            if from_csv:
+                # 足りない欄(None、UiPath の DBNull)は Operand が Nothing でも一致しない。
+                conditions.append(f"(_frow[{col_access}] is not None and _frow[{col_access}] {op_py} {operand})")
+            else:
+                conditions.append(f"(_frow[{col_access}] {op_py} {operand})")
     if todo:
         return todo
     data_table = _render_value_or_todo(node.data_table, prefix, todo)
@@ -5594,7 +5616,12 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     cond_expr = " and ".join(conditions)
     if node.filter_rows_mode == "Remove":
         cond_expr = f"not ({cond_expr})"
-    return [
+    # 同じ名前に Read CSV 以外(Assign など)が書いた表かもしれない。list 行なら黙って違う結果にせず止める。
+    guard = [
+        f"{prefix}if not all(isinstance(_frow, dict) for _frow in {data_table}):",
+        f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: rows are not the dict rows of Read CSV')",
+    ] if from_csv else []
+    return [*guard,
         # ImportRow で行を写すので、出力の行を書き換えても元の表は変わらない。
         f"{prefix}{output_data_table} = [dict(_frow) for _frow in {data_table} "
         f"if {cond_expr}]"
@@ -6466,7 +6493,8 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
         return todo
     inner = INDENT * (indent + 1)
     return [
-        f'{prefix}with open({file_path}, newline="") as _f:',
+        # 知見418: 既定は UTF8 で、StreamReader が BOM を判別して外す(2.8.6・2.24.3)。
+        f'{prefix}with open({file_path}, newline="", encoding="utf-8-sig") as _f:',
         f"{inner}{target} = [dict(_row) for _row in csv.DictReader(_f)]",
     ]
 

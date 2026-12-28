@@ -2614,6 +2614,7 @@ def test_filter_data_table_properties_with_string_columns_and_no_select_columns(
     assert filt.column == VbExpr(text="0")
     assert filt.column_type == "x:Int32"
     assert filt.operand is None
+    assert filt.operand_type is None
 
 
 def test_filter_data_table_properties_with_select_columns_and_multiple_filters():
@@ -2671,6 +2672,7 @@ def test_filter_data_table_properties_with_select_columns_and_multiple_filters()
     assert node.filters[0].column == VbExpr(text='"Age"')
     assert node.filters[0].column_type == "x:String"
     assert node.filters[0].operand == VbExpr(text="60.0")
+    assert node.filters[0].operand_type == "x:Double"
     assert node.filters[1].column == VbExpr(text='"Salary"')
     assert node.filters[1].operand == VbExpr(text="70000.0")
 

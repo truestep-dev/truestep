@@ -1512,6 +1512,7 @@ class FilterOperationArgument:
     column: Expr = None
     column_type: str | None = None
     operand: Expr = None
+    operand_type: str | None = None  # プロパティ要素形の x:TypeArguments(属性形なら None)
 
 
 @dataclass

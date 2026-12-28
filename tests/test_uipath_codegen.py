@@ -6152,6 +6152,7 @@ def _eq_filter(column, operand):
         column=VbExpr(text=f'"{column}"'),
         column_type="x:String",
         operand=VbExpr(text=f'"{operand}"'),
+        operand_type="x:String",
     )
 
 
@@ -6159,7 +6160,7 @@ def test_filter_data_table_on_read_csv_table_compares_strings(tmp_path):
     """知見418: cameronmcnz の ReadWriteCSV 相当。Read CSV の値は文字列で、EQ は
     .NET の string.Equals(大文字小文字を区別)。足りない列(DBNull)は一致しない。"""
     wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
-    dt, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nmike,B\nBob,C\nMike\n")
+    dt, dt2 = _run_csv_filter(wf, tmp_path, "\ufefffirstName,last\nMike,A\nmike,B\nBob,C\nMike\n")
     assert dt2 == [{"firstName": "Mike", "last": "A"}, {"firstName": "Mike", "last": None}]
     dt2[0]["last"] = "changed"  # ImportRow で写した行なので、元の表は変わらない
     assert dt[0]["last"] == "A"
@@ -6185,6 +6186,55 @@ def test_filter_data_table_empty_on_read_csv_table(tmp_path):
     )
     _, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nBob,\nAnn\n")
     assert dt2 == [{"firstName": "Bob", "last": ""}, {"firstName": "Ann", "last": None}]
+
+
+def test_filter_data_table_on_read_csv_table_with_nothing_operand_matches_no_row(tmp_path):
+    """EqualsOperation.Validate: 欄が DBNull でも Operand が null なら偽。"""
+    filt = _eq_filter("last", "x")
+    filt.operand = VbExpr(text="Nothing")
+    _, dt2 = _run_csv_filter(_csv_filter_workflow([filt]), tmp_path, "firstName,last\nMike\nBob,\n")
+    assert dt2 == []
+
+
+def test_filter_data_table_on_list_rows_stops_instead_of_guessing(tmp_path):
+    """同じ名前に Read CSV 以外が list 行を書いたら、実行時に止める。"""
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
+    code = generate_python(wf)
+    code = code.replace("def Test():", "def Test(path):").replace("    path = None\n", "")
+    # 同じ名前に list 行を書く別の活動の代わりに、読み込みを list 行にする
+    code = code.replace("[dict(_row) for _row in csv.DictReader(_f)]", "list(csv.reader(_f))")
+    (tmp_path / "in.csv").write_text("firstName\nMike\n", encoding="utf-8")
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(TypeError, match="not the dict rows of Read CSV"):
+        ns["Test"](str(tmp_path / "in.csv"))
+
+
+def test_filter_data_table_on_read_csv_table_with_non_string_operand_is_todo():
+    """EqualsOperation.Validate は型が違えば偽。Int32 の Operand を文字列と比べない。"""
+    filt = _eq_filter("Age", "30")
+    for operand_type in ("x:Int32", "x:Object", None):
+        filt.operand_type = operand_type
+        code = generate_python(_csv_filter_workflow([filt]))
+        assert "# TODO: FilterDataTable on a Read CSV table" in code
+        assert "_frow" not in code
+
+
+def test_filter_data_table_on_table_from_build_and_read_csv_is_todo():
+    wf = _csv_filter_workflow([_eq_filter("Name", "A")])
+    wf.root.body.insert(0, BuildDataTableNode(data_table=VbExpr(text="dt"), columns=["Name"]))
+    code = generate_python(wf)
+    assert "written by both BuildDataTable and Read CSV" in code
+    assert "_frow" not in code
+
+
+def test_filter_data_table_on_read_csv_with_encoding_is_todo():
+    """Read CSV 自身が TODO になる形(Encoding など)の表は Read CSV の表として扱わない。"""
+    wf = _csv_filter_workflow([_eq_filter("Name", "A")])
+    wf.root.body[0].encoding = Literal(value="utf-16")
+    code = generate_python(wf)
+    assert "# TODO: FilterDataTable — DataTable's row representation" in code
+    assert "_frow" not in code
 
 
 def test_filter_data_table_on_read_csv_table_with_gte_or_column_index_is_todo():
