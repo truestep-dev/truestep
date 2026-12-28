@@ -544,3 +544,18 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 Label の修正で 2 単位増え、`OptionsString` で選択肢を指定したダイアログを素の `input()` に変換していた
 3 単位（sarincr__Fundamentals-of-RPA-with-UiPath の 09.IfSearch・10.SearchYTGL・11.Switch）を TODO に戻した
 （誤った変換を止めた）ので、差し引きで 1 減る。
+
+## VB 式の全角の二重引用符（2026-12-28）
+
+知見395。`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再集計した。
+
+| 時点 | units | done | refused | todo | `Cint(…)` の構文解析失敗 / 配列の `{“…”}` だけ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 269 | 58 | 647 | 2 / 2 |
+| 変更後 | 974 | 273 | 58 | 643 | 0 / 0 |
+
+この指標は codegen の TODO を数える。flow でも、同じ 3 ファイルの変数の既定値（`{“apples”, …}` など）は
+`VB expression not parsed` にならなくなったことを個別に確かめた。
+
+先に main へ入った知見396（done 268）を取り込んだ後に測り直すと units 974、done 272、refused 58、todo 644 で、
+この PR による増加は 4 のまま（上の表は main 269 からの単独の値）。
