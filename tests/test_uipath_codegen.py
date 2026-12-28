@@ -1286,6 +1286,11 @@ def test_data_table_member_without_confirmed_translation_is_todo():
         assert f"# TODO: unresolved VB expression: unsupported chained member access: .{member} — in VB: {value}" in lines, value
         assert not any(line.startswith("x =") and "dtdata" in line.lower() for line in lines), value
     assert "x = _vb_dt_count(dtData, 'Rows')" in [line.strip() for line in gen("DTDATA.Rows.Count", "sd1:DataTable")]
+    for suffix in ("", ".ToString", " = 0"):
+        assert gen("DTDATA.rOwCoUnT" + suffix) == gen("DTDATA.Rows.Count" + suffix)
+    assert gen("dtData.RowCount()") == gen("dtData.Rows.Count")
+    assert any("TODO: unresolved VB expression: unsupported member access: .RowCount" in line
+               for line in gen("dtData.RowCount", "x:Object"))
     # 列数は Extract Structured Data の出力だけ(ほかの活動の辞書行はキーが列と一致するか確かめていない)。
     assert "# TODO: unresolved VB expression: unsupported chained member access: .Columns — in VB: dtData.Columns.Count" in [
         line.strip() for line in gen("dtData.Columns.Count")]
@@ -1309,7 +1314,7 @@ def test_data_table_member_without_confirmed_translation_is_todo():
             body=[IfNode(condition=VbExpr(text="dtData.Rows(0) Is Nothing"), then_body=[])],
         ))).splitlines()]
     namespace: dict = {}
-    exec("\n".join(gen("dtData.Rows.Count")), namespace)
+    exec("\n".join(gen("dtData.RowCount")), namespace)
     count = namespace["_vb_dt_count"]
     assert count([{"a": "1", "b": "2"}] * 3, "Rows") == 3 and count([{"a": "1", "b": "2"}], "Columns") == 2
     assert count([], "Rows") == 0

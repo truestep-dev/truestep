@@ -533,6 +533,9 @@ def _render_node_uncached(node: ExprNode) -> str:
                 if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage の Subject には setter が無い
                     raise NotImplementedError("assignment to a MailMessage member: .Subject")
                 return f"{_canonical_name(parts[0])}.Subject"
+            # UiPath の DataTable 拡張（知見392）。型の確認は下の Rows.Count と共通。
+            if len(parts) == 2 and parts[1].lower() == "rowcount":
+                parts = [parts[0], "Rows", "Count"]
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
                 scope is not None
@@ -697,6 +700,8 @@ def _render_node_uncached(node: ExprNode) -> str:
             return f"{node.op}{VB_NUM_HELPER_NAME}({operand})"
         raise NotImplementedError(f"unsupported unary operator: {node.op!r}")
     if isinstance(node, FuncCall):
+        if not node.args and node.name.lower().endswith(".rowcount") and node.name.count(".") == 1:
+            return _render_node(Ident(name=node.name))
         return _render_func_call(node)
     if isinstance(node, ChainedAccess):
         return _render_chained_access(node)

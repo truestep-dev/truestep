@@ -17120,3 +17120,14 @@ TargetObject の InArgument にある `x:TypeArguments` の接頭辞をその場
 型とメソッドを示す TODO は 22 件（Stop 7、AppendChar 5、Start・Enqueue・Remove 各 2、
 ImportRow・Merge・ShowDialog・Sort 各 1）。静的呼び出しや CSharpValue など構文が対象外の
 16 件（Add 8、Dispose・Remove・Save 各 2、CopyFromScreen・ExtractToDirectory 各 1）は未知の活動に残る。
+
+## 知見392: DataTable の `.RowCount`（2026-12-28）
+
+[UiPath フォーラムの回答](https://forum.uipath.com/t/difference-between-rowcount-and-rows-count/728004)
+によると、`RowCount` は UiPath が DataTable に追加した拡張で、値は `Rows.Count` と同じ。
+パッケージの版によっては使えない。公式文書は見つからず、実機では未確認。
+
+他の型の同名メンバーを行数と取り違えないよう、DataTable と分かっている変数の
+`x.RowCount` だけを `x.Rows.Count` と同じように変換する。`_vb_dt_count` は辞書行のリストだけを数える。
+VB の `x.RowCount()` は引数なしの `FuncCall` として読めるので同じ扱いにした。
+コーパスで括弧付きの形が見つかったのは CSharpValue の中だけで、C# の式は対象外。

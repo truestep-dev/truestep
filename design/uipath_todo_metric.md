@@ -461,3 +461,21 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 知見390。List の Add が変換でき、upenbendre__UiPath-projects の
 `Assignments/Lesson 3 - Data Manipulation - Workflows/Array & List.xaml` の変換が完了した。
 未知の InvokeMethod だけが残るのは `bad_ui_invoke_method.xaml`（ここにあるのは ui: 名前空間の別の活動 `ui:InvokeMethod`）。
+
+## DataTable の `.RowCount`（2026-12-28）
+
+単位 974、変換し終えた 261 → 264、拒否 58、TODO 655 → 652。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unresolved VB expression: unsupported chained member access: .RowCount` | 3 / 21 | 0 / 0 |
+
+知見392。次の 3 ファイルの変換が完了した。
+
+- `Janabank-RPA-Team__LCR-Automation/Cash in hand.xaml`
+- `Silamir-RPA__PerformerProjet1LRE/Process/Rapports/addToReport.xaml`
+- `Uipathtutorials__Usecases/Beginners/DataScrapping.xaml`
+
+新しく出た TODO の種類はない。ほかの 18 単位のうち、残る TODO が 1 種類になったのは
+`io_dt_TransactionData(…)` の関数呼び出しが 2 単位、`.Select(…)`、`ExcelProcessScopeX`、
+既存の DB 接続を取得できない Execute Query が各 1 単位。
