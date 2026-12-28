@@ -4447,7 +4447,7 @@ def _parse_modern_application_card(elem: etree._Element) -> ModernApplicationCar
         arguments=arguments,
         working_directory=working_directory,
         unsupported_launch_options=unsupported,
-        web_interaction_mode=_web_interaction_mode(elem) if web else None,
+        web_interaction_mode=_web_interaction_mode(elem),  # デスクトップのカードも読む(知見415)
         timeout=_attr_expr(elem, "Timeout") or _in_argument_property_expr(elem, "Timeout"),
         body=body,
     )

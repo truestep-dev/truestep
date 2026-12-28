@@ -21180,12 +21180,43 @@ def test_modern_keyboard_shortcuts_without_target_go_to_the_card_window(monkeypa
         [_closing_card("T", [_no_target_shortcut()], close_mode="Never")],  # 窓を捕まえないカード
         [_closing_card("T", [_no_target_shortcut(unknown_attributes=["Version", "InScope"])])],
         [_closing_card("T", [SendHotkeyNode(selector=None, key=Literal(value="f4"), key_modifiers=Literal(value="Alt"))])],  # Classic
+        [_closing_card("T", [_no_target_shortcut(has_verify_options=True)])],
+        [_closing_card("T", [_no_target_shortcut()], web_interaction_mode="Simulate")],  # カードの InteractionMode
+        # 捕まえたカードの中の別のスコープ: 送り先はそのスコープの窓
+        [_closing_card("T", [AttachWindowNode(selector="<wnd cls='B' />", body=[_no_target_shortcut()])])],
+        [_closing_card("T", [ModernApplicationCardNode(open_mode="Never", selector="<wnd cls='B' />", body=[_no_target_shortcut()])])],
+        [_closing_card("T", [ModernApplicationCardNode(
+            open_mode="Never", selector="<html app='chrome.exe' title='x' />", browser_type="Chrome", body=[_no_target_shortcut()],
+        )])],
     ],
 )
 def test_keyboard_shortcuts_without_target_outside_a_captured_card_window_stay_todo(cards):
     code = generate_python(_wrap(cards))
     assert "# TODO: SendHotkey with no Target captured" in code
-    assert "type_keys" not in code
+    assert ".type_keys(" not in code
+
+
+@pytest.mark.parametrize(("attrs", "converted"), [("", True), (' ScopeIdentifier="x"', False), (' InScope="True"', False)])
+def test_keyboard_shortcuts_without_target_from_xaml(tmp_path, attrs, converted):
+    """知見415: Close_SAP の形。Work in scope などの知らない属性があれば TODO。"""
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:uix="http://schemas.uipath.com/workflow/activities/uix"><Sequence>'
+        '<uix:NApplicationCard AttachMode="ByInstance" CloseMode="Always" OpenMode="Never" Version="V1">'
+        '<uix:NApplicationCard.Body><ActivityAction x:TypeArguments="x:Object"><Sequence>'
+        '<uix:NKeyboardShortcuts DelayBetweenShortcuts="{x:Null}" ActivateBefore="True" ClickBeforeMode="None" '
+        f'Shortcuts="[d(hk)][d(alt)][k(f4)][u(alt)][u(hk)]" Version="V1"{attrs} />'
+        '</Sequence></ActivityAction></uix:NApplicationCard.Body>'
+        '<uix:NApplicationCard.TargetApp><uix:TargetApp Selector="&lt;wnd cls=\'A\' title=\'T\' /&gt;" /></uix:NApplicationCard.TargetApp>'
+        '</uix:NApplicationCard></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert ("_card_window_1.type_keys('%{F4}')" in code) == converted
+    assert ("SendHotkey with no Target captured" in code) != converted
+    assert "strict selector only" not in code
 
 
 @pytest.mark.parametrize(

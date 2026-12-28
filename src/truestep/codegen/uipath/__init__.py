@@ -4083,8 +4083,19 @@ def _web_action_options(
 # 一番内側の UI スコープが Classic のブラウザー(Attach Browser / Open Browser)か。
 # `<webctrl` で始まる部分セレクタはそのページの中だけで有効なので、それ以外では拒否する。
 _in_classic_web_scope: ContextVar[bool] = ContextVar("_in_classic_web_scope", default=False)
-# Modern のデスクトップのカードが開始時に捕まえた窓の変数名。Target の無い Keyboard Shortcuts の送り先
-_modern_card_window: ContextVar[str | None] = ContextVar("_modern_card_window", default=None)
+# 知見415: Modern のデスクトップのカードが開始時に捕まえた窓の変数名と、それへ送る Target の無い Keyboard Shortcuts の id
+_modern_card_window: ContextVar[tuple[str, frozenset[int]] | None] = ContextVar("_modern_card_window", default=None)
+
+
+def _card_shortcut_ids(body: list) -> set[int]:
+    """カードの本体から Sequence だけをたどって届く SendHotkey。ほかのスコープ(Use Browser・Excel・Classic)の中は送り先が変わる"""
+    ids: set[int] = set()
+    for child in body:
+        if isinstance(child, SequenceNode):
+            ids |= _card_shortcut_ids(child.body)
+        elif isinstance(child, SendHotkeyNode):
+            ids.add(id(child))
+    return ids
 
 
 # Classic の活動の Selector が VB 式の動的 Web セレクタなら、Modern と同じ形
@@ -7755,7 +7766,7 @@ def _send_hotkey_wrap_with_modifiers(
 def _generate_send_hotkey(node: SendHotkeyNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_send_hotkey_body(node, indent)
-    if node.modern_target is not None:
+    if node.modern_target is not None and node.selector:
         lines = [*_modern_target_comment_lines(node.modern_target, prefix), *lines]
     return _with_scope_child_display_name(node, lines, prefix)
 
@@ -7806,8 +7817,13 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
             f"{prefix}# TODO: Keyboard Shortcuts with unsupported Modern options ({options})"
         ]
     # 知見415: Keyboard Shortcuts の既定の送り先(Main window)は囲む Use Application の窓
-    card_window = _modern_card_window.get() if node.modern_target is not None else None
-    if not node.selector and (card_window is None or set(node.modern_target.unknown_attributes) - {"Version"}):
+    card = _modern_card_window.get()
+    card_window = card[0] if card is not None and id(node) in card[1] and node.modern_target is not None else None
+    if not node.selector and (
+        card_window is None
+        or set(node.modern_target.unknown_attributes) - {"Version"}
+        or node.modern_target.has_verify_options
+    ):
         return [
             f"{prefix}# TODO: SendHotkey with no Target captured (global/"
             "active-window send not yet supported)"
@@ -7895,6 +7911,8 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
     lines = [f"{prefix}# WARNING: {w}" for w in rendered.warnings]
     if delay_before is not None:
         lines.append(f"{prefix}time.sleep({VB_NUM_HELPER_NAME}({delay_before}) / 1000.0)")
+    if not node.selector:
+        lines.append(f"{prefix}# NOTE: no Target: keys go to the window the Use Application captured when it started")
     if click_before == "True":
         lines.append(f"{prefix}{rendered.expr}.click_input()")
     kwarg_parts: list[str] = []
@@ -10552,7 +10570,11 @@ def _generate_modern_application_card_body(
     window = f"_card_window_{indent}"  # 入れ子のカードと名前を分ける
     token = _web_card_interaction_mode.set(None)
     scope_token = _in_classic_web_scope.set(False)
-    window_token = _modern_card_window.set(window if rendered is not None else None)
+    # 知見415: カードの InteractionMode(子の既定)がハードウェアのときだけ type_keys で送る
+    hardware = node.web_interaction_mode in (None, "HardwareEvents")
+    window_token = _modern_card_window.set(
+        (window, frozenset(_card_shortcut_ids(node.body))) if rendered is not None and hardware else None
+    )
     try:
         body = _generate_body(node.body, body_indent, invoke_resolver, out_arg_resolver)
     finally:

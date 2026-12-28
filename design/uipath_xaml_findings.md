@@ -17728,8 +17728,13 @@ Modern の Keyboard Shortcuts（`uix:NKeyboardShortcuts`）が Target を持た�
   application/browser に送る」とある。Activate（XAML では ActivateBefore）の既定は True で、前面に出して有効にしてから送る。
 
 codegen：デスクトップの Use Application が開始時に窓を捕まえているとき（CloseMode=Always・OpenMode=Never、知見407 の
-`_card_window_N`）だけ、Target の無い Keyboard Shortcuts をその窓の `type_keys` にした（入れ子では内側のカード）。
-- 窓を捕まえないカード・Use Browser・Excel のカード・カードの外・Classic の Send Hotkey は今までどおり TODO。
+`_card_window_N`）だけ、Target の無い Keyboard Shortcuts をその窓の `type_keys` にした。
+- 対象はカードの本体から Sequence だけをたどって届く活動（`_card_shortcut_ids`）。間に別のスコープ（入れ子の Use Application・
+  Use Browser・Excel のカード・Classic の Attach Window など）があれば送り先はそのスコープの窓なので TODO（レビューで判明）。
+- カードの InteractionMode（子の既定の Same as App/Browser の元）が無いか HardwareEvents のときだけ。Simulate・WindowMessages は
+  TODO（そのためデスクトップのカードでも InteractionMode を読むようにした）。
+- 窓は開始時に捕まえたもの（`# NOTE` を出す）。AttachMode=ByInstance で UiPath が Main window を送るときに探し直すかは未確認。
+- 窓を捕まえないカード・カードの外・Classic の Send Hotkey・VerifyOptions を持つものは今までどおり TODO。
 - 活動に Version 以外の知らない属性（InScope・ScopeIdentifier・DelayBefore など。Work in scope や送り先の選択かもしれない）が
   あれば TODO。ClickBeforeMode などの既定でない値は前から TODO。
 - shortcut：XAML で送り先（Main window・Element）がどの属性に入るかは見ていない。コーパスの Target の無い例には知らない属性が
