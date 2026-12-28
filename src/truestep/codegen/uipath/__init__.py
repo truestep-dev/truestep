@@ -12490,8 +12490,11 @@ def _generate_add_to_dictionary(node: AddToDictionaryNode, indent: int) -> list[
     if types not in _ADD_TO_DICTIONARY_TYPES:
         return [f"{prefix}# TODO: AddToDictionary with type arguments {node.type_arguments!r} — "
                 "only String keys with String or Object values are converted"]
-    if node.dictionary is None or node.key is None:
-        return [f"{prefix}# TODO: AddToDictionary with no Dictionary or Key captured"]
+    if node.dictionary is None or node.key is None or node.value is None:
+        return [f"{prefix}# TODO: AddToDictionary with no Dictionary, Key or Value captured"]
+    if not _ADD_TO_DICTIONARY_TYPES[types] and isinstance(node.value, Literal):
+        # 知見13: 角括弧の無い値を文字列と読めるのは単純型だけ。Object の値のリテラルの読み方は確かめていない
+        return [f"{prefix}# TODO: AddToDictionary with a literal Object Value — refusing to guess its type"]
     todo: list[str] = []
     dictionary = _render_value_or_todo(node.dictionary, prefix, todo)
     key = _render_value_or_todo(node.key, prefix, todo)

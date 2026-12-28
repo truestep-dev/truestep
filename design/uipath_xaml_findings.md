@@ -18010,5 +18010,6 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - 変換するのは project.json の依存が `[2.0.6.9]` か `2.0.6.9`（「以上」。nuget.org に新しい版は無いので 2.0.6.9 に決まる）で、
   型引数が `x:String, x:String` か `x:String, x:Object` のときだけ。ほかは TODO。project.json が無いもの
   （cristinegulescu の 3 単位）も TODO。
-- 角括弧の無い Key・Value は文字列のリテラル（TKey・TValue が String か Object なので XAML でも文字列）。Value の
-  `{x:Null}` と省略は Nothing。
+- 角括弧の無い Key と、TValue が String の Value は文字列のリテラル（知見13）。TValue が Object の角括弧の無い Value は
+  読み方を確かめていないので TODO。Value の `{x:Null}` と省略は Nothing。要素の形の Value が読めない（C# など）ときは
+  Nothing と取り違えず TODO（レビューの Major）。

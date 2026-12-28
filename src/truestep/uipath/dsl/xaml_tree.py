@@ -659,8 +659,8 @@ def _parse_add_to_dictionary(elem: etree._Element) -> AddToDictionaryNode:
         value: Expr = VbExpr(text="Nothing")
     elif raw_value is not None:
         value = _parse_expr(raw_value)
-    else:
-        value = _parse_expr(_argument_text(value_elem), _value_arg_type(value_elem))
+    else:  # 読めない形(C# など)は None のまま。生成側が TODO にする
+        value = _in_argument_property_expr(elem, "Value")
     return AddToDictionaryNode(
         dictionary=_attr_expr(elem, "Dictionary") or _in_argument_property_expr(elem, "Dictionary"),
         key=_attr_expr(elem, "Key") or _in_argument_property_expr(elem, "Key"),

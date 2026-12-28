@@ -22202,7 +22202,7 @@ def test_add_to_dictionary_stops_where_dotnet_throws(tmp_path, args, message):
 
 
 def test_add_to_dictionary_object_values_and_literals(tmp_path):
-    """TValue が Object なら値の型は見ない。角括弧の無い Key・Value は文字列、Value の {x:Null}・省略は Nothing。"""
+    """TValue が Object なら値の型は見ない。角括弧の無い Key は文字列、Value の {x:Null}・省略は Nothing。"""
     code = _add_to_dictionary_code(
         tmp_path, 'Key="car" Value="[v]" /><maes:AddToDictionary x:TypeArguments="x:String, x:Object" '
         'Dictionary="[d]" Key="n" Value="{x:Null}" /><maes:AddToDictionary x:TypeArguments="x:String, x:Object" '
@@ -22217,11 +22217,28 @@ def test_add_to_dictionary_reads_property_elements(tmp_path):
     code = _add_to_dictionary_code(
         tmp_path, '><maes:AddToDictionary.Key><InArgument x:TypeArguments="x:String">[k]</InArgument>'
         '</maes:AddToDictionary.Key><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String">[v]'
-        '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><Sequence')
+        '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><maes:AddToDictionary '
+        'x:TypeArguments="x:String, x:String" Dictionary="[d]"><maes:AddToDictionary.Key>'
+        '<InArgument x:TypeArguments="x:String"><Literal x:TypeArguments="x:String" Value="lk" /></InArgument>'
+        '</maes:AddToDictionary.Key><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String">'
+        '<Literal x:TypeArguments="x:String" Value="lv" /></InArgument></maes:AddToDictionary.Value>'
+        '</maes:AddToDictionary><Sequence')
     assert "# TODO" not in code
     d: dict[str, object] = {}
     _add_to_dictionary_run(code, d, "k", "v")
-    assert d == {"k": "v"}
+    assert d == {"k": "v", "lk": "lv"}
+
+
+@pytest.mark.parametrize(("attrs", "types", "todo"), [
+    # 読めない Value を Nothing と取り違えない
+    ('Key="a"><maes:AddToDictionary.Value><InArgument x:TypeArguments="x:String"><CSharpValue>v</CSharpValue>'
+     '</InArgument></maes:AddToDictionary.Value></maes:AddToDictionary><Sequence', "x:String, x:String",
+     "# TODO: AddToDictionary with no Dictionary, Key or Value captured"),
+    ('Value="[v]"', "x:String, x:String", "# TODO: AddToDictionary with no Dictionary, Key or Value captured"),
+    ('Key="a" Value="5"', "x:String, x:Object", "# TODO: AddToDictionary with a literal Object Value"),
+])
+def test_add_to_dictionary_unreadable_is_todo(tmp_path, attrs, types, todo):
+    assert todo in _add_to_dictionary_code(tmp_path, attrs, types=types, value_type="x:Object")
 
 
 @pytest.mark.parametrize(("dependency", "types", "todo"), [
