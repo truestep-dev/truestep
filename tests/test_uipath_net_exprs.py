@@ -91,6 +91,21 @@ def test_split_select_distinct_join_like_run47(expr, expected):
     assert _ev(expr) == expected
 
 
+def test_split_by_to_char_array():
+    """String.Split(Char()) はどの文字でも区切り、空の要素も残す(pwsh で確かめた値)。"""
+    assert _ev('String.Join("|", s.Split(",;".ToCharArray))', s="a,b;;c") == "a|b||c"
+    assert _ev('String.Join("|", "x,,y".Split(sep.ToCharArray()))', sep=",") == "x||y"
+    assert _ev("s.Split(item.ToString.ToCharArray).Count.ToString", s="manoj", item="m") == "2"
+    with pytest.raises(_STOPS):  # 空の配列は空白で区切る(写していない)
+        _ev('"a b".Split(sep.ToCharArray)', sep="")
+    with pytest.raises(_STOPS):  # BMP の外の文字は UTF-16 の 2 つの単位になる
+        _ev('"a".Split(sep.ToCharArray)', sep="\U0001F600")
+    with pytest.raises(AttributeError):  # Nothing.ToCharArray は NullReferenceException
+        _ev('"a".Split(sep.ToCharArray)', sep=None)
+    with pytest.raises(_STOPS):
+        _render('"a".Split(sep.ToCharArray(0, 1))')
+
+
 def test_linq_needs_a_materializing_call_and_confirmed_sources():
     with pytest.raises(_STOPS, match="deferred"):
         _render('"a,b".Split(","c).Select(Function(s) s.Trim)')
