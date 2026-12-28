@@ -103,6 +103,7 @@ from .types import (
     WriteRangeNode,
     AddToCollectionNode,
     AddToDictionaryNode,
+    GetFromDictionaryNode,
     InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
@@ -665,6 +666,25 @@ def _parse_add_to_dictionary(elem: etree._Element) -> AddToDictionaryNode:
         dictionary=_attr_expr(elem, "Dictionary") or _in_argument_property_expr(elem, "Dictionary"),
         key=_attr_expr(elem, "Key") or _in_argument_property_expr(elem, "Key"),
         value=value,
+        type_arguments=_attr(elem, "TypeArguments", X_NS),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _out_target(elem: etree._Element, name: str) -> Expr:
+    """出力の引数。要素の形で読めない値(C# など)は省略と取り違えないよう、代入できない印にする。"""
+    target = _attr_expr(elem, name) or _in_argument_property_expr(elem, name)
+    if target is None and _find_property_element(elem, name) is not None:
+        return Literal(value="<unreadable property element>")
+    return target
+
+
+def _parse_get_from_dictionary(elem: etree._Element) -> GetFromDictionaryNode:
+    return GetFromDictionaryNode(
+        dictionary=_attr_expr(elem, "Dictionary") or _in_argument_property_expr(elem, "Dictionary"),
+        key=_attr_expr(elem, "Key") or _in_argument_property_expr(elem, "Key"),
+        value=_out_target(elem, "Value"),
+        result=_out_target(elem, "Result"),
         type_arguments=_attr(elem, "TypeArguments", X_NS),
         display_name=_attr(elem, "DisplayName"),
     )
@@ -5437,6 +5457,7 @@ _DISPATCH = {
     (WF_NS, "InvokeMethod"): _parse_invoke_method,
     (WF_NS, "AddToCollection"): _parse_add_to_collection,
     (MAES_NS, "AddToDictionary"): _parse_add_to_dictionary,
+    (MAES_NS, "GetFromDictionary"): _parse_get_from_dictionary,
     (WF_2012_NS, "BuildDictionary"): _parse_build_dictionary,
     (WF_NS, "ClearCollection"): _parse_clear_collection,
     (WF_NS, "Assign"): _parse_assign,
