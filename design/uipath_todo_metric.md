@@ -984,3 +984,13 @@ Uipathtutorials__Usecases の TryCast.xaml が done になった。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 317 | 58 | 599 |
 | 変更後 | 974 | 318 | 58 | 598 |
+
+## 知見440 結果を捨てる DateTime.TryParseExact
+
+ParseExact の部品に try_parse を足し、`DateTime.TryParseExact(s, 書式, InvariantCulture, DateTimeStyles.None, Nothing)` を bool に変換した。
+Uipathtutorials__Usecases の TryParseExact.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 318 | 58 | 598 |
+| 変更後 | 974 | 319 | 58 | 597 |

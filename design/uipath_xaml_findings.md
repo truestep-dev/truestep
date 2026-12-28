@@ -18198,3 +18198,16 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   読めるようになったものだけで、TryCast の例のほかは TODO のままだった。
 - 再レビューの気付き（未対応）：Excel Application Scope・NApplicationCard などのスコープが宣言する変数も、同じ名前の変数を隠しうるが除いていない
   （名前の衝突と宣言と違う型への Cast が重なるときだけ）。
+## 知見440: 結果を捨てる DateTime.TryParseExact（2026-12-28）
+
+- Uipathtutorials__Usecases の TryParseExact.xaml が If の条件に
+  `DateTime.TryParseExact(str_Date,"dd/MM/yyyy",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None, Nothing)`
+  と書く（日付として正しいかだけを見る）。`CultureInfo.InvariantCulture` の静的メンバーとして TODO になっていた。
+- DateTime.ParseExact(s, 書式, InvariantCulture) は前から `_vb_parse_exact`（vb.py、実機 run 47 で確かめた yyyy・MM・dd と区切り / - . だけ）に変換している。
+  これに try_parse を足し、DateTimeStyles.None で第 5 引数が Nothing（結果を捨てる）形だけを bool に変換する。Nothing の文字列・書式の誤り・
+  無い日付（2 月 30 日・0 年）は False。ByRef の変数に受ける形・ほかのカルチャ・ほかの DateTimeStyles は TODO のまま（知見433 の Int32.TryParse と同じ）。
+- 手元の pwsh（.NET 10）で `"dd/MM/yyyy"` の 25 の文字列を確かめた：桁の足りない・多いもの、前後の空白・改行・NUL、区切りの違い、全角・アラビア＝インドの数字、
+  00 日・13 月・0000 年・2021 年 2 月 29 日は False、0001 年・9999 年・2020 年 2 月 29 日は True。tests/test_uipath_net_exprs.py に写した。
+- レビュアーが 6 つの書式で、形の正しい日付 12000 件と崩れた文字列 15125 件を pwsh と突き合わせ、不一致は 0 件だった。
+- レビューの気付き（未対応、前からの ParseExact と同じ）：String でない第 1 引数（Object 型の変数の数値など）は、VB では遅延バインディングで
+  文字列にしてから調べる（`20200201` と "yyyyMMdd" で True）が、生成コードは re.fullmatch の TypeError で止まる。黙って違う値は出さない。
