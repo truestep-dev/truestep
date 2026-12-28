@@ -5585,18 +5585,16 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     )
     # 知見418: Read CSV の表は dict 行で、値はすべて文字列(列は DataColumn(名前))。
     # 知見421: Extract Structured Data の表も dict 行(セルの innerText、欠けたセルは "")。
-    from_csv = scope is not None and (
-        node.data_table.text.lower() in scope.csv_data_tables
-        or node.data_table.text.lower() in scope.extract_data_tables
-    )
-    if columns and from_csv:
+    from_extract = scope is not None and node.data_table.text.strip().lower() in scope.extract_data_tables
+    string_table = from_extract or (scope is not None and node.data_table.text.lower() in scope.csv_data_tables)
+    if columns and string_table:
         return [
             (
                 f"{prefix}# TODO: FilterDataTable — DataTable is written by both "
                 "BuildDataTable and Read CSV or Extract Data, refusing to guess"
             )
         ]
-    if not columns and not from_csv:
+    if not columns and not string_table:
         return [
             f"{prefix}# TODO: FilterDataTable — DataTable's row "
             "representation (dict vs list) could not be confirmed via "
@@ -5605,6 +5603,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     todo: list[str] = []
     conditions: list[str] = []
     gte_guards: list[tuple[str, str]] = []
+    extract_guards: list[str] = []
     for filt in node.filters:
         if filt.boolean_operator not in _FILTER_DATA_TABLE_BOOLEAN_OPERATORS:
             return [
@@ -5623,7 +5622,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             ]
         if filt.column is None:
             return [f"{prefix}# TODO: FilterDataTable with missing filter Column"]
-        if from_csv and (
+        if string_table and (
             filt.column_type != "x:String"
             or filt.operator == "GTE"
             or (filt.operator == "EQ" and filt.operand_type != "x:String")
@@ -5639,7 +5638,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                 )
             ]
         gte_value_types = None
-        if not from_csv and filt.operator == "GTE":
+        if not string_table and filt.operator == "GTE":
             gte_value_types = _FILTER_GTE_XSD_VALUE_TYPES.get(
                 _filter_gte_column_type(
                     filt, columns or [], scope.data_table_column_types.get(node.data_table.text.lower(), {}) if scope else {}
@@ -5677,8 +5676,17 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                     f"for Operator {filt.operator!r}"
                 ]
             operand = _render_value_or_todo(filt.operand, prefix, todo)
+            if from_extract:
+                # 知見421: Extract Data の欠けたセルは ""。UiPath が DBNull にするなら "" の Operand と一致しない(未確認)。
+                extract_guards += [
+                    f"{prefix}if {operand} == '':",
+                    (
+                        f"{INDENT * (indent + 1)}raise ValueError('Filter Data Table: EQ with an empty Operand on an "
+                        "Extract Data table is unmeasured')"
+                    ),
+                ]
             op_py = _FILTER_DATA_TABLE_BINARY_OPERATORS[filt.operator]
-            if from_csv:
+            if string_table:
                 # 足りない欄(None、UiPath の DBNull)は Operand が Nothing でも一致しない。
                 conditions.append(f"(_frow[{col_access}] is not None and _frow[{col_access}] {op_py} {operand})")
             else:
@@ -5698,7 +5706,15 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     guard = [
         f"{prefix}if not all(isinstance(_frow, dict) for _frow in {data_table}):",
         f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: rows are not the dict rows of Read CSV or Extract Data')",
-    ] if from_csv else []
+    ] if string_table else []
+    if from_extract:
+        # 知見421: ContinueOnError で列の無い表のまま進むと、UiPath の Filter Data Table は列が無いので例外。
+        # 空の dict 行の表では列の有無が分からないので止める。
+        guard += [
+            f"{prefix}if not {data_table}:",
+            f"{INDENT * (indent + 1)}raise ValueError('Filter Data Table: an empty Extract Data table may have no columns')",
+            *extract_guards,
+        ]
     for col_access, value_types in gte_guards:
         # bool・None(DBNull)・列の型に変換されるはずの値は UiPath と結果が違いうるので止める。
         guard += [

@@ -17870,10 +17870,17 @@ Validate が偽で、どの行も一致しない。生成コードは BuildDataT
 `ScopeInfo.extract_data_tables`）の出力先の表にも変換する。Uipathtutorials の DsTablesUsecase が通る。
 
 - 根拠：生成コードの `_web_extract_data`（web.py、知見315〜321）の行は、列名をキーとし、セルの innerText（文字列）を値と
-  する dict で、欠けたセルは ""（`_web_extract_data_merge`）。既にある表に足すときは前の行の値をそのまま残す（型は前の
-  表のまま）。知見418 のとおり、String の Operand の EQ と EMPTY は dict 行なら値の型によらず UiPath と同じ結果になる
-  （型が違えば偽）。list 行なら実行時の検査で TypeError で止まる（同じ名前にほかの活動が書く場合）。
-- UiPath の Extract Structured Data の出力の列の型（String のはず）は逆コンパイルで確かめていない。値が文字列なら、
-  列の型が何であっても String の Operand の EQ は文字列の比較になる（EqualsOperation.Validate、知見418）。
-- 確かめていないこと：知見418 と同じ（列名の大文字小文字、表に無い列名）。ExtractData が TODO になる形でも名前は
-  extract_data_tables に入る（その単位は TODO が残るので done には数えない）。
+  する dict で、欠けたセルは ""（`_web_extract_data_merge`）。知見418 のとおり、String の Operand の EQ と EMPTY は、値が
+  文字列か型の違う値なら UiPath と同じ結果になる。list 行なら実行時の検査で TypeError で止まる（同じ名前にほかの活動が
+  書く場合）。SelectColumns が `<x:Null/>` 1 個の List（DsTablesUsecase）は、25 版が null を除いて空なら表全体を返し、
+  パーサーも除くので、投影なしと同じ。
+- 生成コードが止めるもの：
+  - 空の表。ContinueOnError で要素が見つからないと UiPath は列の無い表のまま進み（知見316）、Filter Data Table は列が
+    無いので例外（`GetColumnIndex(…, throwIfNotFound: true)`）。dict 行の空の表では列の有無が分からないので止める
+    （見出しだけの表を読んだ場合も止まる）。ExtractData が TODO になる形で変数の初期値 `[]` のまま来た場合もここで止まる。
+  - EQ の Operand が ""。欠けたセル（既にある表に足すときの前の行に無かった列、行の欄の不足、リストの抽出の要素の無い列）
+    を生成コードは "" にするが、UiPath が DBNull にするなら EqualsOperation.Validate は偽になる（未確認）。EMPTY は DBNull も
+    "" も真なので変えない。
+- 確かめていないこと：UiPath の Extract Structured Data の出力の列の型（String のはず）と欠けたセルの値。Read Range などの
+  型の付いた既にある表に Extract で足す場合、UiPath は新しい値を列の型に変換するか Merge で例外になるはずだが、生成コードは
+  文字列のまま足す（前から、実行時の部品の制限）。知見418 と同じこと（列名の大文字小文字、表に無い列名）。
