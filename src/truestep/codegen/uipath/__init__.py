@@ -3480,8 +3480,8 @@ def _generate_replace_body(node: ReplaceNode, indent: int) -> list[str]:
     """知見220: `IsMatch`(知見213)と同じ`RegexOption`の判断
     (`"IgnoreCase"`/`"IgnoreCase, Compiled"`のみ対応)。`.NET
     Regex.Replace(input, pattern, replacement)`は`re.sub(pattern,
-    replacement, input)`に対応する——`Replacement`内の`$1`等の.NET
-    後方参照記法は変換しない(知見144と同じ既存の判断)。"""
+    replacement, input)`に対応する——置換文字列は`_vb_regex_replacement`
+    を通す(`\\`は文字どおり、`$1`等の置換は実行時に止める、知見417)。"""
     prefix = INDENT * indent
     if node.input is None or node.pattern is None or node.replacement is None:
         return [

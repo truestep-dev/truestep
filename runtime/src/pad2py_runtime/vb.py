@@ -1004,7 +1004,10 @@ def _vb_regex_matches(pattern: str, s: Any):
 
 def _vb_regex_replacement(replacement: Any):
     # Regex.Replace の置換文字列(知見417)。.NET は $ の置換だけを解釈して \ は文字どおり、Python の re.sub は \ を解釈する。
-    # $ を含むもの($1・$$・${name} など)は写していないので止める
+    # $ を含むもの($1・$$・${name} など)は写していないので止める。Nothing は .NET が ArgumentNullException
+    # (関数が None を返すと re.sub は空文字列にして進むので、ここで止める)
+    if replacement is None:
+        _unresolved_vb_expr("Regex.Replace replacement that is Nothing")
     if isinstance(replacement, str) and "$" in replacement:
         _unresolved_vb_expr("Regex.Replace replacement with a $ substitution")
     return lambda _m: replacement

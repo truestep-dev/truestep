@@ -1549,7 +1549,8 @@ def _render_func_call(node: FuncCall) -> str:
         # 対応は見送る(確認済みの基本構文のみを想定)。
         if len(args) != 3:
             raise NotImplementedError("Regex.Replace expects exactly 3 arguments")
-        # 知見417: 置換文字列は .NET と Python で解釈が違う(\ と $)ので _vb_regex_replacement を通す
+        # 知見417: 置換文字列は .NET と Python で解釈が違う(\ と $)ので _vb_regex_replacement を通す(上の
+        # 「そのまま渡す」は置換文字列については古い。Nothing・$ の置換は実行時に止める)
         return f"re.sub({args[1]}, _vb_regex_replacement({args[2]}), {args[0]})"
     if key == "convert.todatetime":
         # 知見143: `Convert.ToDateTime(value)`(`KeerthikaBaskar/
