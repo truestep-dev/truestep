@@ -18265,3 +18265,27 @@ Microsoft Learn「Type Conversion Functions」（https://learn.microsoft.com/dot
   クラスを区別できない（レビューの Major）。Single・Long・Decimal・Date・TimeSpan などの値型もこれで TODO になる。
 コーパスの CType の第 2 引数は JArray 7・String 5・Single 4・TimeSpan 3・JObject 3・Integer 1・DateTime 1 など。
 TODO に変わった式を含む単位はもともと done ではなかったので、指標は変わらない（974 / 320 / 58 / 596）。
+
+## 知見444: Excel・Word・PowerPoint のスコープのパスの `[式]`（2026-12-28）
+
+ExcelApplicationScope の `WorkbookPath`・WordApplicationScope の `FileName`/`FilePath`・PowerPointApplicationScope の `PresentationPath` は、
+構文木に生の文字列のまま入り、codegen が `repr` で描いていた。そのため `WorkbookPath="[BatchJobStatus]"` が
+`openpyxl.load_workbook('[BatchJobStatus]')` という角括弧ごとの固定のパスになっていた（知見13 の「`[...]` は VB の式」に反する）。
+コーパスでは 43 単位がこの形で、うち 4 単位（miyaichi__BatchJobController/Framework/GetTransactionData.xaml、
+MalikaRPA__MGMotors_Process_Cars_and_Cables の 3.Contacts_Emails・9.Lecture_Facture_Excel_Car・10.Prix_cable）は TODO なしの
+done と数えられていた。flow（uipath2flow の `field_value`）は前から `[...]` を式として読んでいた。
+- 属性を `_parse_expr` で読み、式なら開く前に 1 回だけ評価して `_<スコープの変数>_path` に置き、開くのと保存（Excel・Word のスコープの末尾の
+  `.save`）・PowerPoint の `os.path.exists` に同じ値を使う。スコープの中でパスの変数が書き換わっても、開いたファイルへ保存する
+  （UiPath のスコープはパスを開くときに 1 回読む）。
+- 式を読めなければ、ほかの活動と同じく TODO の行を出す。式でない値は前と同じ文字列（`{}` のエスケープは `_parse_expr` が外す）。
+- 一時変数の名前はモダンの Use Excel File の `_path_<変数>` に揃えた。
+- 逆コンパイルした UiPath.Excel.Activities 2.24.3 の ExcelApplicationScope は `Execute` で `WorkbookPath` を 1 回だけ読んでブックを開き、
+  保存は開いたブックの `Save()` でパスを読み直さない（レビュアーが確かめた）。Word・PowerPoint は逆コンパイルで見ていない。
+- レビューで、`WorkbookPath="{x:Null}"` と `ExistingWorkbook="[…]"` の組み（UiPath-Services__OrchestratorManager の 18 ファイル・35 個）が
+  `openpyxl.load_workbook('{x:Null}')` という固定のファイル名になっていたと分かった（前からの問題）。パスが未設定・空なら TODO にし、開く所には評価すると止まる `_unresolved_vb_expr` を置く（None だと Word・PowerPoint は空の文書を開いて進む）。
+- PowerPoint の TemplatePath と PresentationPath の比較は、PresentationPath も `_parse_expr` で読んだ値で比べるようにした（`%[p]` と `[p]` を同じとみなさない）。
+- 残り（未対応）：同じ名前のスコープの入れ子では `_path_<変数>` も Workbook の変数も内側に上書きされる（前から。コーパスに例なし）。
+  スコープの中の Excel の活動の `SheetName` も生の文字列のまま `repr` で描かれ、`[in_Config("…")]` が角括弧ごとのシート名になる
+  （コーパスの 16 単位、done の単位はない）。
+
+指標は変わらない（974 / 320 / 58 / 596）。done の 4 単位は正しい変換のまま done。

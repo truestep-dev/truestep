@@ -11326,6 +11326,20 @@ def _unwrap_scope_body(body: list[Node]) -> tuple[list[VariableDecl], list[Node]
     return [], body
 
 
+def _scope_path(raw: str, prefix: str, var: str) -> tuple[list[str], str]:
+    """スコープの活動のパスの属性(生の文字列)。`[式]` は開く前に 1 回だけ評価して変数に置き、保存にも同じ値を使う(知見444)。"""
+    expr = _parse_expr(raw)
+    if isinstance(expr, Literal) and expr.value:
+        return [], repr(expr.value)
+    if not isinstance(expr, VbExpr):  # {x:Null}・空: ExistingWorkbook など別の属性で開く(レビュー)
+        # None では Word・PowerPoint が空の文書を開いて進むので、評価すると止まる呼び出しを置く(レビュー)
+        return ([f"{prefix}# TODO: scope with no file path ({raw!r}) — refusing to guess"],
+                f"{_UNRESOLVED_EXPR_HELPER_NAME}('scope with no file path')")
+    todo: list[str] = []
+    value = _render_value_or_todo(expr, prefix, todo)
+    return [*todo, f"{prefix}_path_{var} = {value}"], f"_path_{var}"
+
+
 def _generate_excel_application_scope(
     node: ExcelApplicationScopeNode, indent: int,
     invoke_resolver: dict[str, str] | None = None,
@@ -11357,8 +11371,8 @@ def _generate_excel_application_scope(
     prefix = INDENT * indent
     var = node.scope_var
     variables, children = _unwrap_scope_body(node.body)
-    lines = [f"{prefix}{var} = openpyxl.load_workbook({node.workbook_path!r})",
-             *_generate_variable_inits(variables, indent)]
+    lines, path = _scope_path(node.workbook_path, prefix, var)
+    lines += [f"{prefix}{var} = openpyxl.load_workbook({path})", *_generate_variable_inits(variables, indent)]
     with vars_in_scope(variables):  # 包みの Sequence の変数(知見354)
         for child in children:
             if isinstance(child, ExcelWriteCellNode):
@@ -11407,7 +11421,7 @@ def _generate_excel_application_scope(
                 )
             else:
                 lines.extend(_generate_node(child, indent, invoke_resolver, out_arg_resolver))
-        lines.append(f"{prefix}{var}.save({node.workbook_path!r})")
+        lines.append(f"{prefix}{var}.save({path})")
         return lines
 
 
@@ -11460,7 +11474,8 @@ def _generate_power_point_application_scope_body(
         ]
     if node.template_path is not None and not (
         isinstance(node.template_path, Literal)
-        and node.template_path.value == node.presentation_path
+        and isinstance(presentation := _parse_expr(node.presentation_path), Literal)
+        and node.template_path.value == presentation.value
     ):
         return [
             f"{prefix}# TODO: PowerPointApplicationScope with TemplatePath "
@@ -11468,14 +11483,14 @@ def _generate_power_point_application_scope_body(
             "refusing to guess"
         ]
     var = node.scope_var
-    path_literal = repr(node.presentation_path)
+    lines, path_literal = _scope_path(node.presentation_path, prefix, var)
     if node.create_if_not_exists == "True":
-        lines = [
+        lines.append(
             f"{prefix}{var} = pptx.Presentation({path_literal}) if "
             f"os.path.exists({path_literal}) else pptx.Presentation()"
-        ]
+        )
     else:
-        lines = [f"{prefix}{var} = pptx.Presentation({path_literal})"]
+        lines.append(f"{prefix}{var} = pptx.Presentation({path_literal})")
     lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
     return lines
 
@@ -11709,7 +11724,8 @@ def _generate_word_application_scope(
     prefix = INDENT * indent
     var = node.scope_var
     variables, children = _unwrap_scope_body(node.body)
-    lines = [f"{prefix}{var} = docx.Document({node.file_name!r})", *_generate_variable_inits(variables, indent)]
+    lines, path = _scope_path(node.file_name, prefix, var)
+    lines += [f"{prefix}{var} = docx.Document({path})", *_generate_variable_inits(variables, indent)]
     with vars_in_scope(variables):  # 包みの Sequence の変数(知見354)
         for child in children:
             if isinstance(child, WordReplaceTextNode):
@@ -11760,7 +11776,7 @@ def _generate_word_application_scope(
                 )
             else:
                 lines.extend(_generate_node(child, indent, invoke_resolver, out_arg_resolver))
-        lines.append(f"{prefix}{var}.save({node.file_name!r})")
+        lines.append(f"{prefix}{var}.save({path})")
         return lines
 
 
