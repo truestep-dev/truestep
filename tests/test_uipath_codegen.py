@@ -14568,6 +14568,23 @@ def test_write_line_display_name_becomes_a_comment():
     _compiles(code)
 
 
+def test_write_line_blank_prints_newline():
+    node = WriteLineNode(text=None, blank_line=True, display_name="Blank")
+    code = generate_python(_wrap([node]))
+    assert "# Blank" in code
+    assert "print()" in code
+    assert "# TODO" not in code
+    _compiles(code)
+
+
+def test_write_line_custom_writer_is_todo():
+    node = WriteLineNode(text=Literal(value="hi"), has_text_writer=True)
+    code = generate_python(_wrap([node]))
+    assert "# TODO: Write Line with a TextWriter" in code
+    assert "print(" not in code
+    _compiles(code)
+
+
 def test_write_line_with_no_text_is_todo_not_guessed():
     wf = _wrap([WriteLineNode(text=None)])
     code = generate_python(wf)

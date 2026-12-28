@@ -1745,6 +1745,56 @@ def test_write_line_properties():
     assert node.display_name == "Print it"
 
 
+@pytest.mark.parametrize("body", [
+    '/>',
+    '><x:Null /><WriteLine.TextWriter><x:Null /></WriteLine.TextWriter></WriteLine>',
+    'TextWriter="{x:Null}" />',
+    'Text="{x:Null}" />',
+])
+def test_write_line_blank(body):
+    node = parse_activity(etree.fromstring(f'<WriteLine {_UI_XMLNS} {body}'))
+    assert node == WriteLineNode(text=None, blank_line=True)
+
+
+@pytest.mark.parametrize("body", [
+    'TextWriter="[w]" />',
+    'Text="hi"><WriteLine.TextWriter><InArgument /></WriteLine.TextWriter></WriteLine>',
+])
+def test_write_line_custom_writer(body):
+    node = parse_activity(etree.fromstring(f'<WriteLine {_UI_XMLNS} {body}'))
+    assert isinstance(node, WriteLineNode)
+    assert node.has_text_writer and not node.blank_line
+
+
+@pytest.mark.parametrize("body", [
+    "<WriteLine.Text>hi</WriteLine.Text>",
+    "<InArgument />",
+    "hi",
+])
+def test_write_line_unknown_text(body):
+    node = parse_activity(etree.fromstring(f'<WriteLine {_UI_XMLNS}>{body}</WriteLine>'))
+    assert node == WriteLineNode(text=None)
+
+
+def test_write_line_null_writer_keeps_text():
+    xml = f'<WriteLine {_UI_XMLNS} Text="hi"><WriteLine.TextWriter><x:Null /></WriteLine.TextWriter></WriteLine>'
+    assert parse_activity(etree.fromstring(xml)) == WriteLineNode(text=Literal(value="hi"))
+
+
+def test_write_line_text_attribute_and_null_content_is_not_blank():
+    node = parse_activity(etree.fromstring(f'<WriteLine {_UI_XMLNS} Text="hi"><x:Null /></WriteLine>'))
+    assert node == WriteLineNode(text=None)
+
+
+def test_write_line_ignores_view_state():
+    xml = (
+        f'<WriteLine {_UI_XMLNS} Text="hi" '
+        'xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation">'
+        '<sap2010:WorkflowViewState.ViewState /></WriteLine>'
+    )
+    assert parse_activity(etree.fromstring(xml)) == WriteLineNode(text=Literal(value="hi"))
+
+
 def test_throw_properties():
     """知見148: `Throw`(.NET Workflow Foundation本体の標準活動、
     `WriteLine`と同じ`WF_NS`)。`Exception`属性は実機で`[New Exception(
