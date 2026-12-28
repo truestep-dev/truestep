@@ -823,7 +823,8 @@ UiPathトラック(`design/uipath_transpiler_roadmap.md`等)とは別管理。�
 - [ ] 🖥️ 行が0件で列だけを持つDataTableをCSVに書き出すとき、PADがヘッダー行を出すかを実機で確認する
   (今は従来どおり改行だけを出す、知見213)。
 - [ ] 🖥️ `MergeDataTables`で1つ目と2つ目に同じDataTableを渡したとき、PADが行を倍にするか
-  何もしないかを実機で確認する(今は`NotImplementedError`で止める。以前は止まらなかった)。
+  何もしないかを実機で確認する(今は変換時にTODO、実行時は`NotImplementedError`で止める。
+  以前は止まらなかった。`AddExtraColumns`の根拠はdsl_format_findings.mdの知見63の結線の節)。
 - [x] 💻 ローカル`main`とGitHub `origin/main`のコミット分岐(履歴相違)の整理 — 複数セッションが
   同じローカル作業ディレクトリに直接コミットし続けている状態の整理(force-push等の破壊的操作は
   ユーザー確認必須)。

@@ -307,3 +307,10 @@ Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: Row
     namespace: dict[str, object] = {}
     exec(code, namespace)  # noqa: S102
     assert namespace["T"] == [{"A": "x", "B": "y"}]
+
+
+def test_merge_datatable_into_itself_stays_todo() -> None:
+    dsl = "Variables.MergeDataTables FirstDataTable: T SecondDataTable: T MergeMode: Variables.MergeMode.AddExtraColumns\n"
+    code = generate_python(build_block_tree(parse_dsl(dsl)))
+    assert _todo("Variables.MergeDataTables") in code
+    assert "merge_datatables" not in code
