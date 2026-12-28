@@ -6020,7 +6020,7 @@ def test_read_csv_file_uses_dict_reader():
         ]
     )
     code = generate_python(wf)
-    assert "dt = [dict(_row) for _row in csv.DictReader(_f)]" in code
+    assert "dt = [dict(_row) for _row in _reader]" in code
     assert "import csv" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -6188,6 +6188,19 @@ def test_filter_data_table_empty_on_read_csv_table(tmp_path):
     assert dt2 == [{"firstName": "Bob", "last": ""}]
 
 
+def test_read_csv_of_an_empty_file_stops(tmp_path):
+    """知見419: 空のファイルは UiPath(2.8.6・2.24.3)が例外。BOM だけのファイルも空。"""
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
+    for text in ("", "\ufeff"):
+        with pytest.raises(ValueError, match="no header line"):
+            _run_csv_filter(wf, tmp_path, text)
+
+
+def test_read_csv_of_a_header_only_file_is_an_empty_table(tmp_path):
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
+    assert _run_csv_filter(wf, tmp_path, "firstName,last\n") == ([], [])
+
+
 @pytest.mark.parametrize("text", ["firstName,last\nMike\n", "firstName,last\nMike,A,x\n"])
 def test_read_csv_with_a_row_of_another_field_count_stops(tmp_path, text):
     """欄が多い行は UiPath(2.8.6・2.24.3)も例外。足りない行は版で違う(2.8.6 は例外、2.24.3 は DBNull)。"""
@@ -6210,7 +6223,7 @@ def test_filter_data_table_on_list_rows_stops_instead_of_guessing(tmp_path):
     code = generate_python(wf)
     code = code.replace("def Test():", "def Test(path):").replace("    path = None\n", "")
     # 同じ名前に list 行を書く別の活動の代わりに、読み込みを list 行にする
-    code = code.replace("[dict(_row) for _row in csv.DictReader(_f)]", "list(csv.reader(_f))")
+    code = code.replace("[dict(_row) for _row in _reader]", "list(csv.reader(_f))")
     code = code.replace("None in _row or None in _row.values()", "False")
     (tmp_path / "in.csv").write_text("firstName\nMike\n", encoding="utf-8")
     ns: dict[str, object] = {"__name__": "generated"}
