@@ -1286,6 +1286,28 @@ def test_data_table_member_without_confirmed_translation_is_todo():
         assert f"# TODO: unresolved VB expression: unsupported chained member access: .{member} — in VB: {value}" in lines, value
         assert not any(line.startswith("x =") and "dtdata" in line.lower() for line in lines), value
     assert "x = _vb_dt_count(dtData, 'Rows')" in [line.strip() for line in gen("DTDATA.Rows.Count", "sd1:DataTable")]
+    for suffix in ("", ".ToString", " = 0"):
+        assert gen("DTDATA.rOwCoUnT" + suffix) == gen("DTDATA.Rows.Count" + suffix)
+    assert gen("dtData.RowCount()") == gen("dtData.Rows.Count")
+    assert any("TODO: unresolved VB expression: unsupported member access: .RowCount" in line
+               for line in gen("dtData.RowCount", "x:Object"))
+    assert gen("dtData.RowCount().ToString") == gen("dtData.Rows.Count.ToString")
+    assert gen("dtData.RowCount", "InArgument(sd:DataTable)") == gen("dtData.Rows.Count", "InArgument(sd:DataTable)")
+    assert any("TODO" in line for line in gen("dtData.RowCount(0)"))
+    # 同じ名前が別の型でも宣言されていれば DataTable と決めない(DataGridView にも RowCount がある)。
+    both = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="sd:DataTable")], body=[]),
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="swf:DataGridView")],
+                     body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="dt.RowCount"))]),
+    ])))
+    assert "_vb_dt_count" not in both and "TODO" in both
+    # DataTable かもしれない名前の Remove などは今までどおり TODO(行数の変換だけを確定の名前に絞る)。
+    mixed = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="sd:DataTable")],
+                     body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="dt.Remove(0, 1)"))]),
+        SequenceNode(variables=[VariableDecl(name="dt", type_arguments="x:String")], body=[]),
+    ])))
+    assert "_vb_str_remove" not in mixed and "TODO" in mixed
     # 列数は Extract Structured Data の出力だけ(ほかの活動の辞書行はキーが列と一致するか確かめていない)。
     assert "# TODO: unresolved VB expression: unsupported chained member access: .Columns — in VB: dtData.Columns.Count" in [
         line.strip() for line in gen("dtData.Columns.Count")]
@@ -1309,7 +1331,7 @@ def test_data_table_member_without_confirmed_translation_is_todo():
             body=[IfNode(condition=VbExpr(text="dtData.Rows(0) Is Nothing"), then_body=[])],
         ))).splitlines()]
     namespace: dict = {}
-    exec("\n".join(gen("dtData.Rows.Count")), namespace)
+    exec("\n".join(gen("dtData.RowCount")), namespace)
     count = namespace["_vb_dt_count"]
     assert count([{"a": "1", "b": "2"}] * 3, "Rows") == 3 and count([{"a": "1", "b": "2"}], "Columns") == 2
     assert count([], "Rows") == 0

@@ -98,6 +98,8 @@ class ScopeInfo:
     extract_data_tables: frozenset[str] = frozenset()
     # 宣言型が DataTable の変数・引数(小文字)。確かめた変換の無いメンバーを TODO にする。
     data_table_vars: frozenset[str] = frozenset()
+    # そのうち、すべての宣言が DataTable の名前。行数などへ変換するのはこちらだけ(知見392)。
+    confirmed_data_tables: frozenset[str] = frozenset()
     # 宣言型が DateTime の変数・引数(小文字)。`x.ToString("yyyy/MM/dd")` などを日付の書式として描く(知見355)。
     datetime_vars: frozenset[str] = frozenset()
     # 宣言型が配列・List(Of T) の変数・引数(小文字)。LINQ の Select などの元にしてよい(Dictionary は除く)。
@@ -533,10 +535,13 @@ def _render_node_uncached(node: ExprNode) -> str:
                 if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage の Subject には setter が無い
                     raise NotImplementedError("assignment to a MailMessage member: .Subject")
                 return f"{_canonical_name(parts[0])}.Subject"
+            # UiPath の DataTable 拡張（知見392）。型の確認は下の Rows.Count と共通。
+            if len(parts) == 2 and parts[1].lower() == "rowcount":
+                parts = [parts[0], "Rows", "Count"]
             # 列数を確かめたのは Extract Structured Data の出力(辞書のキーが列)だけ(知見 332)。
             if (
                 scope is not None
-                and parts[0].lower() in scope.data_table_vars
+                and parts[0].lower() in scope.confirmed_data_tables
                 and len(parts) == 3
                 and parts[2].lower() == "count"
                 and (parts[1].lower() == "rows"
@@ -697,6 +702,8 @@ def _render_node_uncached(node: ExprNode) -> str:
             return f"{node.op}{VB_NUM_HELPER_NAME}({operand})"
         raise NotImplementedError(f"unsupported unary operator: {node.op!r}")
     if isinstance(node, FuncCall):
+        if not node.args and node.name.lower().endswith(".rowcount") and node.name.count(".") == 1:
+            return _render_node(Ident(name=node.name))
         return _render_func_call(node)
     if isinstance(node, ChainedAccess):
         return _render_chained_access(node)
@@ -2214,6 +2221,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         scope,
         data_row_vars=scope.data_row_vars | {lower} if row else scope.data_row_vars - {lower},
         datetime_vars=scope.datetime_vars - {lower}, data_table_vars=scope.data_table_vars - {lower},
+        confirmed_data_tables=scope.confirmed_data_tables - {lower},
         sequence_vars=scope.sequence_vars - {lower}, indexable_vars=scope.indexable_vars - {lower},
         queue_item_vars=scope.queue_item_vars - {lower},
         mail_message_vars=scope.mail_message_vars - {lower},

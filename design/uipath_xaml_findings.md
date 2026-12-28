@@ -17147,3 +17147,18 @@ UiPath の Studio・ロボットは出力パネル・ログへ送る拡張を登
 `WriteLine.Text` や直接の子の `InArgument` など、内容を読めない場合も TODO に残す。
 
 flow への変換（uipath2flow）も同じ区別をする：空行は空文字のログ、TextWriter あり・Text が読めない形は Unsupported。
+
+## 知見392: DataTable の `.RowCount`（2026-12-28）
+
+[UiPath フォーラムの回答](https://forum.uipath.com/t/difference-between-rowcount-and-rows-count/728004)
+によると、`RowCount` は UiPath が DataTable に追加した拡張で、値は `Rows.Count` と同じ。
+パッケージの版によっては使えない。公式文書は見つからず、実機では未確認。
+
+他の型の同名メンバーを行数と取り違えないよう、DataTable と分かっている変数の
+`x.RowCount` だけを `x.Rows.Count` と同じように変換する。`_vb_dt_count` は辞書行のリストだけを数える。
+VB の `x.RowCount()` は引数なしの `FuncCall` として読めるので同じ扱いにした。
+コーパスで括弧付きの形が見つかったのは CSharpValue の中だけで、C# の式は対象外。
+
+C# では呼び出しの括弧を省けないので、`RowCount` はプロパティではなく拡張メソッドで、VB の `RowCount()` を引数なしの呼び出しとして同じに扱える。
+
+レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、行数へ変換しないようにした（確定の集合 `confirmed_data_tables` を別に持つ。`data_table_vars` は「DataTable かもしれない」として Remove などを TODO にする判定に使い続ける。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。

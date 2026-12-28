@@ -482,3 +482,21 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 新設した TextWriter の TODO はコーパスには出なかった。
 同じ HR_GreetingCardsProcess の `Tests/GetTransactionDataTestCase.xaml` では、
 既存の GetTransactionData の引数不一致だけが残った。新しく出現した種類はない。
+
+## DataTable の `.RowCount`（2026-12-28）
+
+単位 974、変換し終えた 265 → 268、拒否 58、TODO 651 → 648（Text のない WriteLine の後）。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unresolved VB expression: unsupported chained member access: .RowCount` | 3 / 21 | 0 / 0 |
+
+知見392。次の 3 ファイルの変換が完了した。
+
+- `Janabank-RPA-Team__LCR-Automation/Cash in hand.xaml`
+- `Silamir-RPA__PerformerProjet1LRE/Process/Rapports/addToReport.xaml`
+- `Uipathtutorials__Usecases/Beginners/DataScrapping.xaml`
+
+新しく出た TODO の種類はない。ほかの 18 単位のうち、残る TODO が 1 種類になったのは
+`io_dt_TransactionData(…)` の関数呼び出しが 2 単位、`.Select(…)`、`ExcelProcessScopeX`、
+既存の DB 接続を取得できない Execute Query が各 1 単位。
