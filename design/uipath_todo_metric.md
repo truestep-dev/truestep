@@ -541,5 +541,6 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 | Label だけ直した時点 | 974 | 271 | 58 | 645 | 0 / 0 | 1 / 3 |
 | 変更後（OptionsString も TODO） | 974 | 268 | 58 | 648 | 0 / 0 | 4 / 13 |
 
-done が 1 減るのは、`OptionsString` で選択肢を指定したダイアログを素の `input()` に変換していた単位を
-TODO に戻したため（誤った変換を止めた分）。
+Label の修正で 2 単位増え、`OptionsString` で選択肢を指定したダイアログを素の `input()` に変換していた
+3 単位（sarincr__Fundamentals-of-RPA-with-UiPath の 09.IfSearch・10.SearchYTGL・11.Switch）を TODO に戻した
+（誤った変換を止めた）ので、差し引きで 1 減る。
