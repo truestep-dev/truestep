@@ -1047,6 +1047,21 @@ def test_environment_currentdirectory_renders_as_os_getcwd():
     _compiles(code)
 
 
+def test_environment_username_renders_as_win32api_get_user_name():
+    """知見399: .NET の文書で Windows の Environment.UserName は GetUserName を包む。"""
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Environment.UserName & \"!\""))])
+    code = generate_python(wf)
+    assert "win32api.GetUserName()" in code
+    assert "import win32api" in code
+    assert "# TODO" not in code
+    _compiles(code)
+
+
+def test_unrelated_variable_username_member_is_left_unchanged():
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="cred.UserName"))])
+    assert "win32api" not in generate_python(wf)
+
+
 def test_unrelated_variable_currentdirectory_member_is_left_unchanged():
     """知見140: `_STATIC_PROPERTY_TRANSLATIONS`は完全修飾名一致のみ——
     任意の変数の`.CurrentDirectory`メンバを誤って`os.getcwd()`へ変換

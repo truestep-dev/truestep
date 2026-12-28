@@ -825,6 +825,8 @@ _STATIC_PROPERTY_TRANSLATIONS = {
     "environment.currentdirectory": "os.getcwd()",
     # 知見339: .NET の文書で Unix 以外は "\r\n"・Unix は "\n"。Python の os.linesep も文書で同じ定義。
     "environment.newline": "os.linesep",
+    # 知見399: .NET Framework は GetUserName、.NET は GetUserNameEx(SAM 互換)の \ より後。通常の利用者では同じ名前。
+    "environment.username": "win32api.GetUserName()",
     # 知見273: `DateAndTime.Now`/`DateTime.Now`(同じ.NET挙動を指す
     # 2つの修飾名——`Microsoft.VisualBasic.DateAndTime`モジュールと
     # `System.DateTime`構造体の静的プロパティ、両方実機で確認済みの

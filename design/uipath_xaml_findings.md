@@ -17294,3 +17294,18 @@ codegen は `HH:MM:SS[.fff]` のリテラル（Delay と同じ `_parse_timespan_
 RetryInterval を省略したときの既定値は公式資料に書かれておらず、codegen は従来どおり待たない
 （uipath2flow は既定を 3 秒と仮定して assume に記録している。食い違いは未解決）。
 uipath2flow はもともとリテラルと `TimeSpan.FromSeconds(数値)` などを `delayMs` に変換している。
+
+## 知見399: Environment.UserName（2026-12-28）
+
+[.NET の Environment.UserName](https://learn.microsoft.com/en-us/dotnet/api/system.environment.username) は
+「現在のスレッドに結び付いた人のユーザー名」で、Windows では GetUserName を包むと書かれている（環境変数は読まない）。
+.NET（Core）の実装（dotnet/runtime の Environment.Windows.cs）は `GetUserNameExW(NameSamCompatible)` の結果から
+`\` より前（ドメイン）を切り落とす。どちらも通常の利用者ではドメインなしのログオン名になり、偽装中は偽装先の名前になる。
+
+codegen は `Environment.UserName`（大文字小文字は問わない）を `win32api.GetUserName()`（pywin32、同じ GetUserName）にする。
+`getpass.getuser()` は環境変数を先に見るので使わない。
+差が残る場合（未確認）：ドメインに参加した機械で LocalSystem として動くと、.NET は `機械名$`、GetUserName は `SYSTEM`
+を返すと考えられる（レビューの指摘）。取得に失敗したとき .NET は空文字を返し、pywin32 は例外を投げる。
+`System.Environment.UserName`・`Environment.UserName.ToUpper()` は従来どおり TODO（CurrentDirectory と同じ）。
+`cred.UserName` などほかの変数のメンバは変えない。
+flow には利用者名を返す式がないので、uipath2flow は従来どおり未対応（`Environment` を未対応の組み込みとして報告）。
