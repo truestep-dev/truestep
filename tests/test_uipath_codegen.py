@@ -22600,3 +22600,72 @@ def test_get_from_dictionary_without_outputs_and_with_property_elements(tmp_path
 ])
 def test_get_from_dictionary_unconfirmed_is_todo(tmp_path, attrs, dependency, types, todo):
     assert todo in _get_from_dictionary_code(tmp_path, attrs, dependency, types)
+
+
+_TRYCAST_XAML = """<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+ xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Sequence>
+    <Sequence.Variables>
+      <Variable x:TypeArguments="scg:Dictionary(x:String, x:String)" Name="dict" />
+      <Variable x:TypeArguments="x:Object" Name="o" />
+    </Sequence.Variables>
+    <Assign>
+      <Assign.To><OutArgument x:TypeArguments="scg:Dictionary(x:String, x:String)">[dict]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="scg:Dictionary(x:String, x:String)">[EXPR]</InArgument></Assign.Value>
+    </Assign>
+  </Sequence>
+</Activity>
+"""
+
+
+@pytest.mark.parametrize(
+    ("expr", "expected"),
+    [
+        ("TryCast(dict, Dictionary(Of String,String))", "dict = dict"),
+        ("DirectCast(dict, System.Collections.Generic.Dictionary(Of String, String))", "dict = dict"),
+        # 宣言の型と違う型・型の分からない値への TryCast は、変換できるかで値が変わるので TODO
+        ("TryCast(dict, Dictionary(Of String,Object))", "TODO"),
+        ("TryCast(o, Dictionary(Of String,String))", "TODO"),
+        ("TryCast(Nothing, Dictionary(Of String,String))", "TODO"),
+    ],
+)
+def test_trycast_to_the_declared_type_is_the_value(tmp_path, expr, expected):
+    """TryCast は型が合えば値そのもの、合わなければ Nothing(Microsoft Learn「TryCast Operator」)。宣言の型と同じなら恒等。"""
+    from truestep.codegen.uipath import generate_project_python
+
+    path = tmp_path / "Main.xaml"
+    path.write_text(_TRYCAST_XAML.replace("EXPR", expr), encoding="utf-8")
+    code = generate_project_python(path)
+    body = code.split("o = None\n", 1)[1]  # 宣言の初期化の後ろ
+    assert expected in body.strip().splitlines()[0]
+
+
+def test_generic_type_name_parses_as_cast_argument():
+    from truestep.uipath.expr import FuncCall, GenericTypeName, Ident, parse_vb_expr
+    from truestep.uipath.expr import render_expr as render_vb
+
+    node, _ = parse_vb_expr("TryCast(d, Dictionary(Of String, Int32))")
+    assert node == FuncCall(name="TryCast", args=(Ident(name="d"), GenericTypeName("Dictionary", ("String", "Int32"))))
+    assert render_vb(node) == "TryCast(d, Dictionary(Of String, Int32))"
+
+
+def test_trycast_reference_types_only_and_not_loop_variables():
+    """レビュー: TryCast の値型は VB のコンパイルで BC30792。ループの変数と同じ名前の変数は、どちらを指すか分からないので TODO。"""
+    from truestep.codegen.uipath import generate_python
+    from truestep.uipath.dsl import AssignNode, SequenceNode, VbExpr, WorkflowFile
+    from truestep.uipath.dsl.types import ParallelForEachNode, VariableDecl
+
+    def gen(expr, loop=False):
+        assign = AssignNode(target=VbExpr(text="y"), value=VbExpr(text=expr))
+        body = [ParallelForEachNode(item_var="s", values=VbExpr(text="{1,2}"), body=[assign])] if loop else [assign]
+        variables = [VariableDecl(name="s", type_arguments="x:String"), VariableDecl(name="n", type_arguments="x:Int32"),
+                     VariableDecl(name="y", type_arguments="x:Object")]
+        return generate_python(WorkflowFile(class_name="T", root=SequenceNode(body=body), variables=variables))
+
+    assert "y = s" in gen("TryCast(s, String)")
+    assert "y = n" in gen("DirectCast(n, Int32)")
+    assert "TODO" in gen("TryCast(n, Int32)")
+    assert "TODO" in gen("TryCast(s, String)", loop=True)
+    # CType の総称型は値を変換しうる(CType("5", Nullable(Of Integer)) は 5)
+    assert "TODO" in gen("CType(s, Nullable(Of Integer))")

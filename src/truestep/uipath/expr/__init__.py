@@ -137,6 +137,7 @@ comp_op: EQ | NE | LE | GE | LT | GT | IS | ISNOT
      | _NEW IDENT "(" expr ("," expr)* ")" -> new_object
      | _NEW IDENT "(" ")"                  -> new_object
      | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" -> new_generic
+     | IDENT "(" _OF IDENT ("," IDENT)* ")" -> generic_type
      | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" _FROM "{" arglist "}" -> new_generic_from
 
 arglist: [expr ("," expr)*]
@@ -347,6 +348,15 @@ class NewObject:
     from_items: tuple["ExprNode", ...] | None = None
 
 
+@dataclass(frozen=True)
+class GenericTypeName:
+    """`TryCast(x, Dictionary(Of String, String))` の第 2 引数のような総称型の名前(値ではない)。
+    `x.Cast(Of String)` のような総称のメソッドの呼び出しもこの形に読む(IDENT がドットを含むため。codegen では TODO)。"""
+
+    name: str
+    type_args: tuple[str, ...]
+
+
 ExprNode = Union[
     BinOp,
     UnaryOp,
@@ -361,6 +371,7 @@ ExprNode = Union[
     NothingLiteral,
     ArrayLiteral,
     NewObject,
+    GenericTypeName,
     Invoke,
     Lambda,
     Query,
@@ -463,6 +474,10 @@ class _ExprTransformer(Transformer):
         class_name_tok, *type_toks, items = children
         return NewObject(class_name=str(class_name_tok), args=(), type_args=tuple(map(str, type_toks)),
                          from_items=tuple(items))
+
+    def generic_type(self, children: list) -> GenericTypeName:
+        name_tok, *type_toks = children
+        return GenericTypeName(name=str(name_tok), type_args=tuple(map(str, type_toks)))
 
     def func_call(self, children: list) -> FuncCall:
         name_tok, args = children
@@ -603,6 +618,8 @@ def render_expr(node: ExprNode) -> str:
             return f"New {node.class_name}(Of {', '.join(node.type_args)})"
         args = ", ".join(render_expr(a) for a in node.args)
         return f"New {node.class_name}({args})"
+    if isinstance(node, GenericTypeName):
+        return f"{node.name}(Of {', '.join(node.type_args)})"
     if isinstance(node, Paren):
         return f"({render_expr(node.inner)})"
     if isinstance(node, UnaryOp):
