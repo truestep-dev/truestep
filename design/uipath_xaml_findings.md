@@ -17192,3 +17192,41 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 再構成した XAML と openpyxl の実ファイルで、非表示行・列の読み込み、非表示ヘッダーとファイル欠落時の停止、読み込み前後のファイル内容と更新時刻の一致を確認した。UiPath 実機では未確認。
 
 再レビューを受けて、`CreateNewFile="False"` でブックが無いときは、実行時に止めずに `FileNotFoundError`（ワークフローの Try/Catch・RetryScope で受けられる例外）にした。UiPath でもこの場合は Catch できるエラーになる。新規作成が既定の形（省略・True）は、シート名が Excel の言語で変わるので今まで通り止める。flow では Classic と共用の open に渡すので、ファイルが無いときに作られるかは binding による（未対応の差として残す）。
+## 知見394: VB の呼び出し結果への添字と List の構築（2026-12-28）
+
+`New List(Of T)({…})` は、型引数を持つ `NewObject` に配列リテラルを渡す
+`Invoke` になる。型引数と配列リテラルが一つずつで要素に型変換が要らない場合、既存の配列の描き方で
+新しいリストを作れる。容量指定や変数を渡すコンストラクターは対象外。
+
+`Split(s, ":")(i)`、`s.Split("|")(i)`は、内側の呼び出しが既に変換でき、添字が一つの場合に限る。
+`indexable_vars` の直接の添字には辞書のキーもあるため、そこには一律の負数検査を加えない。
+配列を返す上記の呼び出しに限り、非負の整数リテラル以外は `_vb_array_index` を通す。
+負数は IndexError で止め、上限は Python のリストに検査させる。
+
+`dt.Rows(i)(col)` は従来の連鎖処理が `data_table_vars` だけでも受け付けていた。
+後ろに `.ToString` が続く場合も含めて `confirmed_data_tables` を確認する。
+`_vb_dt_row` は辞書行だけを受け付ける。`_vb_dt_cell` が列番号を扱えるのはリスト行だけで、
+辞書順と列順の一致は未確認なので、列番号リテラルは変換せず、動的な列指定も実行時に列名を検査する。
+`User("a")("b")`、`dt.Select(…)(0)`、型不明の `x.First()("c")`、`Rows.Find(…)("ID")`
+は戻り値の型や検索の意味を確定できない。既存の LINQ で DataRow と分かる First / Last の列アクセスは維持した。
+
+flow では配列リテラル、`text.split` と `list.item`（負数も範囲外）、
+table 型の `table.cell` を使う。列番号は `table.columns` の列順から列名に変換できる。
+ファイル列挙は外部 I/O を伴い、対応する flow 式がないため GetFiles は Unsupported のまま。
+
+レビュー後、codegen と flow の両方で List の要素を検査するようにした。
+VB では `New List(Of String)({1, 2})` の要素が文字列に変わる。
+String は文字列リテラルだけ、Integer / Int32 / Long は型の範囲内の整数リテラルだけを受け付ける。
+変数や式、Char、混在する型、ほかの型引数は変換しない。
+
+`Directory.GetFiles(…)(i)` は `System.IO.` 付きも含めて対象から外した。
+.NET の列挙順が保証されず、glob とは隠しファイル、角括弧を含むパス、3 文字の拡張子の扱いも異なる。
+
+codegen では `Split(a & b, ":")` の第 1 引数全体を括弧で囲む。浮動小数点リテラルの添字は
+変換時に拒否し、実行時に整数以外と分かった添字は `_unresolved_vb_expr` で止める。
+これで VB の Catch が変換上の制約を処理しない。負数は引き続き IndexError になる。
+`dt.Rows(0).Item("k")` と `dt.AsEnumerable().First()("k")` を含む連鎖も
+`confirmed_data_tables` で判定する。
+
+flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず、区切りが文字リテラルか
+1 文字の文字列リテラルの場合だけ扱う。Split の結果の添字と Rows の行番号は int 型に限る。

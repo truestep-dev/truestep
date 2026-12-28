@@ -713,3 +713,31 @@ def parse_vb_expr(text: str) -> tuple[ExprNode | None, str]:
     except LarkError:
         return None, text
     return node, render_expr(node)
+
+
+def invoke_kind(node: Invoke) -> str | None:
+    """知見394。構文で絞れる候補。Rows の受け手の型は変換側で確認する。"""
+    if len(node.args) != 1:
+        return None
+    target = node.target
+    if isinstance(target, NewObject):
+        if (target.class_name.lower() == "list" and len(target.type_args) == 1
+                and not target.args and target.from_items is None and isinstance(node.args[0], ArrayLiteral)):
+            t = target.type_args[0].lower().removeprefix("system.")
+            items = node.args[0].items
+            if t == "string" and all(isinstance(x, StringLiteral) and not x.char for x in items):
+                return "list"
+            if t in ("integer", "int32", "long"):
+                limit = 2 ** (63 if t == "long" else 31)
+                if all(isinstance(x, NumberLiteral) and isinstance(x.value, int)
+                       and x.type_char in ("", "I", "L") and -limit <= x.value < limit for x in items):
+                    return "list"
+    elif isinstance(target, FuncCall):
+        name = target.name.lower()
+        if name == "split" or name.endswith(".split"):
+            return "split"
+        if name.count(".") == 1 and name.endswith(".rows") and len(target.args) == 1:
+            return "cell"
+    elif isinstance(target, ChainedAccess) and target.args is not None and target.members[-1].lower() == "split":
+        return "split"
+    return None

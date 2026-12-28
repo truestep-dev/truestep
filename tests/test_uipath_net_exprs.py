@@ -106,7 +106,7 @@ def test_linq_needs_a_materializing_call_and_confirmed_sources():
 
 
 def test_datarow_cells_and_as_enumerable():
-    scope = ScopeInfo(data_table_vars=frozenset({"dt", "dtorders"}))
+    scope = ScopeInfo(data_table_vars=frozenset({"dt", "dtorders"}), confirmed_data_tables=frozenset({"dt", "dtorders"}))
     dt = [{"取引先": "T001", "入数": 12.0, "発注番号": "A"}, {"取引先": "T002", "入数": "6", "発注番号": "A"},
           {"取引先": None, "入数": 1, "発注番号": "B"}]
     assert _ev('dt.Rows(0)("取引先").ToString', scope, dt=dt) == "T001"
@@ -140,7 +140,7 @@ def test_datarow_variable_cells_go_through_the_column_check():
     for index in (2, -1):
         with pytest.raises(IndexError):
             _ev(f'row({index})', scope, row=["a", "b"])
-    rows = ScopeInfo(data_table_vars=frozenset({"dt"}))
+    rows = ScopeInfo(data_table_vars=frozenset({"dt"}), confirmed_data_tables=frozenset({"dt"}))
     assert _ev('String.Join(",", dt.AsEnumerable.Select(Function(r) r.Item("a")))', rows, dt=[{"a": "x"}]) == "x"
     # ほかの種類の変数と重なる名前は前の扱い(DateTime の Year など)
     both = ScopeInfo(data_row_vars=frozenset({"row"}), datetime_vars=frozenset({"row"}), canonical_names={"row": "row"})
@@ -236,7 +236,7 @@ def test_review_e236666_followups():
     """レビュー: AsEnumerable().ToList は表のコピー、配列を String.Format・Join に渡さない、Char の変換、
     Distinct は文字列だけ、列は名前で読む、ラムダの引数の大文字小文字、3 つの \\ の始まり、入れ子の描画の時間。"""
     import time
-    scope = ScopeInfo(data_table_vars=frozenset({"dt"}))
+    scope = ScopeInfo(data_table_vars=frozenset({"dt"}), confirmed_data_tables=frozenset({"dt"}))
     dt = [{"k": "x"}, {"k": "x"}, {"k": "y"}]
     rows = _ev("dt.AsEnumerable().ToList", scope, dt=dt)
     assert rows == dt and rows is not dt
@@ -311,7 +311,7 @@ def test_review_fd3c481_followups():
 def test_linq_where_any_all_first_last_count():
     """知見359: ラムダ付きの Where・Any・All・First・Last・Count(文書の Enumerable の意味)。"""
     scope = ScopeInfo(sequence_vars=frozenset({"arr", "rows"}), data_row_sequence_vars=frozenset({"rows"}),
-                      data_table_vars=frozenset({"dt"}))
+                      data_table_vars=frozenset({"dt"}), confirmed_data_tables=frozenset({"dt"}))
     arr = ["a", "", "b", "bc"]
     assert _ev('arr.Where(Function(a) a <> "").ToList', scope, arr=arr) == ["a", "b", "bc"]
     assert _ev('arr.Where(Function(a) a <> "").ToArray()', scope, arr=arr) == ["a", "b", "bc"]
@@ -780,3 +780,51 @@ def test_collection_initializer_from():
                  'New Dictionary(Of String, Object) From {{1, 2}}']:
         with pytest.raises(NotImplementedError):
             render_expr(VbExpr(text))
+
+
+def test_invoke_list_and_array_results():
+    assert _ev('New lIsT(Of String)({"a", "B"})') == ["a", "B"]
+    assert _ev('New List(Of Integer)({1, 2})') == [1, 2]
+    assert _ev('Split(s, ":")(1)', s="a:b") == "b"
+    assert _ev('s.Split("|")(0)', s="a|b") == "a"
+    assert _ev('s.Trim().Split("|")(i)', s=" a|b ", i=1) == "b"
+    assert _ev('CInt(Split(s, ":")(1).ToString)', s="a:32") == 32
+    assert _ev('Split(a & b, ":")(0)', a="a", b="b:c") == "ab"
+    for t in ("Int32", "Long"):
+        assert _ev(f"New List(Of {t})({{1, 2}})") == [1, 2]
+    for i in (True, 1.5, "0"):
+        with pytest.raises(_STOP_NS["UnresolvedVbExpression"]):
+            _ev('Split(s, ":")(i)', s="a:b", i=i)
+    for expr in ('Directory.GetFiles(d, "*.zip")(0)', 'System.IO.Directory.GetFiles(d)(i)',
+                 'New List(Of String)({1, 2})', 'New List(Of String)({s.ToUpper()})',
+                 'New List(Of Integer)({"1"})', 'New List(Of Boolean)({True})',
+                 'New List(Of String)({"a"c})', 'Split(s, ":")(1.5)', 's.Split("|")(-1.5)'):
+        with pytest.raises(NotImplementedError):
+            _render(expr)
+    for index in ("-1", "i", "2"):
+        with pytest.raises(IndexError):
+            _ev(f'Split(s, ":")({index})', s="a:b", i=-1)
+
+
+def test_invoke_requires_known_target():
+    scope = ScopeInfo(data_table_vars=frozenset({"dt"}))
+    for expr in ('New List(Of String)(5)', 'New List(Of String)(xs)', 'User("a")("b")',
+                 'dt.Select("x")(0)', 'x.First()("c")', 'dt.Rows.Find(1)("ID")',
+                 'dt.Rows(0)("k")', 'dt.Rows(0)("k").ToString', 'Split(s, ":")(0, 1)'):
+        with pytest.raises(NotImplementedError, match="unsupported call of a call result"):
+            _render(expr, scope)
+    for expr in ('dt.Rows(0).Item("k")', 'dt.AsEnumerable().First()("k")'):
+        with pytest.raises(NotImplementedError):
+            _render(expr, scope)
+        assert _ev(expr, ScopeInfo(confirmed_data_tables=frozenset({"dt"})), dt=[{"k": 42}]) == 42
+    confirmed = ScopeInfo(confirmed_data_tables=frozenset({"dt"}))
+    assert _ev('dt.Rows(0)("k")', confirmed, dt=[{"k": 42}]) == 42
+    with pytest.raises(NotImplementedError):
+        _render("dt.Rows(0)(1)", confirmed)
+
+
+def test_possible_data_table_name_is_not_read_as_another_type():
+    """DataTable かもしれない名前(確定でない)は、List などの別の型の形にも変換しない(知見394 のレビュー)。"""
+    scope = ScopeInfo(data_table_vars=frozenset({"x"}), sequence_vars=frozenset({"x"}))
+    with pytest.raises(NotImplementedError):
+        _ev('x.Where(Function(a) a <> "").ToList', scope, x=["a"])

@@ -519,3 +519,14 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 未対応の子を含むスコープ全体にも TODO が付くため、同じ単位で子と親の理由が集計される。
 例えば ClearRangeX による ExcelApplicationCard の停止は「だけ」0 /「含む」4。
 ファイル欠落や非表示ヘッダーは実行時に判定するため、この指標では検出しない。
+
+先に main へ入った知見394（done 269）を取り込んだ後に測り直すと units 974、done 269、refused 58、todo 647 で、この PR による done の増加は 0 になった（上の表は main 268 からの単独の値）。増えた 1 単位を知見394 も完了にしていたと見られる。
+
+## VB の呼び出し結果への添字と List の構築（2026-12-28）
+
+知見394。`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再集計した。
+
+| 時点 | units | done | refused | todo | call of a call result だけ / 含む |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 268 | 58 | 648 | 2 / 48 |
+| 変更後 | 974 | 269 | 58 | 647 | 1 / 42 |

@@ -346,12 +346,18 @@ class UiPathConverter:
 
     cur_notes: list[str] = []
 
+    def integer_index(self, node: Any) -> Any:
+        index, ty = self.E(node)
+        if ty != "int":
+            raise Unsupported("index must be an Integer")
+        return index
+
     def E(self, n: Any) -> tuple[Any, str]:
         T = vb
         if isinstance(n, T.StringLiteral):
             return n.value, "string"
         if isinstance(n, T.NumberLiteral):
-            if isinstance(n.value, int):
+            if isinstance(n.value, int) and n.type_char not in ("F", "D"):
                 return lit_int(n.value), "int"
             self.report.assume("double-as-decimal", self.flow, f"literal {n.value} (Double) used as decimal")
             return lit_number(n.value), "decimal"
@@ -376,6 +382,32 @@ class UiPathConverter:
             return self.interpolated(n.raw)
         if isinstance(n, T.BinOp):
             return self.binop(n)
+        if isinstance(n, T.Invoke):
+            kind = T.invoke_kind(n)
+            target = n.target
+            if kind == "list":
+                return self.E(n.args[0])
+            if kind == "split":
+                if isinstance(target, T.FuncCall) and target.name.lower() == "split":
+                    if len(target.args) != 2:
+                        raise Unsupported("Split expects two arguments")
+                    items = op("text.split", *[self.E(a)[0] for a in target.args])
+                else:
+                    items, ty = self.E(target)
+                    if ty != "list":
+                        raise Unsupported("Split result is not a list")
+                return op("list.item", items, self.integer_index(n.args[0])), "string"
+            if kind == "cell":
+                loc = self.lookup(target.name.split(".")[0])
+                if loc and loc.ty == "table":
+                    table = var(loc.name)
+                    col, ty = self.E(n.args[0])
+                    if ty == "int":
+                        col = op("list.item", op("table.columns", table), col)
+                    elif ty != "string":
+                        raise Unsupported("unknown DataTable column type")
+                    return op("table.cell", table, self.integer_index(target.args[0]), col), "any"
+            raise Unsupported("expression node Invoke")
         if isinstance(n, T.FuncCall):
             return self.funccall(n)
         if isinstance(n, T.ChainedAccess):
@@ -438,7 +470,9 @@ class UiPathConverter:
                 return op("text.replace", e, a[0][0], a[1][0]), "string"
             if ml == "indexof" and len(a) == 1:
                 return op("text.indexOf", e, a[0][0]), "int"
-            if ml == "split" and len(a) == 1:
+            if ml == "split" and args and len(args) == 1:
+                if not isinstance(args[0], vb.StringLiteral) or len(args[0].value) != 1:
+                    raise Unsupported("String.Split requires a single-character literal")
                 return op("text.split", e, a[0][0]), "list"
             if ml == "substring" and len(a) == 2:
                 return op("text.substring", e, a[0][0], a[1][0]), "string"
