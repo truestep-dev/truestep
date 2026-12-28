@@ -494,8 +494,11 @@ def _render_node_uncached(node: ExprNode) -> str:
         kind = invoke_kind(node)
         if kind == "list":
             return _render_node(node.args[0])
-        if kind in ("split", "files"):
+        if kind == "split":
             index = node.args[0]
+            literal = index.operand if isinstance(index, UnaryOp) else index
+            if isinstance(literal, NumberLiteral) and not isinstance(literal.value, int):
+                raise NotImplementedError("floating-point array index")
             subscript = _render_node(index)
             if not (isinstance(index, NumberLiteral) and isinstance(index.value, int) and index.value >= 0):
                 subscript = f"_vb_array_index({subscript})"
@@ -1672,7 +1675,7 @@ def _render_func_call(node: FuncCall) -> str:
                 "delimiter, or Limit/Compare overloads) is not confirmed — "
                 "refusing to guess"
             )
-        return f"{args[0]}.split({args[1]})"
+        return f"({args[0]}).split({args[1]})"
     if key == "if" and len(args) == 3:
         # 三項演算子`If(cond, whenTrue, whenFalse)`(知見36)。`cond`は
         # `If...Then`文と同じく「True/Falseに評価できるか、暗黙的に
@@ -2073,7 +2076,7 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
         if code is None:
             if lower in ("today", "now") and _render_node(head) in ("datetime.date.today()", "datetime.datetime.now()"):
                 kind = "datetime"
-            elif scope is not None and lower in scope.data_table_vars:
+            elif scope is not None and lower in scope.confirmed_data_tables:
                 kind = "table"
             elif scope is not None and lower in scope.datetime_vars:
                 kind = "datetime"

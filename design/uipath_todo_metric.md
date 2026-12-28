@@ -508,4 +508,4 @@ framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml �
 | 時点 | units | done | refused | todo | call of a call result だけ / 含む |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 268 | 58 | 648 | 2 / 48 |
-| 変更後 | 974 | 270 | 58 | 646 | 0 / 40 |
+| 変更後 | 974 | 269 | 58 | 647 | 1 / 42 |

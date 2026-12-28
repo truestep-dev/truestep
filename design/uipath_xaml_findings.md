@@ -17166,11 +17166,10 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 ## 知見394: VB の呼び出し結果への添字と List の構築（2026-12-28）
 
 `New List(Of T)({…})` は、型引数を持つ `NewObject` に配列リテラルを渡す
-`Invoke` になる。型引数が一つで引数が配列リテラル一つなら、既存の配列の描き方で
+`Invoke` になる。型引数と配列リテラルが一つずつで要素に型変換が要らない場合、既存の配列の描き方で
 新しいリストを作れる。容量指定や変数を渡すコンストラクターは対象外。
 
-`Split(s, ":")(i)`、`s.Split("|")(i)`、`Directory.GetFiles(dir, "*.zip")(i)`
-（`System.IO.` 付きも含む）は、内側の呼び出しが既に変換でき、添字が一つの場合に限る。
+`Split(s, ":")(i)`、`s.Split("|")(i)`は、内側の呼び出しが既に変換でき、添字が一つの場合に限る。
 `indexable_vars` の直接の添字には辞書のキーもあるため、そこには一律の負数検査を加えない。
 配列を返す上記の呼び出しに限り、非負の整数リテラル以外は `_vb_array_index` を通す。
 負数は IndexError で止め、上限は Python のリストに検査させる。
@@ -17185,3 +17184,20 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 flow では配列リテラル、`text.split` と `list.item`（負数も範囲外）、
 table 型の `table.cell` を使う。列番号は `table.columns` の列順から列名に変換できる。
 ファイル列挙は外部 I/O を伴い、対応する flow 式がないため GetFiles は Unsupported のまま。
+
+レビュー後、codegen と flow の両方で List の要素を検査するようにした。
+VB では `New List(Of String)({1, 2})` の要素が文字列に変わる。
+String は文字列リテラルだけ、Integer / Int32 / Long は型の範囲内の整数リテラルだけを受け付ける。
+変数や式、Char、混在する型、ほかの型引数は変換しない。
+
+`Directory.GetFiles(…)(i)` は `System.IO.` 付きも含めて対象から外した。
+.NET の列挙順が保証されず、glob とは隠しファイル、角括弧を含むパス、3 文字の拡張子の扱いも異なる。
+
+codegen では `Split(a & b, ":")` の第 1 引数全体を括弧で囲む。浮動小数点リテラルの添字は
+変換時に拒否し、実行時に整数以外と分かった添字は `_unresolved_vb_expr` で止める。
+これで VB の Catch が変換上の制約を処理しない。負数は引き続き IndexError になる。
+`dt.Rows(0).Item("k")` と `dt.AsEnumerable().First()("k")` を含む連鎖も
+`confirmed_data_tables` で判定する。
+
+flow のメンバー呼び出し `s.Split(…)` は添字の有無を問わず、区切りが文字リテラルか
+1 文字の文字列リテラルの場合だけ扱う。Split の結果の添字と Rows の行番号は int 型に限る。

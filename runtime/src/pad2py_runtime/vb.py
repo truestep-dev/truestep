@@ -720,7 +720,7 @@ def _vb_add_days(d: Any, n: Any):
 
 def _vb_array_index(index: Any) -> int:
     if isinstance(index, bool) or not isinstance(index, int):
-        raise TypeError("Expected an Integer array index")
+        _unresolved_vb_expr("Expected an Integer array index")
     if index < 0:
         raise IndexError("Array index is negative")
     return index
