@@ -555,6 +555,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     indexable_vars: set[str] = set()
     exception_vars: set[str] = set()
     extract_data_tables: set[str] = set()
+    csv_data_tables: set[str] = set()
     data_table_vars: set[str] = set()
     datetime_vars: set[str] = set()
     sequence_vars: set[str] = set()
@@ -625,6 +626,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             if isinstance(obj.output, VbExpr) and obj.columns and not obj.modern_target.unsupported_options:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
+        elif isinstance(obj, ReadCsvFileNode):
+            # 読めない形(Encoding など)なら Read CSV 自身が TODO になるので、ここでは絞らない。
+            if isinstance(obj.data_table, VbExpr):
+                csv_data_tables.add(obj.data_table.text.lower())
         elif isinstance(obj, BuildDataTableNode):
             if isinstance(obj.data_table, VbExpr):
                 register_name(obj.data_table.text)
@@ -658,6 +663,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         indexable_vars=frozenset(indexable_vars),
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
+        csv_data_tables=frozenset(csv_data_tables),
         data_table_vars=frozenset(data_table_vars),
         # 同じ名前が別の型でも宣言されていれば DataTable と決めない(`RowCount` は DataGridView などにもある)。
         confirmed_data_tables=frozenset(
@@ -5520,7 +5526,9 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     columns = (
         scope.data_table_columns.get(node.data_table.text.lower()) if scope else None
     )
-    if not columns:
+    # 知見418: Read CSV の表は dict 行で、値はすべて文字列(列は DataColumn(名前))。
+    from_csv = not columns and scope is not None and node.data_table.text.lower() in scope.csv_data_tables
+    if not columns and not from_csv:
         return [
             f"{prefix}# TODO: FilterDataTable — DataTable's row "
             "representation (dict vs list) could not be confirmed via "
@@ -5546,6 +5554,13 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             ]
         if filt.column is None:
             return [f"{prefix}# TODO: FilterDataTable with missing filter Column"]
+        if from_csv and (filt.column_type != "x:String" or filt.operator == "GTE"):
+            # 列番号は列の並びが要る。GTE は UiPath では文字列の列に常に偽(ComparableOperation.Validate)。
+            return [
+                f"{prefix}# TODO: FilterDataTable on a Read CSV table with "
+                f"Operator {filt.operator!r} and Column type "
+                f"{filt.column_type!r} — refusing to guess"
+            ]
         if filt.column_type == "x:Int32":
             col_index = _render_value_or_todo(filt.column, prefix, todo)
             # `Literal`は常に文字列として保持されるため、知見182の
@@ -5580,7 +5595,8 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     if node.filter_rows_mode == "Remove":
         cond_expr = f"not ({cond_expr})"
     return [
-        f"{prefix}{output_data_table} = [_frow for _frow in {data_table} "
+        # ImportRow で行を写すので、出力の行を書き換えても元の表は変わらない。
+        f"{prefix}{output_data_table} = [dict(_frow) for _frow in {data_table} "
         f"if {cond_expr}]"
     ]
 
@@ -6430,6 +6446,18 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
             f"{prefix}# TODO: ReadCsvFile with non-default Delimitator "
             f"({node.delimitator!r}) — only Comma is confirmed, refusing "
             "to guess"
+        ]
+    if node.include_column_names not in (None, "True"):
+        return [
+            f"{prefix}# TODO: ReadCsvFile with IncludeColumnNames "
+            f"{node.include_column_names!r} — only the header row form is "
+            "converted, refusing to guess"
+        ]
+    if node.ignore_quotes is not None:
+        return [
+            f"{prefix}# TODO: ReadCsvFile with IgnoreQuotes set "
+            f"({_describe_expr_for_comment(node.ignore_quotes)}) — "
+            "refusing to guess"
         ]
     todo: list[str] = []
     file_path = _render_value_or_todo(node.file_path, prefix, todo)

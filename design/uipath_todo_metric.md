@@ -787,3 +787,12 @@ Silamir-RPA の VerifierExistenceNumero・VerifierMultiNumSocietaires の 2 単�
 
 置換文字列を `_vb_regex_replacement` で関数にして渡す（\ を文字どおりに、$ の置換は止める）。TODO は増減しないので指標は
 動かない（974 / 300 / 58 / 616 のまま）。
+
+## 知見418 Read CSV の表の Filter Data Table
+
+Read CSV の出力の表への Filter Data Table（列名の EQ・EMPTY）を変換した。cameronmcnz の ReadWriteCSV/Main が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 300 | 58 | 616 |
+| 変更後 | 974 | 301 | 58 | 615 |

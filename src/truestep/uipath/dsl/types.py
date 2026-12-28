@@ -2039,7 +2039,11 @@ class ReadCsvFileNode:
     `csv.DictReader`(Python標準の`csv`モジュール)がこの意味論に
     直接対応する——`OutputDataTable`(知見184)と同じ、確認済みの
     標準ライブラリによる近似。`Delimitator="Comma"`以外・`Encoding`
-    設定時・`PathResource`設定時は`# TODO`へ倒す。"""
+    設定時・`PathResource`設定時は`# TODO`へ倒す。
+
+    知見418: UiPath.Excel.Activities 2.24.3 の逆コンパイルでは
+    `IncludeColumnNames`(既定 True)と`IgnoreQuotes`がある。False の
+    `IncludeColumnNames`と`IgnoreQuotes`の設定は`# TODO`へ倒す。"""
 
     file_path: Expr = None
     data_table: Expr = None
@@ -2047,6 +2051,8 @@ class ReadCsvFileNode:
     delimitator: str | None = None
     encoding: Expr = None
     display_name: str | None = None
+    include_column_names: str | None = None
+    ignore_quotes: Expr = None
 
 
 @dataclass

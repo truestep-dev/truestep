@@ -17788,3 +17788,23 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
   順（.NET は入力・パターン・置換、生成コードはパターン・置換・入力）は副作用のある式でだけ違う。
 - パターンの方言の差（知見416 の許可リスト）は Regex.Replace・IsMatch では前のまま。コーパスのパターンは `\s`・`\S`・`\w`・
   先読み・後読みを使うものが多く、許可リストをかけると今変換しているものの多くが TODO になる。
+
+## 知見418: Read CSV の表の Filter Data Table（2026-12-28）
+
+Filter Data Table（知見207）は BuildDataTable で列が分かる表だけを変換していた。Read CSV（知見185）の出力も dict 行なので、
+文字列の列での EQ・EMPTY を変換する。
+
+- 逆コンパイル（UiPath.System.Activities 19.4.0 の net461 と 25.12.2 の Runtime.Windows の net6.0-windows。OperationComparer・
+  EqualsOperation・ComparableOperation・IsEmptyOperation・FilterOperationArgument は 2 版で同じ）：EQ は
+  `EqualsOperation.Validate` が型の違う値（数値どうしを除く）を偽にし、`OperationComparer.Equals` は文字列なら
+  `string.Equals`（序数、大文字小文字を区別）。EMPTY は `string.IsNullOrEmpty(値?.ToString())`（DBNull も空）。GTE
+  （ComparableOperation）は文字列の列なら Validate が偽で、どの行も一致しない。出力は `Clone()` した表への `ImportRow`（行の写し）。
+- 逆コンパイル（UiPath.Excel.Activities 2.24.3 の CSVHelper.ReadCSV）：列は `new DataColumn(名前)`（String）。足りない欄は
+  NewRow の既定の DBNull。`csv.DictReader` は文字列と None（足りない欄）になり、上の EQ・EMPTY の結果は同じ。
+- 変換：ScopeInfo.csv_data_tables（Read CSV の出力先）にある表なら、列名（x:String）の EQ・EMPTY を変換する。列番号（x:Int32、
+  列の並びが分からない）と GTE は TODO。出力の行は `dict(_frow)` で写す（BuildDataTable の表も。前は同じ dict を共有していた）。
+- Read CSV に IncludeColumnNames（既定 True）と IgnoreQuotes がある（2.24.3）。前は読んでおらず、IncludeColumnNames=False でも
+  1 行目を見出しにしていた。False と IgnoreQuotes の設定は TODO にした（コーパスに使う例は無い）。
+- 確かめていないこと：表に無い列名。UiPath は行が 0 件でも列を探して ArgumentException、生成コードは行があるときだけ KeyError。
+  BuildDataTable の String の列への GTE は Python の文字列の比較のまま（UiPath は常に偽。前から）。
+  cameronmcnz の ReadWriteCSV には project.json が無く、版は分からない（上の 2 版で同じことだけ確かめた）。

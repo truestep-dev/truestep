@@ -3186,6 +3186,20 @@ def test_read_csv_file_properties():
     assert node.delimitator == "Comma"
     assert node.encoding is None
     assert node.path_resource is None
+    assert node.include_column_names is None
+    assert node.ignore_quotes is None
+
+
+def test_read_csv_file_include_column_names_and_ignore_quotes():
+    """知見418: 2.24.3 の逆コンパイルにある IncludeColumnNames・IgnoreQuotes を読む。"""
+    xml = (
+        f"<ui:ReadCsvFile {_UI_XMLNS} FilePath=\"a.csv\" DataTable=\"[dt]\" "
+        'IncludeColumnNames="False" IgnoreQuotes="True" />'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, ReadCsvFileNode)
+    assert node.include_column_names == "False"
+    assert node.ignore_quotes is not None
 
 
 def test_read_pdf_text_with_range_all():

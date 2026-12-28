@@ -2734,6 +2734,8 @@ def _parse_read_csv_file(elem: etree._Element) -> ReadCsvFileNode:
         delimitator=_attr_or_none(elem, "Delimitator"),
         encoding=_attr_expr(elem, "Encoding"),
         display_name=_attr(elem, "DisplayName"),
+        include_column_names=_attr_or_none(elem, "IncludeColumnNames"),
+        ignore_quotes=_attr_expr(elem, "IgnoreQuotes"),
     )
 
 

@@ -5060,7 +5060,7 @@ def test_filter_data_table_declines_when_row_representation_is_unknown():
     )
     code = generate_python(wf)
     assert "# TODO: FilterDataTable" in code
-    assert "[_frow for _frow in" not in code
+    assert "_frow" not in code
     _compiles(code)
 
 
@@ -6084,6 +6084,130 @@ def test_read_csv_file_with_non_comma_delimitator_is_todo_not_guessed():
     code = generate_python(wf)
     assert "# TODO: ReadCsvFile with non-default Delimitator" in code
     _compiles(code)
+
+
+def test_read_csv_file_without_column_names_is_todo_not_guessed():
+    """知見418: IncludeColumnNames=False は 1 行目も行になる。dict 行にできないので TODO。"""
+    wf = _wrap(
+        [
+            ReadCsvFileNode(
+                file_path=Literal(value="in.csv"),
+                data_table=VbExpr(text="dt"),
+                include_column_names="False",
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "# TODO: ReadCsvFile with IncludeColumnNames 'False'" in code
+    assert "DictReader" not in code
+    _compiles(code)
+
+
+def test_read_csv_file_with_ignore_quotes_is_todo_not_guessed():
+    wf = _wrap(
+        [
+            ReadCsvFileNode(
+                file_path=Literal(value="in.csv"),
+                data_table=VbExpr(text="dt"),
+                ignore_quotes=VbExpr(text="True"),
+            )
+        ]
+    )
+    code = generate_python(wf)
+    assert "# TODO: ReadCsvFile with IgnoreQuotes set" in code
+    assert "DictReader" not in code
+    _compiles(code)
+
+
+def _csv_filter_workflow(filters, mode="Keep"):
+    return _wrap(
+        [
+            ReadCsvFileNode(file_path=VbExpr(text="path"), data_table=VbExpr(text="dt")),
+            FilterDataTableNode(
+                data_table=VbExpr(text="dt"),
+                output_data_table=VbExpr(text="dt2"),
+                filter_rows_mode=mode,
+                filters=filters,
+            ),
+        ]
+    )
+
+
+def _run_csv_filter(wf, tmp_path, text):
+    path = tmp_path / "in.csv"
+    path.write_text(text, encoding="utf-8")
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    _compiles(code)
+    code = code.replace("def Test():", "def Test(path):").replace("    path = None\n", "")
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code + "\n    return dt, dt2", ns)  # noqa: S102 - テスト対象は自作のコード
+    return ns["Test"](str(path))
+
+
+def _eq_filter(column, operand):
+    return FilterOperationArgument(
+        boolean_operator="And",
+        operator="EQ",
+        column=VbExpr(text=f'"{column}"'),
+        column_type="x:String",
+        operand=VbExpr(text=f'"{operand}"'),
+    )
+
+
+def test_filter_data_table_on_read_csv_table_compares_strings(tmp_path):
+    """知見418: cameronmcnz の ReadWriteCSV 相当。Read CSV の値は文字列で、EQ は
+    .NET の string.Equals(大文字小文字を区別)。足りない列(DBNull)は一致しない。"""
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
+    dt, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nmike,B\nBob,C\nMike\n")
+    assert dt2 == [{"firstName": "Mike", "last": "A"}, {"firstName": "Mike", "last": None}]
+    dt2[0]["last"] = "changed"  # ImportRow で写した行なので、元の表は変わらない
+    assert dt[0]["last"] == "A"
+
+
+def test_filter_data_table_remove_on_read_csv_table_keeps_non_matching_rows(tmp_path):
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")], mode="Remove")
+    _, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nmike,B\n")
+    assert dt2 == [{"firstName": "mike", "last": "B"}]
+
+
+def test_filter_data_table_empty_on_read_csv_table(tmp_path):
+    """IsEmptyOperation は ToString() が空か。空の欄("")と足りない欄(DBNull)の両方。"""
+    wf = _csv_filter_workflow(
+        [
+            FilterOperationArgument(
+                boolean_operator="And",
+                operator="EMPTY",
+                column=VbExpr(text='"last"'),
+                column_type="x:String",
+            )
+        ]
+    )
+    _, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nBob,\nAnn\n")
+    assert dt2 == [{"firstName": "Bob", "last": ""}, {"firstName": "Ann", "last": None}]
+
+
+def test_filter_data_table_on_read_csv_table_with_gte_or_column_index_is_todo():
+    """GTE は UiPath では文字列の列に常に偽。列番号は Read CSV の列の並びが分からない。"""
+    gte = FilterOperationArgument(
+        boolean_operator="And",
+        operator="GTE",
+        column=VbExpr(text='"Age"'),
+        column_type="x:String",
+        operand=VbExpr(text='"30"'),
+    )
+    index = FilterOperationArgument(
+        boolean_operator="And",
+        operator="EQ",
+        column=Literal(value="0"),
+        column_type="x:Int32",
+        operand=VbExpr(text='"Mike"'),
+    )
+    for filt in (gte, index):
+        code = generate_python(_csv_filter_workflow([filt]))
+        assert "# TODO: FilterDataTable on a Read CSV table" in code
+        assert "_frow" not in code
+        _compiles(code)
 
 
 def test_read_pdf_text_with_range_all_joins_all_pages():
