@@ -18163,3 +18163,11 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   生成コードは Char も長さ 1 の str なので分割する（実例は `item.ToString.ToCharArray` で当たらない）。受け手が Nothing の Split は
   前からの `_vb_split` の TypeError で止まる（.NET は NullReferenceException）。Object 型の受け手の `String.Join("|", o.Split(…))` は
   .NET では `System.String[]` になる（前からの `s.Split(","c)` と同じ差）。
+
+## 知見438: 普通の文字列リテラルの中の `$"`（2026-12-28）
+
+- upenbendre__UiPath-projects の Lesson 3 Practice 3 の Password decoder.xaml が `password.Replace("$","%")` と書く。
+  補間文字列の前処理（expr/__init__.py の `_prescan_interpolated_strings`、知見66）は文字列リテラルの中かどうかを見ずに `$"` を
+  探していたので、`"$"` の `$` と閉じる `"` を補間文字列の始まりと読み、構文解析に失敗して TODO になっていた。
+- 前処理で普通の文字列リテラル（`"…"`、`""` は中の引用符）を丸ごと読み飛ばすようにした。VB の文字列リテラルの中では `$` に意味が無い
+  （補間文字列は `$"` で始まるリテラルだけ）ので、構文の読み方を直すだけで意味論は足していない。`String.Replace` の変換は前からのもの。
