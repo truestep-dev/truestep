@@ -2820,7 +2820,11 @@ def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: b
         return [*lines, f"{prefix}{target} = _vb_dt_from_rows({rows})"]
     lines.append(f"{prefix}_rows = list({rows})")
     if add_headers == "True":
-        return [*lines, f"{prefix}{target} = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []"]
+        return [*lines,
+                # 知見424: 辞書行は同じ見出しの列を黙ってまとめる。UiPath の DataTable は同じ列名を許さない
+                f"{prefix}if _rows and len(set(_rows[0])) != len(_rows[0]):",
+                f"{prefix}{INDENT}_unresolved_vb_expr('Read Range duplicate column names')",
+                f"{prefix}{target} = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []"]
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
 
 
@@ -12197,6 +12201,10 @@ def _generate_excel_read_range_in_scope(
         ]
     if not node.sheet_name:
         return [f"{prefix}# TODO: Excel Read Range with no SheetName captured"]
+    # 知見424: PreserveFormat は表示の文字列、UseFilter はシートのフィルターを見る。生成コードは値を全行読むだけ
+    for prop, value in (("PreserveFormat", node.preserve_format), ("UseFilter", node.use_filter)):
+        if value not in (None, "False"):
+            return [f"{prefix}# TODO: Excel Read Range with {prop} ({value!r}) — refusing to guess"]
     add_headers = node.add_headers if node.add_headers is not None else "True"
     if add_headers not in ("True", "False"):
         return [
@@ -12303,6 +12311,8 @@ def _generate_read_range_body(node: ReadRangeNode, indent: int) -> list[str]:
             f"({node.range!r}) — only the whole-used-range default is "
             "confirmed, refusing to guess"
         ]
+    if node.preserve_format not in (None, "False"):  # 知見424
+        return [f"{prefix}# TODO: Read Range with PreserveFormat ({node.preserve_format!r}) — refusing to guess"]
     add_headers = node.add_headers if node.add_headers is not None else "True"
     if add_headers not in ("True", "False"):
         return [

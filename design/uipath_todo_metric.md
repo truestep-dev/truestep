@@ -834,3 +834,13 @@ Classic の Excel Read Range の表への RemoveDuplicateRows を変換した。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 305 | 58 | 611 |
 | 変更後 | 974 | 307 | 58 | 609 |
+
+## 知見424 Excel Read Range の PreserveFormat・UseFilter と見出しの重複
+
+Read Range の PreserveFormat・UseFilter を TODO にし、見出しの重複を実行時に止めた。該当する単位はどれも別の TODO があり、
+指標は動かない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 307 | 58 | 609 |
+| 変更後 | 974 | 307 | 58 | 609 |

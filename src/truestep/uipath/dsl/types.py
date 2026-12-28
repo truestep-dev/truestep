@@ -5675,6 +5675,8 @@ class ReadRangeNode:
     add_headers: str | None = None
     data_table: Expr = None
     display_name: str | None = None
+    # 属性の文字列のまま。True なら値は表示の文字列なので変換しない(知見424)
+    preserve_format: str | None = None
 
 
 @dataclass

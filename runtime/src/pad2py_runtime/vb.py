@@ -1342,6 +1342,8 @@ def _vb_full_path(path: Any) -> str:
 def _vb_dt_from_rows(rows: Any) -> "list[dict[str, Any]]":
     """Read Range(AddHeaders): シートの行(openpyxl の値のタプル)の 1 行目を列の名前にした辞書行。"""
     rows = list(rows)
+    if rows and len(set(rows[0])) != len(rows[0]):  # 知見424: 辞書行は同じ見出しの列をまとめてしまう
+        _unresolved_vb_expr("Read Range duplicate column names")
     return [dict(zip(rows[0], r, strict=False)) for r in rows[1:]] if rows else []
 
 
