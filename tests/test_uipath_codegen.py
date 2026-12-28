@@ -19710,3 +19710,53 @@ def test_build_dictionary_unassignable_result_is_todo():
     code = generate_python(_wrap([node]))
     assert "# TODO" in code
     assert "= {}" not in code
+
+
+def _wf_invoke_method(method, target_type, args, namespace="System.Collections.Generic"):
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_NS, X_NS, parse_activity
+
+    attr = '' if target_type else 'TargetObject="[items]"'
+    target = f'''
+        <InvokeMethod.TargetObject>
+          <InArgument xmlns:lists="clr-namespace:{namespace};assembly=mscorlib"
+                      x:TypeArguments="{target_type}">[items]</InArgument>
+        </InvokeMethod.TargetObject>''' if target_type else ""
+    params = "".join(f'<InArgument x:TypeArguments="x:{tag}">{value}</InArgument>' for tag, value in args)
+    return parse_activity(etree.fromstring(f'''
+        <InvokeMethod xmlns="{WF_NS}" xmlns:x="{X_NS}" MethodName="{method}" {attr}>
+          {target}{params}
+        </InvokeMethod>'''))
+
+
+@pytest.mark.parametrize("tag, literal, expected", [("String", 'a"b', 'a"b'), ("Int32", "05", 5),
+                                                   ("String", "{x:Null}", None)])
+def test_wf_invoke_method_exec(tag, literal, expected):
+    target_type = f"lists:List(x:{tag})"
+    calls = [_wf_invoke_method("Add", target_type, [(tag, value)]) for value in (literal, "[second]")]
+    assert calls[0].target_type == target_type
+    assert calls[0].target_is_list
+    code = generate_python(_wrap(calls))
+    assert "# TODO" not in code
+    second = 7 if tag == "Int32" else "next"
+    namespace = {"items": [], "second": second}
+    exec(code, namespace)
+    namespace["Test"]()
+    assert namespace["items"] == [expected, second]
+
+
+@pytest.mark.parametrize("method, target_type, count, namespace", [
+    ("Remove", "njl:JObject", 1, "Newtonsoft.Json.Linq"),
+    ("Sort", "lists:List(x:String)", 0, "System.Collections.Generic"),
+    ("Remove", "lists:List(x:String)", 1, "System.Collections.Generic"),
+    ("Add", None, 1, "System.Collections.Generic"),
+    ("Add", "lists:List(x:String)", 1, "Other"),
+    ("Add", "lists:List(x:String)", 2, "System.Collections.Generic"),
+    ("Add", "lists:List(x:String)", 0, "System.Collections.Generic"),
+])
+def test_wf_invoke_method_unsupported(method, target_type, count, namespace):
+    node = _wf_invoke_method(method, target_type, [("String", "Password")] * count, namespace)
+    code = generate_python(_wrap([node]))
+    assert f"# TODO: InvokeMethod {method} on {target_type or 'unknown'}" in code
+    assert "items" not in "\n".join(line for line in code.splitlines() if not line.strip().startswith("#"))
+    exec(code + "\nTest()", {})

@@ -444,3 +444,20 @@ List.xaml の変換が完了した。新たに出た TODO は `Package(…)` と
 知見389。AndreiBarbuOz__uipath-doc-manipulation の framework/InitAllSettings.xaml と
 framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml の変換が完了した。
 新たに出た TODO の種類はない。
+
+## WF の InvokeMethod（2026-12-28）
+
+単位 974、変換し終えた 260 → 261、拒否 58、TODO 656 → 655。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unknown activity: InvokeMethod` | 2 / 20 | 1 / 8 |
+| `InvokeMethod Merge on njl:JObject` | 0 / 0 | 0 / 3 |
+| `InvokeMethod Remove on njl:JObject` | 0 / 0 | 0 / 3 |
+| `InvokeMethod Enqueue on scg:Queue(…)` | 0 / 0 | 0 / 2 |
+| `InvokeMethod ShowDialog on swf:FolderBrowserDialog` | 0 / 0 | 0 / 1 |
+| `InvokeMethod Sort on scg:List(…)` | 0 / 0 | 0 / 1 |
+
+知見390。List の Add が変換でき、upenbendre__UiPath-projects の
+`Assignments/Lesson 3 - Data Manipulation - Workflows/Array & List.xaml` の変換が完了した。
+未知の InvokeMethod だけが残るのは `bad_ui_invoke_method.xaml`（ここにあるのは ui: 名前空間の別の活動 `ui:InvokeMethod`）。

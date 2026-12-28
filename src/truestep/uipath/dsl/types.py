@@ -5645,6 +5645,16 @@ class WriteRangeNode:
 
 
 @dataclass
+class InvokeMethodNode:
+    target: Expr
+    method_name: str
+    arguments: list[Expr]
+    target_type: str | None = None
+    display_name: str | None = None
+    target_is_list: bool = False
+
+
+@dataclass
 class AddToCollectionNode:
     collection: Expr = None
     item: Expr = None
@@ -6494,6 +6504,7 @@ Node = (
     | ReadRangeNode
     | WriteRangeNode
     | AddToCollectionNode
+    | InvokeMethodNode
     | BuildDictionaryNode
     | ClearCollectionNode
     | AppendRangeNode

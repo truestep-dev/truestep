@@ -17106,3 +17106,17 @@ Dictionary を Collection にした場合は確かめていない。プロパテ
 コーパスで見つかったのは項目なしの形だけ。新しい空の Dictionary を Result に入れると解釈し、
 Python では `result = {}` に変換する。実機未確認（実行のたびに新しいインスタンスを作るか、
 キーの比較子が既定か、は確かめていない）。項目あり・未知の属性あり・Result 未設定は TODO に残す。
+
+## 知見390: WF の InvokeMethod（2026-12-28）
+
+TargetObject の InArgument にある `x:TypeArguments` の接頭辞をその場の xmlns で解決し、
+`System.Collections.Generic.List(Of T)` の引数 1 個の Add だけを AddToCollection と同じ
+`collection.append(item)` に変換する。汎用の VB 式変換では同名の String メソッドと取り違える
+おそれがある。List の Remove は要素がないと False を返し、Sort は文字列の比較がカルチャに
+依存するため、どちらも TODO に残す。型のない属性形と、式のない InArgument（default(T)）も TODO。VB 式の引数を宣言型へ変換すること
+（例：String の引数に `[1]`）は AddToCollection と同じくしていない。実機未確認。
+
+コーパスの 42 件を個別に生成すると、List の Add 4 件（文字列 1、メール 3）が変換できた。
+型とメソッドを示す TODO は 22 件（Stop 7、AppendChar 5、Start・Enqueue・Remove 各 2、
+ImportRow・Merge・ShowDialog・Sort 各 1）。静的呼び出しや CSharpValue など構文が対象外の
+16 件（Add 8、Dispose・Remove・Save 各 2、CopyFromScreen・ExtractToDirectory 各 1）は未知の活動に残る。
