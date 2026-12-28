@@ -10223,8 +10223,21 @@ def _generate_folder_exists_x_body(node: FolderExistsXNode, indent: int) -> list
     return [f"{prefix}{target} = os.path.isdir({path})"]
 
 
-# 知見189: `ui:DeleteFileX`。`os.remove()`(Python標準の確認済みAPI)が
-# 直接対応する。
+# 知見434: DeleteFileX・DeleteFolderX の Execute は 20.10.4〜25.12.2 の名指しの版で同じ(逆コンパイルで確認)。19.x には無い。
+_DELETE_FILE_X_CONFIRMED_VERSIONS = (
+    (20, 10, 4), (21, 10, 2), (22, 4, 5), (22, 10, 4), (24, 10, 6), (24, 10, 7), (25, 4, 2), (25, 12, 2),
+)
+
+
+def _delete_x_version_todo(prefix: str, activity: str) -> list[str]:
+    version = _system_activities_version.get()
+    if version in _DELETE_FILE_X_CONFIRMED_VERSIONS:
+        return []
+    reason = "only versions whose Execute was decompiled are confirmed, refusing to guess"
+    return [f"{prefix}# TODO: {activity} with UiPath.System.Activities {version!r} — {reason}"]
+
+
+# 知見189・434: `ui:DeleteFileX`。Execute は `File.Delete(Path)`。
 def _generate_delete_file(node: DeleteFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_delete_file_body(node, indent)
@@ -10235,14 +10248,28 @@ def _generate_delete_file_body(node: DeleteFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     if node.path is None:
         return [f"{prefix}# TODO: DeleteFile with no Path captured"]
-    todo: list[str] = []
+    todo = _delete_x_version_todo(prefix, "DeleteFile")
+    if todo:
+        return todo
     path = _render_value_or_todo(node.path, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}os.remove({path})"]
+    return [
+        f"{prefix}_delete_path = {path}",
+        # File.Delete はフォルダー(リンクも)なら UnauthorizedAccessException、os.remove はフォルダーのリンクを消してしまう
+        f"{prefix}if os.path.isdir(_delete_path):",
+        f"{prefix}{INDENT}_unresolved_vb_expr('DeleteFileX of a folder')",
+        f"{prefix}try:",
+        f"{prefix}{INDENT}os.remove(_delete_path)",
+        # File.Delete は無いファイルを黙って飛ばす(親のフォルダーが無いときと空白だけのパスは例外)
+        f"{prefix}except FileNotFoundError:",
+        (f"{prefix}{INDENT}if not _delete_path.strip() or "
+         "not os.path.isdir(os.path.dirname(os.path.abspath(_delete_path))):"),
+        f"{prefix}{INDENT}{INDENT}raise",
+    ]
 
 
-# 知見189: `ui:DeleteFolderX`。`Recursive="True"`は`shutil.rmtree()`、
+# 知見189・434: `ui:DeleteFolderX`。Execute は `Directory.Delete(Path, Recursive)`。`Recursive="True"`は`shutil.rmtree()`、
 # `"False"`は`os.rmdir()`(空のフォルダのみ削除)——いずれもPython
 # 標準の確認済みAPI。
 def _generate_delete_folder(node: DeleteFolderNode, indent: int) -> list[str]:
@@ -10260,12 +10287,22 @@ def _generate_delete_folder_body(node: DeleteFolderNode, indent: int) -> list[st
             f"{prefix}# TODO: DeleteFolder with unrecognized/unset "
             f"Recursive ({node.recursive!r}) — refusing to guess"
         ]
-    todo: list[str] = []
+    todo = _delete_x_version_todo(prefix, "DeleteFolder")
+    if todo:
+        return todo
     path = _render_value_or_todo(node.path, prefix, todo)
     if todo:
         return todo
-    call = "shutil.rmtree" if node.recursive == "True" else "os.rmdir"
-    return [f"{prefix}{call}({path})"]
+    if node.recursive == "False":
+        return [f"{prefix}os.rmdir({path})"]
+    return [
+        f"{prefix}_delete_path = {path}",
+        # Directory.Delete はフォルダーのリンクのリンクだけを消し、rmtree はリンクで例外になる(ui:Delete と同じ)
+        (f"{prefix}if os.path.isdir(_delete_path) and (os.path.islink(_delete_path) "
+         f"or getattr(os.lstat(_delete_path), 'st_reparse_tag', 0) == 0xA0000003):"),
+        f"{prefix}{INDENT}_unresolved_vb_expr('DeleteFolderX of a symbolic link or junction')",
+        f"{prefix}shutil.rmtree(_delete_path)",
+    ]
 
 
 # 知見427: `ui:Delete`。逆コンパイルで処理を確かめた UiPath.System.Activities の版だけ。
