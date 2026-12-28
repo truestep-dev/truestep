@@ -5425,7 +5425,9 @@ def test_remove_duplicate_rows_on_an_excel_table_stops_where_read_range_differs(
     wb.save("wb.xlsx")
     namespace: dict[str, object] = {"__name__": "generated"}
     exec(generate_python(_excel_read_then_dedupe()), namespace)  # noqa: S102 - テスト対象は自作のコード
-    with pytest.raises(BaseException, match="RemoveDuplicateRows on an Excel table") as info:
+    # 知見426: None の列名(上の 3 つ)は Read Range が先に止める
+    expected = "Read Range empty column name" if None in rows[0] else "RemoveDuplicateRows on an Excel table"
+    with pytest.raises(BaseException, match=expected) as info:
         namespace["Test"]()
     assert not isinstance(info.value, Exception)  # 外側の Catch に捕まらない
 
@@ -22006,6 +22008,29 @@ def test_vb_dt_from_rows_stops_on_duplicate_headers():
         from_rows([(None, None), (1, 2)])
     with pytest.raises(BaseException, match="Read Range duplicate column names"):
         from_rows([(1, "1"), (1, 2)])  # UiPath の列名はどちらも "1"
+    with pytest.raises(BaseException, match="Read Range empty column name"):
+        from_rows([("A", None), (1, 2)])
+    with pytest.raises(BaseException, match="Read Range empty column name"):
+        from_rows([("A", ""), (1, 2)])
+
+
+def test_excel_read_range_with_an_empty_header_stops(tmp_path, monkeypatch):
+    """知見426: UiPath は空の見出しを Column1… と名付ける。A1 から読む生成コードは使われた範囲の外の列と区別できないので止める。"""
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "S"
+    ws.append(["A", None])
+    ws.append([1, 2])
+    wb.save("wb.xlsx")
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+        ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"))])])
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException, match="Read Range empty column name"):
+        ns["Test"]()
 
 
 @pytest.mark.parametrize("tag", ["ExcelReadCell", "ReadCell", "ReadColumn", "ReadRow"])

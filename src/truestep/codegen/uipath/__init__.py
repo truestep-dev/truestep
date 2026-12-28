@@ -2824,6 +2824,9 @@ def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: b
                 # 知見424: 辞書行は同じ見出しの列を黙ってまとめ、UiPath は文字列にした列名の重複で例外
                 f"{prefix}if _rows and (len(set(_rows[0])) != len(_rows[0]) or len(set(map(str, _rows[0]))) != len(_rows[0])):",
                 f"{prefix}{INDENT}_unresolved_vb_expr('Read Range duplicate column names')",
+                # 知見426: UiPath は空の見出しを Column1… と名付けるが、使われた範囲の外の列と区別できない
+                f"{prefix}if _rows and any(_h is None or _h == '' for _h in _rows[0]):",
+                f"{prefix}{INDENT}_unresolved_vb_expr('Read Range empty column name')",
                 f"{prefix}{target} = [dict(zip(_rows[0], _r)) for _r in _rows[1:]] if _rows else []"]
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
 

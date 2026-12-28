@@ -17962,3 +17962,18 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   持つ。生成コードは openpyxl でセルの値を読むだけなので、None・"False" 以外なら TODO にする。
 - コーパスにはこれらの PreserveFormat が無く（ExcelReadCell 19・ExcelReadColumn 1 箇所、どれも属性なし）、指標は動かない。
 - Classic の `ui:ExcelReadColumn`・`ui:ExcelReadRow` はパーサーが専用のノードにしていない（未対応の活動の TODO のまま）。
+
+## 知見426: Read Range の空の見出し（2026-12-28）
+
+- 知見424 の残りの対応。UiPath.Excel.Activities 2.24.3 の MakeDataTableGeneric は、AddHeaders の見出しの値が null なら
+  空文字にして `DataTable.Columns.Add(name)` に渡す。空の名前は DataColumnCollection が `Column1`・`Column2`… と名付ける
+  （pwsh で確かめた：番号は 1 から、すでにある名前は大文字小文字を区別して飛ばす。後から同じ名前の見出しが来ると
+  DuplicateNameException）。
+- 生成コードの Read Range はシートを A1 から読む（openpyxl の `iter_rows`）。UiPath は使われた範囲から読む（xls の経路は
+  FirstRowNum・FirstCellNum、ほかの経路も UsedRange）ので、A1 から始まらない表の先頭の空の列・行も生成コードでは空の
+  見出しになる。表の中の空の見出し（UiPath は ColumnN）と区別できないので、名付けずに、見出しの行に None か空文字が
+  1 つでもあれば実行時に止める（1 ファイルの出力と `--layout package` の `_vb_dt_from_rows`）。空の見出しが 1 つの表は
+  前は None のキーで読み進んでいた。
+- RemoveDuplicateRows（知見423）の None の列名の点検は残す（Read Range の表は先に止まるが、同じ名前に Generate Data Table
+  の CSV の余りの列（None のキー）が書かれうる）。
+- 指標は動かない（実行時の点検だけ）。
