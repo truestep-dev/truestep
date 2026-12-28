@@ -929,3 +929,23 @@ def test_uipath_retry_scope_defaults_are_unsupported_when_project_activity_setti
     (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path / "Main.xaml")  # ファイルを渡しても project.json の親の .settings を見る
     assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])
+
+
+def test_uipath_excel_scope_child_sheet_name_expression(tmp_path):
+    # 知見445: スコープの中の活動の SheetName は生の文字列で持つが、`[式]` は VB の式として渡す。
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
+        '<Variable x:TypeArguments="x:String" Name="s" /></Sequence.Variables>'
+        '<ui:ExcelApplicationScope WorkbookPath="a.xlsx"><ui:ExcelApplicationScope.Body>'
+        '<ActivityAction x:TypeArguments="ui:WorkbookApplication"><ActivityAction.Argument>'
+        '<DelegateInArgument x:TypeArguments="ui:WorkbookApplication" Name="ExcelWorkbookScope" />'
+        '</ActivityAction.Argument><ui:ExcelWriteCell Cell="A1" SheetName="[s]" Text="hi" />'
+        '</ActivityAction></ui:ExcelApplicationScope.Body></ui:ExcelApplicationScope></Sequence></Activity>',
+        encoding="utf-8")
+    p, _ = uipath2flow.convert_path(tmp_path)
+    call = p["flows"]["Main"]["body"][0]["body"][0]
+    assert call["args"]["sheetName"] == {"var": "s"}
+    assert call["args"]["cell"] == "A1"
+    (tmp_path / "Main.xaml").write_text((tmp_path / "Main.xaml").read_text().replace('"[s]"', '"%[s]"'))
+    p, _ = uipath2flow.convert_path(tmp_path)
+    assert p["flows"]["Main"]["body"][0]["body"][0]["args"]["sheetName"] == "[s]"

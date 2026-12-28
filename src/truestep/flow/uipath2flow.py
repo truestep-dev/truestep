@@ -25,7 +25,7 @@ from .convert_common import (
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
-from truestep.uipath.dsl.xaml_tree import activity_settings_mention
+from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention
 from truestep.uipath import expr as vb
 
 TOOL = "uipath"
@@ -1361,6 +1361,9 @@ class UiPathConverter:
                           "unread_options", "result_type"):  # 知見406: 読めたかと型は引数ではない
                 continue
             v = getattr(n, f.name)
+            if isinstance(v, str):  # a raw attribute: `[VB]`, `%[text]`, `{}` and {x:Null} read as codegen does (知見445)
+                parsed = _parse_expr(v)
+                v = parsed if parsed is None or isinstance(parsed, T.VbExpr) else parsed.value
             if v is None:
                 continue
             arg = snake_to_camel(f.name)

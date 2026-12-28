@@ -11340,6 +11340,17 @@ def _scope_path(raw: str, prefix: str, var: str) -> tuple[list[str], str]:
     return [*todo, f"{prefix}_path_{var} = {value}"], f"_path_{var}"
 
 
+def _scope_sheet(raw: str, prefix: str, todo: list[str]) -> str:
+    """スコープの中の Excel の活動の SheetName(生の文字列)。`[式]` はスコープの外の活動と同じく `_vb_cstr` で添字にする(知見445)。"""
+    expr = _parse_expr(raw)
+    if isinstance(expr, Literal) and expr.value:
+        return repr(expr.value)
+    if isinstance(expr, VbExpr):
+        return f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(expr, prefix, todo)})"
+    todo.append(f"{prefix}# TODO: Excel activity with no SheetName ({raw!r}) — refusing to guess")
+    return "None"
+
+
 def _generate_excel_application_scope(
     node: ExcelApplicationScopeNode, indent: int,
     invoke_resolver: dict[str, str] | None = None,
@@ -12020,12 +12031,13 @@ def _generate_excel_write_cell_in_scope(
     if node.cell is None:
         return [f"{prefix}# TODO: Excel Write Cell with no Cell captured"]
     todo: list[str] = []
+    sheet = _scope_sheet(node.sheet_name, prefix, todo)
     cell = _render_value_or_todo(node.cell, prefix, todo)
     value = _render_value_or_todo(node.text, prefix, todo)
     if todo:
         return todo
     return [
-        f"{prefix}{scope_var}[{node.sheet_name!r}][{cell}] = "
+        f"{prefix}{scope_var}[{sheet}][{cell}] = "
         f"{VB_CSTR_HELPER_NAME}({value})"
     ]
 
@@ -12043,11 +12055,12 @@ def _generate_excel_read_cell_in_scope(
     if node.preserve_format not in (None, "False"):  # 知見425: 表示の文字列で読む
         return [f"{prefix}# TODO: Excel Read Cell with PreserveFormat ({node.preserve_format!r}) — refusing to guess"]
     todo: list[str] = []
+    sheet = _scope_sheet(node.sheet_name, prefix, todo)
     cell = _render_value_or_todo(node.cell, prefix, todo)
     target = _render_target_or_todo(node.result, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}{target} = {scope_var}[{node.sheet_name!r}][{cell}].value"]
+    return [f"{prefix}{target} = {scope_var}[{sheet}][{cell}].value"]
 
 
 # 知見284: `ui:ExcelGetWorkbookSheets`(discovery-fresh-pass-13が発見、
@@ -12350,10 +12363,11 @@ def _generate_excel_read_range_in_scope(
             f"({node.add_headers!r}) — refusing to guess"
         ]
     todo: list[str] = []
+    sheet = _scope_sheet(node.sheet_name, prefix, todo)
     target = _render_value_or_todo(node.data_table, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}_ws = {scope_var}[{node.sheet_name!r}]", *_read_rows_lines(prefix, target, add_headers)]
+    return [f"{prefix}_ws = {scope_var}[{sheet}]", *_read_rows_lines(prefix, target, add_headers)]
 
 
 def _generate_excel_write_range_in_scope(
@@ -12388,11 +12402,12 @@ def _generate_excel_write_range_in_scope(
             f"({node.add_headers!r}) — refusing to guess"
         ]
     todo: list[str] = []
+    sheet = _scope_sheet(node.sheet_name, prefix, todo)
     rows = _render_value_or_todo(node.data_table, prefix, todo)
     if todo:
         return todo
     return [
-        f"{prefix}_ws = {scope_var}[{node.sheet_name!r}]",
+        f"{prefix}_ws = {scope_var}[{sheet}]",
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, {start_row}, {start_col}, {add_headers})",
     ]
 
@@ -12410,12 +12425,13 @@ def _generate_excel_append_range_in_scope(
     if not node.sheet_name:
         return [f"{prefix}# TODO: Excel Append Range with no SheetName captured"]
     todo: list[str] = []
+    sheet = _scope_sheet(node.sheet_name, prefix, todo)
     rows = _render_value_or_todo(node.data_table, prefix, todo)
     if todo:
         return todo
     inner = INDENT * (indent + 1)
     return [
-        f"{prefix}_ws = {scope_var}[{node.sheet_name!r}]",
+        f"{prefix}_ws = {scope_var}[{sheet}]",
         f"{prefix}_rows = {rows}",
         f"{prefix}for _row in _rows:",
         f"{inner}_ws.append(list(_row.values()))",
