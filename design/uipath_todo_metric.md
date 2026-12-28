@@ -997,4 +997,9 @@ Uipathtutorials__Usecases の TryParseExact.xaml が done になった。
 
 ## 知見441 Stopwatch.StartNew と Elapsed のカスタム書式
 
-測定待ち。
+allenlooplee__RPABook の Demo2/Framework/AppendTextEnd.xaml が done になった。
+
+| | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 319 | 58 | 597 |
+| 変更後 | 974 | 320 | 58 | 596 |

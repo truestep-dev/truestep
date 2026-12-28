@@ -18222,3 +18222,6 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   pwsh で en-US・ar-SA・fr-FR とも 3725.1239 秒が上記書式で 01:02:05.123 になり、hhh・h・ffffffff は FormatException になることを確認した。
 - 宣言型が sd（数字付きも可）接頭辞の Stopwatch または System.Diagnostics.Stopwatch に一意に決まる名前だけを対象とする。
   型不明、書式の変数、標準書式、日数・引用符・%・未対応の桁数、Elapsed 単独や Elapsed.TotalSeconds は TODO のまま。
+- 再レビューの気付き：`New System.Diagnostics.Stopwatch`（miyaichi__* の変数の既定値）は計測していない状態で作られるので `_Timer()`（作った時点から計測中）にしてはいけない（今は TODO）。
+  miyaichi__* の InvokeMethod `Start`・`Stop` も今は TODO で、StartNew の後の Stop を飛ばすと計測が止まらないまま値が出る（文の TODO は残るので単位は todo）。将来 InvokeMethod を `_Timer` に対応付けるときは、New の状態と Stop をまとめて扱う。
+  型も名前も Stopwatch の変数（RunAllTests の `stopwatch`）があるスコープでは、`Stopwatch.StartNew()` を安全側に倒して TODO にしている（VB では共有メソッドとして呼ばれる。vbt で確認）。
