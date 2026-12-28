@@ -1374,10 +1374,10 @@ _MODERN_SELECT_GUARDED = (
     "InteractionMode", "InUiElement", "OutUiElement",
 )
 _MODERN_SELECT_KNOWN_ATTRS = frozenset({"DisplayName", "Item", *_MODERN_SELECT_GUARDED})
-_MODERN_CHECK_GUARDED = ("Exists", "InUiElement", "OutUiElement", "DelayBefore")
+_MODERN_CHECK_GUARDED = ("InUiElement", "OutUiElement", "DelayBefore")
 _MODERN_CHECK_KNOWN_ATTRS = frozenset({
     "DisplayName", "Mode", "Timeout", "EnableIfExists", "EnableIfNotExists",
-    *_MODERN_CHECK_GUARDED,
+    "Exists", *_MODERN_CHECK_GUARDED,
 })
 _MODERN_TARGET_KNOWN_ATTRS = frozenset(
     {
@@ -1877,12 +1877,17 @@ def _parse_modern_select_item(elem: etree._Element) -> SelectItemNode:
 def _parse_modern_check_state(elem: etree._Element) -> ModernCheckStateNode:
     """省略時は出現待ち。WaitDisappear でも IfExists は待機成功側。
     False の分岐フラグは Studio が保存した空の Sequence も無効にする。
-    非リテラルの待機時間と変数参照の出力は TODO に残す。
+    Exists の属性は出力式として保持し、代入先は生成時に検査する。
     """
     selector, modern = _parse_modern_target(elem, _MODERN_CHECK_KNOWN_ATTRS)
     modern.unsupported_options.extend(
         name for name in _MODERN_CHECK_GUARDED if _modern_argument_is_bound(elem, name)
     )
+    exists = _attr_expr(elem, "Exists")
+    if _modern_argument_is_bound(elem, "Exists") and (
+        exists is None or _find_property_element(elem, "Exists") is not None
+    ):
+        modern.unsupported_options.append("Exists")
     mode = _attr(elem, "Mode")
     if mode not in (None, "WaitDisappear") or _find_property_element(elem, "Mode") is not None:
         modern.unsupported_options.append("Mode")
@@ -1910,6 +1915,7 @@ def _parse_modern_check_state(elem: etree._Element) -> ModernCheckStateNode:
             modern.unsupported_options.append(name)
 
     return ModernCheckStateNode(
+        exists=exists,
         selector=selector,
         display_name=_attr(elem, "DisplayName"),
         wait_for_disappearance=mode == "WaitDisappear",

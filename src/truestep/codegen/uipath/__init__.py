@@ -8242,11 +8242,39 @@ def _generate_modern_check_state(
             node, lines, reason,
             indent, invoke_resolver, out_arg_resolver,
         )
+    output = None
+    if node.exists is not None:
+        if node.wait_for_disappearance:
+            return _modern_check_state_todo(
+                node, lines, "Check App State Exists output with WaitDisappear has unverified semantics",
+                indent, invoke_resolver, out_arg_resolver,
+            )
+        todo: list[str] = []
+        if isinstance(node.exists, VbExpr) and node.exists.text.isidentifier():
+            output = _render_target_or_todo(node.exists, prefix, todo)
+        if todo or not output or not output.isidentifier():
+            return _modern_check_state_todo(
+                node, lines, "Check App State Exists requires a simple variable",
+                indent, invoke_resolver, out_arg_resolver,
+            )
+        if node.then_body or node.else_body:
+            # 分岐の中で変数が持つ値（代入が分岐の前か後か）は公式資料・実例で確かめていない
+            return _modern_check_state_todo(
+                node, lines, "Check App State Exists output with an enabled branch — the value seen inside the branch is unverified",
+                indent, invoke_resolver, out_arg_resolver,
+            )
     if not node.selector:
         return _modern_check_state_todo(
             node, lines, "Check App State with no selector captured",
             indent, invoke_resolver, out_arg_resolver,
         )
+
+    def branch(found: bool) -> list[str]:
+        body = node.then_body if found else node.else_body
+        suite = [f"{prefix}{INDENT}{output} = {found}"] if output else []
+        suite.extend(_generate_body(body, indent + 1, invoke_resolver, out_arg_resolver))
+        return _ensure_nonempty_suite(suite, indent + 1)
+
     if is_web_selector(node.selector):
         web = _render_web_target(
             node, deadline="_deadline", probe=True, visible=node.web_check_visibility,
@@ -8262,14 +8290,10 @@ def _generate_modern_check_state(
         )
         state = disappeared if node.wait_for_disappearance else appeared
         lines.append(f"{prefix}if _web_wait(lambda _deadline: {web.expr}, {state!r}, timeout={node.timeout_seconds * 1000!r}):")
-        lines.extend(_ensure_nonempty_suite(
-            _generate_body(node.then_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
-        ))
-        if node.else_body:
+        lines.extend(branch(True))
+        if node.else_body or output:
             lines.append(f"{prefix}else:")
-            lines.extend(_ensure_nonempty_suite(
-                _generate_body(node.else_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
-            ))
+            lines.extend(branch(False))
         return _with_scope_child_display_name(node, lines, prefix)
     rendered = selector_text_to_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
@@ -8284,14 +8308,10 @@ def _generate_modern_check_state(
         f"{prefix}{INDENT}{rendered.expr}.{wait_method}('exists', timeout={node.timeout_seconds!r})",
         f"{prefix}except pywinauto.timings.TimeoutError:",
     ])
-    lines.extend(_ensure_nonempty_suite(
-        _generate_body(node.else_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
-    ))
-    if node.then_body:
+    lines.extend(branch(False))
+    if node.then_body or output:
         lines.append(f"{prefix}else:")
-        lines.extend(_ensure_nonempty_suite(
-            _generate_body(node.then_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
-        ))
+        lines.extend(branch(True))
     return _with_scope_child_display_name(node, lines, prefix)
 
 

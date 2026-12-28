@@ -6687,3 +6687,15 @@ def test_modern_excel_read_tree():
     read = card.body[0].body[0]
     assert isinstance(read, ReadRangeXNode)
     assert (read.sheet_name.text, read.data_table.text, read.add_headers) == ('"Input"', "dt", "True")
+
+
+@pytest.mark.parametrize("fixture", ["shortcut", "web_form"])
+def test_modern_check_exists_preserves_output_and_other_guards(tmp_path, fixture):
+    source = _MODERN_FIXTURE_DIR / f"uix_select_check_{fixture}_reconstructed.xaml"
+    path = tmp_path / "Main.xaml"
+    path.write_text(source.read_text(encoding="utf-8").replace(
+        'Exists="{x:Null}"', 'Exists="[ButtonAvailable]" DelayBefore="2"'
+    ), encoding="utf-8")
+    check = parse_workflow_file(path).root.body[1]
+    assert check.exists == VbExpr(text="ButtonAvailable")
+    assert check.modern_target.unsupported_options == ["DelayBefore"]
