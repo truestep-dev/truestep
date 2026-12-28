@@ -34,7 +34,7 @@ locations and versions, connection settings, and encrypted secret values.
 | [ui.md](ui.md) | UI selectors file and expectations file, `$ui` references, `uiContext`, the generic UI tools, key syntax, Expect kinds and approval, verification combination, load-time checks U1 to U6 |
 | [secrets.md](secrets.md) | secret references, where encrypted values live, key management, rotation, threat model |
 | [conversion-report.md](conversion-report.md) | the report a converter writes: one item per source construct, status, unsupported list, assumptions |
-| [open-questions.md](open-questions.md) | what v0 does not decide yet |
+| [open-questions.md](open-questions.md) | what v0 does not decide yet, and the items decided since |
 | `schema/` | JSON Schemas (draft 2020-12): `program`, `binding`, `secrets`, `catalog`, `expr-vectors`, `conversion-report`, `selectors`, `expectations` |
 | `examples/` | valid and invalid examples; `tests/test_spec_schemas.py` checks them |
 

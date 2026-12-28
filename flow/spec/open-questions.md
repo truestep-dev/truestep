@@ -16,17 +16,17 @@ meanwhile.
 3. **Catching `MaybeAfterEffect`.** v0 requires an explicit per-arm opt-in. Should the opt-in also
    require a reconcile step (call a read capability) before continuing? Not specified.
 4. **Loop limit defaults.** *Decided:* every loop keeps its own literal `max` (program.md §3);
-   there is no program-level default. A converter that cannot infer a limit uses its option
-   `--loop-max` (default 100 000, both converters) and reports `loop-max-default`; a literal count
-   above the `max` ceiling (10 000 000) is clamped to it and reported as `loop-max-clamped`
-   (conversion-report.md). A
-   program-level default would hide the limit from the statement and from the load-time check of
-   `max`.
+   there is no program-level default, which would hide the limit from the statement. A converter
+   that cannot infer a limit uses its option `--loop-max` (default 100 000, both converters; the
+   value is passed through unchecked, so it must itself be within 1..10 000 000) and reports
+   `loop-max-default`; a count the converter computes from literals that exceeds the `max` ceiling
+   (10 000 000) is clamped to it and reported as `loop-max-clamped` (conversion-report.md).
 5. **Conversion report schema.** Fixed in [conversion-report.md](conversion-report.md) (v0.1); whether it should carry source line numbers (the PAD parser does not keep them) is open.
-6. **`switch`.** *Decided:* no native `switch`; both converters lower PAD `SWITCH` and UiPath
-   `Switch` to an `if` chain and say so in the report item of the source construct. A native
-   statement would need a new statement kind in every runner and in the conformance vectors for
-   shorter positions only. Revisit together with stable statement ids (item 1).
+6. **`switch`.** *Decided:* no native `switch`; the converters lower PAD `SWITCH`, UiPath
+   `Switch` and UiPath `FlowSwitch` to an `if` chain (the report items of the first two note the
+   lowering). A native statement would need a new statement kind in the program schema, the
+   runners' check and interpreter, and the examples, for shorter positions only. Revisit together
+   with stable statement ids (item 1).
 
 ## Values and expressions
 
