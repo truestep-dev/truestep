@@ -4225,6 +4225,8 @@ def _parse_excel_read_range(elem: etree._Element) -> ExcelReadRangeNode:
         add_headers=_attr(elem, "AddHeaders"),
         data_table=_attr_expr(elem, "DataTable"),
         display_name=_attr(elem, "DisplayName"),
+        preserve_format=_attr(elem, "PreserveFormat"),
+        use_filter=_attr(elem, "UseFilter"),
     )
 
 

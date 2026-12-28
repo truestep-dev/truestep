@@ -17903,3 +17903,34 @@ Test1・WorkflowTestCaseTemplate が通る。
 - 評価の順：.NET は Concat の呼び出しで引数を評価し、前の Where・Select のラムダは ToArray で評価する（レビュアーが確かめた）。
   生成コードは前の列を展開してから引数を評価するので、Concat は先頭の変数の直後だけを変換する。後ろの途中で止まる LINQ
   （First・Any・Where など）と、遅延のまま使う形も TODO（Concat を先に全部評価するので）。
+
+## 知見423: Classic の Excel Read Range の表の Remove Duplicate Rows（2026-12-28）
+
+知見214 の RemoveDuplicateRows（BuildDataTable の表だけ）を、Classic の `ui:ExcelReadRange`（ExcelApplicationScope の直接の子、
+AddHeaders が True か無し、Range が空か無し、PreserveFormat・UseFilter が無いか False）の出力先の表にも変換する。
+cameronmcnz の DedupeExcel・Xample01 が通る。
+
+- 根拠（逆コンパイル）：UiPath.System.Activities の RemoveDuplicateRows は `table.AsDataView().ToTable(true)`
+  （/home/cuzic/tmp/claude-1002/s/966337914992/scratchpad/r57/sa5/UiPath.Core.Activities/RemoveDuplicateRows.cs。レビュアーが
+  18.3.6864 から同じと確かめた）。UiPath.Excel.Activities の ExcelReadRange は `MakeDataTable` で列を `typeof(object)` で作り、
+  値は COM の `Range.Value`（AreaHelper.ExtractRangeTo2DArray。PreserveFormat なら `Range.Text` の文字列）、空のセルは
+  DBNull、Range が空なら末尾の空白だけの行を除く（2.24.3 を逆コンパイル。レビュアーが 2.4.6884・2.5.5・3.8.1 も同じと
+  確かめた。違うのはシートが 1 つのセルだけ・空のシートの場合で、Read Range 側の差）。
+- `DataView.ToTable(true)` の比べ方を手元の .NET 10（pwsh）で確かめた：Object の列で "a" と "A"・"a" と "ａ" は別、
+  Double の 1 と Int32 の 1 は別、Double と Decimal の 1 も別、True と 1 は別、DBNull どうしは同じ、DBNull と "" は別、
+  -0.0 と 0.0 は同じ、最初の行を残す。
+- 生成コード：行の値の組（bool は数と分ける）で重複を除き、残す行は `dict(行)` で写す（ToTable は新しい表）。Excel の
+  数は .NET ではどれも Double で、openpyxl の int と float は == で同じになるので、数どうしは型で分けない。
+  BuildDataTable の表は前のまま（行を写さない、型も比べない）。
+- Read Range の生成コード（openpyxl）が UiPath と違う値・行を作る形は、重複除去で実行時に止める（レビュー）：列名が None
+  （空の見出し。UiPath は Column1 など。A1 から始まらない表も、UiPath は UsedRange から読むが openpyxl は A1 から読むので
+  None の列名になる）、"=" で始まる文字列と、str・数・日時でない値（load_workbook は data_only でないので式は式の文字列、配列数式は ArrayFormula。スコープで保存するので
+  data_only にはできない。"=" で始まる文字のセルも止まる）、エラーの値の文字列（UiPath は Int32 のエラーの番号）、最後の行が
+  空白と空のセルだけ（UiPath は除く）。
+- 同じ名前に BuildDataTable・Read CSV・Extract Structured Data・ほかの形の Read Range（PreserveFormat、If の中など）も書くなら
+  TODO。名前で見ていて変数の有効範囲は見ない（BuildDataTable の表と同じ前からの弱さ。Assign で別の表を入れた場合など）。
+- 確かめていないこと・残る違い：通貨の書式のセル（`Range.Value` は Decimal で 4 桁に丸め、ほかの数は Double で別。生成コードは
+  丸めず、数どうしを区別しない）、日付と同じ値の数、1900-02-29 前後のシリアル値。見出しの重複（UiPath 2.24.3 は
+  DuplicateNameException、生成コードの Read Range は dict で黙ってまとめる。前から）。
+- 気付き（前から、この PR では直していない）：Read Range の生成コードは PreserveFormat・UseFilter を見ずに値で読む
+  （パーサーはこの PR から読む。コーパスに True が 15 箇所）。

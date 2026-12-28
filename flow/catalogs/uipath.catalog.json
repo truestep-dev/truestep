@@ -2989,8 +2989,10 @@
         "properties": {
           "addHeaders": {},
           "dataTable": {},
+          "preserveFormat": {},
           "range": {},
           "sheetName": {},
+          "useFilter": {},
           "workbook": {}
         },
         "additionalProperties": false

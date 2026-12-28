@@ -825,3 +825,12 @@ WorkflowTestCaseTemplate が通る。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 302 | 58 | 614 |
 | 変更後 | 974 | 305 | 58 | 611 |
+
+## 知見423 Excel Read Range の表の Remove Duplicate Rows
+
+Classic の Excel Read Range の表への RemoveDuplicateRows を変換した。cameronmcnz の DedupeExcel・Xample01 が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 305 | 58 | 611 |
+| 変更後 | 974 | 307 | 58 | 609 |
