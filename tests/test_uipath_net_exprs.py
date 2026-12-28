@@ -54,6 +54,29 @@ def test_parse_exact_like_run47(text, expected):
             _ev('DateTime.ParseExact(s, "yyyyMMdd", CultureInfo.InvariantCulture)', s=bad)
 
 
+# 手元の pwsh(.NET 10)の DateTime.TryParseExact(s, "dd/MM/yyyy", InvariantCulture, DateTimeStyles.None, r) の結果(知見440)
+@pytest.mark.parametrize(("text", "expected"), [
+    ("01/02/2020", True), ("29/02/2020", True), ("01/02/0001", True), ("31/12/9999", True),
+    *[(x, False) for x in ["1/02/2020", "01/2/2020", "31/02/2020", "01/02/20", "01/02/02020", "01/02/12345",
+                           " 01/02/2020", "01/02/2020 ", "01-02-2020", "０１/02/2020", "29/02/2021", "01/02/0000",
+                           "", None, "001/02/2020", "01/02/2020\n", "01/02/2020\x00", "00/02/2020", "01/13/2020",
+                           "01/00/2020", "\u0661\u0661/02/2020"]],
+])
+def test_try_parse_exact_like_pwsh(text, expected):
+    expr = ('DateTime.TryParseExact(s, "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture, '
+            'System.Globalization.DateTimeStyles.None, Nothing)')
+    assert _ev(expr, s=text) is expected
+
+
+def test_try_parse_exact_other_forms_stay_todo():
+    for expr in ('DateTime.TryParseExact(s, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, d)',
+                 'DateTime.TryParseExact(s, "dd/MM/yyyy", CultureInfo.CurrentCulture, DateTimeStyles.None, Nothing)',
+                 'DateTime.TryParseExact(s, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, Nothing)',
+                 'DateTime.TryParseExact(s, "d/M/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, Nothing)'):
+        with pytest.raises(_STOPS):
+            _render(expr)
+
+
 def test_parse_exact_other_forms_stay_todo():
     for expr in ('DateTime.ParseExact(s, "yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture)',
                  'DateTime.ParseExact(s, "yyyy/M/d", CultureInfo.InvariantCulture)',

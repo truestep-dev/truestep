@@ -2053,6 +2053,7 @@ _NONEMPTY_STRING_CONSTANTS = {"vbcrlf": "'\\r\\n'", "vblf": "'\\n'", "vbcr": "'\
                               "vbnewline": "'\\r\\n'", "environment.newline": "os.linesep"}
 _DATETIME_STATICS = {"datetime.today", "datetime.now", "date.today", "date.now", "dateandtime.today", "dateandtime.now", "today", "now"}
 _INVARIANT_CULTURE = {"cultureinfo.invariantculture", "system.globalization.cultureinfo.invariantculture"}
+_DATETIME_STYLES_NONE = {"datetimestyles.none", "system.globalization.datetimestyles.none"}
 
 
 def _chain_of(node: ExprNode) -> tuple[ExprNode, list[tuple[str, tuple[ExprNode, ...] | None]]]:
@@ -2452,6 +2453,12 @@ def _render_net_static_call(node: FuncCall) -> str | None:
     if key == "datetime.parseexact" and len(args) == 3 and isinstance(args[1], StringLiteral) \
             and isinstance(args[2], Ident) and args[2].name.lower() in _INVARIANT_CULTURE:
         return f"_vb_parse_exact({_render_node(args[0])}, {_parse_exact_pattern(args[1].value)!r})"
+    if key == "datetime.tryparseexact" and len(args) == 5 and isinstance(args[1], StringLiteral) \
+            and isinstance(args[2], Ident) and args[2].name.lower() in _INVARIANT_CULTURE \
+            and isinstance(args[3], Ident) and args[3].name.lower() in _DATETIME_STYLES_NONE \
+            and isinstance(args[4], NothingLiteral):
+        # 結果を捨てる形だけ。ByRef の変数に受ける形は TODO のまま(知見433 の TryParse と同じ)
+        return f"_vb_parse_exact({_render_node(args[0])}, {_parse_exact_pattern(args[1].value)!r}, try_parse=True)"
     if key == "path.getfilename" and len(args) == 1:
         return f"_vb_path_filename({_render_node(args[0])})"
     if key == "path.getextension" and len(args) == 1:

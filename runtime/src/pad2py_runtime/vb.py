@@ -1276,16 +1276,27 @@ def _vb_fmt_item(x: Any, format_date: "Callable[[_vb_datetime.datetime], str]") 
     _unresolved_vb_expr("String.Format item with a format string for a " + type(x).__name__)
 
 
-def _vb_parse_exact(s: Any, pattern: Any):
+def _vb_parse_exact(s: Any, pattern: Any, try_parse: bool = False):
+    # try_parse: TryParseExact(s, 書式, InvariantCulture, DateTimeStyles.None, Nothing) の戻り値(知見440、pwsh で確かめた)
     import datetime as _dt
     import re
 
     if s is None:
+        if try_parse:
+            return False
         raise TypeError("DateTime.ParseExact of Nothing (ArgumentNullException in .NET)")
     m = re.fullmatch(pattern, s)
     if m is None:
+        if try_parse:
+            return False
         raise ValueError("String was not recognized as a valid DateTime (FormatException in .NET): " + repr(s))
-    return _dt.datetime(int(m["y"]), int(m["M"]), int(m["d"]))
+    if not try_parse:
+        return _dt.datetime(int(m["y"]), int(m["M"]), int(m["d"]))
+    try:
+        _dt.datetime(int(m["y"]), int(m["M"]), int(m["d"]))
+    except ValueError:  # 2 月 30 日・0 年など
+        return False
+    return True
 
 
 def _net_fi(value: Any):
