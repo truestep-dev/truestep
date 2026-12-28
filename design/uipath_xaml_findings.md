@@ -17051,7 +17051,7 @@ GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessa
 （`_ImapMailMessage` に setter が無く、Outlook では保存されない）。UiPath の Subject はデコード済みの文字列なので、
 `_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
 （レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
-別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。
+別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする（`.Body` は知見450 で変換）。
 
 ## 知見384: System.Activities の While・DoWhile（2026-12-27）
 
@@ -18366,3 +18366,13 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
 
 指標は done 322 → 324（todo 594 → 592）。
+
+## 知見450: MailMessage の `.Body`（2026-12-28）
+
+- 逆コンパイル（UiPath.Mail.Activities 1.3.0・1.23.1・1.24.2・2.13.11 の Windows 版）：Get Outlook Mail Messages は Outlook の MailItem から MailMessage を作るとき `mailmessage.Body = mailItem.Body`（平文の本文。HTMLBody は Headers("HtmlBody") に入れるだけ）。
+- 生成コードの Get Outlook Mail Messages は COM の MailItem をそのまま返す（知見120・229）ので、宣言型が MailMessage だけの変数・引数・ForEach の項目の `.Body` は `.Body` を読む（`.Subject` と同じ、知見383）。続く ToString なども既存の文字列の変換。代入先の `.Body` は TODO。
+- Get IMAP Mail Messages・Get POP3 Mail Messages の `_ImapMailMessage` の Body（text/plain と text/html の選び方、デコード）は確かめていないので、`Body` を読むと Catch に捕まらない BaseException で止める（これまでは生成で TODO）。
+- 確かめた版は上の 4 つだけ（コーパスの例は 1.8.6）。生成は版を見ない。受信トレイの MailItem でない項目（会議の通知・配信レポート。2.13.11 は別に変換する）は `.Subject` と同じく追っていない。
+- 実例：cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml・GetOutlookMessageBody/Main.xaml（`email.Body.ToString` を Message Box に出す）。
+
+指標は done 324 → 326（todo 592 → 590）。

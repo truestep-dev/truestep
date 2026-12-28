@@ -20920,12 +20920,45 @@ def test_mail_message_foreach_subject(expr):
     _compiles(code)
 
 
-def test_mail_message_foreach_body_is_todo():
+@pytest.mark.parametrize("expr", ["item.Body.ToString", "item.body"])
+def test_mail_message_foreach_body(expr):
+    """知見450: Outlook の MailItem の Body は UiPath の MailMessage.Body と同じ平文。"""
+    from types import SimpleNamespace
+
     wf = _wrap([ForEachNode(
         item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
-        body=[MessageBoxNode(text=VbExpr(text="item.Body"))],
+        body=[AssignNode(target=VbExpr(text="result"), value=VbExpr(text=expr))],
     )])
-    assert "unsupported member access: .Body" in generate_python(wf)
+    wf = WorkflowFile(class_name="Test", arguments={"messages": "InArgument(scg:List(snm:MailMessage))",
+                                                    "result": "OutArgument(x:String)"}, root=wf.root)
+    code = generate_python(wf)
+    assert "item.Body" in code and "# TODO" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["Test"](messages=[SimpleNamespace(Body="本文\r\n")]) == {"result": "本文\r\n"}
+
+
+def test_mail_message_body_assignment_is_todo():
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[AssignNode(target=VbExpr(text="item.Body"), value=VbExpr(text='"x"'))],
+    )])
+    code = generate_python(wf)
+    assert "assignment to a MailMessage member: .Body" in code and "item.Body =" not in code
+
+
+def test_imap_mail_message_body_stops_outside_catch():
+    """知見450: IMAP・POP3 の Body は確かめていないので、Catch に捕まらない例外で止める。"""
+    import email
+
+    from truestep.codegen.uipath.runtime_source import runtime_block
+
+    namespace = {}
+    exec(runtime_block("vb", "_ImapMailMessage"), namespace)  # noqa: S102
+    message = namespace["_ImapMailMessage"](email.message_from_bytes(b"Subject: s\r\n\r\nbody"))
+    with pytest.raises(BaseException) as raised:
+        message.Body  # noqa: B018
+    assert not isinstance(raised.value, Exception)
 
 
 def test_mail_message_argument_subject_exec():
