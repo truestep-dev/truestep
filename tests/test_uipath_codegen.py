@@ -19700,3 +19700,13 @@ def test_build_dictionary_replaces_result():
     assert result == {}
     assert result is not old
     assert old == {"key": 1}
+
+
+def test_build_dictionary_unassignable_result_is_todo():
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_2012_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'<BuildDictionary xmlns="{WF_2012_NS}" Result="[f(x)]"/>'))
+    code = generate_python(_wrap([node]))
+    assert "# TODO" in code
+    assert "= {}" not in code

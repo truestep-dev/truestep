@@ -17104,4 +17104,5 @@ Dictionary を Collection にした場合は確かめていない。プロパテ
 ## 知見389: Microsoft.Activities の BuildDictionary（2026-12-28）
 
 コーパスで見つかったのは項目なしの形だけ。新しい空の Dictionary を Result に入れると解釈し、
-Python では `result = {}` に変換する。実機未確認。項目あり・未知の属性あり・Result 未設定は TODO に残す。
+Python では `result = {}` に変換する。実機未確認（実行のたびに新しいインスタンスを作るか、
+キーの比較子が既定か、は確かめていない）。項目あり・未知の属性あり・Result 未設定は TODO に残す。
