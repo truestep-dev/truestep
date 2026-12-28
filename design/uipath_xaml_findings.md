@@ -18225,3 +18225,12 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - 再レビューの気付き：`New System.Diagnostics.Stopwatch`（miyaichi__* の変数の既定値）は計測していない状態で作られるので `_Timer()`（作った時点から計測中）にしてはいけない（今は TODO）。
   miyaichi__* の InvokeMethod `Start`・`Stop` も今は TODO で、StartNew の後の Stop を飛ばすと計測が止まらないまま値が出る（文の TODO は残るので単位は todo）。将来 InvokeMethod を `_Timer` に対応付けるときは、New の状態と Stop をまとめて扱う。
   型も名前も Stopwatch の変数（RunAllTests の `stopwatch`）があるスコープでは、`Stopwatch.StartNew()` を安全側に倒して TODO にしている（VB では共有メソッドとして呼ばれる。vbt で確認）。
+
+## 知見442: 全角の二重引用符 U+FF02（2026-12-28）
+
+知見395 の続き。Roslyn（.NET 10 の VB コンパイラ）は U+FF02（＂）も文字列の区切りとして扱う。手元の
+`dotnet new console -lang VB` で `Dim a = ＂ab＂`・`Dim b = "x＂＂y"`・`Dim c = ＂p""q＂` をコンパイルして実行し、
+`ab`・`x"y`（重ねた U+FF02 は U+0022 の 1 文字、AscW 34）・`p"q` になることを確かめた。言語仕様の
+DoubleQuoteCharacter の表には U+FF02 が無いが、UiPath の VB 式は Roslyn でコンパイルされるので実装に合わせる。
+`VB_DOUBLE_QUOTES`・変数名の前処理（`_IDENT_OR_STRING_RE`）・C# の Sheet の TODO の判定に U+FF02 を足した。
+コーパスに U+FF02 の例は無い（指標は動かない）。

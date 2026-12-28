@@ -21673,15 +21673,16 @@ def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):
         ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
         '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="Yy" /></Sequence.Variables>'
         '<WriteLine Text="[Cint(\u201c12\u201d) + 1 &amp; \u201cyy\u201d &amp; \u201ca\u201c\u201db&quot;]" />'
+        '<WriteLine Text="[\uff02yy\uff02 &amp; \uff02a\uff02\uff02b\u201d]" />'  # U+FF02 も引用符(Roslyn で確認)
         '<WriteLine Text="\u201cliteral\u201d" /></Sequence></Activity>', encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
     namespace = {}
     exec(compile(code, "<quotes>", "exec"), namespace)
     namespace["Quotes"]()
-    assert capsys.readouterr().out == '13yya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
+    assert capsys.readouterr().out == '13yya"b\nyya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
 
 
-@pytest.mark.parametrize("sheet", ["a\u201c\u201cb", "\u201cQ1\u201d"])
+@pytest.mark.parametrize("sheet", ["a\u201c\u201cb", "\u201cQ1\u201d", "a\uff02\uff02b"])
 def test_csharp_sheet_with_curly_quotes_is_todo(tmp_path, sheet):
     # C# では全角の引用符は文字列の中の文字。VB として読み替えると別のシート名になるので読まない(知見395)。
     xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace(

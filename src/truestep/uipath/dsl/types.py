@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-VB_DOUBLE_QUOTES = str.maketrans({"\u201c": '"', "\u201d": '"'})
+VB_DOUBLE_QUOTES = str.maketrans({"\u201c": '"', "\u201d": '"', "\uff02": '"'})
 
 
 @dataclass(frozen=True)

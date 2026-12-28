@@ -4607,7 +4607,7 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
         value = nested[0].get("ExpressionText", value).strip()
         return VbExpr(value) if value else None
     if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
-        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d]*"|\w+)\))?', value  # 全角の引用符は VbExpr が書き換える
+        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d\uff02]*"|\w+)\))?', value  # 全角の引用符は VbExpr が書き換える
     ):
         return VbExpr(value)
     return None
@@ -5796,7 +5796,7 @@ def _find_argument_defaults(root: etree._Element, arguments: dict[str, str]) -> 
     return defaults
 
 
-_IDENT_OR_STRING_RE = re.compile(r'["\u201c\u201d][^"\u201c\u201d]*["\u201c\u201d]|\b[A-Za-z_][A-Za-z0-9_]*\b')
+_IDENT_OR_STRING_RE = re.compile(r'["\u201c\u201d\uff02][^"\u201c\u201d\uff02]*["\u201c\u201d\uff02]|\b[A-Za-z_][A-Za-z0-9_]*\b')
 _BRACKETED_VB_EXPR_RE = re.compile(r"^\[(.*)\]$", re.DOTALL)
 
 
@@ -5852,7 +5852,7 @@ def _normalize_vb_expr_identifier_case(text: str, canonical: dict[str, str]) -> 
 
     def repl(match: re.Match[str]) -> str:
         token = match.group(0)
-        if token[0] in '"\u201c\u201d':
+        if token[0] in '"\u201c\u201d\uff02':
             return token
         if match.start() > 0 and text[match.start() - 1] == ".":
             return token
