@@ -698,10 +698,26 @@ def test_regex_replace_renders_as_re_sub():
         ]
     )
     code = generate_python(wf)
-    assert "x = re.sub(pattern, '***', input)" in code
+    assert "x = re.sub(pattern, _vb_regex_replacement('***'), input)" in code
     assert "import re" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_regex_replacement_is_literal_like_dotnet():
+    """知見417: .NET の置換文字列は \\ を文字どおりに扱う(Python の re.sub は解釈する)。$ の置換は写さずに止める。"""
+    import re
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    repl = vb["_vb_regex_replacement"]
+    # 置換の \\(2 文字): .NET は文字どおり 2 文字、素の re.sub はエスケープとして 1 文字にする
+    assert re.sub(r"\\", repl("\\\\"), "a\\b") == "a\\\\b"
+    assert re.sub(r"\\", "\\\\", "a\\b") == "a\\b"  # 素の re.sub との差
+    assert re.sub("X", repl(r"C:\Users\n"), "X") == r"C:\Users\n"  # 素の re.sub は \U で re.error
+    for bad in ("$1", None):  # None は .NET の ArgumentNullException(re.sub は None を空文字列にして進む)
+        with pytest.raises(vb["UnresolvedVbExpression"]):
+            repl(bad)
 
 
 def test_regex_matches_query_select_value_to_list():
@@ -16636,6 +16652,20 @@ def test_replace_substitutes_via_re_sub():
     namespace: dict[str, object] = {}
     exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
     assert namespace["Test"]("a}{b}{c") == "a},{b},{c"
+
+
+def test_replace_activity_backslash_replacement_like_dotnet():
+    """知見417: GSA の `ui:Replace`(XAML の属性は \\ をエスケープしない。パターンは \\ 2 文字、置換は 4 文字)。
+    .NET は \\ 1 個を 4 個にする(素の re.sub は 2 個にしていた)。"""
+    wf = _wrap([ReplaceNode(
+        input=VbExpr(text="p"), pattern=Literal(value="\\\\"), replacement=Literal(value="\\\\\\\\"),
+        regex_option="IgnoreCase, Compiled", result=VbExpr(text="p"),
+    )])
+    code = generate_python(wf)
+    assert "_vb_regex_replacement(_vb_cstr(" in code
+    namespace: dict[str, object] = {}
+    exec(code.replace("def Test():", "def Test(p):") + "\n    return p", namespace)  # noqa: S102 - テスト対象は自作のコード
+    assert namespace["Test"]("C:\\a\\b") == "C:" + "\\" * 4 + "a" + "\\" * 4 + "b"
 
 
 def test_replace_ignores_compiled_flag_and_declines_unconfirmed_option():

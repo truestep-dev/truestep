@@ -17770,3 +17770,21 @@ VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を
   （UnresolvedVbExpression）。.NET は UTF-16 の単位で照合するので `.`・`\D`・`[^…]` の一致が違い、`\d` は U+1D7CE（Nd）に
   一致しない（レビューで pwsh と比べた）。String.Chars・Substring（知見360）と同じ扱い。実機の UiPath では試していない。
 - 確かめていないこと：`\d` の Nd の範囲の Unicode の版の差（Python と .NET で BMP の中の Nd が違うか）。
+
+## 知見417: Regex.Replace の置換文字列の \ と $（2026-12-28）
+
+式の `Regex.Replace(入力, パターン, 置換)`（知見144）と活動の `ui:Replace`（知見220）は、置換をそのまま Python の `re.sub` に
+渡していた。[.NET の置換](https://learn.microsoft.com/en-us/dotnet/standard/base-types/substitutions-in-regular-expressions)
+で特別なのは `$` で始まる置換（`$1`・`${name}`・`$$`・`$&` など）だけで、`\` は文字どおり。Python の `re.sub` の文字列の
+置換は `\` のエスケープ（`\n`・`\1`・`\g<name>`）を解釈し、知らないエスケープ（`\U` など）は re.error になる。
+
+- コーパスの GSA の `ui:Replace`（Pattern=`\\`・Replacement=`\\\\`。XAML の属性は `\` をエスケープしないので置換は 4 文字）は、
+  .NET は `\` 1 個を 4 個にするが、素の `re.sub` は 2 個にしていた。変数の置換（同じ GSA の `[replacedDistroPath]`、Windows のパス）は `\U` などで止まりうる。
+- 実行時の部品 `_vb_regex_replacement`（runtime の vb.py）を通し、置換を関数（`lambda _m: 置換`）として渡す。関数の戻り値は
+  `re.sub` がエスケープを解釈しないので、`$` を含まない置換は .NET と同じ。`$` を含む置換は写していないので止める
+  （UnresolvedVbExpression）。コーパスの置換に `$` を含むリテラルは無い。置換が Nothing のときも止める（.NET は
+  ArgumentNullException、関数が None を返すと `re.sub` は空文字列にして進む。レビューで pwsh と比べた）。
+- 前のまま：活動の `ui:Replace` の置換は `_vb_cstr` を通すので Nothing は空文字列になる（UiPath の挙動は未確認）。引数の評価の
+  順（.NET は入力・パターン・置換、生成コードはパターン・置換・入力）は副作用のある式でだけ違う。
+- パターンの方言の差（知見416 の許可リスト）は Regex.Replace・IsMatch では前のまま。コーパスのパターンは `\s`・`\S`・`\w`・
+  先読み・後読みを使うものが多く、許可リストをかけると今変換しているものの多くが TODO になる。

@@ -782,3 +782,8 @@ Silamir-RPA の VerifierExistenceNumero・VerifierMultiNumSocietaires の 2 単�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 298 | 58 | 618 |
 | 変更後 | 974 | 300 | 58 | 616 |
+
+## 知見417 Regex.Replace の置換文字列
+
+置換文字列を `_vb_regex_replacement` で関数にして渡す（\ を文字どおりに、$ の置換は止める）。TODO は増減しないので指標は
+動かない（974 / 300 / 58 / 616 のまま）。

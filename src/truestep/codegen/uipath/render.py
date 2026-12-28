@@ -1549,7 +1549,9 @@ def _render_func_call(node: FuncCall) -> str:
         # 対応は見送る(確認済みの基本構文のみを想定)。
         if len(args) != 3:
             raise NotImplementedError("Regex.Replace expects exactly 3 arguments")
-        return f"re.sub({args[1]}, {args[2]}, {args[0]})"
+        # 知見417: 置換文字列は .NET と Python で解釈が違う(\ と $)ので _vb_regex_replacement を通す(上の
+        # 「そのまま渡す」は置換文字列については古い。Nothing・$ の置換は実行時に止める)
+        return f"re.sub({args[1]}, _vb_regex_replacement({args[2]}), {args[0]})"
     if key == "convert.todatetime":
         # 知見143: `Convert.ToDateTime(value)`(`KeerthikaBaskar/
         # 220701126-RPA-LAB`の実機XAML`Convert.ToDateTime(str_Date).
@@ -1973,6 +1975,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 実機 run 55(Convert.ToDouble(String) は NumberStyles.Float と桁区切り。ja-JP と Invariant で同じ書き方だけ)
     "_vb_str_chars": runtime_block("vb", "_vb_str_chars"),
     "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
+    "_vb_regex_replacement": runtime_block("vb", "_vb_regex_replacement"),
     # 実機 run 56: .NET 10(Unicode 16)の Char.IsX は UnicodeCategory どおり。Python の unicodedata と違うのは、片方で
     # 未割り当ての文字(Python 3.13 は Unicode 15.1)と Unicode 17 で変わった文字(下の集合)だけだった
     "_net_char_is": runtime_block("vb", "_net_char_is"),
