@@ -1972,6 +1972,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # Kelvin 記号(U+212A)のように正準分解で ASCII になる文字。BMP の外の文字は .NET の位置(UTF-16)がずれる
     # 実機 run 55(Convert.ToDouble(String) は NumberStyles.Float と桁区切り。ja-JP と Invariant で同じ書き方だけ)
     "_vb_str_chars": runtime_block("vb", "_vb_str_chars"),
+    "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
     # 実機 run 56: .NET 10(Unicode 16)の Char.IsX は UnicodeCategory どおり。Python の unicodedata と違うのは、片方で
     # 未割り当ての文字(Python 3.13 は Unicode 15.1)と Unicode 17 で変わった文字(下の集合)だけだった
     "_net_char_is": runtime_block("vb", "_net_char_is"),
@@ -2194,9 +2195,10 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
 
 
 # .NET と Python の re で意味が同じと分かっている字句だけ(知見416)。\d はどちらも Unicode の Nd。\w・\s・\b は Unicode の
-# 範囲が違い、{,n} は .NET では文字どおり、a++ は .NET ではエラーで Python 3.11 以上では所有量指定子なので通さない
+# 範囲が違い、{,n} は .NET では文字どおり、a++ は .NET ではエラーで Python 3.11 以上では所有量指定子なので通さない。
+# 最後の選択肢(残りの文字)はオプション無しでは文字どおり。RegexOptions(IgnorePatternWhitespace)を扱うなら見直す
 _PLAIN_REGEX_TOKEN = re.compile(
-    r"(?P<q>\{\d+(?:,\d*)?\}\??|[*+?]\??)"
+    r"(?P<q>\{\d{1,9}(?:,\d{0,9})?\}\??|[*+?]\??)"  # 回数は Int32 まで(.NET は超えるとエラー)
     r"|(?P<open>\()|(?P<alt>\|)|(?P<anchor>[$^])"
     r"|\\[dD.\\ \-()\[\]{}*+?|^$/]|\[\^?(?:\\[dD.\\\-\[\]^]|[^\\\[\]])+\]|[).]|[^\\\[\]{}()*+?|^$.]"
 )
@@ -2229,11 +2231,14 @@ def _render_regex_matches_query(query: Query) -> str:
         raise _SpecialFormError("Regex.Matches pattern that is not a plain literal regex")
     try:
         re.compile(pattern.value)
-    except re.error as error:
+    except (re.error, OverflowError) as error:
         raise _SpecialFormError(f"Regex.Matches pattern Python cannot compile: {error}") from error
     if not (isinstance(query.body, Ident) and query.body.name.lower() == f"{query.param.lower()}.value"):
         raise _SpecialFormError("LINQ query Select other than the match's .Value")
-    return f"(_m.group(0) for _m in re.finditer({_render_node(pattern)}, {_render_node(source.args[0])}))"
+    if re.fullmatch(pattern.value, ""):
+        # 空の一致の後、.NET は 1 文字進め、Python は同じ位置で空でない一致を探し直す(レビューで pwsh と比べた。a*? など)
+        raise _SpecialFormError("Regex.Matches pattern that can match an empty string")
+    return f"_vb_regex_matches({_render_node(pattern)}, {_render_node(source.args[0])})"
 
 
 def _file_info_member(code: str, member: str, args, new: bool) -> str:
