@@ -2201,6 +2201,9 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                 fmt_base = code if code in ("datetime.date.today()", "datetime.datetime.now()") \
                     else f"_vb_to_datetime({code})"
                 kind, code, special = "other", _render_datetime_format(fmt_base, args[0].value), True
+            elif kind == "datetime" and m == "tostring" and args is not None and not args:
+                # `DateTime.Now.ToString()` は括弧の無い形・`Now.ToString()` と同じ "G"(知見436)
+                kind, code, special = "other", f"{VB_CSTR_HELPER_NAME}({code}, g=True)", True
             elif kind == "datetime" and not args and m in _DATETIME_PARTS:
                 # DateTime の Year などは文書(DateTime Struct のプロパティ)で日付・時刻の各部分の Int32(知見356)。
                 kind, code, special = "other", f"(_vb_to_datetime({code}).{_DATETIME_PARTS[m]})", True

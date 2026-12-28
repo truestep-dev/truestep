@@ -944,3 +944,13 @@ done になった。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 313 | 58 | 603 |
 | 変更後 | 974 | 314 | 58 | 602 |
+
+## 知見436 空の括弧の `DateTime.Now.ToString()`
+
+`DateTime.Now.ToString()`・`DateTime.Today.ToString()` を括弧の無い形と同じ `_vb_cstr(…, g=True)` に変換した。
+allenlooplee__RPABook の Demo2/Subprocesses/FileSystemProcess.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 314 | 58 | 602 |
+| 変更後 | 974 | 315 | 58 | 601 |
