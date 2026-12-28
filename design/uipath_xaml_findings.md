@@ -17279,3 +17279,18 @@ Windows - Legacy では Result（「要素が存在するかどうか」）と�
 WaitDisappear のとき（Legacy の「存在するかどうか」と待機の成否が食い違いうる）と、変数でない式も TODO。
 uipath2flow は exists を出力名として認識するが、分岐を含む活動には専用の変換がない。
 分岐なしの最小例でも timeout_seconds（float）が汎用変換で未対応になる。秘密扱いはせず、活動全体を未対応のままとした。
+
+## 知見398: RetryScope の RetryInterval（2026-12-28）
+
+[UiPath 公式 Retry Scope](https://docs.uipath.com/activities/other/latest/workflow/retry-scope) では、
+RetryInterval は「各リトライの間の時間」、Number of attempts は「最初の実行を含めて本体を実行する総回数」。
+待つ時点（最初の試行の前に待つか、最後の失敗の後に待つか）は明記されていないが、「間の時間」という
+定義と、「Stop retrying on business exception」の説明（True なら「それ以上の試行も待機もなく」終わる）から、
+失敗した試行の後、次の試行の前にだけ待つと読んだ。実機では確かめていない。
+
+codegen は `HH:MM:SS[.fff]` のリテラル（Delay と同じ `_parse_timespan_literal_seconds`）のときだけ、
+失敗した試行の後に `time.sleep(秒)` を置き、最後の失敗では待たずに例外を伝播させる。
+`[TimeSpan.FromSeconds(5)]` のような式や日を含むリテラルは TODO のまま。
+RetryInterval を省略したときの既定値は公式資料に書かれておらず、codegen は従来どおり待たない
+（uipath2flow は既定を 3 秒と仮定して assume に記録している。食い違いは未解決）。
+uipath2flow はもともとリテラルと `TimeSpan.FromSeconds(数値)` などを `delayMs` に変換している。

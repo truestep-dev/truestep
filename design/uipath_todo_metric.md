@@ -569,3 +569,15 @@ Label の修正で 2 単位増え、`OptionsString` で選択肢を指定した�
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 272 | 58 | 644 |
 | 変更後 | 974 | 276 | 58 | 640 |
+
+## 知見398 RetryScope の RetryInterval
+
+`uv run python -W ignore -m tools.uipath_todo_rank ~/flowir-corpus/uipath` で再計測。
+リテラルの RetryInterval を試行の間の待機に変換し、「RetryScope with RetryInterval set」を含む単位が 9 から 4 に減った
+（残りは `TimeSpan.FromSeconds(…)` などの式）。それだけが残っていた 2 単位（GSA__AP-Email-Notifications の
+0001・0007）は、SecureConnection と `Environment.UserName` の TODO が残るので done は増えない。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 276 | 58 | 640 |
+| 変更後 | 974 | 276 | 58 | 640 |
