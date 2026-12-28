@@ -17556,3 +17556,24 @@ UiPath.Excel.Activities 2.24.3（lib/net6.0-windows7.0 の UiPath.Excel.Activiti
   Append 1 回で起きる）。セル単位で書くので、途中の失敗を Try/Catch で続けると後の保存が書きかけの行を残す（Excel は 1 回の
   `Range.Value =` で書く）。
 - AutoFitX（列の幅・行の高さ）、ForEachSheetX、Append=False は引き続き TODO。
+
+## 知見409: Input Dialog の Result が Int32 のとき（2026-12-28）
+
+知見406 のとおり、UiPath の Input Dialog は Result の型が String に入らなければ `TypeDescriptor.GetConverter(型).ConvertFrom(値)`
+で変換する（選択肢の有無によらない）。今までは選択肢の無い経路で型を見ず、Int32 の変数に文字列を入れていた（コーパスの
+Int32 の Result は 15 件）。
+
+Int32 の変換は `Int32Converter`（`BaseNumberConverter.ConvertFrom`）。手元の .NET 10 の System.ComponentModel.TypeConverter.dll を
+decompile して確かめた：値を `Trim()` し、`#` で始まれば `Convert.ToInt32(残り, 16)`、`0x`・`&h`（大文字小文字を問わない）で
+始まれば同じく 16 進、それ以外は `int.Parse(値, NumberStyles.Integer, 現在のカルチャの NumberFormatInfo)`。失敗はすべて
+`ArgumentException`（"… is not a valid value for Int32."）で包む。WorkerProcess の版（net461 の 22.4.5、net6.0 の 25.4.2）の .NET では
+例外の型が違うかもしれない（.NET Framework は `Exception` だったと記憶しているが確かめていない）。
+
+codegen：Result が Int32 なら `_ui_input_int32(input(…))`（選択肢があれば `_ui_input_dialog(…)` の結果を同じく変換）。
+- 10 進は ASCII の数字と先頭の `+`・`-` だけ、範囲は Int32。全角の数字・小数点・桁区切りは失敗。`\x1c`〜`\x1f` は .NET の Trim が
+  取らないので失敗にする（Python の strip は取る）。
+- 失敗は `Exception` の子の例外（Catch(Exception) に入る）。型の名前は版で違いうるので `_vb_exception_type_name` では止まる。
+- 16 進（`#`・`0x`・`&h`）は `Convert.ToInt32(s, 16)` の符号なしの読み替えを写していないので止める（shortcut）。
+- 符号は現在のカルチャの PositiveSign・NegativeSign を見ていない（shortcut）。
+- String・GenericValue・Object・Int32 以外の型（Double など）と、型の分からない Result は、選択肢の有無によらず TODO。
+- flow（uipath2flow）は Input Dialog を型の無い雛形の呼び出しにしているので変えていない。

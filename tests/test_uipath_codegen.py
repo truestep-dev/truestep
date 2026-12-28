@@ -1704,6 +1704,7 @@ def test_input_dialog_maps_to_input():
                 label=Literal(value="Pick a number between 1 and 10"),
                 is_password="False",
                 result=VbExpr(text="guess"),
+                result_type="x:String",
             )
         ]
     )
@@ -1722,6 +1723,7 @@ def test_input_dialog_with_no_title_omits_it():
                 label=Literal(value="Enter name"),
                 is_password="False",
                 result=VbExpr(text="name"),
+                result_type="x:String",
             )
         ]
     )
@@ -20510,7 +20512,8 @@ def test_modern_excel_guard_without_sequence_x(tmp_path, monkeypatch, process):
 @pytest.mark.parametrize(("title", "prompt"), [(Literal(value="Enter the Name"), "Enter the Name"), (None, "")])
 def test_input_dialog_with_no_label_reads_input(monkeypatch, title, prompt):
     # Label="{x:Null}" でも入力を読む。Label は表示だけ。
-    wf = _wrap([InputDialogNode(title=title, is_password="False", result=VbExpr(text="name"))])
+    wf = _wrap([InputDialogNode(title=title, is_password="False", result=VbExpr(text="name"),
+                                result_type="x:String")])
     code = generate_python(wf)
     assert ("name = input(_vb_cstr('Enter the Name'))" if title else "name = input()") in code
     shown = []
@@ -20597,15 +20600,16 @@ def test_input_dialog_options_array(monkeypatch, options, answers, expected, sho
     ("attrs", "todo"),
     [
         # Result が String 以外なら UiPath は TypeConverter で変換する
-        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" Result="[n]"', "Options and a Result of type None"),
-        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" TYPE=Int32', "Options and a Result of type 'x:Int32'"),
+        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" Result="[n]"', "no output Result captured"),
+        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" TYPE=Double', "a Result of type 'x:Double'"),
+        ('TYPE=Double', "a Result of type 'x:Double'"),
         # 要素の形で読めない選択肢を黙って文字入力にしない
         ('ELEMENT', "Options set in a form that could not be read"),
     ],
 )
 def test_input_dialog_options_todo_cases(tmp_path, attrs, todo):
-    result_type = "x:Int32" if "TYPE=Int32" in attrs else "x:String"
-    attrs = attrs.replace(" TYPE=Int32", "")
+    result_type = "x:Double" if "TYPE=Double" in attrs else "x:String"
+    attrs = attrs.replace("TYPE=Double", "").strip()
     body = ('<ui:InputDialog.OptionsString><InArgument x:TypeArguments="x:String"><Unknown /></InArgument>'
             '</ui:InputDialog.OptionsString>') if attrs == "ELEMENT" else ""
     result = "" if 'Result="' in attrs else (
@@ -20622,6 +20626,44 @@ def test_input_dialog_options_todo_cases(tmp_path, attrs, todo):
     )
     code = generate_python(parse_workflow_file(path))
     assert f"# TODO: Input Dialog with {todo}" in code and "input(" not in code
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("42", 42), (" -7 ", -7), ("+3", 3), ("\u30005\u3000", 5), ("2147483647", 2147483647), ("-2147483648", -2**31),
+    ("", "error"), ("1.5", "error"), ("2147483648", "error"), ("1,000", "error"), ("\uff11", "error"),
+    ("\x1c5", "error"), ("0x10", "stop"), ("#ff", "stop"), ("&H1", "stop"),
+])
+def test_ui_input_int32_follows_int32_converter(text, expected):
+    import runpy
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    convert = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["ui_input_int32"]
+    if expected == "error":
+        with pytest.raises(Exception, match="not a valid value for Int32"):
+            convert(text)
+    elif expected == "stop":
+        with pytest.raises(BaseException, match="hexadecimal") as info:
+            convert(text)
+        assert not isinstance(info.value, Exception)
+    else:
+        assert convert(text) == expected
+
+
+@pytest.mark.parametrize("options", [None, '{"1", "2"}'])
+def test_input_dialog_int32_result_is_converted(monkeypatch, options):
+    node = InputDialogNode(label=Literal(value="N"), is_password="False", result=VbExpr(text="n"),
+                           result_type="x:Int32", options=VbExpr(text=options) if options else None)
+    code = generate_python(_wrap([node, WriteLineNode(text=VbExpr(text="n + 1"))]))
+    assert "# TODO" not in code and "_ui_input_int32(" in code
+    answers = iter(["2" if options else " 41 "])
+    monkeypatch.setattr("builtins.input", lambda p="": next(answers))
+    printed = []
+    monkeypatch.setattr("builtins.print", lambda *a, **k: printed.append(a))
+    namespace = {"__name__": "generated"}
+    exec(compile(code, "<dialog>", "exec"), namespace)  # noqa: S102 - テスト対象は自作のコード
+    namespace["Test"]()
+    assert printed[-1] == ("3" if options else "42",)
 
 
 def test_input_dialog_options_array_from_xaml(tmp_path):

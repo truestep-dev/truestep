@@ -706,3 +706,13 @@ AutoFitX・ForEachSheetX などが残るので、done は変わらない。
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 286 | 58 | 630 |
 | 変更後 | 974 | 286 | 58 | 630 |
+
+## 知見409 Input Dialog の Result が Int32
+
+Result が Int32 の Input Dialog を Int32Converter と同じ規則で変換した（選択肢の有無によらない）。String・GenericValue・Object・Int32
+以外の型は、選択肢が無くても TODO にした。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 286 | 58 | 630 |
+| 変更後 | 974 | 287 | 58 | 629 |

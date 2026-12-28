@@ -666,6 +666,30 @@ def _ui_input_dialog(prompt: Any, options: Any) -> str:
             return options[int(answer) - 1]
 
 
+
+def _ui_input_int32(text: Any) -> int:
+    """Input Dialog の Result が Int32 のとき(知見409)。UiPath は Int32Converter.ConvertFrom(text)。Trim して
+    int.Parse(NumberStyles.Integer)。失敗は .NET の例外(Core は ArgumentException)なので Catch(Exception)に入る。"""
+
+    class _InputDialogConversionError(Exception):  # GetType.Name は .NET の版で違うので _vb_exception_type_name で止まる
+        pass
+
+    class _InputDialogUnconverted(BaseException):  # 生成した TryCatch に捕まらずに止める
+        pass
+
+    s = "" if text is None else str(text)
+    t = s.strip()
+    if t[:1] == "#" or t[:2].lower() in ("0x", "&h"):
+        # shortcut: 16 進は Convert.ToInt32(s, 16)(符号なしの読み替え)を写していない、要るなら写す
+        raise _InputDialogUnconverted("Input Dialog: hexadecimal Int32 input not converted")
+    # shortcut: 符号は "+"・"-" だけ(現在のカルチャの PositiveSign・NegativeSign は見ていない)
+    if any("\x1c" <= c <= "\x1f" for c in s) or not re.fullmatch(r"[+-]?[0-9]+", t, re.ASCII):
+        raise _InputDialogConversionError(f"{t} is not a valid value for Int32.")
+    value = int(t)
+    if not -(2**31) <= value < 2**31:
+        raise _InputDialogConversionError(f"{t} is not a valid value for Int32.")
+    return value
+
 def _auto_rename_path(path: Any):
     if not os.path.exists(path):
         return path
@@ -1291,6 +1315,7 @@ Timer = _Timer
 ImapMailMessage = _ImapMailMessage
 outlook_find_folder = _outlook_find_folder
 ui_input_dialog = _ui_input_dialog
+ui_input_int32 = _ui_input_int32
 auto_rename_path = _auto_rename_path
 equals = _vb_equals
 trim = _vb_trim
