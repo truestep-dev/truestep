@@ -17139,7 +17139,11 @@ ImportRow・Merge・ShowDialog・Sort 各 1）。静的呼び出しや CSharpVal
 
 ContentProperty は Text なので、直接の子の `x:Null` は Text を、
 TextWriter 内の `x:Null` は出力先を null にする。TextWriter が未指定または
-null なら既定のコンソールに書く。式で指定された出力先はファイルや
+null なら既定の出力先（ホストが登録した TextWriter の拡張、なければ Console.Out。
+UiPath の Studio・ロボットは出力パネル・ログへ送る拡張を登録していると思われるが未確認で、
+その拡張が null の Text を空行として出すかも確かめていない）に書く。式で指定された出力先はファイルや
 メモリ上のバッファかもしれず、print に置き換えると本来の出力先に届かない。
 そのため Text が読めても TODO にする。デザイナー要素は無視し、
 `WriteLine.Text` や直接の子の `InArgument` など、内容を読めない場合も TODO に残す。
+
+flow への変換（uipath2flow）も同じ区別をする：空行は空文字のログ、TextWriter あり・Text が読めない形は Unsupported。

@@ -979,7 +979,12 @@ class UiPathConverter:
         return [st]
 
     def n_WriteLineNode(self, n: Any, path: str) -> list[dict[str, Any]]:
-        m, ty = self.expr(n.text, path)
+        # 知見391: text=None は読めなかった形。空行と確定したときだけ空文字。
+        if n.has_text_writer:
+            raise Unsupported("WriteLine with a TextWriter")
+        if n.text is None and not n.blank_line:
+            raise Unsupported("WriteLine with no Text captured")
+        m, ty = self.expr(vb_types().Literal(value="") if n.blank_line else n.text, path)
         st = self.stmt("log", path, "WriteLine", level="info", message=self.to_str(m, ty))
         self.done(n, path, "log", ["output panel text written to the run log"], status="approximated")
         return [st]

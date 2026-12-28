@@ -1776,6 +1776,16 @@ def test_write_line_unknown_text(body):
     assert node == WriteLineNode(text=None)
 
 
+def test_write_line_null_writer_keeps_text():
+    xml = f'<WriteLine {_UI_XMLNS} Text="hi"><WriteLine.TextWriter><x:Null /></WriteLine.TextWriter></WriteLine>'
+    assert parse_activity(etree.fromstring(xml)) == WriteLineNode(text=Literal(value="hi"))
+
+
+def test_write_line_text_attribute_and_null_content_is_not_blank():
+    node = parse_activity(etree.fromstring(f'<WriteLine {_UI_XMLNS} Text="hi"><x:Null /></WriteLine>'))
+    assert node == WriteLineNode(text=None)
+
+
 def test_write_line_ignores_view_state():
     xml = (
         f'<WriteLine {_UI_XMLNS} Text="hi" '

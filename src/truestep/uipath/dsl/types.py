@@ -4747,6 +4747,9 @@ class WriteLineNode:
     blank_line: bool = False
     has_text_writer: bool = False
 
+    def __post_init__(self) -> None:
+        assert not (self.blank_line and self.text is not None), "blank_line excludes text"
+
 
 @dataclass
 class ThrowNode:
