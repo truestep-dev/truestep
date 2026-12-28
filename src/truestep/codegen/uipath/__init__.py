@@ -630,6 +630,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
             if (
                 isinstance(obj.data_table, VbExpr)
+                and obj.file_path is not None
                 and obj.path_resource is None
                 and obj.encoding is None
                 and obj.delimitator in (None, "Comma")
@@ -5537,8 +5538,10 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     from_csv = scope is not None and node.data_table.text.lower() in scope.csv_data_tables
     if columns and from_csv:
         return [
-            f"{prefix}# TODO: FilterDataTable — DataTable is written by both "
-            "BuildDataTable and Read CSV, refusing to guess"
+            (
+                f"{prefix}# TODO: FilterDataTable — DataTable is written by both "
+                "BuildDataTable and Read CSV, refusing to guess"
+            )
         ]
     if not columns and not from_csv:
         return [
@@ -5574,10 +5577,12 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             # 列番号は列の並びが要る。GTE は UiPath では文字列の列に常に偽(ComparableOperation.Validate)。
             # EQ は型が違えば偽(EqualsOperation.Validate)なので、String の Operand だけ。
             return [
-                f"{prefix}# TODO: FilterDataTable on a Read CSV table with "
-                f"Operator {filt.operator!r}, Column type "
-                f"{filt.column_type!r} and Operand type "
-                f"{filt.operand_type!r} — refusing to guess"
+                (
+                    f"{prefix}# TODO: FilterDataTable on a Read CSV table with "
+                    f"Operator {filt.operator!r}, Column type "
+                    f"{filt.column_type!r} and Operand type "
+                    f"{filt.operand_type!r} — refusing to guess"
+                )
             ]
         if filt.column_type == "x:Int32":
             col_index = _render_value_or_todo(filt.column, prefix, todo)
@@ -6476,15 +6481,19 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
         ]
     if node.include_column_names not in (None, "True"):
         return [
-            f"{prefix}# TODO: ReadCsvFile with IncludeColumnNames "
-            f"{node.include_column_names!r} — only the header row form is "
-            "converted, refusing to guess"
+            (
+                f"{prefix}# TODO: ReadCsvFile with IncludeColumnNames "
+                f"{node.include_column_names!r} — only the header row form is "
+                "converted, refusing to guess"
+            )
         ]
     if node.ignore_quotes is not None:
         return [
-            f"{prefix}# TODO: ReadCsvFile with IgnoreQuotes set "
-            f"({_describe_expr_for_comment(node.ignore_quotes)}) — "
-            "refusing to guess"
+            (
+                f"{prefix}# TODO: ReadCsvFile with IgnoreQuotes set "
+                f"({_describe_expr_for_comment(node.ignore_quotes)}) — "
+                "refusing to guess"
+            )
         ]
     todo: list[str] = []
     file_path = _render_value_or_todo(node.file_path, prefix, todo)
@@ -6493,9 +6502,12 @@ def _generate_read_csv_file_body(node: ReadCsvFileNode, indent: int) -> list[str
         return todo
     inner = INDENT * (indent + 1)
     return [
-        # 知見418: 既定は UTF8 で、StreamReader が BOM を判別して外す(2.8.6・2.24.3)。
-        f'{prefix}with open({file_path}, newline="", encoding="utf-8-sig") as _f:',
+        # 知見418: 既定は UTF8 で、StreamReader が BOM を判別して外し、正しくないバイトは U+FFFD(2.8.6・2.24.3)。
+        f'{prefix}with open({file_path}, newline="", encoding="utf-8-sig", errors="replace") as _f:',
         f"{inner}{target} = [dict(_row) for _row in csv.DictReader(_f)]",
+        # 欄が多い行はどちらの版も例外。足りない行は 2.8.6 が例外、2.24.3 が DBNull で、版で違うので止める。
+        f"{prefix}if any(None in _row or None in _row.values() for _row in {target}):",
+        f"{inner}raise ValueError('Read CSV: a row has a different number of fields than the header')",
     ]
 
 

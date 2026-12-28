@@ -6158,10 +6158,10 @@ def _eq_filter(column, operand):
 
 def test_filter_data_table_on_read_csv_table_compares_strings(tmp_path):
     """知見418: cameronmcnz の ReadWriteCSV 相当。Read CSV の値は文字列で、EQ は
-    .NET の string.Equals(大文字小文字を区別)。足りない列(DBNull)は一致しない。"""
+    .NET の string.Equals(大文字小文字を区別)。BOM は外す。"""
     wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
-    dt, dt2 = _run_csv_filter(wf, tmp_path, "\ufefffirstName,last\nMike,A\nmike,B\nBob,C\nMike\n")
-    assert dt2 == [{"firstName": "Mike", "last": "A"}, {"firstName": "Mike", "last": None}]
+    dt, dt2 = _run_csv_filter(wf, tmp_path, "\ufefffirstName,last\nMike,A\nmike,B\nBob,C\nMike,\n")
+    assert dt2 == [{"firstName": "Mike", "last": "A"}, {"firstName": "Mike", "last": ""}]
     dt2[0]["last"] = "changed"  # ImportRow で写した行なので、元の表は変わらない
     assert dt[0]["last"] == "A"
 
@@ -6173,7 +6173,7 @@ def test_filter_data_table_remove_on_read_csv_table_keeps_non_matching_rows(tmp_
 
 
 def test_filter_data_table_empty_on_read_csv_table(tmp_path):
-    """IsEmptyOperation は ToString() が空か。空の欄("")と足りない欄(DBNull)の両方。"""
+    """IsEmptyOperation は ToString() が空か。"""
     wf = _csv_filter_workflow(
         [
             FilterOperationArgument(
@@ -6184,15 +6184,23 @@ def test_filter_data_table_empty_on_read_csv_table(tmp_path):
             )
         ]
     )
-    _, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nBob,\nAnn\n")
-    assert dt2 == [{"firstName": "Bob", "last": ""}, {"firstName": "Ann", "last": None}]
+    _, dt2 = _run_csv_filter(wf, tmp_path, "firstName,last\nMike,A\nBob,\n")
+    assert dt2 == [{"firstName": "Bob", "last": ""}]
+
+
+@pytest.mark.parametrize("text", ["firstName,last\nMike\n", "firstName,last\nMike,A,x\n"])
+def test_read_csv_with_a_row_of_another_field_count_stops(tmp_path, text):
+    """欄が多い行は UiPath(2.8.6・2.24.3)も例外。足りない行は版で違う(2.8.6 は例外、2.24.3 は DBNull)。"""
+    wf = _csv_filter_workflow([_eq_filter("firstName", "Mike")])
+    with pytest.raises(ValueError, match="different number of fields"):
+        _run_csv_filter(wf, tmp_path, text)
 
 
 def test_filter_data_table_on_read_csv_table_with_nothing_operand_matches_no_row(tmp_path):
-    """EqualsOperation.Validate: 欄が DBNull でも Operand が null なら偽。"""
+    """EqualsOperation.Validate: Operand が null なら偽(空の欄とも一致しない)。"""
     filt = _eq_filter("last", "x")
     filt.operand = VbExpr(text="Nothing")
-    _, dt2 = _run_csv_filter(_csv_filter_workflow([filt]), tmp_path, "firstName,last\nMike\nBob,\n")
+    _, dt2 = _run_csv_filter(_csv_filter_workflow([filt]), tmp_path, "firstName,last\nBob,\n")
     assert dt2 == []
 
 
@@ -6203,6 +6211,7 @@ def test_filter_data_table_on_list_rows_stops_instead_of_guessing(tmp_path):
     code = code.replace("def Test():", "def Test(path):").replace("    path = None\n", "")
     # 同じ名前に list 行を書く別の活動の代わりに、読み込みを list 行にする
     code = code.replace("[dict(_row) for _row in csv.DictReader(_f)]", "list(csv.reader(_f))")
+    code = code.replace("None in _row or None in _row.values()", "False")
     (tmp_path / "in.csv").write_text("firstName\nMike\n", encoding="utf-8")
     ns: dict[str, object] = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
