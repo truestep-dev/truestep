@@ -18113,3 +18113,22 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   .NET はリンクだけを消し、生成コードは rmtree の OSError で止まる（黙った差ではない）。.NET Framework（Legacy）の代替データストリームの
   形（NotSupportedException）・MAX_PATH を超えるパスは見ていない。空白だけのパスと空のパスで
   .NET は ArgumentException、生成コードは FileNotFoundError（どちらも投げる）。
+
+## 知見435: 引数 1 個の `Path.Combine(p)`（2026-12-28）
+
+- TestGit221994__RPA---HR_GreetingCardsProcess の CreateLog.xaml が `Path.Combine(in_LogFolderPath+in_LogFileName)` と 1 個だけ渡す
+  （「+」で先に連結してしまう書き間違いと思われる。実機では動かしていない）。
+- .NET の Path.Combine のオーバーロードは 2・3・4 個の String の固定の形、`params string[]`、（.NET 9 以降）`ReadOnlySpan<string>`
+  で、String 1 個の固定の形は無い。VB は ReadOnlySpan を ParamArray と見ないので、String 1 個は `params string[]` に解決される。
+  公式資料（https://learn.microsoft.com/dotnet/api/system.io.path.combine）のとおり要素が null なら ArgumentNullException。
+  1 個ならその文字列をそのまま返すことは資料に明記が無く、手元の pwsh（PowerShell 7.7.1、.NET 11.0.1、Linux）で
+  `[System.IO.Path]::Combine("C:\logs\a.txt")` が同じ文字列、`""` が `""` を返すことで確かめた。Python の `os.path.join(p)` も
+  p をそのまま返す（レビュアーが ntpath・posixpath の両方で、`\ / C : ? . a 空白 U N` からなる長さ 0〜9 のランダムな文字列 30 万通りを試した範囲で）。
+- String() の配列を 1 個渡すと `params` を展開しない形で全要素を連結するが、`os.path.join(list)` は TypeError になる。そこで
+  String と読める形（Char でない文字列リテラル、`&`・`+` の連結）の 1 個だけを `os.path.join(p)` に変換し、ほかの 1 個（変数など）と
+  0 個（.NET は ""、Python は TypeError）は TODO のままにする。
+- 差（どれも生成コードが止まる側の差で、黙って違う値にはならない）：`+` の両辺が Nothing のとき VB は `""` で `""` を返すが、
+  生成コードの `_vb_add(None, None)` は 0 を返し `os.path.join(0)` が TypeError。`+` の片方か両方が数値のとき（VB は数値として足した
+  結果を String に変換する。`_vb_add("1", 2)` は 3.0）も TypeError。.NET Framework（Windows-Legacy）は無効なパスの文字（`|`・`<` など）で ArgumentException
+  を投げる（公式資料の例外の節）が、生成コードは投げない（.NET 6 以降はこの検査が無い）。これは 2 個以上の形でも同じで、
+  Legacy のプロジェクトにも同じ変換をする。この例のプロジェクトは targetFramework が Windows。

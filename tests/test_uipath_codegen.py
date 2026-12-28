@@ -601,6 +601,33 @@ def test_path_combine_renders_as_os_path_join():
     _compiles(code)
 
 
+def test_path_combine_with_one_argument_renders_as_os_path_join():
+    """知見435: `Path.Combine(a+b)`(`TestGit221994/RPA---HR_GreetingCardsProcess`
+    の CreateLog.xaml)は`params`配列版で、その1個を返す。0引数は TODO のまま。"""
+    code = generate_python(
+        _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Path.Combine(y + z)"))])
+    )
+    assert "x = os.path.join(" in code
+    assert "# TODO" not in code
+    _compiles(code)
+    code = generate_python(
+        _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Path.Combine()"))])
+    )
+    assert "Path.Combine expects at least 1 argument" in code
+    for text in ('Path.Combine(y & z)', 'Path.Combine("C:\\x")'):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))]))
+        assert "# TODO" not in code
+    # String() の変数(.NET は全要素を連結する)・Char は TODO のまま
+    code = generate_python(
+        _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='Path.Combine("a"c)'))])
+    )
+    assert "Path.Combine with one argument that may not be a String" in code
+    code = generate_python(
+        _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Path.Combine(parts)"))])
+    )
+    assert "Path.Combine with one argument that may not be a String" in code
+
+
 def test_directory_getfiles_with_search_pattern_renders_as_glob():
     """知見134: `Directory.GetFiles(path, searchPattern)`(2引数形、
     `aimannoor17/UiPath-Automation-Projects`の実機XAML`Directory.
