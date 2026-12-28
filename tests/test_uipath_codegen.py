@@ -1735,9 +1735,8 @@ def test_input_dialog_with_no_title_omits_it():
         # 知見131: `IsPassword="True"`(パスワード入力、`getpass.getpass()`
         # が対応先と推測されるが実機未確認)は推測せず`# TODO`へ倒す。
         {"is_password": "True"},
-        # `Options`設定済み(選択肢付きダイアログへ変わると推測されるが
-        # 実機未確認)も同様。
-        {"options": VbExpr(text="choices")},
+        # UiPath は Options と OptionsString の両方の指定を検証エラーにする(知見406)。
+        {"options": VbExpr(text="choices"), "options_string": Literal(value="a;b")},
     ],
 )
 def test_input_dialog_with_unconfirmed_attrs_is_todo_not_guessed(kwargs):
@@ -20364,7 +20363,109 @@ def test_input_dialog_xaml_null_label_and_options_string(tmp_path):
     assert "n = input(_vb_cstr('T'))" in generate_python(parse_workflow_file(path))
     path.write_text(xml.replace('OptionsString="{x:Null}"', 'OptionsString="0,1"'))
     code = generate_python(parse_workflow_file(path))
-    assert "# TODO: Input Dialog with Options captured" in code and "input(" not in code
+    assert "n = _ui_input_dialog(_vb_cstr('T'), [_o for _o in _vb_cstr('0,1').split(';') if _o])" in code
+
+
+_RUN_INPUT_DIALOG_GLOBALS = {"choices": ["red", "yellow", "green"]}
+
+
+def _run_input_dialog(monkeypatch, node, answers):
+    """表示した行と、Result に入った値(最後の WriteLine)を返す。"""
+    code = generate_python(_wrap([node, WriteLineNode(text=VbExpr(text="got"))]))
+    assert "# TODO" not in code
+    shown, answers = [], list(answers)
+    monkeypatch.setattr("builtins.input", lambda p="": shown.append(p) or answers.pop(0))
+    monkeypatch.setattr("builtins.print", lambda *a, **k: shown.append(" ".join(map(str, a))))
+    ns = {"__name__": "generated", **_RUN_INPUT_DIALOG_GLOBALS}
+    exec(compile(code, "<dialog>", "exec"), ns)  # noqa: S102 - テスト対象は自作のコード
+    ns["Test"]()
+    return shown[:-1], shown[-1]
+
+
+@pytest.mark.parametrize(
+    ("options_string", "answers", "expected"),
+    [
+        # 知見406: ";" で分けて空を除く。"," は区切りでないので 1 個(その文字を入れた文字入力)
+        ("0,1", [""], "0,1"),
+        ("0,1", ["x"], "x"),
+        ("YT;;GL;", ["2"], "GL"),
+        ("YT;GL", ["YT", "1"], "YT"),  # 番号だけを受け付ける
+        ("3;1;2", ["1"], "3"),  # 選択肢が数字でも番号で選ぶ
+        ("YT;GL", ["", "?"], ""),  # 何も選ばずに OK と同じ
+        ("YT;GL", ["9", "nope", "1"], "YT"),  # 選べるまで聞き直す
+        (";", ["typed"], "typed"),  # 選択肢 0 個は文字入力
+    ],
+)
+def test_input_dialog_options_string_returns_chosen_text(monkeypatch, options_string, answers, expected):
+    node = InputDialogNode(
+        title=Literal(value="T"), is_password="False", options_string=Literal(value=options_string),
+        result=VbExpr(text="got"), result_type="x:String",
+    )
+    _, got = _run_input_dialog(monkeypatch, node, answers)
+    assert got == expected
+
+
+@pytest.mark.parametrize(
+    ("options", "answers", "expected", "shown"),
+    [
+        ("choices", ["3"], "green", ["1. red", "2. yellow", "3. green", "Pick"]),
+        ("one", [""], "only", ["Pick [only] "]),
+        ("missing", ["typed"], "typed", ["Pick"]),  # 実行時に Nothing なら文字入力
+    ],
+)
+def test_input_dialog_options_array(monkeypatch, options, answers, expected, shown):
+    node = InputDialogNode(label=Literal(value="Pick"), is_password="False", options=VbExpr(text=options),
+                           result=VbExpr(text="got"), result_type="ui:GenericValue")
+    monkeypatch.setitem(_RUN_INPUT_DIALOG_GLOBALS, "one", ["only"])
+    monkeypatch.setitem(_RUN_INPUT_DIALOG_GLOBALS, "missing", None)
+    got_shown, got = _run_input_dialog(monkeypatch, node, answers)
+    assert (got, got_shown) == (expected, shown)
+
+
+@pytest.mark.parametrize(
+    ("attrs", "todo"),
+    [
+        # Result が String 以外なら UiPath は TypeConverter で変換する
+        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" Result="[n]"', "Options and a Result of type None"),
+        ('Options="[{&quot;a&quot;,&quot;b&quot;}]" TYPE=Int32', "Options and a Result of type 'x:Int32'"),
+        # 要素の形で読めない選択肢を黙って文字入力にしない
+        ('ELEMENT', "Options set in a form that could not be read"),
+    ],
+)
+def test_input_dialog_options_todo_cases(tmp_path, attrs, todo):
+    result_type = "x:Int32" if "TYPE=Int32" in attrs else "x:String"
+    attrs = attrs.replace(" TYPE=Int32", "")
+    body = ('<ui:InputDialog.OptionsString><InArgument x:TypeArguments="x:String"><Unknown /></InArgument>'
+            '</ui:InputDialog.OptionsString>') if attrs == "ELEMENT" else ""
+    result = "" if 'Result="' in attrs else (
+        f'<ui:InputDialog.Result><OutArgument x:TypeArguments="{result_type}">[n]</OutArgument></ui:InputDialog.Result>'
+    )
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        '<Activity x:Class="D" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+        ' xmlns:ui="http://schemas.uipath.com/workflow/activities"'
+        ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
+        f'<ui:InputDialog Label="L" IsPassword="False" {"" if attrs == "ELEMENT" else attrs}>{body}{result}'
+        '</ui:InputDialog></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert f"# TODO: Input Dialog with {todo}" in code and "input(" not in code
+
+
+def test_input_dialog_options_array_from_xaml(tmp_path):
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        '<Activity x:Class="D" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"'
+        ' xmlns:ui="http://schemas.uipath.com/workflow/activities"'
+        ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
+        '<ui:InputDialog Label="L" IsPassword="False" Options="[{&quot;a&quot;,&quot;b&quot;}]" OptionsString="{x:Null}">'
+        '<ui:InputDialog.Result><OutArgument x:TypeArguments="x:String">[n]</OutArgument></ui:InputDialog.Result>'
+        '</ui:InputDialog></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert "n = _ui_input_dialog(_vb_cstr('L'), ['a', 'b'])" in code
 
 
 def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):

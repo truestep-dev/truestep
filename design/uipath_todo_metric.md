@@ -667,3 +667,12 @@ IsDraft=False の Account を、DisplayName を大文字小文字無視で探し
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 281 | 58 | 635 |
 | 変更後 | 974 | 284 | 58 | 632 |
+
+## 知見406 Input Dialog の選択肢
+
+Options・OptionsString のある Input Dialog を `_ui_input_dialog` に変換した（知見406）。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 284 | 58 | 632 |
+| 変更後 | 974 | 287 | 58 | 629 |

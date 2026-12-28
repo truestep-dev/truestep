@@ -646,6 +646,26 @@ def _outlook_find_folder(root: Any, name: Any):
     return None
 
 
+def _ui_input_dialog(prompt: Any, options: Any) -> str:
+    """知見406: 選択肢のある Input Dialog。1 個はその文字を入れた文字入力、2 個以上は番号で選ぶ(結果は選んだ文字)。"""
+    options = [] if options is None else list(options)
+    if not options:
+        return input(prompt)
+    if len(options) == 1:
+        # shortcut: 空の入力は初期値のままとみなす(UiPath では消して空も返せる)、要るなら区別する
+        return input(f"{prompt} [{options[0]}] ".lstrip()) or options[0]
+    for i, option in enumerate(options, 1):
+        print(f"{i}. {option}")
+    while True:
+        # 選択肢が数字のこともあるので、番号だけを受け付ける
+        answer = input(prompt).strip()
+        if not answer:
+            # shortcut: 選ばずに OK と同じ空文字(21.4 以降。20.10 以前は Nothing)、古い版が要るなら版で分ける
+            return ""
+        if answer.isdigit() and 1 <= int(answer) <= len(options):
+            return options[int(answer) - 1]
+
+
 def _auto_rename_path(path: Any):
     if not os.path.exists(path):
         return path
@@ -1270,6 +1290,7 @@ TimeSpan = _TimeSpan
 Timer = _Timer
 ImapMailMessage = _ImapMailMessage
 outlook_find_folder = _outlook_find_folder
+ui_input_dialog = _ui_input_dialog
 auto_rename_path = _auto_rename_path
 equals = _vb_equals
 trim = _vb_trim

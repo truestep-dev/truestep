@@ -1310,6 +1310,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_SET_TOGGLE_STATE_HELPER_NAME}(",),
             (_SET_TOGGLE_STATE_HELPER_SOURCE.rstrip("\n"),),
         ),
+        ((f"{_UI_INPUT_DIALOG_HELPER_NAME}(",), (_UI_INPUT_DIALOG_HELPER_SOURCE.rstrip("\n"),)),
         # `_outlook_find_folder`(`MoveMailX`→`MailItem.Move(...)`の
         # フォルダ解決先、知見229)。
         (
@@ -2130,9 +2131,8 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
     対応する(`MessageBox`の「でっち上げない」方針とは違い、`input()`へ
     の変換自体が意味論上の直接対応——`InputDialogNode`のdocstring参照)。
 
-    実機確認済みの`IsPassword="False"`・`Options`未設定の組み合わせのみ
-    対応し、それ以外(パスワード入力・選択肢付きダイアログへ変わると
-    推測されるが実機未確認)は推測せず`# TODO`へ倒す。
+    実機確認済みの`IsPassword="False"`のみ対応し、パスワード入力は推測せず
+    `# TODO`へ倒す。選択肢(Options・OptionsString)は知見406。
     """
     prefix = INDENT * indent
     if node.is_password not in _INPUT_DIALOG_SAFE_IS_PASSWORD:
@@ -2140,12 +2140,15 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
             f"{prefix}# TODO: Input Dialog with IsPassword={node.is_password!r} — only "
             "the non-password (False) case is confirmed, refusing to guess"
         ]
-    if node.options is not None:
-        return [
-            f"{prefix}# TODO: Input Dialog with Options captured "
-            f"({_describe_expr_for_comment(node.options)}) — only the plain-text "
-            "(no Options) case is confirmed, refusing to guess"
-        ]
+    if node.options is not None and node.options_string is not None:
+        # UiPath は両方の指定を検証エラーにする(知見406)
+        return [f"{prefix}# TODO: Input Dialog with both Options and OptionsString set"]
+    if node.unread_options:
+        return [f"{prefix}# TODO: Input Dialog with Options set in a form that could not be read"]
+    has_options = node.options is not None or node.options_string is not None
+    if has_options and node.result_type not in _INPUT_DIALOG_OPTION_RESULT_TYPES:
+        # UiPath は String 以外の型へ TypeConverter で変換する(知見406)。選択肢の経路は文字の型だけにする
+        return [f"{prefix}# TODO: Input Dialog with Options and a Result of type {node.result_type!r}"]
     if node.result is None:
         return [f"{prefix}# TODO: Input Dialog with no output Result captured"]
     todo: list[str] = []
@@ -2153,10 +2156,24 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
     # Label・Title は表示だけ。無ければ prompt から省く(入力の値は変わらない)。
     parts = [f"{VB_CSTR_HELPER_NAME}({_render_value_or_todo(e, prefix, todo)})"
              for e in (node.title, node.label) if e is not None]
+    options = None
+    if node.options_string is not None:
+        # 知見406: ";" で分けて空を除く(Nothing は空と同じく文字入力)
+        text = _render_value_or_todo(node.options_string, prefix, todo)
+        options = f"[_o for _o in {VB_CSTR_HELPER_NAME}({text}).split(';') if _o]"
+    elif node.options is not None:
+        options = _render_value_or_todo(node.options, prefix, todo)
     if todo:
         return todo
     prompt = " + ': ' + ".join(parts)
+    if options is not None:
+        return [f"{prefix}{target} = {_UI_INPUT_DIALOG_HELPER_NAME}({prompt or repr('')}, {options})"]
     return [f"{prefix}{target} = input({prompt})"]
+
+
+_INPUT_DIALOG_OPTION_RESULT_TYPES = ("x:String", "ui:GenericValue", "x:Object")
+_UI_INPUT_DIALOG_HELPER_NAME = "_ui_input_dialog"
+_UI_INPUT_DIALOG_HELPER_SOURCE = runtime_block("vb", "_ui_input_dialog")
 
 
 def _generate_if(

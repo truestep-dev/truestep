@@ -17446,3 +17446,30 @@ pywin32 の動的 Dispatch では `_mail.SendUsingAccount = acc` が PROPERTYPUT
 `_oleobj_.Invoke(64209, 0, 8, 0, acc)`（8 = DISPATCH_PROPERTYPUTREF）で入れる。
 プロジェクトの変換で project.json の UiPath.Mail.Activities が 1.10 より前なら Account のある活動は TODO のまま
 （コーパスでは Rotomator の 1.3.0）。単体のファイルの変換では版が分からないので新しい版として扱う。
+
+## 知見406: Input Dialog の選択肢（Options・OptionsString）（2026-12-28）
+
+知見396 で TODO にした選択肢の Input Dialog を、公開 NuGet フィードの UiPath.System.Activities 22.4.5（`lib/net461` と
+`build/net461/WorkerProcess.exe`）と UiPath.System.Activities.Runtime.Windows 25.4.2（`build/net6.0-windows/WorkerProcess.dll`）を
+`ilspycmd` で読んで確かめた（結果はコミットしない）。この 2 版で活動の処理と画面の処理は同じ。レビューで 18.4・19.7.0・20.4.4・
+20.10.6・21.4.1 も読み、画面の処理と OptionsString の分け方は同じ、選ばずに OK のときの結果だけが違うと分かった（下記）。
+コーパスの版は 19.7〜25.4.2（project.json に版の無いものもある）。
+
+- 活動（`UiPath.Core.Activities.InputDialog`）：OptionsString が Nothing でなければ `Split(';')` して空の要素を除いた配列を選択肢にし、
+  Nothing なら Options（`String()`）を使う。両方を指定すると検証エラー、IsPassword と選択肢の併用も検証エラー。
+  "," は区切りではない（sarincr の `"0,1"` は 1 個の選択肢）。OptionsString は 20.4.4 より後、20.10.6 までに入った。
+- 画面（`InputDialogWindow`）：選択肢が無い（Nothing・0 個）なら文字入力。1 個なら文字入力でその文字を初期値にする。
+  2〜3 個はラジオボタン、4 個以上はコンボボックス（編集不可、初期の選択なし）。OK で選んだ選択肢の文字そのものを返す
+  （番号ではない）。
+- 何も選ばずに OK を押すと、21.4.1 以降は WorkerProcess が標準出力に空行を書くので Result は空文字。20.10.6 以前は画面を同じ
+  プロセスで出して `InputValue` をそのまま入れるので Nothing。
+- Result の OutArgument が String に入らない型なら、`TypeDescriptor.GetConverter(型).ConvertFrom(値)` で変換する。
+- 公式 [Input Dialog](https://docs.uipath.com/activities/other/latest/workflow/input-dialog) の「1 要素なら文字入力」とも合う。
+
+codegen：選択肢がある Input Dialog を `_ui_input_dialog(prompt, options)` にする。OptionsString は `_vb_cstr(…).split(';')` から
+空を除く。コンソールでは、1 個なら `[初期値]` を見せて空の入力で初期値を返す（UiPath では消して空にもできるが、
+コンソールではその値を返せない。shortcut）。2 個以上なら番号つきで並べて番号だけを受け付け（選択肢が数字のこともあるので
+文字では選ばない）、空の入力は「選ばずに OK」として空文字を返す（21.4 以降の挙動。20.10 以前の Nothing とは、
+`IsNothing` や `.Length` で差が出る。shortcut）。
+次は TODO のまま：Options と OptionsString の両方、読めない要素の形の選択肢、Result の型が String・GenericValue・Object 以外
+（型が分からない属性の形の Result を含む）、IsPassword が True。

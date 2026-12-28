@@ -717,13 +717,20 @@ def _parse_message_box(elem: etree._Element) -> MessageBoxNode:
 
 
 def _parse_input_dialog(elem: etree._Element) -> InputDialogNode:
+    options = {name: _condition_expr(elem, name) for name in ("Options", "OptionsString")}
+    result_elem = _find_property_element(elem, "Result")
+    result_args = _direct_children(result_elem) if result_elem is not None else []
     return InputDialogNode(
         title=_attr_expr(elem, "Title"),
         label=_attr_expr(elem, "Label"),
         is_password=_attr(elem, "IsPassword"),
-        # OptionsString("0,1" など)も選択肢のダイアログなので Options と同じく TODO にする。
-        options=_attr_expr(elem, "Options") or _attr_expr(elem, "OptionsString"),
+        options=options["Options"],
+        options_string=options["OptionsString"],
+        unread_options=any(
+            options[name] is None and _find_property_element(elem, name) is not None for name in options
+        ),
         result=_in_argument_property_expr(elem, "Result"),
+        result_type=_arg_type(result_args[0]) if len(result_args) == 1 else None,
         display_name=_attr(elem, "DisplayName"),
     )
 
