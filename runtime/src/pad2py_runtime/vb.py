@@ -949,11 +949,12 @@ def _vb_split(s: Any, separators: Any, remove_empty: Any) -> list[str]:
 
 
 def _vb_char_array(s: Any) -> list[str]:
-    # String.ToCharArray は UTF-16 の単位の配列。BMP の外の文字は 2 つの単位に分かれるので Python の文字と違う
+    # String.ToCharArray は UTF-16 の単位の配列。BMP の外の文字は 2 つの単位に分かれるので Python の文字と違い、
+    # 単独のサロゲートの区切りは .NET では受け手の BMP の外の文字を割る(レビュー 0b8d067)ので、どちらも止める
     if s is None:
         raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
-    if not isinstance(s, str) or any(ord(ch) > 0xFFFF for ch in s):
-        _unresolved_vb_expr("ToCharArray of a value that is not a String or with characters outside the BMP")
+    if not isinstance(s, str) or any(ord(ch) > 0xFFFF or 0xD800 <= ord(ch) <= 0xDFFF for ch in s):
+        _unresolved_vb_expr("ToCharArray of a value that is not a String or with surrogates or characters outside the BMP")
     return list(s)
 
 

@@ -100,6 +100,8 @@ def test_split_by_to_char_array():
         _ev('"a b".Split(sep.ToCharArray)', sep="")
     with pytest.raises(_STOPS):  # BMP の外の文字は UTF-16 の 2 つの単位になる
         _ev('"a".Split(sep.ToCharArray)', sep="\U0001F600")
+    with pytest.raises(_STOPS):  # 単独のサロゲートは .NET では受け手の BMP の外の文字を割る
+        _ev("s.Split(sep.ToCharArray)", s="a\U0001F600b", sep="\ud83d")
     with pytest.raises(AttributeError):  # Nothing.ToCharArray は NullReferenceException
         _ev('"a".Split(sep.ToCharArray)', sep=None)
     with pytest.raises(_STOPS):
