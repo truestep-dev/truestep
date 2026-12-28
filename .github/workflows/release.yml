@@ -129,8 +129,49 @@ jobs:
           name: dist
           path: dist/
 
-  publish:
+  # Windows でも PyPI の wheel だけで入って、変換と win32 の部品の import ができること（計画 B-3）
+  smoke-windows:
     needs: build
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist/
+
+      - name: Smoke test installed wheels on Windows
+        run: |
+          uv venv smoke
+          uv pip install dist/*.whl --python smoke
+          smoke/Scripts/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('smoke').resolve()), truestep.__file__"
+          smoke/Scripts/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
+          smoke/Scripts/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
+          smoke/Scripts/truestep-ui-server --journal-dir journal --catalog > /dev/null
+          smoke/Scripts/python - <<'PY'
+          import importlib
+          import pkgutil
+
+          import truestep_actions
+
+          # Linux の smoke では外している win32 の UI の部品も含めて、すべて import する
+          for module in pkgutil.iter_modules(truestep_actions.__path__):
+              importlib.import_module(f"truestep_actions.{module.name}")
+          import pywinauto
+          import win32api
+          from truestep_pywinauto.ui_server import uia_backend
+          PY
+
+  publish:
+    needs: [build, smoke-windows]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     environment: pypi
