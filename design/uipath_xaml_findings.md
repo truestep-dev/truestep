@@ -17716,3 +17716,28 @@ codegen（`truestep.uipath.selector._map_node`）：`*`・`?` を含む title・
 - `app` 属性は前から照合に使っていない（WARNING）。`title='*'` のような広い値では、ほかのアプリの窓に当たりうる。
 - ContinueOnError True のときにワイルドカードを TODO にする経路（`_with_continue_on_error`）は変えていない。
 - shortcut：UiPath にリテラルの `*`・`?` を書く方法があるかは未確認（あれば、こちらはワイルドカードとして扱う）。
+
+## 知見415: Target の無い Modern の Keyboard Shortcuts（2026-12-28）
+
+Modern の Keyboard Shortcuts（`uix:NKeyboardShortcuts`）が Target を持たないと、「SendHotkey with no Target captured」の TODO に
+していた（コーパスでは 10 個、すべて Use Application（NApplicationCard・ExcelApplicationCard）の中）。
+
+- [公式 Keyboard Shortcuts](https://docs.uipath.com/activities/other/latest/ui-automation/n-keyboard-shortcuts)：送り先
+  （Keyboard shortcuts container）は Main window か Element で、既定は Main window。Target を指すのは Element のときだけで、
+  この活動は Use Application/Browser の中に置く。Windows - Legacy の節には「target element を指さなければ親の
+  application/browser に送る」とある。Activate（XAML では ActivateBefore）の既定は True で、前面に出して有効にしてから送る。
+
+codegen：デスクトップの Use Application が開始時に窓を捕まえているとき（CloseMode=Always・OpenMode=Never、知見407 の
+`_card_window_N`）だけ、Target の無い Keyboard Shortcuts をその窓の `type_keys` にした。
+- 対象はカードの本体から Sequence だけをたどって届く活動（`_card_shortcut_ids`）。間に別のスコープ（入れ子の Use Application・
+  Use Browser・Excel のカード・Classic の Attach Window など）があれば送り先はそのスコープの窓なので TODO（レビューで判明）。
+  If・Try Catch・For Each などの中も、たどらないので TODO のまま（保守的。足すときは別のスコープを通らないことを確かめる）。
+- カードの InteractionMode（子の既定の Same as App/Browser の元）が無いか HardwareEvents のときだけ。Simulate・WindowMessages は
+  TODO（そのためデスクトップのカードでも InteractionMode を読むようにした）。
+- 窓は開始時に捕まえたもの（`# NOTE` を出す）。AttachMode=ByInstance で UiPath が Main window を送るときに探し直すかは未確認。
+- 窓を捕まえないカード・カードの外・Classic の Send Hotkey・VerifyOptions を持つものは今までどおり TODO。
+- 活動に Version 以外の知らない属性（InScope・ScopeIdentifier・DelayBefore など。Work in scope や送り先の選択かもしれない）が
+  あれば TODO。ClickBeforeMode などの既定でない値は前から TODO。
+- shortcut：XAML で送り先（Main window・Element）がどの属性に入るかは見ていない。コーパスの Target の無い例には知らない属性が
+  Version しか無いものがあり、それを既定の Main window とみなした。実機では試していない。
+- MalikaRPA の Close_SAP（Alt+F4 で SAP を閉じる）と、それを呼ぶ CloseAllApplications の 2 単位が通る。

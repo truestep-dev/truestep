@@ -4083,6 +4083,22 @@ def _web_action_options(
 # 一番内側の UI スコープが Classic のブラウザー(Attach Browser / Open Browser)か。
 # `<webctrl` で始まる部分セレクタはそのページの中だけで有効なので、それ以外では拒否する。
 _in_classic_web_scope: ContextVar[bool] = ContextVar("_in_classic_web_scope", default=False)
+# 知見415: Modern のデスクトップのカードが開始時に捕まえた窓の変数名と、それへ送る Target の無い Keyboard Shortcuts の id
+_modern_card_window: ContextVar[tuple[str, frozenset[int]] | None] = ContextVar("_modern_card_window", default=None)
+
+
+def _card_shortcut_ids(body: list) -> set[int]:
+    """カードの本体から Sequence だけをたどって届く SendHotkey。ほかのスコープ(Use Browser・Excel・Classic)の中は送り先が変わる
+
+    id は直後に生成する同じ node.body のもの。生成の前に節を写すと一致せず TODO に倒れる(安全側)。
+    """
+    ids: set[int] = set()
+    for child in body:
+        if isinstance(child, SequenceNode):
+            ids |= _card_shortcut_ids(child.body)
+        elif isinstance(child, SendHotkeyNode):
+            ids.add(id(child))
+    return ids
 
 
 # Classic の活動の Selector が VB 式の動的 Web セレクタなら、Modern と同じ形
@@ -7753,7 +7769,7 @@ def _send_hotkey_wrap_with_modifiers(
 def _generate_send_hotkey(node: SendHotkeyNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_send_hotkey_body(node, indent)
-    if node.modern_target is not None:
+    if node.modern_target is not None and node.selector:
         lines = [*_modern_target_comment_lines(node.modern_target, prefix), *lines]
     return _with_scope_child_display_name(node, lines, prefix)
 
@@ -7803,7 +7819,14 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
         return [
             f"{prefix}# TODO: Keyboard Shortcuts with unsupported Modern options ({options})"
         ]
-    if not node.selector:
+    # 知見415: Keyboard Shortcuts の既定の送り先(Main window)は囲む Use Application の窓
+    card = _modern_card_window.get()
+    card_window = card[0] if card is not None and id(node) in card[1] and node.modern_target is not None else None
+    if not node.selector and (
+        card_window is None
+        or set(node.modern_target.unknown_attributes) - {"Version"}
+        or node.modern_target.has_verify_options
+    ):
         return [
             f"{prefix}# TODO: SendHotkey with no Target captured (global/"
             "active-window send not yet supported)"
@@ -7874,7 +7897,7 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
             return todo
         sleep = [f"{prefix}time.sleep({VB_NUM_HELPER_NAME}({delay_before}) / 1000.0)"] if delay_before else []
         return [*sleep, *_generate_web_keyboard_shortcut(node, indent)]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = selector_text_to_pywinauto(node.selector) if node.selector else RenderedSelector(card_window, [])
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: SendHotkey selector had no mappable attributes: "
@@ -7891,6 +7914,8 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
     lines = [f"{prefix}# WARNING: {w}" for w in rendered.warnings]
     if delay_before is not None:
         lines.append(f"{prefix}time.sleep({VB_NUM_HELPER_NAME}({delay_before}) / 1000.0)")
+    if not node.selector:
+        lines.append(f"{prefix}# NOTE: no Target: keys go to the window the Use Application captured when it started")
     if click_before == "True":
         lines.append(f"{prefix}{rendered.expr}.click_input()")
     kwarg_parts: list[str] = []
@@ -10545,16 +10570,22 @@ def _generate_modern_application_card_body(
     if rendered is not None and rendered.expr == 'Desktop(backend="uia")':
         rendered = None
     body_indent = indent + 1 if rendered is not None else indent
+    window = f"_card_window_{indent}"  # 入れ子のカードと名前を分ける
     token = _web_card_interaction_mode.set(None)
     scope_token = _in_classic_web_scope.set(False)
+    # 知見415: カードの InteractionMode(子の既定)がハードウェアのときだけ type_keys で送る
+    hardware = node.web_interaction_mode in (None, "HardwareEvents")
+    window_token = _modern_card_window.set(
+        (window, frozenset(_card_shortcut_ids(node.body))) if rendered is not None and hardware else None
+    )
     try:
         body = _generate_body(node.body, body_indent, invoke_resolver, out_arg_resolver)
     finally:
+        _modern_card_window.reset(window_token)
         _in_classic_web_scope.reset(scope_token)
         _web_card_interaction_mode.reset(token)
     if rendered is not None:
         # 知見407: カードの開始時に捕まえた窓を、本体の後と例外のときに閉じる。閉じ方は Close Application と同じ(知見171)
-        window = f"_card_window_{indent}"  # 入れ子のカードと名前を分ける
         i1, i2 = INDENT, INDENT * 2
         lines.extend(f"{prefix}# WARNING: {w}" for w in rendered.warnings)
         lines += [

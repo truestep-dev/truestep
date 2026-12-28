@@ -762,3 +762,13 @@ wnd・ctrl の title・name・cls の `*`・`?` を、文字どおりの完全�
 
 automationid の `*`・`?`（pywinauto では文字どおりの照合になる）を持つ Element Exists・Check App State を TODO にした。
 コーパスの automationid の `*` は Click などにしか無いので指標は動かない（974 / 296 / 58 / 620）。
+
+## 知見415 Target の無い Modern の Keyboard Shortcuts
+
+窓を捕まえたデスクトップの Use Application の中の、Target の無い Keyboard Shortcuts をその窓への `type_keys` にした（知見415）。
+MalikaRPA の Close_SAP・CloseAllApplications の 2 単位が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 296 | 58 | 620 |
+| 変更後 | 974 | 298 | 58 | 618 |
