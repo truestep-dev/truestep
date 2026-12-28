@@ -5863,6 +5863,7 @@ class SendOutlookMailNode:
     is_draft: str | None = None
     files: list[Expr] = field(default_factory=list)
     attachments_collection: Expr = None  # 添付のパスの列(IEnumerable(Of String))の式
+    account: Expr = None  # 知見405: 送信に使うアカウントの DisplayName
     extra_attrs: dict[str, str] = field(default_factory=dict)
 
 

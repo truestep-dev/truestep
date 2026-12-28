@@ -659,11 +659,20 @@ TODO を足すだけなので数は変わらない。
 | 変更前 | 974 | 281 | 58 | 635 |
 | 変更後 | 974 | 281 | 58 | 635 |
 
+## 知見405 Send Outlook Mail の Account
+
+IsDraft=False の Account を、DisplayName を大文字小文字無視で探して SendUsingAccount に入れるようにした（知見405）。UiPath.Mail.Activities 1.9.3 以前のプロジェクト（Rotomator の 1.3.0）は TODO のまま。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 281 | 58 | 635 |
+| 変更後 | 974 | 284 | 58 | 632 |
+
 ## 知見406 Input Dialog の選択肢
 
 Options・OptionsString のある Input Dialog を `_ui_input_dialog` に変換した（知見406）。
 
 | 時点 | units | done | refused | todo |
 | --- | ---: | ---: | ---: | ---: |
-| 変更前 | 974 | 281 | 58 | 635 |
-| 変更後 | 974 | 285 | 58 | 631 |
+| 変更前 | 974 | 284 | 58 | 632 |
+| 変更後 | 974 | 287 | 58 | 629 |
