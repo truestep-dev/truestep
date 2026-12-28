@@ -828,3 +828,33 @@ def test_possible_data_table_name_is_not_read_as_another_type():
     scope = ScopeInfo(data_table_vars=frozenset({"x"}), sequence_vars=frozenset({"x"}))
     with pytest.raises(NotImplementedError):
         _ev('x.Where(Function(a) a <> "").ToList', scope, x=["a"])
+
+
+def test_linq_concat_of_string_sequences():
+    """Enumerable.Concat: 前の列の後に引数の列を続ける(Silamir の `out_perimetre.Concat({input}).ToArray()`)。
+    VB は配列リテラルの要素を前の列の型に変換するので、どちらも String と分かるものだけ(知見422)。"""
+    scope = ScopeInfo(sequence_vars=frozenset({"arr", "lst", "rows", "nums", "objs"}),
+                      data_row_sequence_vars=frozenset({"rows"}), string_sequence_vars=frozenset({"arr", "lst"}),
+                      string_vars=frozenset({"s"}))
+    assert _ev("arr.Concat({s}).ToArray()", scope, arr=["a", "b"], s="c") == ["a", "b", "c"]
+    assert _ev('arr.Concat({s, "d", Nothing}).ToArray', scope, arr=[], s="c") == ["c", "d", None]
+    assert _ev("arr.Concat(lst).ToList", scope, arr=["a"], lst=["b", "c"]) == ["a", "b", "c"]
+    assert _ev('String.Join(",", arr.Concat({"z"}).ToArray)', scope, arr=["a"]) == "a,z"
+    arr = ["a"]
+    result = _ev("arr.Concat(lst).ToArray", scope, arr=arr, lst=[])
+    assert result == ["a"] and result is not arr  # ToArray は新しい配列
+    with pytest.raises(TypeError):  # .NET は Nothing の列で ArgumentNullException
+        _ev("arr.Concat({s}).ToArray", scope, arr=None, s="c")
+    for expr in ("arr.Concat({s})",  # 遅延のまま
+                 "arr.Concat(s).ToArray",  # String は Char の列
+                 "arr.Concat({1}).ToArray", 'arr.Concat({"a"c}).ToArray', "arr.Concat({x}).ToArray",  # 要素が String でない
+                 "arr.Concat({}).ToArray",  # 空の配列リテラルの型は確かめていない
+                 "nums.Concat({1}).ToArray", "objs.Concat(arr).ToArray", "arr.Concat(nums).ToArray",  # 要素の型が違う・不明
+                 "arr.Concat(rows).ToArray", "rows.Concat(arr).ToArray",  # DataRow の列
+                 'arr.Where(Function(a) a <> "").Concat({"z"}).ToArray',  # .NET は Where の前に引数を評価する
+                 'arr.Select(Function(a) a & "!").Concat({"z"}).ToArray',
+                 '{"q"}.Concat({"z"}).ToArray',  # 配列リテラルの先頭は型が分からない
+                 'arr.Concat({"z"}).First',  # Concat を先に評価するので途中で止まる LINQ は通さない
+                 "xs.Concat({s}).ToArray"):  # 型の分からない変数
+        with pytest.raises(_STOPS):
+            _render(expr, scope)

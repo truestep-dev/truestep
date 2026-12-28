@@ -120,6 +120,8 @@ class ScopeInfo:
     mail_message_vars: frozenset[str] = frozenset()
     # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
     string_vars: frozenset[str] = frozenset()
+    # 宣言型が String[]・List(Of String) だけの変数・引数(小文字)。Concat の要素の型を確かめる(知見422)。
+    string_sequence_vars: frozenset[str] = frozenset()
     web_workflow_functions: frozenset[str] | None = None
 
 
@@ -2115,7 +2117,7 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
         if isinstance(head, ArrayLiteral):
             kind = "seq"
     try:
-        for member, args in steps[i:]:
+        for step, (member, args) in enumerate(steps[i:], i):
             m = member.lower()
             if kind in ("fileinfo", "fileinfo_new"):
                 code, kind, special = _file_info_member(code, member, args, kind == "fileinfo_new"), "other", True
@@ -2157,6 +2159,11 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                     code = code[:-1] + f", {_LINQ_NO_MATCH})"
                 kind = "row" if kind == "rowseq" and m in ("first", "last") else "other"
                 lazy, special = False, True
+            elif m == "concat" and step == i and _is_string_concat(head, args, scope):
+                # Enumerable.Concat は前の列の後に引数の列を続ける遅延の列(文書)。VB は配列リテラルの要素を前の列の型に
+                # 変換するので、どちらも String と分かるものだけ。前に LINQ があると引数の評価の順が違うので先頭の変数だけ
+                code = f"[*{code}, *{_render_node(args[0])}]"
+                lazy, special, fresh, eager = True, True, True, True
             elif kind in ("seq", "rowseq") and m in ("tolist", "toarray") and not args:
                 code = code if fresh else f"list({code})"  # AsEnumerable().ToList は新しいリスト
                 kind, lazy, special, fresh, eager = "seq", False, True, False, False
@@ -2199,6 +2206,19 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
             raise _SpecialFormError(str(error)) from error
         raise
     return (kind, code, lazy) if special else None
+
+
+def _is_string_concat(head: ExprNode, args, scope: ScopeInfo | None) -> bool:
+    """`String の列の変数.Concat(String だけの配列リテラル か String の列の変数)`(知見422)。"""
+    if scope is None or args is None or len(args) != 1 or not isinstance(head, Ident) \
+            or head.name.lower() not in scope.string_sequence_vars:
+        return False
+    arg = args[0]
+    if isinstance(arg, Ident):
+        return arg.name.lower() in scope.string_sequence_vars
+    return isinstance(arg, ArrayLiteral) and bool(arg.items) and all(
+        (isinstance(item, StringLiteral) and not item.char) or isinstance(item, NothingLiteral)
+        or (isinstance(item, Ident) and item.name.lower() in scope.string_vars) for item in arg.items)
 
 
 # .NET と Python の re で意味が同じと分かっている字句だけ(知見416)。\d はどちらも Unicode の Nd。\w・\s・\b は Unicode の
@@ -2315,6 +2335,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         queue_item_vars=scope.queue_item_vars - {lower},
         mail_message_vars=scope.mail_message_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
+        string_sequence_vars=scope.string_sequence_vars - {lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )
     with use_scope(inner):
