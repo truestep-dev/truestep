@@ -1313,6 +1313,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (_SET_TOGGLE_STATE_HELPER_SOURCE.rstrip("\n"),),
         ),
         ((f"{_UI_INPUT_DIALOG_HELPER_NAME}(",), (_UI_INPUT_DIALOG_HELPER_SOURCE.rstrip("\n"),)),
+        ((f"{_UI_INPUT_INT32_HELPER_NAME}(",), ("import re", _UI_INPUT_INT32_HELPER_SOURCE.rstrip("\n"))),
         # `_outlook_find_folder`(`MoveMailX`→`MailItem.Move(...)`の
         # フォルダ解決先、知見229)。
         (
@@ -2151,12 +2152,11 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
         return [f"{prefix}# TODO: Input Dialog with both Options and OptionsString set"]
     if node.unread_options:
         return [f"{prefix}# TODO: Input Dialog with Options set in a form that could not be read"]
-    has_options = node.options is not None or node.options_string is not None
-    if has_options and node.result_type not in _INPUT_DIALOG_OPTION_RESULT_TYPES:
-        # UiPath は String 以外の型へ TypeConverter で変換する(知見406)。選択肢の経路は文字の型だけにする
-        return [f"{prefix}# TODO: Input Dialog with Options and a Result of type {node.result_type!r}"]
     if node.result is None:
         return [f"{prefix}# TODO: Input Dialog with no output Result captured"]
+    if node.result_type not in (*_INPUT_DIALOG_RESULT_TYPES, "x:Int32"):
+        # UiPath は String 以外の型へ TypeConverter で変換する(知見406)。写したのは Int32 だけ(知見409)
+        return [f"{prefix}# TODO: Input Dialog with a Result of type {node.result_type!r}"]
     todo: list[str] = []
     target = _render_target_or_todo(node.result, prefix, todo)
     # Label・Title は表示だけ。無ければ prompt から省く(入力の値は変わらない)。
@@ -2172,14 +2172,18 @@ def _generate_input_dialog(node: InputDialogNode, indent: int) -> list[str]:
     if todo:
         return todo
     prompt = " + ': ' + ".join(parts)
-    if options is not None:
-        return [f"{prefix}{target} = {_UI_INPUT_DIALOG_HELPER_NAME}({prompt or repr('')}, {options})"]
-    return [f"{prefix}{target} = input({prompt})"]
+    value = (f"{_UI_INPUT_DIALOG_HELPER_NAME}({prompt or repr('')}, {options})" if options is not None
+             else f"input({prompt})")
+    if node.result_type == "x:Int32":
+        value = f"{_UI_INPUT_INT32_HELPER_NAME}({value})"
+    return [f"{prefix}{target} = {value}"]
 
 
-_INPUT_DIALOG_OPTION_RESULT_TYPES = ("x:String", "ui:GenericValue", "x:Object")
+_INPUT_DIALOG_RESULT_TYPES = ("x:String", "ui:GenericValue", "x:Object")
 _UI_INPUT_DIALOG_HELPER_NAME = "_ui_input_dialog"
 _UI_INPUT_DIALOG_HELPER_SOURCE = runtime_block("vb", "_ui_input_dialog")
+_UI_INPUT_INT32_HELPER_NAME = "_ui_input_int32"
+_UI_INPUT_INT32_HELPER_SOURCE = runtime_block("vb", "_ui_input_int32")
 
 
 def _generate_if(
