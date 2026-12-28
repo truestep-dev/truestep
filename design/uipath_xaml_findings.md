@@ -17239,10 +17239,15 @@ VB 言語仕様の字句では、文字列の区切り（DoubleQuoteCharacter）
 見られる式がある（MalikaRPA__MGMotors_Process_Cars_and_Cables、HarshadRanganathan__uipath-learning、
 upenbendre__UiPath-projects）。
 
-`VbExpr` を作るときに 2 文字を `"` に置き換える。codegen と flow はどちらも `VbExpr` から式を読むので
-揃って変わる。変数名の大文字小文字を揃える前処理（`_IDENT_OR_STRING_RE`）も全角の引用符を
+`VbExpr` を作るときに 2 文字を `"` に置き換える。codegen と flow の式はほぼ `VbExpr` から読むので
+揃って変わる。flow の変数の既定値は生の `[...]` を直接読んでいたので、同じ置き換えを通す（レビューで判明）。
+セレクタの定数畳み込みなど、生の `[...]` を読む経路はほかにも残るが、全角の引用符があると構文解析に
+失敗して TODO・Unsupported に倒れる（誤った変換にはならない。コーパスに例はない）。
+C# の式を `VbExpr` に入れている経路（Modern Excel の `Book.Sheet("…")` の CSharpValue）では、C# の文字列の
+中の全角の引用符まで置き換わる。その場合は構文が崩れて TODO になり、誤ったシート名にはならない。
+TODO・Unsupported の文言に出る式は置き換えた後の文字列で、元の XAML とは引用符が違う。変数名の大文字小文字を揃える前処理（`_IDENT_OR_STRING_RE`）も全角の引用符を
 文字列の区切りとして扱い、文字列の中の語を変数名に書き換えない。`[...]` でないリテラルの値
 （Literal）は VB 式ではないので置き換えない。
 
-全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱うとされるが、仕様書で確かめていないので
-置き換えていない。コーパスにも見当たらない。
+全角の U+FF02（＂）も Roslyn の字句解析器は引用符として扱う（レビューの指摘）が、仕様書で確かめて
+いないので置き換えていない。構文解析に失敗して TODO になる。コーパスにも見当たらない。

@@ -872,8 +872,9 @@ def test_uipath_invoke_results():
 def test_uipath_curly_double_quotes_delimit_strings(tmp_path):
     (tmp_path / "Main.xaml").write_text(
         f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
-        '<Variable x:TypeArguments="x:String" Name="Yy" /></Sequence.Variables>'
+        '<Variable x:TypeArguments="x:String" Name="Yy" Default="[\u201cab\u201d]" /></Sequence.Variables>'
         '<WriteLine Text="[\u201cyy\u201d &amp; \u201ca\u201c\u201db&quot;]" /></Sequence></Activity>', encoding="utf-8")
     p, _ = uipath2flow.convert_path(tmp_path)
-    log, = next(iter(p["flows"].values()))["body"]
-    assert log["message"] == {"op": "concat", "args": ["yy", 'a"b']}
+    flow = next(iter(p["flows"].values()))
+    assert flow["locals"]["Yy"] == {"type": "string", "init": "ab"}
+    assert flow["body"][-1]["message"] == {"op": "concat", "args": ["yy", 'a"b']}

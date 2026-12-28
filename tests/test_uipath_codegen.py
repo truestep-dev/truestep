@@ -19965,9 +19965,9 @@ def test_vb_curly_double_quotes_delimit_strings(tmp_path, capsys):
         ' xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"><Sequence>'
         '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="Yy" /></Sequence.Variables>'
         '<WriteLine Text="[Cint(\u201c12\u201d) + 1 &amp; \u201cyy\u201d &amp; \u201ca\u201c\u201db&quot;]" />'
-        '</Sequence></Activity>', encoding="utf-8")
+        '<WriteLine Text="\u201cliteral\u201d" /></Sequence></Activity>', encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
     namespace = {}
     exec(compile(code, "<quotes>", "exec"), namespace)
     namespace["Quotes"]()
-    assert capsys.readouterr().out == '13yya"b\n'
+    assert capsys.readouterr().out == '13yya"b\n\u201cliteral\u201d\n'  # [...] でない値は VB 式ではない
