@@ -805,3 +805,13 @@ Read CSV の出力の表への Filter Data Table（列名の EQ・EMPTY）を変
 
 数値の列と分かる GTE だけを変換し、ほかは TODO にした。コーパスに BuildDataTable の表への GTE は無いので指標は動かない
 （974 / 301 / 58 / 615 のまま）。
+
+## 知見421 Extract Structured Data の表の Filter Data Table
+
+Extract Structured Data の出力の表への Filter Data Table（列名の EQ・EMPTY）を変換した。Uipathtutorials の
+DsTablesUsecase が通る。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 301 | 58 | 615 |
+| 変更後 | 974 | 302 | 58 | 614 |

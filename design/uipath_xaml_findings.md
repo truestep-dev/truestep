@@ -17863,3 +17863,17 @@ Validate が偽で、どの行も一致しない。生成コードは BuildDataT
 - 確かめていないこと：xs:int・xs:short の範囲を超える int（.NET は AddDataRow で OverflowException、生成コードは進む）。
   xs:long と xs:double の比較で 2^53 を超える値（.NET は double にする）。DateTime などの列の GTE は
   TODO のまま。EQ も行の値を列の型に変換しない差を持つ（前から）。コーパスに該当は無い。
+
+## 知見421: Extract Structured Data の表の Filter Data Table（2026-12-28）
+
+知見418 の Read CSV の表と同じ形（列名の EQ（String の Operand）・EMPTY）を、Extract Structured Data（ExtractDataNode、
+`ScopeInfo.extract_data_tables`）の出力先の表にも変換する。Uipathtutorials の DsTablesUsecase が通る。
+
+- 根拠：生成コードの `_web_extract_data`（web.py、知見315〜321）の行は、列名をキーとし、セルの innerText（文字列）を値と
+  する dict で、欠けたセルは ""（`_web_extract_data_merge`）。既にある表に足すときは前の行の値をそのまま残す（型は前の
+  表のまま）。知見418 のとおり、String の Operand の EQ と EMPTY は dict 行なら値の型によらず UiPath と同じ結果になる
+  （型が違えば偽）。list 行なら実行時の検査で TypeError で止まる（同じ名前にほかの活動が書く場合）。
+- UiPath の Extract Structured Data の出力の列の型（String のはず）は逆コンパイルで確かめていない。値が文字列なら、
+  列の型が何であっても String の Operand の EQ は文字列の比較になる（EqualsOperation.Validate、知見418）。
+- 確かめていないこと：知見418 と同じ（列名の大文字小文字、表に無い列名）。ExtractData が TODO になる形でも名前は
+  extract_data_tables に入る（その単位は TODO が残るので done には数えない）。

@@ -5584,12 +5584,16 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
         scope.data_table_columns.get(node.data_table.text.lower()) if scope else None
     )
     # 知見418: Read CSV の表は dict 行で、値はすべて文字列(列は DataColumn(名前))。
-    from_csv = scope is not None and node.data_table.text.lower() in scope.csv_data_tables
+    # 知見421: Extract Structured Data の表も dict 行(セルの innerText、欠けたセルは "")。
+    from_csv = scope is not None and (
+        node.data_table.text.lower() in scope.csv_data_tables
+        or node.data_table.text.lower() in scope.extract_data_tables
+    )
     if columns and from_csv:
         return [
             (
                 f"{prefix}# TODO: FilterDataTable — DataTable is written by both "
-                "BuildDataTable and Read CSV, refusing to guess"
+                "BuildDataTable and Read CSV or Extract Data, refusing to guess"
             )
         ]
     if not columns and not from_csv:
@@ -5628,7 +5632,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             # EQ は型が違えば偽(EqualsOperation.Validate)なので、String の Operand だけ。
             return [
                 (
-                    f"{prefix}# TODO: FilterDataTable on a Read CSV table with "
+                    f"{prefix}# TODO: FilterDataTable on a Read CSV table (or Extract Data) with "
                     f"Operator {filt.operator!r}, Column type "
                     f"{filt.column_type!r} and Operand type "
                     f"{filt.operand_type!r} — refusing to guess"
@@ -5690,10 +5694,10 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
     cond_expr = " and ".join(conditions)
     if node.filter_rows_mode == "Remove":
         cond_expr = f"not ({cond_expr})"
-    # 同じ名前に Read CSV 以外(Assign など)が書いた表かもしれない。list 行なら黙って違う結果にせず止める。
+    # 同じ名前に Read CSV・Extract Data 以外(Assign など)が書いた表かもしれない。list 行なら黙って違う結果にせず止める。
     guard = [
         f"{prefix}if not all(isinstance(_frow, dict) for _frow in {data_table}):",
-        f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: rows are not the dict rows of Read CSV')",
+        f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: rows are not the dict rows of Read CSV or Extract Data')",
     ] if from_csv else []
     for col_access, value_types in gte_guards:
         # bool・None(DBNull)・列の型に変換されるはずの値は UiPath と結果が違いうるので止める。
