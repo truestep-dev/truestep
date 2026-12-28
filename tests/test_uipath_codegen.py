@@ -11555,7 +11555,55 @@ def test_send_outlook_mail_attaches_attachments_collection_after_files():
     ) in code
 
 
-@pytest.mark.parametrize("attr", ["Account", "MailMessage", "ReplyTo"])
+def _send_with_account(monkeypatch, account, names, draft="False"):
+    import sys
+    from types import SimpleNamespace
+
+    node = SendOutlookMailNode(
+        to=Literal(value="a@b.com"), subject=Literal(value="Hi"), body=Literal(value="x"),
+        is_draft=draft, account=account,
+    )
+    code = generate_python(_wrap([node]))
+    if "# TODO" in code:
+        return code, None
+    accounts = [SimpleNamespace(DisplayName=name) for name in names]
+    mail = SimpleNamespace(Session=SimpleNamespace(Accounts=accounts), SendUsingAccount=None, sent=False)
+    mail.Send = lambda: setattr(mail, "sent", True)
+    client = SimpleNamespace(Dispatch=lambda name: SimpleNamespace(CreateItem=lambda kind: mail))
+    monkeypatch.setitem(sys.modules, "win32com", SimpleNamespace(client=client))
+    monkeypatch.setitem(sys.modules, "win32com.client", client)
+    ns = {"__name__": "generated", "acct": "Me@Example.com"}
+    exec(code, ns)
+    try:
+        ns["Test"]()
+    except ValueError as exc:
+        return code, exc
+    return code, mail
+
+
+def test_send_outlook_mail_account_selects_display_name_ignoring_case(monkeypatch):
+    """知見405: UiPath.Mail.Activities 1.12.3〜2.13.11 は Accounts の DisplayName を大文字小文字無視で探す。"""
+    _, mail = _send_with_account(monkeypatch, VbExpr(text="acct"), ["other@example.com", "me@example.com"])
+    assert mail.sent and mail.SendUsingAccount.DisplayName == "me@example.com"
+
+
+def test_send_outlook_mail_account_not_found_raises_before_send(monkeypatch):
+    _, exc = _send_with_account(monkeypatch, Literal(value="nobody@example.com"), ["me@example.com"])
+    assert isinstance(exc, ValueError) and "nobody@example.com" in str(exc)
+
+
+def test_send_outlook_mail_blank_account_uses_default(monkeypatch):
+    _, mail = _send_with_account(monkeypatch, Literal(value="  "), ["me@example.com"])
+    assert mail.sent and mail.SendUsingAccount is None
+
+
+def test_send_outlook_mail_account_with_draft_stays_todo(monkeypatch):
+    """知見405: 下書きは Account の共有の下書きフォルダに作るので未対応。"""
+    code, _ = _send_with_account(monkeypatch, Literal(value="me@example.com"), [], draft="True")
+    assert "# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code
+
+
+@pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo"])
 def test_send_outlook_mail_with_account_or_mail_message_falls_back_to_todo(attr):
     """レビュー: 送信元のアカウント・元のメールを無視して既定のアカウントで送らない。"""
     node = SendOutlookMailNode(

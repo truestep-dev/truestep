@@ -12207,6 +12207,8 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     `Outlook.OlItemType`で確認済み)でメールアイテムを作成する。
 
     知見382: 添付のいずれかが読めなければ、活動全体を TODO にする。
+    知見405: Account は送信時に DisplayName を大文字小文字を無視して探し、
+    `SendUsingAccount` に入れる。下書き(IsDraft)では共有の下書きフォルダを探すので TODO。
     """
     prefix = INDENT * indent
     importance = node.importance if node.importance is not None else "Normal"
@@ -12216,7 +12218,8 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     if (
         None in node.files
         # 添付・送信元を変える属性を黙って捨てない(レビュー)
-        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("Account", "MailMessage", "ReplyTo"))
+        or any(node.extra_attrs.get(k, "{x:Null}") != "{x:Null}" for k in ("MailMessage", "ReplyTo"))
+        or (node.account is not None and is_draft != "False")
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
@@ -12235,6 +12238,7 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         _render_value_or_todo(node.attachments_collection, prefix, todo)
         if node.attachments_collection is not None else None
     )
+    account = _render_value_or_todo(node.account, prefix, todo) if node.account is not None else None
     if todo:
         return todo
     body_prop = "HTMLBody" if _OUTLOOK_BOOL_VALUES[is_body_html] else "Body"
@@ -12257,6 +12261,18 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     if collection is not None:  # shortcut: Files の後に足す順は実機未確認、順が要るなら実機で確かめる
         lines.append(f"{prefix}for _attachment in {collection}:")
         lines.append(f"{prefix}{INDENT}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}(_attachment)))")
+    if account is not None:
+        # shortcut: InvariantCultureIgnoreCase を casefold で近似(ß などで違いうる)、問題が出たら合わせる
+        lines += [
+            f"{prefix}_account = {VB_CSTR_HELPER_NAME}({account})",
+            f"{prefix}if _account.strip():",
+            f"{prefix}{INDENT}for _acc in _mail.Session.Accounts:",
+            f"{prefix}{INDENT * 2}if str(_acc.DisplayName).casefold() == _account.casefold():",
+            f"{prefix}{INDENT * 3}_mail.SendUsingAccount = _acc",
+            f"{prefix}{INDENT * 3}break",
+            f"{prefix}{INDENT}else:",
+            f"{prefix}{INDENT * 2}raise ValueError('Outlook account not found: ' + _account)",
+        ]
     send_method = "Save" if _OUTLOOK_BOOL_VALUES[is_draft] else "Send"
     lines.append(f"{prefix}_mail.{send_method}()")
     return lines

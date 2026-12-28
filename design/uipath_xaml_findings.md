@@ -17420,3 +17420,23 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
 で変わり、ワークフローの XAML からは決まらない。同じ UiPath.Excel.dll の Find Replace などの処理も規則を明示して Find を
 呼ぶので、先に走った UiPath の活動でも保存された設定は書き換わる。openpyxl で一つの規則を選ぶと推測になるので、変換せず今の TODO（未知の活動）のまま
 にする。変換するなら、規則を明示した Find を呼ぶ COM の実装が要り、それでも UiPath と結果が揃う保証はない。
+
+## 知見405: Send Outlook Mail の Account は DisplayName を大文字小文字無視で探す（2026-12-28）
+
+コーパスで `ui:SendOutlookMail` に Account があるのは 5 か所（リテラルのメールアドレス 1、`[in_SupportMailID]` 3、`[SenderAddress]` 1）。
+どれも IsDraft="False"。公式資料は Account を「メールを送るアカウント」とだけ書き、照合の規則と見つからないときを書いていない。
+知見403 と同じく公開 NuGet フィードの UiPath.Mail.Activities を `ilspycmd` で読んだ（結果はコミットしない）。
+1.12.3・1.23.1・1.24.2・2.13.11（net6.0-windows7.0）で、以下は同じだった。
+
+- 活動は `OutlookAPI.SendMail` を呼ぶ。送るとき（IsDraft=False）は `SendMailHelpers.SendMailItem` が、Account が
+  `string.IsNullOrWhiteSpace` でなければ `Session.Accounts` を順に回して `DisplayName.Equals(account, InvariantCultureIgnoreCase)` の
+  最初のものを `MailItem.SendUsingAccount` に入れ、無ければ ArgumentException（AccountNotFound + 名前）。空白だけなら既定のアカウントで送る。
+  照合はメールアドレス（SmtpAddress）ではなく DisplayName（Outlook では多くの場合アドレスと同じ文字）。
+  SendUsingAccount を入れるのは添付・宛先を設定したあと、`Send` の直前。
+- 下書き（IsDraft=True）では Account を `CreateRecipient` で解決して共有の下書きフォルダに作る（解決できなければ既定の下書き）。
+  こちらは変換しない（TODO のまま）。
+- 1.3.0（Rotomator が使う版）は `Session.Accounts[account]`（COM の Item に名前を渡す）で、大文字小文字の扱いは未確認。
+  下書きでは Account を見ない。今の実装は 1.12.3 以降の挙動に合わせる。
+
+codegen は IsDraft=False のとき、Account を `_vb_cstr` で文字にし、空白でなければ DisplayName を casefold で比べて
+SendUsingAccount に入れ、無ければ ValueError を出す（InvariantCultureIgnoreCase を casefold で近似）。
