@@ -18025,3 +18025,7 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   読めない Value・Result は省略と取り違えず TODO。
 - 変換するのは依存が `[2.0.6.9]` か `2.0.6.9`（知見428）で、キーが `x:String` か `x:Int32`、値が既定値の Nothing になる
   `x:String` か `x:Object` のときだけ。Int32 のキーの角括弧の無いリテラルは読み方を確かめていないので TODO。
+- レビューで残した差（Minor）：WF は Value・Result の代入先を Execute の前に評価するが、生成コードは Value を書いてから Result の
+  代入先を評価する（Result の代入先の添字が範囲外なら、Value だけ書かれた状態で例外になる）。また、要素の形で読めない出力の
+  印（`<unreadable property element>` の Literal）は、flow の変換では文字列の引数として出る（雛形のノードは出力を結び付けない
+  ので、読める出力でも結び付かない点は前と同じ）。
