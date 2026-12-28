@@ -8425,6 +8425,26 @@ def test_delete_file_stops_on_a_folder(tmp_path):
     assert (tmp_path / "d").is_dir()
 
 
+def test_delete_file_stops_on_a_broken_folder_link(tmp_path, monkeypatch):
+    """Windows の壊れたフォルダーのリンクは isdir が偽でも FILE_ATTRIBUTE_DIRECTORY を持ち、File.Delete は
+    UnauthorizedAccessException。Linux では st_file_attributes が無いので lstat を差し替えて試す。"""
+    import types
+
+    run = _delete_x_run(DeleteFileNode(path=VbExpr(text="p")))
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(tmp_path / "gone", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    monkeypatch.setattr(os, "lstat", lambda _p: types.SimpleNamespace(st_file_attributes=0x10))
+    with pytest.raises(BaseException, match="DeleteFileX of a folder"):
+        run(str(link))
+    assert link.is_symlink()
+    monkeypatch.setattr(os, "lstat", lambda _p: types.SimpleNamespace(st_file_attributes=0x20))
+    run(str(link))  # ファイルの壊れたリンクは File.Delete もリンクを消す
+    assert not link.is_symlink()
+
+
 def test_delete_file_display_name_becomes_a_comment():
     code = _delete_x_code(DeleteFileNode(path=Literal(value="a.txt"), display_name="Delete File"))
     assert "# Delete File" in code
@@ -8463,14 +8483,20 @@ def test_delete_folder_recursive_stops_on_a_folder_link(tmp_path):
     assert (tmp_path / "d" / "g.txt").exists()
 
 
-def test_delete_folder_recursive_false_calls_os_rmdir():
-    """`Recursive="False"`は`os.rmdir()`(空のフォルダのみ削除)が
-    直接対応する。"""
-    code = _delete_x_code(DeleteFolderNode(path=Literal(value="d"), recursive="False"))
-    assert "os.rmdir('d')" in code
-    assert "import os" in code
-    assert "# TODO" not in code
-    _compiles(code)
+def test_delete_folder_recursive_false_removes_only_an_empty_folder(tmp_path):
+    """`Recursive="False"`は`os.rmdir()`。Directory.Delete(Path, False) は空でないフォルダー・無いフォルダーで IOException・
+    DirectoryNotFoundException。"""
+    run = _delete_x_run(DeleteFolderNode(path=VbExpr(text="p"), recursive="False"))
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "g.txt").write_text("x")
+    with pytest.raises(OSError):
+        run(str(tmp_path / "d"))
+    assert (tmp_path / "d" / "g.txt").exists()
+    (tmp_path / "d" / "g.txt").unlink()
+    run(str(tmp_path / "d"))
+    assert not (tmp_path / "d").exists()
+    with pytest.raises(FileNotFoundError):
+        run(str(tmp_path / "d"))
 
 
 def test_delete_folder_display_name_becomes_a_comment():
@@ -8518,13 +8544,16 @@ def test_delete_file_x_reads_the_project_version(tmp_path, version):
         'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
         'xmlns:ui="http://schemas.uipath.com/workflow/activities">'
         '<x:Members><x:Property Name="p" Type="InArgument(x:String)" /></x:Members><Sequence>'
-        '<ui:DeleteFileX DisplayName="Delete File" Path="[p]" /></Sequence></Activity>',
+        '<ui:DeleteFileX DisplayName="Delete File" Path="[p]" />'
+        '<ui:DeleteFolderX DisplayName="Delete Folder" Path="[p]" Recursive="True" /></Sequence></Activity>',
         encoding="utf-8",
     )
     for dep, todo in ((version, False), (version.strip("[]"), True)):
         (tmp_path / "project.json").write_text(
             json.dumps({"main": "Test.xaml", "dependencies": {"UiPath.System.Activities": dep}}), encoding="utf-8")
-        assert ("# TODO: DeleteFile with UiPath.System.Activities None" in generate_project_python(path)) is todo
+        code = generate_project_python(path)
+        assert ("# TODO: DeleteFile with UiPath.System.Activities None" in code) is todo
+        assert ("# TODO: DeleteFolder with UiPath.System.Activities None" in code) is todo
 
 
 def test_for_each_file_non_recursive_uses_scandir():

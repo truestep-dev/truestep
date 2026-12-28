@@ -10256,8 +10256,10 @@ def _generate_delete_file_body(node: DeleteFileNode, indent: int) -> list[str]:
         return todo
     return [
         f"{prefix}_delete_path = {path}",
-        # File.Delete はフォルダー(リンクも)なら UnauthorizedAccessException、os.remove はフォルダーのリンクを消してしまう
-        f"{prefix}if os.path.isdir(_delete_path):",
+        # File.Delete はフォルダー(リンクも、壊れたリンクも)なら UnauthorizedAccessException、os.remove はフォルダーのリンクを
+        # 消してしまう。壊れたリンクは isdir が偽なので、Windows の FILE_ATTRIBUTE_DIRECTORY(0x10)をリンクをたどらずに見る
+        (f"{prefix}if os.path.isdir(_delete_path) or (os.path.lexists(_delete_path) "
+         f"and getattr(os.lstat(_delete_path), 'st_file_attributes', 0) & 0x10):"),
         f"{prefix}{INDENT}_unresolved_vb_expr('DeleteFileX of a folder')",
         f"{prefix}try:",
         f"{prefix}{INDENT}os.remove(_delete_path)",

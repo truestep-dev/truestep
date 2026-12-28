@@ -18093,7 +18093,10 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   （net461 と net5.0-windows7.0）、24.10.6・24.10.7・25.4.2・25.12.2（UiPath.System.Activities.Runtime.Windows の
   net6.0-windows7.0）。どの版も `DeleteFileX.Execute` は `File.Delete(Path)`、`DeleteFolderX.Execute` は
   `Directory.Delete(Path, Recursive)`（Recursive の既定は True）。25.12.2 はテレメトリの try/catch で包んで投げ直すだけ。
-  19.4.0・19.7.0 にはどちらの型も無い。
+  19.4.0・19.7.0 にはどちらの型も無い。生成コードは project.json の版だけを見て targetFramework を見ないので、レビューで
+  ほかの作りも逆コンパイルして同じことを確かめた：21.10.2・22.4.5 の net5.0（Portable）、24.10.6・24.10.7 の
+  UiPath.System.Activities.Runtime.Legacy（net461）。22.10.4 の net5.0 と 24.10.6・25.4.2・25.12.2 の Runtime.Portable には
+  どちらの型も無く、25.x には Legacy の作りが無い。
 - 確かめた 8 つの版（名指し、`_DELETE_FILE_X_CONFIRMED_VERSIONS`）だけを変換し、ほかの版・版の分からないもの（「以上」の書き方を含む）は TODO にする。
   コーパスの DeleteFileX・DeleteFolderX を含む done の単位は MGMotors（`[21.10.2]`）と Silamir（`[24.10.6]`）だけで、
   指標は動かない。
@@ -18101,7 +18104,12 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   ERROR_FILE_NOT_FOUND なら戻り、ERROR_PATH_NOT_FOUND は DirectoryNotFoundException）。生成コードは `os.remove` の
   FileNotFoundError を、親のフォルダーがあり、パスが空白だけでないときだけ握りつぶす。File.Delete はフォルダー（フォルダーのリンクも）
   で UnauthorizedAccessException を投げるが、Windows の `os.remove` はフォルダーのリンクを消してしまうので、フォルダーなら止める。
+  壊れたフォルダーのリンクは `os.path.isdir` が偽なので、リンクをたどらない lstat の st_file_attributes の
+  FILE_ATTRIBUTE_DIRECTORY も見る（CPython の Windows の os.remove は、この属性とリンクの reparse tag で RemoveDirectoryW を使う）。
   Directory.Delete(Path, True) はフォルダーのリンクならリンクだけを消し、`shutil.rmtree` はリンクで例外になるので止める（知見427 の
   ui:Delete と同じ）。Recursive=False の `os.rmdir` は Windows でリンクだけを消すので Directory.Delete と同じ。
-- 未確認：中にあるリンク・読み取り専用のファイルの扱いの差（実機の Windows で試していない）、空白だけのパスと空のパスで
+- 未確認：Windows だけの分岐（st_reparse_tag・st_file_attributes、os.remove がフォルダーのリンクを消す動き）は Linux の CI では
+  通らない。中にあるリンク・読み取り専用のファイルの扱いの差（実機の Windows で試していない）。Recursive=True の壊れたリンクは
+  .NET はリンクだけを消し、生成コードは rmtree の OSError で止まる（黙った差ではない）。.NET Framework（Legacy）の代替データストリームの
+  形（NotSupportedException）・MAX_PATH を超えるパスは見ていない。空白だけのパスと空のパスで
   .NET は ArgumentException、生成コードは FileNotFoundError（どちらも投げる）。
