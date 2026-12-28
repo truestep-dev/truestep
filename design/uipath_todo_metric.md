@@ -893,3 +893,13 @@ mehmetbesli__UiPathExamples/GuesssingGame2 と HarshadRanganathan__uipath-learni
 | --- | ---: | ---: | ---: | ---: |
 | 変更前 | 974 | 310 | 58 | 606 |
 | 変更後 | 974 | 312 | 58 | 604 |
+
+## 知見431 `Int32.Parse(s)`・`Integer.Parse(s)`
+
+引数 1 個の `Int32.Parse`・`Integer.Parse` を `_net_int32_parse` に変換した。HarshadRanganathan__uipath-learning の
+Excel_Sum_Data_Table.xaml が done になった。
+
+| 時点 | units | done | refused | todo |
+| --- | ---: | ---: | ---: | ---: |
+| 変更前 | 974 | 312 | 58 | 604 |
+| 変更後 | 974 | 313 | 58 | 603 |

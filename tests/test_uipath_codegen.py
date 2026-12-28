@@ -1386,6 +1386,43 @@ def test_new_random_next_is_randrange_of_int32_arguments():
         nxt(0, 2**31)
 
 
+def test_int32_parse_follows_number_styles_integer():
+    def assigned(expr):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=expr))]))
+        return [line.strip() for line in code.splitlines() if line.strip().startswith(("x =", "# TODO"))], code
+
+    lines, code = assigned("Integer.Parse(s)")
+    assert lines == ["x = _net_int32_parse(s)"]
+    _compiles(code)
+    assert assigned("System.Int32.Parse(s)")[0] == ["x = _net_int32_parse(s)"]
+    # 書式・カルチャを渡す形と Long.Parse は変換しない。
+    for expr in ("Int32.Parse(s, NumberStyles.Any)", "Long.Parse(s)"):
+        assert assigned(expr)[0][0].startswith("# TODO"), expr
+
+    namespace = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は自作のコード
+    parse = namespace["_net_int32_parse"]
+    assert parse(" \t+42\r\n") == 42
+    assert parse("-2147483648") == -(2**31)
+    assert parse("2147483647") == 2**31 - 1
+    assert parse("007") == 7 and parse("-0") == 0 and parse("0") == 0
+    assert parse("42 \x00\x00") == 42  # .NET Core は末尾の NUL を許す
+    assert parse("0" * 5000 + "1") == 1
+    for bad in ("1_000", "\u0663", "\uff11", "\u30001", "\u00a01", "\u00851", "\u001c1", "1.0", "", " ", "+-1", "0x10",
+                "- 1", "1-", "(1)", "1 2", "42\x00 ", "\x0042", "4\x002"):
+        with pytest.raises(ValueError, match="FormatException"):
+            parse(bad)
+    for big in ("2147483648", "-2147483649", "1" * 5000):
+        with pytest.raises(OverflowError):
+            parse(big)
+    with pytest.raises(TypeError, match="ArgumentNullException"):
+        parse(None)
+    # VB が String に変換して通す型は、生成した TryCatch(except Exception)に捕まらずに止める。
+    with pytest.raises(BaseException) as info:
+        parse(5.0)
+    assert not isinstance(info.value, Exception)
+
+
 def test_unix_time_milliseconds_is_epoch_ms():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="DateTimeOffset.UtcNow.ToUnixTimeMilliseconds.ToString"))])
     code = generate_python(wf)

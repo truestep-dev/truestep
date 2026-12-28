@@ -18045,3 +18045,19 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   再現できない）、`.Next(max)`・`.Next()`・`.NextDouble()`・`NextInt64`（C#）は TODO のまま。メンバー名の大文字小文字は問わない。
 - レビューで残した差（Minor）：引数の無いほかのクラス（`New JObject()` など）の TODO の文言は「not a confirmed-safe exception
   constructor」のまま（前からの文言）。
+
+## 知見431: `Int32.Parse(s)`・`Integer.Parse(s)`（2026-12-28）
+
+- Microsoft Learn「Int32.Parse(String)」：NumberStyles.Integer と現在のカルチャで解釈する。NumberStyles.Integer は前後の空白
+  （U+0009〜U+000D・U+0020 だけ）と先頭の符号 1 個を許す。数字は ASCII の 0〜9。null は ArgumentNullException、書式の誤りは
+  FormatException、Int32 の範囲の外は OverflowException。.NET Core は空白の後ろの末尾の NUL（`\0`）も許す（レビューが pwsh 7.7.1・
+  .NET 11 で確かめた。`"42\0"` は 42、`"42\0 "`・`"\042"` は FormatException）。
+- 生成コードは runtime の `_net_int32_parse(s)`（vb.py）：None は TypeError、書式の誤り（`_`・全角の空白・アラビア数字・小数・
+  `0x` など）は ValueError、範囲の外は OverflowError（先頭の 0 を除いて 11 桁以上なら int にしない。Python の 4300 桁の上限を避ける）。String でない引数（VB は Option Strict Off で String に変換して通す）は
+  BaseException の派生で止める（生成した TryCatch に捕まらない、知見430 と同じ）。
+- 変換するのは引数 1 個の `Int32.Parse`・`System.Int32.Parse`・`Integer.Parse` だけ。NumberStyles・IFormatProvider を渡す形、
+  `Long.Parse`・`Double.Parse`・`TryParse` は TODO のまま。符号はカルチャの NegativeSign を `-`・`+` とみなす（en-US・ja-JP。
+  Convert.ToInt32 の `_net_to_int32` と同じ仮定）。sv-SE（NegativeSign が U+2212）・he-IL などのカルチャでは .NET と違う
+  （レビューの Minor。推定のまま残す）。
+- 前からの差（今回は直さない）：`_net_to_int32`（Convert.ToInt32(String)）は空白を Python の `\s` で見るので、全角の空白・
+  U+00A0 などを .NET より広く許す。

@@ -73,6 +73,26 @@ def _net_to_int32(x: Any):
     return x
 
 
+def _net_int32_parse(s: Any):
+    # Int32.Parse(String)(NumberStyles.Integer): 前後の空白は U+0009〜U+000D・U+0020 だけ、符号は 1 個、ASCII の数字(知見431)
+    class _VbUnconvertedParseArgument(BaseException):  # VB は Double などを String に変換して通す。Catch に捕まらずに止める
+        pass
+
+    if s is None:
+        raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
+    if type(s) is not str:
+        raise _VbUnconvertedParseArgument("Int32.Parse with an argument that is not a String: " + type(s).__name__)
+    # .NET Core は末尾の NUL を許す(空白の後ろだけ。レビューが pwsh で確かめた)
+    match = re.fullmatch(r"[\t-\r ]*([+-]?)0*([0-9]+?)[\t-\r ]*\x00*", s)
+    if match is None:
+        raise ValueError(f"Input string was not in a correct format: {s!r} (FormatException in .NET)")
+    digits = match.group(2)  # 先頭の 0 を除いたので、11 桁以上は範囲の外(Python の 4300 桁の上限にも当たらない)
+    value = int(match.group(1) + digits) if len(digits) <= 10 else 2**31
+    if not -(2**31) <= value < 2**31:
+        raise OverflowError("Value was either too large or too small for an Int32. (OverflowException in .NET)")
+    return value
+
+
 def _net_to_boolean(x: Any):
     if x is None:
         return False
@@ -1426,6 +1446,7 @@ DataTable = _vb_DataTable
 todo = _vb_todo
 cdbl = _vb_cdbl
 net_to_int32 = _net_to_int32
+net_int32_parse = _net_int32_parse
 net_to_boolean = _net_to_boolean
 cstr_date = _vb_cstr_date
 cstr_timespan = _vb_cstr_timespan
