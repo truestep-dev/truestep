@@ -848,3 +848,7 @@ Read Range の PreserveFormat・UseFilter を TODO にし、見出しの重複�
 ## 知見425 Read Cell・Read Column・Read Row の PreserveFormat
 
 PreserveFormat が True のものを TODO にした。コーパスには無く、指標は動かない（974/307/58/609）。
+
+## 知見426 Read Range の空の見出し
+
+見出しの行に空のセルがあれば実行時に止めるようにした。実行時の点検だけで、指標は動かない（974/307/58/609）。

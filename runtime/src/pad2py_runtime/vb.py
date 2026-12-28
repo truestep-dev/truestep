@@ -1345,6 +1345,9 @@ def _vb_dt_from_rows(rows: Any) -> "list[dict[str, Any]]":
     # 知見424: 辞書行は同じ見出しの列をまとめ、UiPath は文字列にした列名の重複で例外
     if rows and (len(set(rows[0])) != len(rows[0]) or len(set(map(str, rows[0]))) != len(rows[0])):
         _unresolved_vb_expr("Read Range duplicate column names")
+    # 知見426: UiPath は空の見出しを Column1… と名付けるが、A1 から読むこちらは使われた範囲の外の列と区別できない
+    if rows and any(h is None or h == "" for h in rows[0]):
+        _unresolved_vb_expr("Read Range empty column name")
     return [dict(zip(rows[0], r, strict=False)) for r in rows[1:]] if rows else []
 
 
