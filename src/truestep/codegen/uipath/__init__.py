@@ -12406,9 +12406,10 @@ def _generate_excel_write_range_in_scope(
         # 範囲（"A10:A11"）は左上のセルから書く：2.11.4・2.24.3 の WorkbookApplication.WriteRange が
         # Range(範囲).Row・.Column を開始にする（知見447）
         corners = [_cell_coordinate(c) for c in (node.starting_cell or "A1").split(":")]
-        if len(corners) > 2:
+        # 逆向き（"C11:B10"）を Excel が揃えるかは確かめていない
+        if len(corners) > 2 or corners[0][0] > corners[-1][0] or corners[0][1] > corners[-1][1]:
             raise ValueError(node.starting_cell)
-        start_col, start_row = min(c for c, _ in corners), min(r for _, r in corners)
+        start_col, start_row = corners[0]
     except ValueError:
         return [
             f"{prefix}# TODO: Excel Write Range with unparseable StartingCell "

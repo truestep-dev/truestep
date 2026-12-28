@@ -14811,7 +14811,7 @@ def test_excel_write_range_with_unparseable_starting_cell_is_todo_not_guessed():
 
 def test_excel_write_range_with_a_range_as_starting_cell_writes_from_its_top_left():
     """知見447: スコープの中の Write Range の StartingCell が範囲なら、その左上のセルから書く。"""
-    for starting_cell in ("B10:C11", "C11:B10"):
+    for starting_cell in ("B10:C11", "$B$10:$C$11"):
         wf = _wrap(
             [
                 ExcelApplicationScopeNode(
@@ -14826,7 +14826,7 @@ def test_excel_write_range_with_a_range_as_starting_cell_writes_from_its_top_lef
         )
         code = generate_python(wf)
         assert "TODO" not in code and "10, 2, " in code, code
-    for bad in ("A1:B2:C3", "A1:", "A:A"):
+    for bad in ("A1:B2:C3", "A1:", "A:A", "C11:B10", "B11:C10"):
         wf = _wrap(
             [
                 ExcelApplicationScopeNode(
