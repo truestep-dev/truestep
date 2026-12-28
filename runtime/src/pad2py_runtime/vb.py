@@ -609,6 +609,13 @@ class _ImapMailMessage:
         # ほかのメールの FETCH(フラグの変化の知らせなど)の UID を拾わない
         fetched = list(fetched or ())
         first = next((i for i, part in enumerate(fetched) if isinstance(part, tuple)), None)
+        if msg is None:
+            # 本文も同じ応答から。前に別のメールの FETCH の知らせ(bytes)が混ざっても [0] を本文と取り違えない
+            import email
+
+            if first is None:
+                raise ValueError(f"FETCH returned no message: {fetched!r}")
+            self._msg = email.message_from_bytes(fetched[first][1])
         if first is not None and isinstance(fetched[first][0], bytes):
             rest = fetched[first + 1] if first + 1 < len(fetched) and isinstance(fetched[first + 1], bytes) else b""
             found = re.search(rb"\bUID (\d+)", fetched[first][0]) or re.match(rb"[^{]*?\bUID (\d+)", rest)
