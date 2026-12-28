@@ -53,8 +53,13 @@ def _write_rows(ws: Any, rows: "list[Any]", row: int, column: int, headers: bool
 def _append_rows_x(ws: Any, rows: "list[Any]", headers: bool) -> None:
     if not rows:  # shortcut: 辞書行の空の表は列が分からない。UiPath は列があればヘッダーだけ書き、無ければ例外
         raise _WorkbookUnconverted("WriteRangeX: empty DataTable (columns unknown)")
+    if not isinstance(rows[0], dict):  # HasHeaders=False で読んだリストの行は列の名前が無い
+        raise _WorkbookUnconverted("WriteRangeX: DataTable rows without column names")
+    if ws.protection.sheet or ws.tables:  # Excel は保護で例外、テーブルの下は自動拡張しうる(未確認)
+        raise _WorkbookUnconverted("WriteRangeX: protected sheet or sheet with tables not converted")
     row = ws.max_row + 1
-    if ws.max_row == 1 and ws.max_column == 1 and str(ws["A1"].value or "").strip() == "":
+    a1 = ws["A1"].value if ws.max_row == 1 and ws.max_column == 1 else 0
+    if a1 is None or (isinstance(a1, str) and a1.strip(" \t\n\r\v\f\u00a0") == ""):  # .NET の IsNullOrWhiteSpace に近く
         row = 1
     _write_rows(ws, rows, row, 1, headers)
 
@@ -63,8 +68,8 @@ def _append_rows_x(ws: Any, rows: "list[Any]", headers: bool) -> None:
 # Range.Clear() する(値と書式)。使用範囲の行を消して、後の Append の行の位置も Excel と揃える。
 def _clear_sheet_x(ws: Any, has_headers: bool) -> None:
     if ws.merged_cells.ranges or ws.conditional_formatting or ws.data_validations.dataValidation \
-            or ws.tables or ws.auto_filter.ref:
-        raise _WorkbookUnconverted("ClearRangeX: merged cells, formats, validations, tables or filters not converted")
+            or ws.tables or ws.auto_filter.ref or ws.protection.sheet:
+        raise _WorkbookUnconverted("ClearRangeX: merged cells, formats, validations, tables, filters or protection")
     start = ws.min_row + (1 if has_headers else 0)
     if ws.max_row >= start:
         ws.delete_rows(start, ws.max_row - start + 1)

@@ -627,3 +627,20 @@ def test_package_layout_queues(tmp_path):
     assert "queues.add_queue_item(" in files["pkg/AddOrder.py"]
     assert "queues.get_queue_items(" in files["pkg/AddOrder.py"]
     assert "queues.set_transaction_progress(" in files["pkg/AddOrder.py"]
+
+
+def test_package_layout_modern_excel_write_uses_the_runtime(tmp_path):
+    from pathlib import Path
+
+    xml = (Path(__file__).parent / "fixtures/modern_excel_read.xaml").read_text().replace(
+        '<WriteLine Text="[dt]" />',
+        '<e:ClearRangeX TargetRange="[Book.Sheet(&quot;Input&quot;)]" />'
+        '<e:WriteRangeX Append="True" Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />')
+    (tmp_path / "Main.xaml").write_text(xml, encoding="utf-8")
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    files = generate_project_package(tmp_path, "pkg")
+    main = files["pkg/ModernRead.py"]
+    assert "pad2py_runtime/excel.py" in files
+    assert "excel.clear_sheet_x(" in main and "excel.append_rows_x(" in main
+    assert "def _append_rows_x" not in main
+    ast.parse(main)

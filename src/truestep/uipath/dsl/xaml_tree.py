@@ -4649,6 +4649,18 @@ def _modern_excel(elem: etree._Element, local: str) -> Node | None:
     return None
 
 
+_CLASSIC_EXCEL_WRITERS = {"WriteRange", "WriteCell", "AppendRange", "ExcelApplicationScope"}
+
+
+def _excel_shares_file(card: etree._Element) -> bool:
+    """カードは読み込んだブックを丸ごと保存するので、同じファイルを別に開くもの(入れ子のカード・Classic の Excel)が
+    あると片方の書き込みが消える(UiPath は開いているブックを使い回す)。shortcut: Invoke 先の Excel は見ていない。"""
+    tag = f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"
+    return (next(card.iterancestors(tag), None) is not None or next(card.iterdescendants(tag), None) is not None
+            or any(_split_tag(e.tag)[1] in _CLASSIC_EXCEL_WRITERS for e in card.iterdescendants()
+                   if isinstance(e.tag, str)))
+
+
 def _excel_sheet(elem: etree._Element, ref: Expr | None, *, write: bool = False) -> tuple[str, VbExpr] | None:
     """`ref` が直近の Use Excel File のハンドルの `ハンドル.Sheet(式)` なら (ハンドル, シート名の式)。"""
     from truestep.uipath.expr import FuncCall, parse_vb_expr
@@ -4656,7 +4668,8 @@ def _excel_sheet(elem: etree._Element, ref: Expr | None, *, write: bool = False)
     card = next(elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"), None)
     if card is None or not isinstance(ref, VbExpr):
         return None
-    if write and (card.get("AutoSave", "True") != "True" or card.get("ReadOnly", "False") != "False"):
+    if write and (card.get("AutoSave", "True") != "True" or card.get("ReadOnly", "False") != "False"
+                  or _excel_shares_file(card)):
         return None
     handle = _excel_handle(card)
     text = ref.text.strip()

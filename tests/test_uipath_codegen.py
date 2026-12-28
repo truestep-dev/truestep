@@ -20288,7 +20288,8 @@ def test_modern_excel_write(tmp_path, monkeypatch, body, expected):
     assert ws.max_row == max(len(expected), 1)
 
 
-@pytest.mark.parametrize("rows, start", [((), 1), (((" ",),), 1), ((("x", None),), 2), (((None,), ("x",)), 3)])
+@pytest.mark.parametrize("rows, start", [((), 1), (((" ",),), 1), ((("x", None),), 2), (((None,), ("x",)), 3),
+                                         (((0,),), 2), (((False,),), 2), (((0.0,),), 2)])
 def test_append_rows_x_starts_after_the_used_range(rows, start):
     import runpy
 
@@ -20317,6 +20318,60 @@ def test_modern_excel_write_stops(tmp_path, monkeypatch, body, card, name, match
     with pytest.raises(namespace["UnresolvedVbExpression"], match=match):
         namespace["ModernRead"]()
     assert (tmp_path / name).read_bytes() == before
+
+
+@pytest.mark.parametrize(("rows", "has_headers", "expected"), [
+    ({"A2": "h", "A3": 1, "A4": 2}, True, [("h",)]),  # 使用範囲の先頭行(2 行目)を残す
+    ({"A2": "h", "A3": 1}, False, []),
+])
+def test_clear_sheet_x_uses_the_used_range(rows, has_headers, expected):
+    import runpy
+
+    import openpyxl
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    ws = openpyxl.Workbook().active
+    for cell, value in rows.items():
+        ws[cell] = value
+    runpy.run_path(str(RUNTIME_DIR / "excel.py"))["clear_sheet_x"](ws, has_headers)
+    assert [r for r in ws.iter_rows(values_only=True) if any(v is not None for v in r)] == expected
+
+
+def test_modern_excel_write_stops_on_list_rows_and_protection():
+    import runpy
+
+    import openpyxl
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    excel = runpy.run_path(str(RUNTIME_DIR / "excel.py"))
+    ws = openpyxl.Workbook().active
+    with pytest.raises(excel["WorkbookUnconverted"], match="column names"):
+        excel["append_rows_x"](ws, [[1, 2]], True)  # HasHeaders=False で読んだ行
+    ws.protection.sheet = True
+    with pytest.raises(excel["WorkbookUnconverted"], match="protected"):
+        excel["append_rows_x"](ws, [{"a": 1}], True)
+    with pytest.raises(excel["WorkbookUnconverted"], match="protection"):
+        excel["clear_sheet_x"](ws, False)
+
+
+_NESTED_CARD = (
+    '<e:ExcelApplicationCard WorkbookPath="book.xlsx"><e:ExcelApplicationCard.Body><ActivityAction>'
+    '<ActivityAction.Argument><DelegateInArgument Name="Book2" /></ActivityAction.Argument>'
+    '<e:WriteRangeX Append="True" Source="[dt]" Destination="[Book2.Sheet(&quot;Input&quot;)]" />'
+    '</ActivityAction></e:ExcelApplicationCard.Body></e:ExcelApplicationCard>')
+
+
+@pytest.mark.parametrize("extra", [
+    _NESTED_CARD,  # 同じファイルを開くカードの入れ子は、外の保存が内の書き込みを消す
+    ('<ui:WriteRange xmlns:ui="http://schemas.uipath.com/workflow/activities" WorkbookPath="book.xlsx" '
+     'SheetName="Input" DataTable="[dt]" />'),
+])
+def test_modern_excel_write_refuses_shared_files(tmp_path, monkeypatch, extra):
+    code = _modern_excel_write(tmp_path, monkeypatch, _APPEND_X.format("", "Input") + extra)
+    assert "unsupported Modern Excel activity WriteRangeX" in code
+    assert "_append_rows_x(" not in code.split("if False:", 1)[0]
 
 
 def test_modern_excel_clear_stops_on_merged_cells():

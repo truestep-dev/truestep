@@ -17534,7 +17534,22 @@ UiPath.Excel.Activities 2.24.3（lib/net6.0-windows7.0 の UiPath.Excel.Activiti
 - 部品 `_clear_sheet_x`：使用範囲の行を `delete_rows` で消す（セルの値・書式・コメント・ハイパーリンクが消え、後の Append の
   位置も Excel と揃う。行の高さ・非表示は Excel の Clear も変えない）。結合セル・条件付き書式・入力規則・テーブル・オートフィルターが
   あると `delete_rows` では揃わないので止める。
-- 止めるもの：シートが無い・大文字小文字だけ違う（Excel は作る位置が作業中のシートの前）、.xlsm（openpyxl の保存でマクロが落ちる）。
-- 実機未確認：Excel の UsedRange が `Clear()` の直後に縮むか（UsedRange を読むと計算し直されるという一般の知識による）、
-  文字列の値を `Range.Value` に入れたときの数値・日付への読み替え（Classic の Write Range と同じ差）。
+- 止めるもの：シートが無い・大文字小文字だけ違う（Excel は作る位置が作業中のシートの前）、.xlsm（openpyxl の保存でマクロが落ちる）、
+  保護されたシート（Excel はロックされたセルへの書き込み・Clear で例外）、Append 先にテーブルがあるシート（Excel のテーブルの自動拡張は未確認）、
+  行がリストの表（HasHeaders=False で読んだ表。列の名前が無い）。
+- レビューで判明：A1 だけのシートの A1 が 0・False のとき、`Value2.ToString()` は "0"・"False" で空白ではないので 2 行目から書く
+  （`str(v or "")` では 1 行目を上書きしていた）。
+- レビューで判明：カードは読み込んだブックを丸ごと保存するので、同じファイルを開く入れ子のカードや Classic の Excel 活動
+  （Write Range など、ディスクから読み直す）があると片方の書き込みが消える。UiPath は `FindExistingWorkbook` で開いているブックを
+  使い回す。そこで、入れ子のカードか Classic の Excel の書き込み・スコープを含むカードの中の書き込みは変換しない。Invoke 先の
+  ワークフローが同じファイルに書く場合は見ていない（shortcut）。
+- Clear の後の Append の位置：変換は AutoSave のカードに限るので、Clear の後に必ず `AutoSaveWorkbook` → 保存が走る。
+  Excel の UsedRange は保存で縮むので、Clear の後の Append は使用範囲の残りに影響されない（UsedRange を読むと計算し直されるという
+  一般の知識とも合う。実機未確認）。
+- 実機未確認：文字列の値を `Range.Value` に入れたときの数値・日付への読み替え（Classic の Write Range と同じ差）。openpyxl の
+  `max_row` は行単位の書式（`<row customFormat>`）を数えないが Excel の UsedRange は数えうる。A1 が `=""` のような数式だと openpyxl は
+  式の文字列を値として読むので空白と見ない（Excel は 1 行目に書く）。
+- openpyxl での保存はグラフ・スライサー・フォームコントロールなどを落とす（Classic の Write Range と同じ前からの制約。Modern でも
+  Append 1 回で起きる）。セル単位で書くので、途中の失敗を Try/Catch で続けると後の保存が書きかけの行を残す（Excel は 1 回の
+  `Range.Value =` で書く）。
 - AutoFitX（列の幅・行の高さ）、ForEachSheetX、Append=False は引き続き TODO。
