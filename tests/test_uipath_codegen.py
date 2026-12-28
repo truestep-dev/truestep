@@ -22058,3 +22058,87 @@ def test_excel_read_cell_column_row_with_preserve_format_is_todo(tag):
     code = generate_python(wf)
     assert "PreserveFormat" not in code
     assert "# TODO" not in code
+
+
+def _delete_code(tmp_path, attrs='Path="[p]"', version="[19.10.1]"):
+    """知見427: `ui:Delete`。project.json の UiPath.System.Activities の版を見る。"""
+    import json
+
+    if version is not None:
+        (tmp_path / "project.json").write_text(
+            json.dumps({"main": "Test.xaml", "dependencies": {"UiPath.System.Activities": version}}), encoding="utf-8")
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities">'
+        '<x:Members><x:Property Name="p" Type="InArgument(x:String)" /></x:Members><Sequence>'
+        f'<ui:Delete DisplayName="Delete" {attrs} /></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    return generate_project_python(path)
+
+
+def test_delete_removes_a_file_or_a_folder_with_its_contents(tmp_path):
+    """知見427: GetAttributes がフォルダーなら Directory.Delete(recursive: true)、そうでなければ File.Delete。"""
+    code = _delete_code(tmp_path, 'ContinueOnError="{x:Null}" Path="[p]"')
+    assert "# TODO" not in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    (tmp_path / "f.txt").write_text("x")
+    (tmp_path / "d" / "e").mkdir(parents=True)
+    (tmp_path / "d" / "e" / "g.txt").write_text("x")
+    ns["Test"](str(tmp_path / "f.txt"))
+    ns["Test"](str(tmp_path / "d"))
+    assert not (tmp_path / "f.txt").exists()
+    assert not (tmp_path / "d").exists()
+    with pytest.raises(FileNotFoundError):  # GetAttributes も FileNotFoundException
+        ns["Test"](str(tmp_path / "missing"))
+
+
+def test_delete_stops_on_a_folder_link(tmp_path):
+    """知見427: .NET はフォルダーのリンクのリンクだけを消し、rmtree はリンクで例外になるので止める。ファイルのリンクは os.remove が
+    リンクだけを消す(.NET の File.Delete と同じ)。"""
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(_delete_code(tmp_path), ns)  # noqa: S102 - テスト対象は自作のコード
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "g.txt").write_text("x")
+    try:
+        (tmp_path / "link").symlink_to(tmp_path / "d", target_is_directory=True)
+    except OSError:
+        pytest.skip("symbolic links are not available")
+    with pytest.raises(BaseException, match="Delete of a symbolic link or junction"):
+        ns["Test"](str(tmp_path / "link"))
+    assert (tmp_path / "d" / "g.txt").exists()
+    (tmp_path / "flink").symlink_to(tmp_path / "d" / "g.txt")
+    ns["Test"](str(tmp_path / "flink"))
+    assert not (tmp_path / "flink").is_symlink()
+    assert (tmp_path / "d" / "g.txt").exists()
+
+
+def test_delete_reads_property_elements(tmp_path):
+    """Path の要素の形は読み、ResourceFile が {x:Null} なら Path を消す(Studio 22 以降の形)。"""
+    code = _delete_code(tmp_path, 'ResourceFile="{x:Null}"><ui:Delete.Path><InArgument x:TypeArguments="x:String">[p]'
+                        '</InArgument></ui:Delete.Path></ui:Delete><ui:Delete DisplayName="D2" Path="[p]"', "[22.4.5]")
+    assert "# TODO" not in code
+    assert code.count("shutil.rmtree(_delete_path)") == 2
+
+
+@pytest.mark.parametrize(("attrs", "version", "todo"), [
+    ('Path="[p]"', None, "# TODO: Delete with UiPath.System.Activities None"),
+    ('Path="[p]"', "[26.2.0]", "# TODO: Delete with UiPath.System.Activities (26, 2, 0)"),
+    ('Path="[p]"', "[19.5.0]", "# TODO: Delete with UiPath.System.Activities (19, 5, 0)"),  # 確かめた版の間でも
+    ('Path="[p]"', "[25.12.3]", "# TODO: Delete with UiPath.System.Activities (25, 12, 3)"),
+    ('Path="[p]"', "19.10.1", "# TODO: Delete with UiPath.System.Activities None"),  # 「以上」は版が決まらない
+    ('Path="[p]" ContinueOnError="True"', "[19.10.1]", "# TODO: Delete with ContinueOnError set"),
+    ('Path="[p]"><ui:Delete.ContinueOnError><InArgument x:TypeArguments="x:Boolean">True</InArgument>'
+     '</ui:Delete.ContinueOnError></ui:Delete><Sequence', "[19.10.1]", "# TODO: Delete with ContinueOnError set"),
+    ('Path="[p]"><ui:Delete.ContinueOnError><InArgument x:TypeArguments="x:Boolean"><CSharpValue>b</CSharpValue>'
+     '</InArgument></ui:Delete.ContinueOnError></ui:Delete><Sequence', "[19.10.1]", "# TODO: Delete with ContinueOnError set"),
+    ('ResourceFile="[r]"', "[22.4.5]", "# TODO: Delete with ResourceFile captured"),
+    ("", "[19.10.1]", "# TODO: Delete with no Path captured"),
+])
+def test_delete_outside_the_confirmed_form_is_todo(tmp_path, attrs, version, todo):
+    code = _delete_code(tmp_path, attrs, version)
+    assert todo in code
+    assert "rmtree" not in code

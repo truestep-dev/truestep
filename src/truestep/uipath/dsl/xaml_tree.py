@@ -87,6 +87,7 @@ from .types import (
     DelayNode,
     DeleteFileNode,
     DeleteFolderNode,
+    DeleteNode,
     DoWhileNode,
     Expr,
     ExcelApplicationScopeNode,
@@ -3053,6 +3054,19 @@ def _parse_delete_folder(elem: etree._Element) -> DeleteFolderNode:
     )
 
 
+def _parse_delete(elem: etree._Element) -> DeleteNode:
+    return DeleteNode(
+        path=_attr_expr(elem, "Path") or _in_argument_property_expr(elem, "Path"),
+        has_resource_file=_attr_or_none(elem, "ResourceFile") is not None
+        or _find_property_element(elem, "ResourceFile") is not None,
+        # 要素の形で読めない値(C# など)も省略と取り違えない
+        continue_on_error=_attr_expr(elem, "ContinueOnError") or _in_argument_property_expr(elem, "ContinueOnError")
+        or (Literal(value="<unreadable property element>")
+            if _find_property_element(elem, "ContinueOnError") is not None else None),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
 def _parse_two_arg_delegate_vars(action: etree._Element | None) -> tuple[str, str]:
     """`ActivityAction<T1, T2>`の`Argument1`/`Argument2`プロパティ要素
     から、各`DelegateInArgument`の`Name`を抜き出す(`ForEachFileX`/
@@ -5495,6 +5509,7 @@ _DISPATCH = {
     (UI_NS, "FolderExistsX"): _parse_folder_exists_x,
     (UI_NS, "DeleteFileX"): _parse_delete_file,
     (UI_NS, "DeleteFolderX"): _parse_delete_folder,
+    (UI_NS, "Delete"): _parse_delete,
     (UI_NS, "ForEachFileX"): _parse_for_each_file,
     (UI_NS, "ForEachFolderX"): _parse_for_each_folder,
     (UI_NS, "RenameFileX"): _parse_rename_file,

@@ -17977,3 +17977,21 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
 - RemoveDuplicateRows（知見423）の None の列名の点検は残す（Read Range の表は先に止まるが、同じ名前に Generate Data Table
   の CSV の余りの列（None のキー）が書かれうる）。
 - 指標は動かない（実行時の点検だけ）。
+
+## 知見427: `ui:Delete`（2026-12-28）
+
+- UiPath.System.Activities の `UiPath.Core.Activities.Delete`（ファイル・フォルダーの削除）。19.4.0・19.10.1・22.4.5・25.12.2 を
+  逆コンパイルし、どれも Path について同じ処理だと確かめた：`File.GetAttributes(path)` が Directory なら
+  `Directory.Delete(path, recursive: true)`、そうでなければ `File.Delete(path)`。どちらも try の中で、ContinueOnError が
+  True なら例外を捨てる。22.4.5 から ResourceFile（ILocalResource）が加わり、Path が空なら ResourceFile を消す。
+  22.4.5 以降は Path を try の前に評価する（19.4.0 は try の中）。
+- 生成コードは `os.path.isdir` なら `shutil.rmtree`、そうでなければ `os.remove`。無いパスはどちらも FileNotFound の例外。
+- 変換するのは project.json の UiPath.System.Activities が `[x.y.z]`（その版だけ）で逆コンパイルした版のどれかで、Path があり、
+  ResourceFile が無く、ContinueOnError が無いか False のときだけ。ほかは TODO（ContinueOnError True は Path を評価する位置が
+  版で違うので見送り）。
+- 前からの `ui:DeleteFileX`・`ui:DeleteFolderX`（知見189）は版を見ていない（この PR では触らない）。
+- レビューの対応：版は逆コンパイルした 19.4.0・19.10.1・22.4.5・25.12.2 だけ（間の版も TODO）。リンクの点検はフォルダーの
+  シンボリックリンクとジャンクション（`st_reparse_tag` が IO_REPARSE_TAG_MOUNT_POINT）だけに絞った（OneDrive のファイルなどの
+  ほかのリパースポイントは止めない）。rmtree はリンクで OSError になり、UiPath はリンクだけを消して進むので、止める。
+  ファイルのリンクは `os.remove` がリンクだけを消す（.NET の File.Delete と同じ）。ContinueOnError の要素の形も読み、読めない
+  値は省略と取り違えず TODO にする。
