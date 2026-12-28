@@ -18334,3 +18334,15 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - スコープの外の Write Range（WriteRange、WorkbookFile 経由で ClosedXML の `Range(range).FirstCell()`）は確かめていないので変えていない。
 
 指標は done 321 → 322（todo 595 → 594）。
+
+## 知見448: スコープの中の Excel の活動のシート（2026-12-28）
+
+- 逆コンパイル（UiPath.Excel.Activities 2.11.4 の net461 と 2.24.3。どちらも同じ）：ExcelWriteCell・ExcelWriteRange・ExcelAppendRange・ExcelReadCell・ExcelReadRange は ExcelInteropActivity の派生で、
+  BeginExecute が `WorkbookApplication.SetSheet(SheetName, CreateNew)` を呼ぶ。CreateNew は Write Cell・Write Range・Append Range が True、Read Cell・Read Range は False。
+- SetSheet は Sheets を前から見て、ワークシートの名前を ToLowerInvariant で比べ（大文字小文字を区別しない）、見つかれば Activate する。
+  見つからなければ、CreateNew なら `Sheets.Add()`（Before・After を省くとアクティブなシートの前に足す、Microsoft Learn「Sheets.Add」）で作って名前を付けて Activate、ほかは ExcelException。
+- これまでの生成コードは `wb[シート名]` で、無いシートへの書き込みは KeyError（知見446 の「既知の差」）、大文字小文字だけ違う名前も KeyError だった。
+- 生成：runtime の `_scope_worksheet(wb, シート名, create)`（excel.py）。同じ名前ならそれを、無ければ create のとき `wb.create_sheet(名前, アクティブなシートの位置)`、どちらでも `wb.active` にする。
+  create でないときに無いシートは KeyError（ExcelException と同じく例外で止まる）。大文字小文字だけ違う名前は、Python の lower と .NET の ToLowerInvariant の差を確かめていないので
+  `_WorkbookUnconverted` で止める（スコープの外の Write Range・Write Cell の `_workbook_for_write` と同じ）。
+- 確かめていない差（前から）：Excel のシート名の制限（31 文字・`/\?*[]`）、チャートシート（SetSheet はワークシートだけを見る）。

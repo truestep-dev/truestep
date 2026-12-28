@@ -34,6 +34,23 @@ def _workbook_for_write(path: str, sheet: str):
     return wb, wb.create_sheet(sheet)
 
 
+# 知見448(UiPath.Excel.Activities 2.11.4・2.24.3 の WorkbookApplication.SetSheet): スコープの中の活動はシート名を
+# 大文字小文字を区別せずに探して Activate し、無ければ CreateNew(Write Cell・Write Range・Append Range)なら
+# Sheets.Add(アクティブなシートの前に足す)で作って名前を付け、ほかは ExcelException。
+def _scope_worksheet(wb: Any, sheet: str, create: bool) -> Any:
+    if sheet in wb.sheetnames:
+        ws = wb[sheet]
+    elif sheet.lower() in (name.lower() for name in wb.sheetnames):
+        # shortcut: Python の lower と .NET の ToLowerInvariant の差を確かめていない、実例が出たら比べる
+        raise _WorkbookUnconverted(f"Excel scope: sheet name differs only in case (not converted): {sheet!r}")
+    elif create:
+        ws = wb.create_sheet(sheet, wb.index(wb.active))
+    else:
+        raise KeyError(f"Worksheet {sheet} does not exist.")
+    wb.active = ws
+    return ws
+
+
 def _write_rows(ws: Any, rows: "list[Any]", row: int, column: int, headers: bool) -> None:
     """Write Range: 辞書行を (row, column) のセルから書く。headers なら最初に列の名前の行を書く。"""
     if not rows:
@@ -79,6 +96,7 @@ def _clear_sheet_x(ws: Any, has_headers: bool) -> None:
 # 公開の名前(生成コードは `from pad2py_runtime import excel` で `excel.<名前>` と使う)
 WorkbookUnconverted = _WorkbookUnconverted
 workbook_for_write = _workbook_for_write
+scope_worksheet = _scope_worksheet
 write_rows = _write_rows
 append_rows_x = _append_rows_x
 clear_sheet_x = _clear_sheet_x

@@ -1487,12 +1487,14 @@ def _collect_imports(body: list[str]) -> list[str]:
             ("import os", _AUTO_RENAME_PATH_HELPER_SOURCE.rstrip("\n")),
         ),
         (
-            # Modern の書き込み(知見408)も `_WorkbookUnconverted` を使う
-            (f"{_WORKBOOK_FOR_WRITE_HELPER_NAME}(", f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}("),
+            # Modern の書き込み(知見408)・スコープのシート(知見448)も `_WorkbookUnconverted` を使う
+            (f"{_WORKBOOK_FOR_WRITE_HELPER_NAME}(", f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}(",
+             f"{_SCOPE_WORKSHEET_HELPER_NAME}("),
             ("import os", "import openpyxl", _WORKBOOK_FOR_WRITE_HELPER_SOURCE.rstrip("\n")),
         ),
         ((f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}("), (_ROWS_X_HELPER_SOURCE.rstrip("\n"),)),
         ((f"{_WRITE_ROWS_HELPER_NAME}(",), (_WRITE_ROWS_HELPER_SOURCE.rstrip("\n"),)),
+        ((f"{_SCOPE_WORKSHEET_HELPER_NAME}(",), (_SCOPE_WORKSHEET_HELPER_SOURCE.rstrip("\n"),)),
     )
     imports: list[str] = []
     for triggers, import_line in simple_import_triggers:
@@ -12051,7 +12053,7 @@ def _generate_excel_write_cell_in_scope(
     if todo:
         return todo
     return [
-        f"{prefix}{scope_var}[{sheet}][{cell}] = "
+        f"{prefix}{_SCOPE_WORKSHEET_HELPER_NAME}({scope_var}, {sheet}, True)[{cell}] = "
         f"{VB_CSTR_HELPER_NAME}({value})"
     ]
 
@@ -12074,7 +12076,7 @@ def _generate_excel_read_cell_in_scope(
     target = _render_target_or_todo(node.result, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}{target} = {scope_var}[{sheet}][{cell}].value"]
+    return [f"{prefix}{target} = {_SCOPE_WORKSHEET_HELPER_NAME}({scope_var}, {sheet}, False)[{cell}].value"]
 
 
 # 知見284: `ui:ExcelGetWorkbookSheets`(discovery-fresh-pass-13が発見、
@@ -12381,7 +12383,7 @@ def _generate_excel_read_range_in_scope(
     target = _render_value_or_todo(node.data_table, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}_ws = {scope_var}[{sheet}]", *_read_rows_lines(prefix, target, add_headers)]
+    return [f"{prefix}_ws = {_SCOPE_WORKSHEET_HELPER_NAME}({scope_var}, {sheet}, False)", *_read_rows_lines(prefix, target, add_headers)]
 
 
 def _generate_excel_write_range_in_scope(
@@ -12427,7 +12429,7 @@ def _generate_excel_write_range_in_scope(
     if todo:
         return todo
     return [
-        f"{prefix}_ws = {scope_var}[{sheet}]",
+        f"{prefix}_ws = {_SCOPE_WORKSHEET_HELPER_NAME}({scope_var}, {sheet}, True)",
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, {start_row}, {start_col}, {add_headers})",
     ]
 
@@ -12451,7 +12453,7 @@ def _generate_excel_append_range_in_scope(
         return todo
     inner = INDENT * (indent + 1)
     return [
-        f"{prefix}_ws = {scope_var}[{sheet}]",
+        f"{prefix}_ws = {_SCOPE_WORKSHEET_HELPER_NAME}({scope_var}, {sheet}, True)",
         f"{prefix}_rows = {rows}",
         f"{prefix}for _row in _rows:",
         f"{inner}_ws.append(list(_row.values()))",
@@ -13780,6 +13782,8 @@ _AUTO_RENAME_PATH_HELPER_NAME = "_auto_rename_path"
 _WORKBOOK_FOR_WRITE_HELPER_NAME = "_workbook_for_write"
 _WORKBOOK_FOR_WRITE_HELPER_SOURCE = runtime_block("excel", "_WorkbookUnconverted", "_workbook_for_write")
 _WRITE_ROWS_HELPER_NAME = "_write_rows"
+_SCOPE_WORKSHEET_HELPER_NAME = "_scope_worksheet"
+_SCOPE_WORKSHEET_HELPER_SOURCE = runtime_block("excel", "_scope_worksheet")
 _WRITE_ROWS_HELPER_SOURCE = runtime_block("excel", "_write_rows")
 _APPEND_ROWS_X_HELPER_NAME = "_append_rows_x"
 _CLEAR_SHEET_X_HELPER_NAME = "_clear_sheet_x"
