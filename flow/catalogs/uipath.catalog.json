@@ -5016,13 +5016,17 @@
         "properties": {
           "account": {},
           "filter": {},
+          "filterByMessageIds": {},
           "getAttachments": {},
           "mailFolder": {},
           "markAsRead": {},
           "messages": {},
           "onlyUnreadMessages": {},
+          "orderByDate": {},
+          "propertyElements": {},
           "timeoutMs": {},
-          "top": {}
+          "top": {},
+          "topAttr": {}
         },
         "additionalProperties": false
       },

@@ -5057,6 +5057,13 @@ def _parse_get_outlook_mail_messages(elem: etree._Element) -> GetOutlookMailMess
         top=_attr_expr(elem, "Top"),
         timeout_ms=_attr_expr(elem, "TimeoutMS"),
         display_name=_attr(elem, "DisplayName"),
+        order_by_date=_attr(elem, "OrderByDate"),
+        filter_by_message_ids=_attr_expr(elem, "FilterByMessageIds"),
+        top_attr=_attr(elem, "Top"),
+        property_elements=tuple(
+            local.rpartition(".")[2] for local in (_split_tag(child.tag)[1] for child in _direct_children(elem))
+            if _is_property_element(local)
+        ),
     )
 
 

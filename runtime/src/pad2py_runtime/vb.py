@@ -704,6 +704,14 @@ class _ImapMailMessage:
                 self._uid = found[1].decode()
 
     @property
+    def Body(self):
+        # UiPath の IMAP・POP3 の Body(text/plain と text/html の選び方・デコード)は確かめていない(知見450)。Catch に捕まらずに止める
+        class _ImapMailBodyUnconverted(BaseException):
+            pass
+
+        raise _ImapMailBodyUnconverted("MailMessage.Body of an IMAP/POP3 message is not converted")
+
+    @property
     def Subject(self):
         # UiPath の MailMessage.Subject は RFC 2047 をデコードし、折り返しを外した文字列(知見383)
         import email.header

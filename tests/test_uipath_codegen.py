@@ -12713,7 +12713,8 @@ def test_get_outlook_mail_messages_with_confirmed_defaults_generates_real_code()
     code = generate_python(wf)
     assert "_outlook = win32com.client.Dispatch('Outlook.Application')" in code
     assert "_items = _outlook.GetNamespace('MAPI').GetDefaultFolder(6).Items" in code
-    assert "EmailMessages = list(_items)[:int(_vb_num('30'))]" in code
+    assert "_items.Sort('[ReceivedTime]', True)" in code
+    assert "_messages, _count = [], int(_vb_num('30'))" in code and "EmailMessages = _messages" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -12729,12 +12730,112 @@ def test_get_outlook_mail_messages_with_filter_generates_restrict_call():
     _compiles(code)
 
 
-def test_get_outlook_mail_messages_without_top_returns_all_items():
+def test_get_outlook_mail_messages_without_top_takes_30():
+    """知見450: Top の既定は 30(GetMailActivity の構築子)。"""
     wf = _wrap([_get_outlook_mail_messages_node(top=None)])
     code = generate_python(wf)
-    assert "EmailMessages = list(_items)" in code
-    assert "[:int(" not in code
+    assert "_messages, _count = [], 30" in code
     _compiles(code)
+
+
+class _FakeOutlookItems:
+    def __init__(self, items):
+        self.items = list(items)
+        self.restricted = None
+
+    def Sort(self, prop, descending):
+        assert prop == "[ReceivedTime]"
+        self.items.sort(key=lambda item: item.ReceivedTime, reverse=descending)
+
+    def Restrict(self, text):
+        self.restricted = text
+        return self
+
+    def GetFirst(self):
+        self.position = 0
+        return self.GetNext()
+
+    def GetNext(self):
+        if self.position >= len(self.items):
+            return None
+        self.position += 1
+        return self.items[self.position - 1]
+
+
+def _run_get_outlook_mail_messages(node, items, version=None):
+    from types import SimpleNamespace
+
+    from truestep.codegen.uipath import _mail_activities_version
+
+    token = _mail_activities_version.set(version)
+    try:
+        code = generate_python(_wrap([node]))
+    finally:
+        _mail_activities_version.reset(token)
+    assert "# TODO" not in code
+    fake = _FakeOutlookItems(items)
+    outlook = SimpleNamespace(GetNamespace=lambda name: SimpleNamespace(GetDefaultFolder=lambda n: SimpleNamespace(Items=fake)))
+    namespace = {}
+    exec(code.replace("import win32com.client\n", "") + "\n    return EmailMessages", namespace)  # noqa: S102
+    namespace["win32com"] = SimpleNamespace(client=SimpleNamespace(Dispatch=lambda name: outlook))
+    return [item.Subject for item in namespace["Test"]()]
+
+
+@pytest.mark.parametrize(("version", "order", "top", "expected"), [
+    # 1.9 以前は MailItem(Class 43)だけ、常に新しい順。版が分からず OrderByDate も無いときも
+    ((1, 8, 6), None, "3", ["m4", "m2", "m1"]),
+    (None, None, "3", ["m4", "m2", "m1"]),
+    # 1.10 以降は MeetingItem(53〜57・181)・ReportItem(46)も。OrderByDate で向きが変わる
+    ((1, 12, 3), None, "3", ["m4", "r3", "m2"]),
+    (None, "NewestFirst", "3", ["m4", "r3", "m2"]),
+    ((1, 12, 3), "OldestFirst", "3", ["m1", "c1", "m2"]),
+    # 負の Top は全部、0 は空
+    ((1, 8, 6), None, "-1", ["m4", "m2", "m1"]),
+    ((1, 8, 6), None, "0", []),
+])
+def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, top, expected):
+    """知見450: UiPath は ReceivedTime で並べ、メールの項目だけを Top 件まで取る。"""
+    from types import SimpleNamespace
+
+    items = [SimpleNamespace(Subject=subject, Class=cls, ReceivedTime=t) for subject, cls, t in [
+        ("m2", 43, 5), ("task", 48, 9), ("m1", 43, 1), ("r3", 46, 6), ("c1", 53, 2), ("m4", 43, 8),
+    ]]
+    node = _get_outlook_mail_messages_node(top=Literal(value=top), order_by_date=order)
+    assert _run_get_outlook_mail_messages(node, items, version) == expected
+
+
+@pytest.mark.parametrize("overrides", [
+    {"only_unread_messages": None},  # 既定は True(未読だけ)
+    {"order_by_date": "Other"},
+    {"filter_by_message_ids": VbExpr(text="ids")},
+    {"top": None, "top_attr": "{x:Null}"},
+    {"property_elements": ("Filter",)},
+])
+def test_get_outlook_mail_messages_unconfirmed_options_are_todo(overrides):
+    assert "# TODO: Get Outlook Mail Messages" in generate_python(_wrap([_get_outlook_mail_messages_node(**overrides)]))
+
+
+def test_get_outlook_mail_messages_child_element_property_is_parsed(tmp_path):
+    xml = """<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+      xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      <Sequence><ui:GetOutlookMailMessages Messages="[m]" MailFolder="Inbox" Top="{x:Null}">
+        <ui:GetOutlookMailMessages.Filter><InArgument x:TypeArguments="x:String">[f]</InArgument></ui:GetOutlookMailMessages.Filter>
+      </ui:GetOutlookMailMessages></Sequence></Activity>"""
+    path = tmp_path / "T.xaml"
+    path.write_text(xml, encoding="utf-8")
+    node = parse_workflow_file(path).root.body[0]
+    assert node.property_elements == ("Filter",) and node.top is None and node.top_attr == "{x:Null}"
+
+
+def test_get_outlook_mail_messages_order_by_date_on_old_version_is_todo():
+    from truestep.codegen.uipath import _mail_activities_version
+
+    token = _mail_activities_version.set((1, 8, 6))
+    try:
+        code = generate_python(_wrap([_get_outlook_mail_messages_node(order_by_date="NewestFirst")]))
+    finally:
+        _mail_activities_version.reset(token)
+    assert "# TODO: Get Outlook Mail Messages with OrderByDate" in code
 
 
 def test_get_outlook_mail_messages_display_name_becomes_a_comment_even_when_falling_back_to_todo():
@@ -20920,12 +21021,45 @@ def test_mail_message_foreach_subject(expr):
     _compiles(code)
 
 
-def test_mail_message_foreach_body_is_todo():
+@pytest.mark.parametrize("expr", ["item.Body.ToString", "item.body"])
+def test_mail_message_foreach_body(expr):
+    """知見450: Outlook の MailItem の Body は UiPath の MailMessage.Body と同じ平文。"""
+    from types import SimpleNamespace
+
     wf = _wrap([ForEachNode(
         item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
-        body=[MessageBoxNode(text=VbExpr(text="item.Body"))],
+        body=[AssignNode(target=VbExpr(text="result"), value=VbExpr(text=expr))],
     )])
-    assert "unsupported member access: .Body" in generate_python(wf)
+    wf = WorkflowFile(class_name="Test", arguments={"messages": "InArgument(scg:List(snm:MailMessage))",
+                                                    "result": "OutArgument(x:String)"}, root=wf.root)
+    code = generate_python(wf)
+    assert "item.Body" in code and "# TODO" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["Test"](messages=[SimpleNamespace(Body="本文\r\n")]) == {"result": "本文\r\n"}
+
+
+def test_mail_message_body_assignment_is_todo():
+    wf = _wrap([ForEachNode(
+        item_var="item", type_arguments="snm:MailMessage", values=VbExpr(text="messages"),
+        body=[AssignNode(target=VbExpr(text="item.Body"), value=VbExpr(text='"x"'))],
+    )])
+    code = generate_python(wf)
+    assert "assignment to a MailMessage member: .Body" in code and "item.Body =" not in code
+
+
+def test_imap_mail_message_body_stops_outside_catch():
+    """知見450: IMAP・POP3 の Body は確かめていないので、Catch に捕まらない例外で止める。"""
+    import email
+
+    from truestep.codegen.uipath.runtime_source import runtime_block
+
+    namespace = {}
+    exec(runtime_block("vb", "_ImapMailMessage"), namespace)  # noqa: S102
+    message = namespace["_ImapMailMessage"](email.message_from_bytes(b"Subject: s\r\n\r\nbody"))
+    with pytest.raises(BaseException) as raised:
+        message.Body  # noqa: B018
+    assert not isinstance(raised.value, Exception)
 
 
 def test_mail_message_argument_subject_exec():

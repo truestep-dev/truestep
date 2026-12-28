@@ -1035,3 +1035,7 @@ MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/12.Création_Fac
 ## 知見449 Math.Round
 
 `Math.Round(x)`・`Math.Round(x, digits)` を変換した。Uipathtutorials__Usecases の PercentageOfDataMatched.xaml と MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/WEB/7.Enregistrer_factures_sur_serveur.xaml が done になった。974 / 324 / 58 / 592（done +2）。
+
+## 知見450 MailMessage の `.Body`
+
+Outlook の MailMessage の `.Body` を変換した。cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml と GetOutlookMessageBody/Main.xaml が done になった。974 / 326 / 58 / 590（done +2）。

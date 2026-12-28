@@ -578,10 +578,11 @@ def _render_node_uncached(node: ExprNode) -> str:
                     and parts[1].lower() in ("reference", "progress")):
                 return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.mail_message_vars
-                    and parts[1].lower() == "subject"):
-                if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage の Subject には setter が無い
-                    raise NotImplementedError("assignment to a MailMessage member: .Subject")
-                return f"{_canonical_name(parts[0])}.Subject"
+                    and parts[1].lower() in _MAIL_MESSAGE_MEMBERS):
+                member = _MAIL_MESSAGE_MEMBERS[parts[1].lower()]
+                if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage には setter が無い
+                    raise NotImplementedError(f"assignment to a MailMessage member: .{member}")
+                return f"{_canonical_name(parts[0])}.{member}"
             # UiPath の DataTable 拡張（知見392）。型の確認は下の Rows.Count と共通。
             if len(parts) == 2 and parts[1].lower() == "rowcount":
                 parts = [parts[0], "Rows", "Count"]
@@ -1460,6 +1461,11 @@ def _double_or_integer_kind(node: ExprNode) -> str | None:
     return None
 
 
+# MailMessage の読めるメンバー。Outlook の MailItem の Subject・Body は UiPath の MailMessage と同じ値(知見383・450)。
+# _ImapMailMessage の Body は止める
+_MAIL_MESSAGE_MEMBERS = {"subject": "Subject", "body": "Body"}
+
+
 def _is_stopwatch_start_new(name: str) -> bool:
     return (name.lower() in ("stopwatch.startnew", "system.diagnostics.stopwatch.startnew")
             and not _is_declared("Stopwatch") and not _is_declared(name.partition(".")[0]))
@@ -1872,8 +1878,8 @@ def _render_func_call(node: FuncCall) -> str:
             return f"{base}.SpecificContent[{args[0]}]"
         properties = segments[1:-1]
         if (scope is not None and properties and segments[0].lower() in scope.mail_message_vars
-                and properties[0].lower() == "subject"):
-            base = f"{base}.Subject"
+                and properties[0].lower() in _MAIL_MESSAGE_MEMBERS):
+            base = f"{base}.{_MAIL_MESSAGE_MEMBERS[properties[0].lower()]}"
             properties = properties[1:]
         for member in properties:
             base = _apply_chained_property(base, member)

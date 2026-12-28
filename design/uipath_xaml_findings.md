@@ -17051,7 +17051,7 @@ GetOutlookMailMessages が返す Outlook COM の MailItem と、GetIMAPMailMessa
 （`_ImapMailMessage` に setter が無く、Outlook では保存されない）。UiPath の Subject はデコード済みの文字列なので、
 `_ImapMailMessage.Subject` は RFC 2047 の encoded-word をデコードし、折り返しを外し、生の 8bit と Python の知らない charset は UTF-8 として読む（Shift_JIS などの生の 8bit は未対応で化ける）
 （レビューで、以前は `=?UTF-8?B?…?=` のまま、生の 8bit では Header オブジェクトが返っていたと分かった）。
-別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする。
+別の型の同名宣言やラムダ引数で隠れる名前は対象外とし、`.Body`・`.From` は TODO のままとする（`.Body` は知見450 で変換）。
 
 ## 知見384: System.Activities の While・DoWhile（2026-12-27）
 
@@ -18366,3 +18366,32 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
 
 指標は done 322 → 324（todo 594 → 592）。
+
+## 知見450: MailMessage の `.Body`（2026-12-28）
+
+- 逆コンパイル（UiPath.Mail.Activities 1.3.0・1.23.1・1.24.2・2.13.11 の Windows 版）：Get Outlook Mail Messages は Outlook の MailItem から MailMessage を作るとき `mailmessage.Body = mailItem.Body`（平文の本文。HTMLBody は Headers("HtmlBody") に入れるだけ）。
+- 生成コードの Get Outlook Mail Messages は COM の MailItem をそのまま返す（知見120・229）ので、宣言型が MailMessage だけの変数・引数・ForEach の項目の `.Body` は `.Body` を読む（`.Subject` と同じ、知見383）。続く ToString なども既存の文字列の変換。代入先の `.Body` は TODO。
+- Get IMAP Mail Messages・Get POP3 Mail Messages の `_ImapMailMessage` の Body（text/plain と text/html の選び方、デコード）は確かめていないので、`Body` を読むと Catch に捕まらない BaseException で止める（これまでは生成で TODO）。
+- `.Body` の写し方を確かめた版は 1.3.0・1.8.6・1.10.5（会議・レポート）・1.23.1・1.24.2・1.24.11・2.13.11（Windows）。`.Body` の生成は版を見ない（取る項目は下のとおり版で変わる）。
+- MailItem の Body は UiPath が取得したときの写し。生成コードは後で COM の項目から読むので、間に Delete・Move をすると違いうる（`.Subject` と同じ、確かめていない）。
+
+### Get Outlook Mail Messages の取り方（レビューで分かった誤り）
+
+これまでの生成は `list(_items)[:Top]` で、並べ替えも項目の種類の絞り込みもしていなかった（違う 30 通を見せる）。逆コンパイル（UiPath.Mail の OutlookAPI.GetMessages と活動の構築子）で次を確かめて直した。
+
+| 版 | 並べ方 | 取る項目 |
+| --- | --- | --- |
+| 1.3.0・1.4.0・1.8.6・1.9.5 | 常に `Items.Sort("[ReceivedTime]", true)`（新しい順） | `is MailItem` だけ |
+| 1.10.5・1.12.3・1.23.1・1.24.2 | OrderByDate（既定 NewestFirst、OldestFirst は昇順） | MailItem・MeetingItem・ReportItem |
+
+- UiPath は `GetFirst`・`GetNext`（Filter があれば `Find`・`FindNext`）で回し、取った項目の数が Top と等しくなったら止める（`num != count`。負の Top は全部、0 は空）。
+- 境目は既存の `_old_mail_activities()`（< 1.10、知見405）と同じ。1.10 以降の活動は OrderByDate を必ず書く（コーパスの 1.12.3 の 2 件はすべて書き、1.3.0〜1.8.6 の 6 件は書かない。1.24.2 の OrderByDate は DefaultValue が無い）ので、版が分からず OrderByDate も無ければ 1.9 以前として扱う。
+- 生成：Restrict（Filter）の後に `_items.Sort('[ReceivedTime]', 降順か)`、`GetFirst`・`GetNext` で回し、`Class` が olMail（43）（1.9 以前）、または olMail・olReport（46）・MeetingItem の 53〜57・181（Microsoft Learn「OlObjectClass」）の項目だけを、数が Top と等しくなるまで取る。
+  `is MailItem`・`is MeetingItem` を Class で見るのと同じとみなしたのは OlObjectClass の説明によるもので、実機では確かめていない。新しい版の会議・レポートも MailMessage の Subject・Body はその項目の Subject・Body（1.10.5）。
+- 構築子の既定：OnlyUnreadMessages は True（1.3.0〜1.12.3）、Top は 30（GetMailActivity、1.8.6・1.12.3 だけ確かめた）。これまでは属性が無いと「既読も」「全部」にしていた。OnlyUnreadMessages は `"False"` のときだけ変換し、Top の属性が無ければ 30。
+- 1.9 以前の OrderByDate、OrderByDate の知らない値、FilterByMessageIds、`Top="{x:Null}"`、子要素で書いたプロパティ（`<ui:GetOutlookMailMessages.Filter>` など。これまでは黙って捨てていた）は TODO。
+- 活動は GetAttachements に関係なく `getAttachments: true` を渡し（1.8.6・1.24.2）、添付を一時フォルダーに書く（Body は変わらない）。生成コードは書かない。
+- UiPath は Filter を Items.Find・FindNext で、生成は Items.Restrict で読む（知見120 のまま）。同じ時刻の項目の順は確かめていない。
+- 実例：cameronmcnz__uipath-tutorials の GetOutlookEmailBody/Main.xaml・GetOutlookMessageBody/Main.xaml（`email.Body.ToString` を Message Box に出す）。
+
+指標は done 324 → 326（todo 592 → 590）。
