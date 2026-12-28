@@ -19799,3 +19799,61 @@ def test_wf_invoke_method_unsupported(method, target_type, count, namespace):
     assert f"# TODO: InvokeMethod {method} on {target_type or 'unknown'}" in code
     assert "items" not in "\n".join(line for line in code.splitlines() if not line.strip().startswith("#"))
     exec(code + "\nTest()", {})
+
+
+@pytest.mark.parametrize("option", ["", 'ReadOnly="True"', 'AutoSave="False"'])
+def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    book = openpyxl.Workbook()
+    book.active.title = "Input"
+    book.active.append(["item"])
+    book.active.append([42])
+    book.save("book.xlsx")
+    xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text()
+    if option:
+        xml = xml.replace('WorkbookPath="book.xlsx"', option).replace(
+            '<e:ExcelApplicationCard.Body>', '<e:ExcelApplicationCard.WorkbookPath>'
+            '<InArgument>book.xlsx</InArgument></e:ExcelApplicationCard.WorkbookPath><e:ExcelApplicationCard.Body>'
+        ).replace('<e:ReadRangeX Range="[Book.Sheet(&quot;Input&quot;)]" SaveTo="[dt]" />',
+                  '<e:ReadRangeX HasHeaders="False" VisibleOnly="False">'
+                  '<e:ReadRangeX.Range><InArgument><CSharpValue>Book.Sheet("Input")</CSharpValue>'
+                  '</InArgument></e:ReadRangeX.Range><e:ReadRangeX.SaveTo><OutArgument>'
+                  '<CSharpReference>dt</CSharpReference></OutArgument></e:ReadRangeX.SaveTo></e:ReadRangeX>')
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml)
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" not in code and "ExcelProcessScopeX" in code
+    assert ("Book.save(" in code) == (not option)
+    namespace = {}
+    exec(compile(code, "<modern>", "exec"), namespace)
+    namespace["ModernRead"]()
+    assert capsys.readouterr().out.strip() == ("[['item'], [42]]" if option else "[{'item': 42}]")
+
+
+@pytest.mark.parametrize(("old", "new"), [
+    ('CreateNewFile="False"', ''), ('CreateNewFile="False"', 'CreateNewFile="True"'),
+    ('Password="{x:Null}"', 'Password="secret123"'), ('Password="{x:Null}"', 'UseTemplate="True"'),
+    ('Book.Sheet', 'Other.Sheet'), ('Input&quot;)', 'Input&quot;).Range(&quot;A1:B2&quot;)'),
+    ('<WriteLine Text="[dt]" />', '<e:WriteRangeX Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />'),
+    ('<WriteLine Text="[dt]" />', '<e:WriteRangeX Append="True" Source="[dt]" Destination="[Book.Sheet(&quot;Input&quot;)]" />'),
+])
+def test_modern_excel_unsupported(tmp_path, monkeypatch, old, new):
+    import openpyxl
+
+    monkeypatch.chdir(tmp_path)
+    book = openpyxl.Workbook()
+    book.active.title = "Input"
+    book.active.append(["item"])
+    book.active.append([42])
+    book.save("book.xlsx")
+    before = (tmp_path / "book.xlsx").read_bytes()
+    path = tmp_path / "Main.xaml"
+    path.write_text((_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text().replace(old, new))
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO: SequenceX" in code and "secret123" not in code
+    namespace = {}
+    exec(compile(code, "<modern>", "exec"), namespace)
+    namespace["ModernRead"]()
+    assert (tmp_path / "book.xlsx").read_bytes() == before

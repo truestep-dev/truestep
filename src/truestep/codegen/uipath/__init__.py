@@ -128,6 +128,9 @@ from truestep.uipath.dsl.types import (
     DoWhileNode,
     Expr,
     ExcelApplicationScopeNode,
+    ExcelProcessScopeXNode,
+    ExcelApplicationCardNode,
+    ReadRangeXNode,
     ExcelAppendRangeNode,
     ExcelGetWorkbookSheetsNode,
     ExcelCopySheetNode,
@@ -1871,6 +1874,29 @@ def _generate_node(
         return _generate_start_process(node, indent)
     if isinstance(node, OpenBrowserNode):
         return _generate_open_browser(node, indent, invoke_resolver, out_arg_resolver)
+    if isinstance(node, ExcelProcessScopeXNode):
+        return [
+            f"{prefix}# NOTE: ExcelProcessScopeX process settings do not apply to openpyxl",
+            *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
+        ]
+    if isinstance(node, ExcelApplicationCardNode):
+        todo = []
+        path = _render_value_or_todo(node.workbook_path, prefix, todo)
+        if todo:
+            return todo
+        var = node.scope_var
+        lines = [f"{prefix}_path_{var} = {path}",
+                 f"{prefix}{var} = openpyxl.load_workbook(_path_{var})",
+                 *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver)]
+        if node.auto_save == "True" and node.read_only == "False":
+            lines.append(f"{prefix}{var}.save(_path_{var})")
+        return lines
+    if isinstance(node, ReadRangeXNode):
+        todo = []
+        sheet = _render_value_or_todo(node.sheet_name, prefix, todo)
+        target = _render_target_or_todo(node.data_table, prefix, todo)
+        return todo or [f"{prefix}_ws = {node.scope_var}[{sheet}]",
+                        *_read_rows_lines(prefix, target, node.add_headers)]
     if isinstance(node, ExcelApplicationScopeNode):
         return _generate_excel_application_scope(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, ReadRangeNode):
@@ -2474,16 +2500,13 @@ def _generate_sequence(
 ) -> list[str]:
     prefix = INDENT * indent
     if isinstance(node, SequenceXNode):
-        # 知見296: `SequenceX` は公式仕様で Single Excel Process Scope。この
-        # スコープ(Excel プロセスとプロジェクトの Excel 設定)が効くのは中の
-        # Modern Excel 活動(`UiPath.Excel.Activities` 名前空間)だけなので、
-        # 子孫にそれが無ければ普通の Sequence と同じく実行するコードを出す。
-        # 1 つでもあれば、スコープを再現できないので本体を実行されない形で
-        # 残して TODO にする(子の活動は落とさない)。
+        # 知見393: Only unknown Modern Excel descendants need the process guard.
         if not _contains_modern_excel_activity(node.body):
+            modern = _contains_node(node.body, lambda obj: isinstance(
+                obj, (ExcelApplicationCardNode, ExcelProcessScopeXNode, ReadRangeXNode)))
+            note = "uses openpyxl" if modern else "contains no Modern Excel activities"
             return [
-                f"{prefix}# NOTE: SequenceX (Single Excel Process Scope) contains no "
-                "Modern Excel activities — generated as a plain sequence",
+                f"{prefix}# NOTE: SequenceX (Single Excel Process Scope) {note} — generated as a plain sequence",
                 *_generate_variable_inits(node.variables, indent),
                 *_generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
             ]

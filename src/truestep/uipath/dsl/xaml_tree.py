@@ -15,6 +15,7 @@ from __future__ import annotations
 import keyword
 import math
 import functools
+import keyword
 import re
 from contextvars import ContextVar
 from pathlib import Path
@@ -89,6 +90,9 @@ from .types import (
     DoWhileNode,
     Expr,
     ExcelApplicationScopeNode,
+    ExcelProcessScopeXNode,
+    ExcelApplicationCardNode,
+    ReadRangeXNode,
     ExcelAppendRangeNode,
     ExcelGetWorkbookSheetsNode,
     ExcelCopySheetNode,
@@ -4456,6 +4460,124 @@ def _parse_open_browser(elem: etree._Element) -> OpenBrowserNode:
     )
 
 
+def _excel_argument(elem: etree._Element, name: str) -> Expr:
+    prop = _find_property_element(elem, name)
+    if prop is None:
+        return _attr_expr(elem, name)
+    args = _direct_children(prop)
+    if len(args) != 1 or name in elem.attrib:
+        return None
+    arg = args[0]
+    if _split_tag(arg.tag)[1] != ("OutArgument" if name == "SaveTo" else "InArgument"):
+        return None
+    nested = _direct_children(arg)
+    if not nested:
+        return _parse_expr((arg.text or "").strip())
+    if len(nested) != 1:
+        return None
+    kind = _split_tag(nested[0].tag)[1]
+    value = (nested[0].text or "").strip()
+    if kind == "Literal":
+        return _in_argument_property_expr(elem, name)
+    if kind in ("VisualBasicValue", "VisualBasicReference"):
+        return VbExpr(value)
+    if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
+        r'\w+(?:\.Sheet\((?:"[^"\\]*"|\w+)\))?', value
+    ):
+        return VbExpr(value)
+    return None
+
+
+def _unhandled_csharp(elem: etree._Element) -> bool:
+    if _split_tag(elem.tag)[1] not in ("CSharpValue", "CSharpReference"):
+        return False
+    # Only the simple references consumed by _excel_argument avoid the global warning.
+    ancestors = elem.iterancestors()
+    next(ancestors, None)
+    prop = next(ancestors, None)
+    owner = next(ancestors, None)
+    if prop is None or owner is None:
+        return True
+    ns, local = _split_tag(prop.tag)
+    if ns != EXCEL_BUSINESS_NS or local not in (
+        "ExcelApplicationCard.WorkbookPath", "ReadRangeX.Range", "ReadRangeX.SaveTo"
+    ):
+        return True
+    return _excel_argument(owner, local.split(".")[1]) is None
+
+
+def _excel_action(elem: etree._Element) -> etree._Element | None:
+    body = _find_property_element(elem, "Body")
+    return _find_activity_action(body) if body is not None else None
+
+
+def _excel_handle(card: etree._Element) -> str:
+    action = _excel_action(card)
+    arg = _find_property_element(action, "Argument") if action is not None else None
+    delegates = _direct_children(arg) if arg is not None else []
+    if len(delegates) == 1 and _split_tag(delegates[0].tag)[1] == "DelegateInArgument":
+        return delegates[0].get("Name", "")
+    return ""
+
+
+def _excel_options_supported(elem: etree._Element, fields: set[str], defaults: dict[str, str]) -> bool:
+    for key in _modern_unknown_attrs(elem, frozenset(fields | {"DisplayName"})):
+        if elem.get(key) not in ("{x:Null}", defaults.get(key)):
+            return False
+    properties = fields & {"Body", "WorkbookPath", "Range", "SaveTo"}
+    for child in _direct_children(elem):
+        ns, local = _split_tag(child.tag)
+        if ns == EXCEL_BUSINESS_NS and local.rpartition(".")[2] not in properties:
+            return False
+    return True
+
+
+def _modern_excel(elem: etree._Element, local: str) -> Node | None:
+    # 知見393。未対応形は Unknown のままにして SequenceX の実行も止める。
+    if local == "ExcelProcessScopeX":
+        action = _excel_action(elem)
+        if action is not None:
+            return ExcelProcessScopeXNode(_unwrap_body_sequence(action))
+    if local == "ExcelApplicationCard":
+        path = _excel_argument(elem, "WorkbookPath")
+        handle = _excel_handle(elem)
+        auto = elem.get("AutoSave", "True")
+        readonly = elem.get("ReadOnly", "False")
+        if (path is not None and path != Literal("") and handle.isidentifier()
+                and not any(_excel_handle(parent) == handle for parent in
+                            elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"))
+                and not keyword.iskeyword(handle) and elem.get("CreateNewFile") == "False"
+                and auto in ("True", "False") and readonly in ("True", "False")
+                and _excel_options_supported(elem, {"WorkbookPath", "Body", "ResizeWindow",
+                                                    "CreateNewFile", "ReadOnly", "AutoSave"},
+                                             {"UseTemplate": "False", "SensitivityOperation": "None"})):
+            return ExcelApplicationCardNode(path, handle, _unwrap_body_sequence(_excel_action(elem)), auto, readonly)
+    if local == "ReadRangeX":
+        source = _excel_argument(elem, "Range")
+        target = _excel_argument(elem, "SaveTo")
+        headers = elem.get("HasHeaders", "True")
+        if (not isinstance(source, VbExpr) or not isinstance(target, VbExpr)
+                or not target.text.isidentifier() or headers not in ("True", "False")
+                or not _excel_options_supported(elem, {"Range", "SaveTo", "HasHeaders"},
+                                                {"VisibleOnly": "False", "ReadFormatting": "Default"})):
+            return None
+        from truestep.uipath.expr import FuncCall, parse_vb_expr
+
+        card = next(elem.iterancestors(f"{{{EXCEL_BUSINESS_NS}}}ExcelApplicationCard"), None)
+        if card is None:
+            return None
+        handle = _excel_handle(card)
+        text = source.text.strip()
+        call, _ = parse_vb_expr(text)
+        prefix = f"{handle}.Sheet("
+        if (isinstance(call, FuncCall) and call.name == f"{handle}.Sheet" and len(call.args) == 1
+                and text.startswith(prefix) and text.endswith(")")):
+            sheet = VbExpr(text[len(prefix):-1].strip())
+            return ReadRangeXNode(handle, sheet, target, headers, elem.get("DisplayName"))
+    # WriteRangeX includes headers by default. Classic ExcelAppendRange emits data rows only.
+    return None
+
+
 def _parse_excel_application_scope(elem: etree._Element) -> ExcelApplicationScopeNode:
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
@@ -5383,13 +5505,20 @@ def parse_activity(elem: etree._Element) -> Node:
     付かない**(`<ui:ForEach ...>`/`<Switch ...>`がそのままのタグ名)。
     """
     ns, local = _split_tag(elem.tag)
+    if ns == EXCEL_BUSINESS_NS:
+        modern = _modern_excel(elem, local)
+        if modern is not None:
+            return modern
     handler = _DISPATCH.get((ns, local))
     if handler is not None:
         return handler(elem)
     return UnknownActivityNode(
         tag=f"{{{ns}}}{local}" if ns else local,
         display_name=_attr(elem, "DisplayName"),
-        attrs=dict(elem.attrib),
+        reason=("WriteRangeX Append: Classic append omits headers" if ns == EXCEL_BUSINESS_NS
+                and local == "WriteRangeX" and elem.get("Append") == "True" else None),
+        attrs=({k: v for k, v in elem.attrib.items() if "password" not in k.lower()}
+               if ns == EXCEL_BUSINESS_NS else dict(elem.attrib)),
     )
 
 
@@ -5630,6 +5759,6 @@ def _parse_workflow_file(path: str | Path) -> WorkflowFile:
         argument_defaults=_find_argument_defaults(root, arguments),
         # 知見129: C# 式のプロジェクト。生成器は VB しか読まないので、TODO の理由を添えるのに使う。
         extra={"csharp_expressions": True} if any(
-            _split_tag(e.tag)[1] in ("CSharpValue", "CSharpReference") for e in root.iter()
+            _unhandled_csharp(e) for e in root.iter()
         ) else {},
     )

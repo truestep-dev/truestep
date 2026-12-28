@@ -55,6 +55,7 @@ _RESOURCE_ARG = (("Excel", "workbook"), ("Word", "document"))
 _PRES_CLASSES = {"FindAndReplaceTextInPresentationNode", "InsertTextInPresentationNode", "SavePresentationFileAsNode",
                  "InsertSlideNode", "DeleteSlideNode"}
 _SCOPES = {  # class -> (resource kind, resource arg name used by the activities inside, path field, open args)
+    "ExcelApplicationCardNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
     "ExcelApplicationScopeNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
     "WordApplicationScopeNode": ("uipath.word_document", "document", "file_name"),
     "PowerPointApplicationScopeNode": ("uipath.powerpoint_presentation", "presentation", "presentation_path"),
@@ -717,7 +718,7 @@ class UiPathConverter:
         c = type(n).__name__
         h = getattr(self, f"n_{c}", None)
         if h is not None:
-            return h(n, path, root_level) if c in ("SequenceNode", "FlowchartNode") else h(n, path)
+            return h(n, path, root_level) if c in ("SequenceNode", "SequenceXNode", "FlowchartNode") else h(n, path)
         if c in _SCOPES:
             return self.n_office_scope(n, path)
         # a node with nested activities that has no dedicated lowering
@@ -737,6 +738,17 @@ class UiPathConverter:
             self.scopes.pop()
         self.done(n, path, "inline", ["sequence is inlined"] if not root_level else None)
         return [*pre, *body]
+
+    n_SequenceXNode = n_SequenceNode
+
+    def n_ReadRangeXNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        classic = vb_types().ExcelReadRangeNode(sheet_name=n.sheet_name, data_table=n.data_table,
+                                               add_headers=n.add_headers, display_name=n.display_name)
+        return self.generic_call(classic, path)
+
+    def n_ExcelProcessScopeXNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        self.done(n, path, "inline", ["Excel process settings ignored"], status="approximated")
+        return self.block(n.body, f"{path}/body")
 
     def n_AssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         loc = self.want_var(n.target, "assignment target")
@@ -1109,7 +1121,7 @@ class UiPathConverter:
         rname = safe_name(f"{self.flow}_{n.scope_var}_{self.res_n}")
         act = self.action_name(n)
         self.precheck_credentials(n)
-        cap = "uipath." + lower_camel(act)
+        cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         for f in dataclasses.fields(n):
             if f.name in (pathfield, "scope_var", "body", "display_name"):
@@ -1126,6 +1138,9 @@ class UiPathConverter:
             open_args[snake_to_camel(f.name)] = self.field_value(v, path)
         auto = getattr(n, "auto_save", None)
         save = not (isinstance(auto, str) and auto.strip().lower() == "false")
+        if c == "ExcelApplicationCardNode":
+            save = save and n.read_only == "False"
+            open_args.update(readOnly=n.read_only == "True", createNewFile=False, autoSave=n.auto_save == "True")
         self.resources.append((rname, argname))
         body = self.block(n.body, f"{path}/body")
         self.resources.pop()
@@ -1134,7 +1149,7 @@ class UiPathConverter:
                        close={"capability": cap + ".close", "args": {argname: {"$resource": rname}, "save": save}},
                        body=body)
         self.done(n, path, "scope", [("the scope closes (and saves) the document when left" if save else
-                                      "AutoSave is False in the source: the scope closes without saving"),
+                                      "Saving is disabled in the source: the scope closes without saving"),
                                      "close also runs when the scope is left by an error (program.md section 5.1)"
                                      + ("; partial edits are then saved" if save else "")])
         return [st]

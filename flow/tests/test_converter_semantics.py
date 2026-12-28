@@ -741,3 +741,29 @@ def test_uipath_data_table_row_count(tmp_path, expr):
     p, r = uipath2flow.convert_path(tmp_path)
     assert "table.rowCount" in json.dumps(p)
     assert not [i for i in r["items"] if i["status"] == "unsupported"]
+
+
+def test_modern_excel_scope_and_read(tmp_path):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    path = tmp_path / "Main.xaml"
+    path.write_text(xml.replace('Password="{x:Null}"', 'ReadOnly="True"'))
+    program, _ = uipath2flow.convert_path(tmp_path)
+    scope = next(iter(program["flows"].values()))["body"][0]
+    assert scope["resource"]["kind"] == "uipath.excel_workbook"
+    assert scope["close"]["args"]["save"] is False
+    read = next(s for s in scope["body"] if s.get("capability") == "uipath.excelReadRange")
+    assert read["args"]["workbook"] == {"$resource": scope["resource"]["name"]}
+    assert read["args"]["sheetName"] == "Input"
+    assert read["bind"]
+    path.write_text(xml.replace("Book.Sheet", "Other.Sheet"))
+    _, report = uipath2flow.convert_path(tmp_path)
+    assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
+
+
+@pytest.mark.parametrize("append", ["", 'Append="True"'])
+def test_modern_excel_write_is_unsupported(tmp_path, append):
+    xml = (ROOT.parent / "tests/fixtures/modern_excel_read.xaml").read_text()
+    write = f'<e:WriteRangeX {append} Destination="[Book.Sheet(&quot;Input&quot;)]" Source="[dt]" />'
+    (tmp_path / "Main.xaml").write_text(xml.replace('<WriteLine Text="[dt]" />', write))
+    _, report = uipath2flow.convert_path(tmp_path)
+    assert any(i["status"] == "unsupported" and i["action"] == "WriteRangeX" for i in report["items"])
