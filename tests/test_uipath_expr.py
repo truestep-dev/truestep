@@ -18,6 +18,7 @@ from truestep.uipath.expr import (
     NothingLiteral,
     NumberLiteral,
     Paren,
+    Query,
     StringLiteral,
     UnaryOp,
     parse_vb_expr,
@@ -340,3 +341,16 @@ def test_new_array_and_new_object_syntax_coexist_without_ambiguity():
     assert isinstance(array_node, ArrayLiteral)
     object_node, _ = parse_vb_expr('New Exception("boom")')
     assert isinstance(object_node, NewObject)
+
+
+def test_linq_query_from_in_select():
+    """知見416: LINQ のクエリ構文 `From m In 列 Select 式`。In・Select は変数名にも使える(キーワードは文脈で決まる)。"""
+    node, _ = parse_vb_expr('From m In Regex.Matches(s, "a") Select m.Value')
+    assert node == Query(
+        param="m",
+        source=FuncCall(name="Regex.Matches", args=(Ident(name="s"), StringLiteral(value="a"))),
+        body=Ident(name="m.Value"),
+    )
+    assert render_expr(node) == 'From m In Regex.Matches(s, "a") Select m.Value'
+    assert parse_vb_expr("Select + In")[0] == BinOp(op="+", left=Ident(name="Select"), right=Ident(name="In"))
+    assert parse_vb_expr("From + 1")[0] == BinOp(op="+", left=Ident(name="From"), right=NumberLiteral(value=1))

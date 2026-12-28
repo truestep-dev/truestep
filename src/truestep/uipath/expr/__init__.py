@@ -125,6 +125,7 @@ comp_op: EQ | NE | LE | GE | LT | GT | IS | ISNOT
      | CHAR                  -> char_lit
      | STRING                -> string_lit
      | _FUNCTION "(" IDENT ")" expr -> lambda_
+     | _QUERY_FROM IDENT _IN expr _SELECT expr -> query_select
      | INTERP_STRING         -> interp_string
      | NUMBER                -> number_lit
      | TRUE                  -> true_lit
@@ -171,6 +172,10 @@ _NEW.2: /New\b/i
 _OF.2: /Of\b/i
 _FROM.2: /From\b/i
 _FUNCTION.3: /Function\b/i
+// クエリの From は `From 名前 In` のときだけ(変数名の From はそのまま、知見371)
+_QUERY_FROM.3: /From(?=\s+[A-Za-z_][A-Za-z0-9_]*\s+In\b)/i
+_IN.2: /In\b/i
+_SELECT.2: /Select\b/i
 
 INTERP_STRING.3: /\$"([^"]|"")*"/
 CHAR.2: /"([^"]|"")"[cC](?![A-Za-z0-9_])/
@@ -278,6 +283,15 @@ class Lambda:
 
 
 @dataclass(frozen=True)
+class Query:
+    """LINQ のクエリ構文 `From x In source Select body`(From・Select の 1 句ずつだけ)。"""
+
+    param: str
+    source: ExprNode
+    body: ExprNode
+
+
+@dataclass(frozen=True)
 class InterpolatedString:
     """文字列補間`$"...{expr}..."`(知見36)。モジュールdocstring参照の通り、
     `{expr}`の中身は解析せず`raw`に生テキストをそのまま保持する(既知の限界)。
@@ -350,6 +364,7 @@ ExprNode = Union[
     NewObject,
     Invoke,
     Lambda,
+    Query,
 ]
 
 
@@ -384,6 +399,10 @@ class _ExprTransformer(Transformer):
     def lambda_(self, children: list) -> "Lambda":
         param, body = children
         return Lambda(param=str(param), body=body)
+
+    def query_select(self, children: list) -> Query:
+        param, source, body = children
+        return Query(param=str(param), source=source, body=body)
 
     def interp_string(self, children: list) -> InterpolatedString:
         (tok,) = children
@@ -567,6 +586,8 @@ def render_expr(node: ExprNode) -> str:
         return f"{render_expr(node.target)}({', '.join(render_expr(a) for a in node.args)})"
     if isinstance(node, Lambda):
         return f"Function({node.param}) {render_expr(node.body)}"
+    if isinstance(node, Query):
+        return f"From {node.param} In {render_expr(node.source)} Select {render_expr(node.body)}"
     if isinstance(node, InterpolatedString):
         return node.raw
     if isinstance(node, NumberLiteral):

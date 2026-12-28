@@ -1248,7 +1248,7 @@ def _collect_imports(body: list[str]) -> list[str]:
         (("glob.glob(",), "import glob"),
         # `re`(`Regex.Replace`→`re.sub(...)`変換先、知見144。`IsMatch`→
         # `re.search(...)`変換先、知見213)。
-        (("re.sub(", "re.search("), "import re"),
+        (("re.sub(", "re.search(", "re.finditer("), "import re"),
         # `logging`(`LogMessage`→`logging.debug(...)`〜`.critical(...)`変換先、
         # 知見119・341)。
         (("logging.debug(", "logging.info(", "logging.warning(", "logging.error(", "logging.critical("),

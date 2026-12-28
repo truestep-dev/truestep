@@ -36,6 +36,7 @@ from truestep.uipath.expr import (
     NothingLiteral,
     NumberLiteral,
     Paren,
+    Query,
     StringLiteral,
     UnaryOp,
     invoke_kind,
@@ -524,6 +525,8 @@ def _render_node_uncached(node: ExprNode) -> str:
             return special
     if isinstance(node, Lambda):
         raise NotImplementedError("lambda (Function ...) outside a confirmed LINQ call")
+    if isinstance(node, Query):
+        raise NotImplementedError("LINQ query (From ... In ... Select ...) outside a confirmed form")
     if isinstance(node, Ident):
         # 知見119: `IDENT`トークンの正規表現(ドット区切りを1トークンとして
         # 貪欲マッチ)の都合上、関数呼び出しを介さない素の変数へのメンバ
@@ -2094,6 +2097,8 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
     elif isinstance(head, FuncCall) and head.name.lower() in ("datetime.parseexact", "system.datetime.parseexact"):
         code = _render_node(head)
         kind = "datetime"
+    elif isinstance(head, Paren) and isinstance(head.inner, Query):
+        kind, code, lazy, special = "seq", _render_regex_matches_query(head.inner), True, True
     elif isinstance(head, NewObject) and head.class_name.lower() in ("fileinfo", "system.io.fileinfo"):
         code = _render_node(head)
         kind = "fileinfo_new"
@@ -2186,6 +2191,32 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
             raise _SpecialFormError(str(error)) from error
         raise
     return (kind, code, lazy) if special else None
+
+
+# .NET だけの正規表現の構文(名前付きグループ・Unicode の分類・\Z と \z・\G・文字クラスの差)。Python の re では意味が変わる
+_NET_ONLY_REGEX = re.compile(r"\(\?|\\[pPkZzG]|-\[")
+
+
+def _render_regex_matches_query(query: Query) -> str:
+    """`From m In Regex.Matches(input, "パターン") Select m.Value` を一致した文字列の遅延の列に。
+
+    Regex.Matches は左から重ならない一致を順に返し、Match.Value は一致した部分の文字列(文書)。
+    """
+    source = query.source
+    name = source.name.lower() if isinstance(source, FuncCall) else ""
+    if name.removeprefix("system.text.regularexpressions.") != "regex.matches" or len(source.args) != 2:
+        raise _SpecialFormError("LINQ query over a source other than Regex.Matches(input, pattern)")
+    pattern = source.args[1]
+    # shortcut: 空の一致を許すパターンの .NET と Python の差は確かめていない。実例のパターンが空に一致しないのでよい
+    if not isinstance(pattern, StringLiteral) or pattern.char or _NET_ONLY_REGEX.search(pattern.value):
+        raise _SpecialFormError("Regex.Matches pattern that is not a plain literal regex")
+    try:
+        re.compile(pattern.value)
+    except re.error as error:
+        raise _SpecialFormError(f"Regex.Matches pattern Python cannot compile: {error}") from error
+    if not (isinstance(query.body, Ident) and query.body.name.lower() == f"{query.param.lower()}.value"):
+        raise _SpecialFormError("LINQ query Select other than the match's .Value")
+    return f"(_m.group(0) for _m in re.finditer({_render_node(pattern)}, {_render_node(source.args[0])}))"
 
 
 def _file_info_member(code: str, member: str, args, new: bool) -> str:

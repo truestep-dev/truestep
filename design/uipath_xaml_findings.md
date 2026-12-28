@@ -17741,3 +17741,22 @@ codegen：デスクトップの Use Application が開始時に窓を捕まえ�
 - shortcut：XAML で送り先（Main window・Element）がどの属性に入るかは見ていない。コーパスの Target の無い例には知らない属性が
   Version しか無いものがあり、それを既定の Main window とみなした。実機では試していない。
 - MalikaRPA の Close_SAP（Alt+F4 で SAP を閉じる）と、それを呼ぶ CloseAllApplications の 2 単位が通る。
+
+## 知見416: LINQ のクエリ構文の Regex.Matches（2026-12-28）
+
+`(From m In System.Text.RegularExpressions.Regex.Matches(txtString, "…") Select m.Value).ToList()`（Silamir-RPA の
+VerifierExistenceNumero・VerifierMultiNumSocietaires）は、クエリ構文を式の文法が読めず「VB expression failed to parse」の TODO
+になっていた（その 2 単位の TODO はこれだけ）。
+
+- 文法：`From 名前 In 式 Select 式` を `Query` にした（From・Select の 1 句ずつだけ。Where・Order By・複数の From などは構文
+  エラーのまま）。クエリの From は直後が `名前 In` のときだけで、変数名の `From`（知見371）・`In`・`Select` はそのまま読む。
+- [Regex.Matches](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.regex.matches)：入力を左から
+  走査し、重ならない一致をすべて返す。[Capture.Value](https://learn.microsoft.com/en-us/dotnet/api/system.text.regularexpressions.capture.value)
+  は一致した部分の文字列。Python の `re.finditer` と `Match.group(0)` に当たる。
+- codegen：`(From m In Regex.Matches(入力, "リテラル") Select m.Value)` を遅延の列
+  `(_m.group(0) for _m in re.finditer(…))` にし、`.ToList()`・`.ToArray()` で list にする（既存の LINQ の扱い、遅延のまま
+  使うと TODO）。それ以外（Regex.Matches 以外の元、3 引数の RegexOptions、Select が `.Value` 以外、パターンが変数）は TODO。
+- パターンの方言：知見144（Regex.Replace）と同じく基本の構文だけを想定する。`(?`（名前付きグループなど）・`\p`・`\P`・`\k`・
+  `\Z`・`\z`・`\G`・文字クラスの差（`-[`）を含むか、Python で compile できないパターンは TODO。
+- shortcut：空に一致しうるパターンでの .NET と Python の一致の並びの差は確かめていない（実例のパターンは空に一致しない）。
+  実機では試していない。

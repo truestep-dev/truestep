@@ -704,6 +704,45 @@ def test_regex_replace_renders_as_re_sub():
     _compiles(code)
 
 
+def test_regex_matches_query_select_value_to_list():
+    """知見416: `(From m In Regex.Matches(s, "パターン") Select m.Value).ToList()`
+    (Silamir-RPA の VerifierExistenceNumero)は一致した文字列のリスト。"""
+    wf = _wrap([AssignNode(
+        target=VbExpr(text="x"),
+        value=VbExpr(text='(From m In System.Text.RegularExpressions.Regex.Matches(s, "\\d{2} ?[A-Z]") Select m.Value).ToList()'),
+    )])
+    code = generate_python(wf)
+    assert "x = list((_m.group(0) for _m in re.finditer('\\\\d{2} ?[A-Z]', s)))" in code
+    assert "import re" in code
+    assert "# TODO" not in code
+    _compiles(code)
+    import re
+    ns = {"re": re, "s": "a12 B 34C 5D 67"}
+    assert eval(code.split("x = ", 1)[1].splitlines()[0], ns) == ["12 B", "34C"]
+
+
+@pytest.mark.parametrize("text", [
+    '(From m In Regex.Matches(s, "(?<y>\\d+)") Select m.Value).ToList()',  # 名前付きグループ
+    '(From m In Regex.Matches(s, "\\p{L}") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a\\Z") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "[a-z-[aeiou]]") Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "(") Select m.Value).ToList()',  # Python で compile できない
+    '(From m In Regex.Matches(s, pattern) Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a") Select m.Index).ToList()',
+    '(From m In Regex.Matches(s, "a") Select n.Value).ToList()',
+    '(From m In Regex.Matches(s, "a", RegexOptions.IgnoreCase) Select m.Value).ToList()',
+    '(From m In items Select m.Value).ToList()',
+    '(From m In Regex.Matches(s, "a") Select m.Value)',  # 遅延のまま
+    'From m In Regex.Matches(s, "a") Select m.Value',
+])
+def test_regex_matches_query_other_forms_stay_todo(text):
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))])
+    code = generate_python(wf)
+    assert "# TODO" in code
+    assert "re.finditer" not in code
+    _compiles(code)
+
+
 def test_bare_variable_substring_one_arg_checks_the_range():
     """知見144: `String.Substring(startIndex)`は末尾まで切り出す。範囲の外は例外(知見360)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="y.Substring(2)"))])
