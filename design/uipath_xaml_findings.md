@@ -17131,3 +17131,7 @@ ImportRow・Merge・ShowDialog・Sort 各 1）。静的呼び出しや CSharpVal
 `x.RowCount` だけを `x.Rows.Count` と同じように変換する。`_vb_dt_count` は辞書行のリストだけを数える。
 VB の `x.RowCount()` は引数なしの `FuncCall` として読めるので同じ扱いにした。
 コーパスで括弧付きの形が見つかったのは CSharpValue の中だけで、C# の式は対象外。
+
+コーパスで括弧付きの `RowCount()` はすべて CSharpValue の中にある（yashbrahmbhatt__LazyFramework の `dt_QueueTable.RowCount()` など）。C# では呼び出しの括弧を省けないので、`RowCount` はプロパティではなく拡張メソッドで、VB の `RowCount()` を引数なしの呼び出しとして同じに扱える。
+
+レビューを受けて、同じ名前が DataTable 以外の型（DataGridView など。こちらにも RowCount がある）でも宣言されている変数、ForEach の項目などの別の宣言と重なる名前は、DataTable と決めないようにした（`data_table_vars` の全体に効く。指標は変わらない）。flow への変換（uipath2flow）でも `RowCount` を `table.rowCount` にした。

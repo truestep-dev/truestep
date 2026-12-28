@@ -712,3 +712,18 @@ def test_pad_single_variable_template_is_wrapped_in_text():
 def test_pad_template_of_a_string_valued_expression_is_not_double_wrapped():
     assert pad2flow._is_string_valued({"op": "text", "args": [{"var": "A"}]})
     assert not pad2flow._is_string_valued({"var": "A"})
+
+
+@pytest.mark.parametrize("expr", ["dt.RowCount", "dt.rowcount()", "dt.Rows.Count"])
+def test_uipath_data_table_row_count(tmp_path, expr):
+    # 知見392: UiPath の拡張 RowCount は Rows.Count と同じ行数。
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS} xmlns:sd="clr-namespace:System.Data;assembly=System.Data">'
+        '<Sequence><Sequence.Variables><Variable x:TypeArguments="sd:DataTable" Name="dt" />'
+        '<Variable x:TypeArguments="x:Int32" Name="n" /></Sequence.Variables>'
+        f'<Assign><Assign.To><OutArgument x:TypeArguments="x:Int32">[n]</OutArgument></Assign.To>'
+        f'<Assign.Value><InArgument x:TypeArguments="x:Int32">[{expr}]</InArgument></Assign.Value></Assign>'
+        '</Sequence></Activity>', encoding="utf-8")
+    p, r = uipath2flow.convert_path(tmp_path)
+    assert "table.rowCount" in json.dumps(p)
+    assert not [i for i in r["items"] if i["status"] == "unsupported"]

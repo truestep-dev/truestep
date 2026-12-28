@@ -650,7 +650,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         indexable_vars=frozenset(indexable_vars),
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
-        data_table_vars=frozenset(data_table_vars),
+        # 同じ名前が別の型でも宣言されていれば DataTable と決めない(`RowCount` は DataGridView などにもある)。
+        data_table_vars=frozenset(
+            name for name in data_table_vars
+            if all(_declared_index_kind(t) == "table" for t in declared_types[name]) and name not in other_declared_names
+        ),
         datetime_vars=frozenset(datetime_vars),
         sequence_vars=frozenset(sequence_vars),
         data_row_sequence_vars=frozenset(data_row_sequence_vars),

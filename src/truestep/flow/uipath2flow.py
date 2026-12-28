@@ -447,6 +447,8 @@ class UiPathConverter:
             if ml == "rows":
                 return e, "table-rows"
             return op("table.rowCount", e), "int"
+        if ty == "table" and ml == "rowcount" and args in (None, ()):  # UiPath の拡張(知見392)
+            return op("table.rowCount", e), "int"
         if ty == "table-rows" and ml == "count" and args is None:
             return op("table.rowCount", e), "int"
         if ty == "list" and ml == "count" and args is None:
