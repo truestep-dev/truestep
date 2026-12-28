@@ -3442,3 +3442,16 @@ VM非依存の時間を使い、`uv run python3 -m dump_daemon.codegen_coverage`
 - 自動化コードはsession内(Interactiveスケジュールタスク、またはsession内で起動したclipwire)で動かす。WinRMから直接動かすとsession 0で動くため`tscon`後でも効かないはず(セッション0の設計からの推論・未試行)。
 - PADのサインイン(Microsoft アカウント)はユーザー操作が必要。今回はVM起動後PADがサインアウト状態になっていたため、ユーザーがRDPでサインインしてから切断した。
 - 未確認: コンソール付け替え後の画面解像度はRDP接続時と異なる可能性がある(座標依存の操作には注意)。
+
+## 213. PADのDataTableで行が0件でも列名と列順を保持する
+
+知見124で残った最初の行の追加に対応した。Python側の`DataTable`は辞書のリストを継承し、
+`.columns`に列名を順に持つ。列を追加・挿入・削除するとこの順序も更新する。
+`CreateNewDatatable`で空表を作り、2列を追加し、`CreateNewList`と`AddItemToList`で
+作った行を`AddRowToDataTable`で追加するDSLをPythonに変換して実行するテストを追加した。
+
+CSV・Excel・SQL・PDFの読み込みやFilter・Joinの結果も、0件でも判明している列を保持する。
+このため、例えばLeft結合で右表が空でも、右表に定義された列には`None`が入る。
+通常の`list`では従来どおり先頭行から列順を推測し、行の辞書への直接代入は追跡しない。
+今回の検証はPython側のみで、実機未確認の空表のCSV出力は変更していない
+(`include_column_names=True`では従来どおり改行だけを出力する)。

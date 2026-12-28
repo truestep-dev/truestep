@@ -292,3 +292,18 @@ def test_folder_get_files_falls_back_to_todo_when_secondary_sort_key_specified()
     code = generate_python(tree)
     assert "folder_actions.get_files_in_folder" not in code
     assert _todo("Folder.GetFiles") in code
+
+
+def test_build_datatable_from_empty_table_and_list() -> None:
+    dsl = """Variables.CreateNewDatatable InputTable: { } DataTable=> T
+Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''A'''
+Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''B'''
+Variables.CreateNewList List=> Row
+Variables.AddItemToList List: Row Item: $'''x'''
+Variables.AddItemToList List: Row Item: $'''y'''
+Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: Row
+"""
+    code = generate_python(build_block_tree(parse_dsl(dsl)))
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["T"] == [{"A": "x", "B": "y"}]

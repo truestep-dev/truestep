@@ -199,9 +199,7 @@ def test_add_row_to_datatable_with_list_zips_positionally_against_existing_colum
 
 
 def test_add_row_to_datatable_with_list_on_empty_table_raises_clear_error() -> None:
-    # design/dsl_format_findings.md 知見124: 行が1件も無い状態(AddColumnToDataTableだけ
-    # 呼ばれた直後)では列名が独立して追跡されていない(モジュールdocstring参照)ため、
-    # list形式のRowToAddを解決できない——でっち上げた列名を使わず明示的にエラーにする。
+    # 通常の空listは列名を保持できない。
     with pytest.raises(ValueError, match="no rows yet"):
         va.add_row_to_datatable([], [1, 2])
 
@@ -715,3 +713,33 @@ def test_json_custom_object_round_trip() -> None:
     obj = {"a": 1, "b": [1, 2, 3]}
     text = va.custom_object_to_json(obj)
     assert va.json_to_custom_object(text) == obj
+
+
+def test_empty_datatable_tracks_columns_for_list_rows() -> None:
+    table = va.create_new_datatable([])
+    va.add_column_to_datatable(table, "a")
+    va.add_column_to_datatable(table, "b")
+    va.add_row_to_datatable(table, [1, 2])
+    assert table[0]["b"] == 2
+    va.clear_datatable(table)
+    va.insert_column_to_datatable(table, "c", 1)
+    assert table.columns == ["a", "c", "b"]
+    va.delete_column_from_datatable(table, 0)
+    assert table.columns == ["c", "b"]
+    va.insert_row_to_datatable(table, [3, 4], 0)
+    assert table == [{"c": 3, "b": 4}]
+
+
+def test_empty_filter_preserves_independent_columns() -> None:
+    table = va.DataTable([{"a": "x"}])
+    result = va.filter_datatable(table, [{"COLUMN": "a", "OPERATOR": "Equal", "VALUE": "y"}])
+    assert result == []
+    assert result.columns == ["a"]
+    va.add_column_to_datatable(result, "b")
+    assert table.columns == ["a"]
+
+
+def test_header_only_csv_preserves_columns_and_empty_output() -> None:
+    table = va.datatable_from_csv_text("a,b\n")
+    assert table.columns == ["a", "b"]
+    assert va.datatable_to_csv_text(table) == "\r\n"

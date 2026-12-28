@@ -78,7 +78,7 @@ def execute_sql_statement(connection: SqlConnectionHandle, statement: str, timeo
         cursor.execute(statement)
         if cursor.description is None:
             # INSERT/UPDATE等の非SELECTでは空のDataTable(`null`ではない)。
-            return []
+            return DataTable()
         columns = [col[0] for col in cursor.description]
         rows = [list(row) for row in cursor.fetchall()]
         return datatable_from_rows(columns, rows)

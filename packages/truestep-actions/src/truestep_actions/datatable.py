@@ -3,7 +3,7 @@
 PADのDataTableはExcelのようにセル単位で値を持つ(列全体が単一の型に推論されるわけ
 ではない)。`pandas.DataFrame`は列単位で型推論するため型混在列で食い違う可能性が
 あり、Variables.Actions/File.Actions双方のCSV相互変換・DataTable CRUD系アクションは
-この`DataTable`(行の辞書のリスト、列順序は各行の辞書のキー順序で保持)を共通の
+この`DataTable`(辞書のリストを継承し、行がなくても列順をcolumnsに保持)を共通の
 中間表現として使う。
 """
 from __future__ import annotations
@@ -11,19 +11,29 @@ from __future__ import annotations
 import csv
 import io
 import re
+from collections.abc import Iterable
 
 Row = dict[str, object]
-DataTable = list[Row]
 
 
-def columns_of(table: DataTable) -> list[str]:
-    """先頭行のキー順序を列順序として返す(空テーブルは空リスト)。"""
-    return list(table[0].keys()) if table else []
+class DataTable(list[Row]):
+    columns: list[str]
+
+    def __init__(self, rows: Iterable[Row] = (), columns: Iterable[str] | None = None):
+        super().__init__(rows)
+        self.columns = list(columns) if columns is not None else list(self[0]) if self else []
+
+
+def columns_of(table: list[Row]) -> list[str]:
+    """通常のlistでは従来どおり先頭行から列順を推測する。"""
+    if isinstance(table, DataTable):
+        return table.columns
+    return list(table[0]) if table else []
 
 
 def datatable_from_rows(columns: list[str], rows: list[list[object]]) -> DataTable:
     """列名リスト+行ごとの値リストから`DataTable`を組み立てる(CSV読み込み等で使う)。"""
-    return [dict(zip(columns, row)) for row in rows]
+    return DataTable((dict(zip(columns, row)) for row in rows), columns)
 
 
 def rows_of(table: DataTable, columns: list[str] | None = None) -> list[list[object]]:
@@ -80,7 +90,7 @@ def datatable_from_csv_text(
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
     rows = list(reader)
     if not rows:
-        return []
+        return DataTable()
     if trim_fields:
         rows = [[cell.strip() for cell in row] for row in rows]
     if first_line_contains_column_names:
@@ -90,7 +100,7 @@ def datatable_from_csv_text(
         data = rows
     if not read_fields_as_text:
         data = [[_csv_as_number(cell) for cell in row] for row in data]
-    return [dict(zip(header, row)) for row in data]
+    return datatable_from_rows(header, data)
 
 
 _FIXED_COLUMN_WIDTHS_SEP_RE = re.compile(r"[,\s]+")
@@ -144,8 +154,8 @@ def datatable_from_fixed_width_csv(
     """
     parsed_widths = _parse_fixed_column_widths(widths)
     lines = text.splitlines()
-    if not lines:
-        return []
+    if not lines and first_line_contains_column_names:
+        return DataTable()
     rows = [_split_fixed_width_line(line, parsed_widths) for line in lines]
     if trim_fields:
         rows = [[cell.strip() for cell in row] for row in rows]
@@ -156,7 +166,7 @@ def datatable_from_fixed_width_csv(
         data = rows
     if not read_fields_as_text:
         data = [[_csv_as_number(cell) for cell in row] for row in data]
-    return [dict(zip(header, row)) for row in data]
+    return datatable_from_rows(header, data)
 
 
 def datatable_to_csv_text(
@@ -167,7 +177,8 @@ def datatable_to_csv_text(
     `include_column_names=False`の場合はヘッダー行を省略する(design/dsl_format_findings.md
     知見84、`IncludeColumnNames: False`の実機DSLで確認済み)。
     """
-    cols = columns_of(table)
+    # 空表や不揃いな行のCSV出力は従来の先頭行基準を維持する。
+    cols = list(table[0]) if table else []
     buf = io.StringIO()
     writer = csv.writer(buf, delimiter=delimiter, lineterminator="\r\n")
     if include_column_names:
