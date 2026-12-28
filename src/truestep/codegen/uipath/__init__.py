@@ -7204,16 +7204,23 @@ _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
-_old_mail_activities: ContextVar[bool] = ContextVar("_old_mail_activities", default=False)
+# プロジェクトの UiPath.Mail.Activities の版(major, minor, patch)。分からなければ None。
+_mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("_mail_activities_version", default=None)
 
 
-def _mail_activities_before_1_10(project_dir: Path) -> bool:
+def _mail_activities_version_of(project_dir: Path) -> tuple[int, int, int] | None:
     try:
         deps = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("dependencies", {})
     except (OSError, ValueError, AttributeError):
-        return False
-    m = re.match(r"\[?(\d+)\.(\d+)", str(deps.get("UiPath.Mail.Activities", "")))
-    return bool(m) and (int(m[1]), int(m[2])) < (1, 10)
+        return None
+    m = re.match(r"\[?(\d+)\.(\d+)(?:\.(\d+))?", str(deps.get("UiPath.Mail.Activities", "")))
+    return (int(m[1]), int(m[2]), int(m[3] or 0)) if m else None
+
+
+def _old_mail_activities() -> bool:
+    """1.9.x 以前(知見405)。版が分からなければ新しい版として扱う。"""
+    version = _mail_activities_version.get()
+    return version is not None and version < (1, 10)
 
 
 # 知見169: `ui:KillProcess`(GitHub code searchで1514件ヒット——
@@ -12303,7 +12310,34 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     知見382: 添付のいずれかが読めなければ、活動全体を TODO にする。
     知見405: Account は送信時に DisplayName を大文字小文字を無視して探し、
     `SendUsingAccount` に入れる。下書き(IsDraft)では共有の下書きフォルダを探すので TODO。
+    知見410: ContinueOnError True(1.23.1〜1.24.2)は活動の例外を捨てる。TimeoutMS はリテラルの 0 か 30000 以上だけ受け付ける。
+    shortcut: TimeoutMS(省略時の 30 秒も)は守らない。Outlook が固まると TimeoutException でなく待ち続ける。
     """
+    extra = dict(node.extra_attrs)
+    continue_on_error = extra.pop("ContinueOnError", None)
+    if continue_on_error == "{x:Null}":
+        continue_on_error = None  # IsThrowable は ContinueOnError が null なら投げる(False と同じ)
+    version = _mail_activities_version.get()
+    if continue_on_error == "True" and not (version is not None and (1, 23, 1) <= version <= (1, 24, 2)):
+        extra["ContinueOnError"] = continue_on_error  # 確かめた版(1.23.1・1.24.2)の間だけ。1.12.3 以前にはこのプロパティが無い
+        continue_on_error = None
+    timeout = extra.get("TimeoutMS", "")
+    # 0 以下と省略は 30 秒。それより短い時間切れは、送ったのに失敗になりうるので変換しない
+    if re.fullmatch(r"\d+", timeout) and (int(timeout) == 0 or 30000 <= int(timeout) < 2**31):
+        del extra["TimeoutMS"]
+    # 引数の式は活動の実行の前に評価され、その失敗は ContinueOnError でも捨てられない(WF4)ので try の外に出す
+    hoisted: list[str] | None = [] if continue_on_error == "True" else None
+    lines = _with_continue_on_error(
+        "SendOutlookMail", None if continue_on_error is None else Literal(value=continue_on_error), indent,
+        lambda i: _generate_send_outlook_mail_body(dataclasses.replace(node, extra_attrs=extra), i, hoisted),
+    )
+    return [*(INDENT * indent + line for line in hoisted or []), *lines]
+
+
+def _generate_send_outlook_mail_body(
+    node: SendOutlookMailNode, indent: int, hoisted: list[str] | None = None
+) -> list[str]:
+    """`hoisted` を渡すと、引数の式の評価を一時変数への代入(字下げなし)としてそこに出す。"""
     prefix = INDENT * indent
     importance = node.importance if node.importance is not None else "Normal"
     sensitivity = node.sensitivity if node.sensitivity is not None else "Normal"
@@ -12315,9 +12349,8 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
         or any(
             v != "{x:Null}" for k, v in node.extra_attrs.items()
             if not k.startswith("{") and k != "DisplayName"
-            and not (k == "ContinueOnError" and v == "False")
         )
-        or (node.account is not None and (is_draft != "False" or _old_mail_activities.get()))
+        or (node.account is not None and (is_draft != "False" or _old_mail_activities()))
         or isinstance(node.attachments_collection, Literal)  # 列でない文字は1文字ずつ回ってしまう
         or importance not in _OUTLOOK_IMPORTANCE_VALUES
         or sensitivity not in _OUTLOOK_SENSITIVITY_VALUES
@@ -12339,31 +12372,46 @@ def _generate_send_outlook_mail(node: SendOutlookMailNode, indent: int) -> list[
     account = _render_value_or_todo(node.account, prefix, todo) if node.account is not None else None
     if todo:
         return todo
+    def value(text: str, name: str) -> str:
+        if hoisted is None:
+            return text
+        hoisted.append(f"{name} = {text}")
+        return name
+
+    to = value(f"{VB_CSTR_HELPER_NAME}({to})", "_mail_to")
+    subject = value(f"{VB_CSTR_HELPER_NAME}({subject})", "_mail_subject")
+    body = value(f"{VB_CSTR_HELPER_NAME}({body})", "_mail_body")
+    cc = value(f"{VB_CSTR_HELPER_NAME}({cc})", "_mail_cc") if cc is not None else None
+    bcc = value(f"{VB_CSTR_HELPER_NAME}({bcc})", "_mail_bcc") if bcc is not None else None
+    files = [value(f"{VB_CSTR_HELPER_NAME}({path})", f"_mail_file{n}") for n, path in enumerate(files)]
+    collection = value(collection, "_mail_attachments") if collection is not None else None
+    account = value(f"{VB_CSTR_HELPER_NAME}({account})", "_account") if account is not None else None
     body_prop = "HTMLBody" if _OUTLOOK_BOOL_VALUES[is_body_html] else "Body"
     lines = [
         f"{prefix}_outlook = win32com.client.Dispatch('Outlook.Application')",
         f"{prefix}_mail = _outlook.CreateItem(0)",
-        f"{prefix}_mail.To = {VB_CSTR_HELPER_NAME}({to})",
-        f"{prefix}_mail.Subject = {VB_CSTR_HELPER_NAME}({subject})",
-        f"{prefix}_mail.{body_prop} = {VB_CSTR_HELPER_NAME}({body})",
+        f"{prefix}_mail.To = {to}",
+        f"{prefix}_mail.Subject = {subject}",
+        f"{prefix}_mail.{body_prop} = {body}",
     ]
     if cc is not None:
-        lines.append(f"{prefix}_mail.CC = {VB_CSTR_HELPER_NAME}({cc})")
+        lines.append(f"{prefix}_mail.CC = {cc}")
     if bcc is not None:
-        lines.append(f"{prefix}_mail.BCC = {VB_CSTR_HELPER_NAME}({bcc})")
+        lines.append(f"{prefix}_mail.BCC = {bcc}")
     lines.append(f"{prefix}_mail.Importance = {_OUTLOOK_IMPORTANCE_VALUES[importance]}")
     lines.append(f"{prefix}_mail.Sensitivity = {_OUTLOOK_SENSITIVITY_VALUES[sensitivity]}")
     # Outlook COM の作業ディレクトリに依存せず、ロボットの実行時の作業ディレクトリから解決する。
     for path in files:
-        lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}({path})))")
+        lines.append(f"{prefix}_mail.Attachments.Add(os.path.abspath({path}))")
     if collection is not None:  # shortcut: Files の後に足す順は実機未確認、順が要るなら実機で確かめる
         lines.append(f"{prefix}for _attachment in {collection}:")
         lines.append(f"{prefix}{INDENT}_mail.Attachments.Add(os.path.abspath({VB_CSTR_HELPER_NAME}(_attachment)))")
     if account is not None:
         # shortcut: InvariantCultureIgnoreCase(言語的な比較)を casefold で近似、ASCII でないアドレスで問題が出たら合わせる
         i1, i2, i3 = INDENT, INDENT * 2, INDENT * 3
+        if account != "_account":
+            lines.append(f"{prefix}_account = {account}")
         lines += [
-            f"{prefix}_account = {VB_CSTR_HELPER_NAME}({account})",
             f"{prefix}if _account.strip():",
             f"{prefix}{i1}for _acc in _mail.Session.Accounts:",
             f"{prefix}{i2}try:",
@@ -13401,11 +13449,11 @@ def _render_project(
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
     retry_settings = activity_settings_mention(root, "RetryScope")
-    old_mail = _mail_activities_before_1_10(root)
+    mail_version = _mail_activities_version_of(root)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
-        mail_token = _old_mail_activities.set(old_mail)
+        mail_token = _mail_activities_version.set(mail_version)
         try:
             return _workflow_parts(
                 cache[p],
@@ -13416,7 +13464,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
-            _old_mail_activities.reset(mail_token)
+            _mail_activities_version.reset(mail_token)
             _retry_settings.reset(token)
 
     rendered = {p: render_file(p, frozenset()) for p in order}
