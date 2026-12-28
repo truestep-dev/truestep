@@ -18356,9 +18356,11 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - `Math.Round(x)`・`Math.Round(x, digits)`（`System.Math.Round` も）を runtime の `_vb_math_round`（vb.py）にする。既定の MidpointRounding.ToEven だけ。MidpointRounding を渡す 3 引数の形は TODO のまま。
 - Double の版：.NET Framework（reference source の `InternalRound`）と .NET 8（dotnet/runtime v8.0.0 の Math.cs）は、`|x| < 1e16` なら `x * 10^digits` を Round(Double)（偶数丸め、符号を残す）で丸めて `10^digits` で割る。1e16 以上・NaN・無限大はそのまま。digits が 0〜15 の外は ArgumentOutOfRangeException。
 - 手元の .NET 10.0.16（VB）で 9056 個の値（中点・乱数・任意のビット列・-0.0・非正規化数など）を丸め、上の方式の Python とビット単位で全件一致した。
-- **.NET 11.0.1（pwsh 7.7.1）は正確な 10 進丸めに変わっていて**（Python の `round(x, digits)` と全件一致）、上の方式と 159 件食い違う（例：`Math.Round(710.85, 1)` は .NET 10 で 710.8、.NET 11 で 710.9）。UiPath の実行環境（Windows - Legacy の .NET Framework 4.6.1、Windows・クロスプラットフォームの .NET 6/8）に合わせて .NET 10 までの方式にした。生成は版を見ない。.NET Framework は reference source を読んだだけで実機では確かめていない（x87 の 32 ビットの JIT の精度も）。
-- Decimal の版（Integer・Long も Floor と同じく Decimal の版が選ばれる）：Python の Decimal の ROUND_HALF_EVEN で丸め、桁が digits より少なければそのまま（.NET の Decimal は桁を増やさない）。digits が 0〜28 の外は止める。
-- digits が Integer でない（Double の変数など。VB は暗黙に変換する）・値が String・Boolean のときは TypeError で止める。
+- **.NET 11.0.1（pwsh 7.7.1）は正確な 10 進丸めに変わっていて**（Python の `round(x, digits)` と全件一致）、上の方式と 159 件食い違う（例：`Math.Round(710.85, 1)` は .NET 10 で 710.8、.NET 11 で 710.9）。UiPath の実行環境（Windows - Legacy の .NET Framework 4.6.1、Windows・クロスプラットフォームの .NET 6/8）に合わせて .NET 10 までの方式にした。生成は版を見ない。.NET Framework は reference source の `InternalRound` を読んだだけで、偶数丸めの本体の `Round(Double)` は extern（ネイティブ）なので見ていない。実機でも確かめていない（x87 の 32 ビットの JIT の精度も）。
+- **生成コードは Decimal・Single を float で持つ**（知見366）ので、Decimal の変数を Double の丸めにしてしまう（.NET 10 で `Math.Round(1.015D, 2)` は 1.02、Double の 1.015 は 1.01）。そこで丸める値は、宣言型が 1 つだけで Double・Int32・Int64・Int16・Byte の変数・引数と型文字の無い数値リテラルを `+ - * /`・単項の `-`・括弧でつないだ式だけを変換し、ほか（Decimal・Single・Object の変数、関数の呼び出し、`Mod` など）は TODO のまま。
+- Integer・Long は Floor と同じく Decimal の版が選ばれる（.NET 10 で `Math.Round(i).GetType()` は Decimal）。Python の int は Decimal にして ROUND_HALF_EVEN で丸め、桁が digits より少なければそのまま（.NET の Decimal は桁を増やさない）。digits が 0〜28 の外は ValueError（ArgumentOutOfRangeException）。
+- digits が Integer でない・値が Double・Decimal・整数でないときは、VB の変換を再現しないので Catch に捕まらない BaseException で止める（Random.Next と同じ）。
+- 既知の差：整数の Math.Round の結果（Python の Decimal）をさらに Double と計算すると TypeError、割り算の桁が .NET の Decimal と違う（Math.Floor と同じ）。
 - 実例：Uipathtutorials__Usecases の PercentageOfDataMatched.xaml（`Math.Round(out_Percentage,2).ToString`）、MalikaRPA__MGMotors_Process_Cars_and_Cables の 7.Enregistrer_factures_sur_serveur.xaml（`Math.Round(TauxTVA, 2)`）。どちらも Double。
 
 指標は done 322 → 324（todo 594 → 592）。

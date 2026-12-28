@@ -529,10 +529,13 @@ def _vb_math_round(value: Any, digits: Any = 0):
     import math
     from decimal import ROUND_HALF_EVEN, Decimal
 
+    class _VbUnconvertedRoundArgument(BaseException):  # 型の違う値の VB の変換は再現しない。Catch に捕まらずに止める
+        pass
+
     # Math.Round(x)・Math.Round(x, digits) の既定の MidpointRounding.ToEven だけ。
     # digits は VB の Integer。Boolean は数値として扱わない。
     if not isinstance(digits, int) or isinstance(digits, bool):
-        raise TypeError("Math.Round digits must be an Integer")
+        raise _VbUnconvertedRoundArgument("Math.Round digits that is not an Integer: " + type(digits).__name__)
     if isinstance(value, int) and not isinstance(value, bool):
         value = Decimal(value)  # Floor と同じく Decimal の版が選ばれる
     if isinstance(value, Decimal) and value.is_finite():
@@ -551,7 +554,7 @@ def _vb_math_round(value: Any, digits: Any = 0):
             scaled = value * power10
             value = math.copysign(float(round(scaled)), scaled) / power10
         return value
-    raise TypeError("Math.Round requires a Double, Decimal or integer")
+    raise _VbUnconvertedRoundArgument("Math.Round of a value that is not a Double, Decimal or integer: " + type(value).__name__)
 
 
 class UnresolvedVbExpression(BaseException):

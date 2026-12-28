@@ -1434,6 +1434,27 @@ def _renders_as_chars(node: ExprNode) -> bool:
         return False
 
 
+_DOUBLE_OR_INTEGER_TYPES = frozenset({"double", "int32", "int64", "int16", "byte"})
+
+
+def _is_double_or_integer_operand(node: ExprNode) -> bool:
+    """宣言型が Double・整数の変数、型文字の無い数値リテラルと、その `+ - * /`・単項の `-`・括弧だけの式か。"""
+    if isinstance(node, Paren):
+        return _is_double_or_integer_operand(node.inner)
+    if isinstance(node, UnaryOp):
+        return node.op == "-" and _is_double_or_integer_operand(node.operand)
+    if isinstance(node, BinOp):
+        return node.op in ("+", "-", "*", "/") and _is_double_or_integer_operand(node.left) \
+            and _is_double_or_integer_operand(node.right)
+    if isinstance(node, NumberLiteral):
+        return not node.type_char
+    if isinstance(node, Ident):
+        scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+        declared = scope.single_declared_types.get(node.name.lower())
+        return declared is not None and _normalized_type(declared, xaml=True) in _DOUBLE_OR_INTEGER_TYPES
+    return False
+
+
 def _is_stopwatch_start_new(name: str) -> bool:
     return (name.lower() in ("stopwatch.startnew", "system.diagnostics.stopwatch.startnew")
             and not _is_declared("Stopwatch") and not _is_declared(name.partition(".")[0]))
@@ -1513,6 +1534,9 @@ def _render_func_call(node: FuncCall) -> str:
         # Math.Round(x)・Math.Round(x, digits) だけ(MidpointRounding を渡す 3 引数は TODO、知見449)
         if len(args) not in (1, 2):
             raise NotImplementedError("Math.Round expects 1 or 2 arguments")
+        if not _is_double_or_integer_operand(node.args[0]):
+            # 生成コードは Decimal を float で持つので、Decimal.Round を Double の丸めにしてしまう(知見366・449)
+            raise NotImplementedError("Math.Round of a value not known to be a Double or an integer")
         return f"{VB_ROUND_HELPER_NAME}({', '.join(args)})"
     if key == "cstr":
         if len(args) != 1:

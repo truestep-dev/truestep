@@ -22969,13 +22969,25 @@ def test_vb_math_round_renders_one_and_two_arguments_and_runs():
     from decimal import Decimal
     from math import copysign, inf, isnan, nan
 
-    from truestep.codegen.uipath.render import VB_ROUND_HELPER_SOURCE, render_expr
+    from truestep.codegen.uipath.render import (
+        VB_ROUND_HELPER_SOURCE,
+        ScopeInfo,
+        render_expr,
+        use_scope,
+    )
 
-    assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(value)"
-    assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(value, 2)"
-    assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(v, 2), g=True)"
-    with pytest.raises(NotImplementedError):
-        render_expr(VbExpr("Math.Round()"))
+    types = {"value": "x:double", "v": "x:double", "n": "x:int32", "d": "x:decimal", "s": "x:single", "o": "x:object"}
+    with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
+                             single_declared_types=types)):
+        assert render_expr(VbExpr("SYSTEM.Math.ROUND(value)")) == "_vb_math_round(value)"
+        assert render_expr(VbExpr("Math.Round(value, 2)")) == "_vb_math_round(value, 2)"
+        assert render_expr(VbExpr("Math.Round(v, 2).ToString")) == "_vb_cstr(_vb_math_round(v, 2), g=True)"
+        assert render_expr(VbExpr("Math.Round(-(n / 3 * v) + 1.5, n)")).startswith("_vb_math_round(")
+        # 生成コードは Decimal・Single を float で持つ(知見366)。型の分からない値・型文字のあるリテラルも止める
+        for text in ("Math.Round(d, 2)", "Math.Round(v + d)", "Math.Round(s)", "Math.Round(o)", "Math.Round(unknown)",
+                     "Math.Round(1.5D)", "Math.Round(CDbl(n))", "Math.Round(n Mod 2)", "Math.Round()"):
+            with pytest.raises(NotImplementedError):
+                render_expr(VbExpr(text))
     namespace = {}
     exec(VB_ROUND_HELPER_SOURCE, namespace)  # noqa: S102
     rnd = namespace["_vb_math_round"]
@@ -22990,6 +23002,8 @@ def test_vb_math_round_renders_one_and_two_arguments_and_runs():
     for bad in ((1.5, 16), (1.5, -1), (Decimal("1.5"), 29)):
         with pytest.raises(ValueError):
             rnd(*bad)
-    for bad in ((True,), (1.5, 2.0), ("1.5",)):
-        with pytest.raises(TypeError):
+    for bad in ((True,), (1.5, 2.0), ("1.5",), (None,)):
+        with pytest.raises(BaseException) as raised:
             rnd(*bad)
+        assert not isinstance(raised.value, Exception)  # Catch に捕まらずに止める
+    assert rnd(-2.5) == -2.0 and copysign(1.0, rnd(-0.5)) == -1.0 and rnd(0.1 + 0.2, 15) == 0.3
