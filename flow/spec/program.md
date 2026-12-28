@@ -556,9 +556,11 @@ flow-name written with the escaping below
   (`UnsupportedStatement`, with every position listed). This keeps "converted with gaps" visible
   and never half-executed.
 - The conversion report (`<program>.report.json`; conversion-report.md) lists per source
-  action: position, status (`converted` / `approximated` / `unsupported`), and notes such as an
-  inferred loop limit, a numeric type change, or a secret that must be provisioned
-  (`truestep secret set <id>`).
+  action: position, status (`converted` / `approximated` / `unsupported`), and for an approximated
+  action notes on the difference. Choices the converter made that the source does not state go
+  in its `assumptions`, each with a code: an inferred or clamped loop limit (`loop-max-default`,
+  `loop-max-clamped`), a numeric type change (`double-as-decimal`), or a secret that must be
+  provisioned (`secret-to-provision`, `truestep secret set <id>`).
 
 ## 9. Load-time checks
 
