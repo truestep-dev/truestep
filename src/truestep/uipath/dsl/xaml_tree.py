@@ -2929,14 +2929,21 @@ def _parse_retry_scope(elem: etree._Element) -> RetryScopeNode:
         func_children = _activity_children(condition_elem)
         if func_children:
             condition_has_body = _activity_func_has_body(func_children[0])
+    # 知見403: 省略は既定値になるので、要素の形(C# の式など)で読めない値を省略と取り違えない
+    names = ("NumberOfRetries", "RetryInterval", "LogRetriedExceptions", "RetriedExceptionsLogLevel", "ContinueOnError")
+    values = {name: _condition_expr(elem, name) for name in names}
     return RetryScopeNode(
         body=body,
-        number_of_retries=_attr_expr(elem, "NumberOfRetries"),
-        retry_interval=_attr_expr(elem, "RetryInterval"),
+        number_of_retries=values["NumberOfRetries"],
+        retry_interval=values["RetryInterval"],
         condition_has_body=condition_has_body,
-        log_retried_exceptions=_attr_expr(elem, "LogRetriedExceptions"),
-        retried_exceptions_log_level=_attr_expr(elem, "RetriedExceptionsLogLevel"),
+        log_retried_exceptions=values["LogRetriedExceptions"],
+        retried_exceptions_log_level=values["RetriedExceptionsLogLevel"],
         display_name=_attr(elem, "DisplayName"),
+        continue_on_error=values["ContinueOnError"],
+        unread_properties=tuple(
+            name for name in names if values[name] is None and _find_property_element(elem, name) is not None
+        ),
     )
 
 

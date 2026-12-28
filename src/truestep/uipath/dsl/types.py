@@ -2524,6 +2524,9 @@ class RetryScopeNode:
     log_retried_exceptions: Expr = None
     retried_exceptions_log_level: Expr = None
     display_name: str | None = None
+    continue_on_error: Expr = None
+    # 知見403: 要素の形で書かれ、読めなかったプロパティ(省略とは区別する。省略なら既定値を使う)
+    unread_properties: tuple[str, ...] = ()
 
 
 @dataclass

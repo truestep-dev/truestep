@@ -7076,6 +7076,11 @@ def _generate_retry_scope_body(
             f"{prefix}# TODO: RetryScope with a non-empty Condition — "
             "value-based retry conditions not modeled, refusing to guess"
         ]
+    if node.unread_properties:
+        return [f"{prefix}# TODO: RetryScope with {', '.join(node.unread_properties)} set in a form that could not be read"]
+    if node.continue_on_error not in _CONTINUE_ON_ERROR_SAFE_VALUES:
+        # 知見403: True なら最後の失敗の例外を捨てて待ってから抜ける。未対応
+        return [_unconfirmed_attr_todo(prefix, "RetryScope", "ContinueOnError", node.continue_on_error)]
     # 知見398・400: RetryInterval は「各リトライの間の時間」(公式資料)。リテラルと変換できる式の TimeSpan を試行の間で待つ。
     interval = interval_expr = None
     if isinstance(node.retry_interval, Literal):
@@ -7106,7 +7111,9 @@ def _generate_retry_scope_body(
         ]
     # 知見403: 省略時の既定は 3 回・5 秒(UiPath.System.Activities の実装)。プロジェクト設定による上書きは読まない。
     todo: list[str] = []
-    number_of_retries = None if node.number_of_retries is None else _render_value_or_todo(node.number_of_retries, prefix, todo)
+    number_of_retries = (
+        None if node.number_of_retries is None else _render_value_or_todo(node.number_of_retries, prefix, todo)
+    )
     if todo:
         return todo
     if node.retry_interval is None:

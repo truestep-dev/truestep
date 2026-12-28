@@ -888,3 +888,16 @@ def test_uipath_retry_scope_omitted_options_use_uipath_defaults(tmp_path):
     st = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "retry")
     assert (st["max"], st["delayMs"]) == (3, 5000)
     assert {a["value"] for a in r["assumptions"] if a["code"] == "uipath-default"} == {3, 5000}
+
+
+@pytest.mark.parametrize("props", [
+    '<ui:RetryScope.NumberOfRetries><InArgument><CSharpValue>in_Config["n"]</CSharpValue></InArgument></ui:RetryScope.NumberOfRetries>',
+    '', ])
+def test_uipath_retry_scope_unreadable_option_or_continue_on_error_is_unsupported(tmp_path, props):
+    # 知見403: 読めない要素の形を省略と取り違えない。ContinueOnError True は最後の例外を捨てる(未対応)
+    attrs = '' if props else ' ContinueOnError="True"'
+    p, r = _ui(tmp_path, f'<ui:RetryScope{attrs}>{props}<ui:RetryScope.ActivityBody><ActivityAction><Sequence>'
+                         '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
+                         '</ui:RetryScope.ActivityBody></ui:RetryScope>')
+    assert not any(s["kind"] == "retry" for f in p["flows"].values() for s in walk_statements(f["body"]))
+    assert any(i["status"] == "unsupported" and "RetryScope with" in i["reason"] for i in r["items"])

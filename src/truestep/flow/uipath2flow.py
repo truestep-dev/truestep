@@ -966,6 +966,10 @@ class UiPathConverter:
     def n_RetryScopeNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         if n.condition_has_body:
             raise Unsupported("RetryScope with a condition activity")
+        if n.unread_properties:
+            raise Unsupported(f"RetryScope with {', '.join(n.unread_properties)} set in a form that could not be read")
+        if n.continue_on_error not in (None, vb_types().Literal(value="False")):
+            raise Unsupported("RetryScope with ContinueOnError set")
         def lit(e: Any, default: int) -> int:
             if e is None:
                 return default
