@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-from truestep.uipath.expr import VB_DOUBLE_QUOTES  # uipath2flow などがここから読む
+from truestep.uipath.expr import VB_DOUBLE_QUOTES
 
 
 @dataclass(frozen=True)
