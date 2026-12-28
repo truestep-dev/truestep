@@ -17349,3 +17349,14 @@ KillProcess の taskkill は `check=True` が無いので、対象のプロセ�
 エラーを出すかは未確認）。包んで効くのは taskkill が無い・`.kill()` の失敗のときだけ。
 出力の無いこの 2 活動だけに使う。出力のある活動で継続した後の出力の値は確かめていないので、ほかの活動は従来どおり TODO。
 uipath2flow は両活動とも未対応のまま（揃える対象なし）。
+
+## 知見402: Copy File・Move File の ContinueOnError（2026-12-28）
+
+公式資料（[Copy File](https://docs.uipath.com/activities/other/latest/workflow/copy-file)・
+[Move File](https://docs.uipath.com/activities/other/latest/workflow/move-file)）も Kill Process と同じく ContinueOnError を
+「Specifies if the automation should continue even when the activity throws an error.」と書き、既定値は False、
+Try Catch の中でも True ならエラーは捕まらない、と説明する。どちらも出力の無い活動なので、知見401 の `_with_continue_on_error`
+をそのまま使う（True は try / except Exception: pass、False は未設定と同じ、式の値は TODO）。
+包むのは Path・Destination の評価から `shutil.copy`・`shutil.move` まで全体（Overwrite が False のときの
+`FileExistsError` も捕まる。UiPath でも上書きの失敗は活動のエラーと読む）。Resource の付いた形・Overwrite の不明な形は
+本体が TODO だけなので包まない。uipath2flow は両活動とも汎用のプレースホルダーのまま（揃える対象なし）。
