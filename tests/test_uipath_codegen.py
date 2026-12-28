@@ -19682,3 +19682,21 @@ def test_wf_add_to_collection_types_literal_item_and_null():
     namespace = {}
     exec(code + "\n    return ids, names", namespace)
     assert namespace["Test"]() == ([5], [None])
+
+
+def test_build_dictionary_replaces_result():
+    from lxml import etree
+    from truestep.uipath.dsl.xaml_tree import WF_2012_NS, parse_activity
+
+    node = parse_activity(etree.fromstring(f'<BuildDictionary xmlns="{WF_2012_NS}" Result="[config]"/>'))
+    initial = AssignNode(target=VbExpr(text="config"), value=VbExpr(text="old"))
+    code = generate_python(_wrap([initial, node]))
+    assert "# TODO" not in code
+    old = {"key": 1}
+    namespace = {"old": old}
+    exec(code + "\n    return config", namespace)
+    result = namespace["Test"]()
+    assert isinstance(result, dict)
+    assert result == {}
+    assert result is not old
+    assert old == {"key": 1}

@@ -5653,6 +5653,13 @@ class AddToCollectionNode:
 
 
 @dataclass
+class BuildDictionaryNode:
+    result: Expr = None
+    type_arguments: str | None = None
+    display_name: str | None = None
+
+
+@dataclass
 class ClearCollectionNode:
     collection: Expr = None
     display_name: str | None = None
@@ -6487,6 +6494,7 @@ Node = (
     | ReadRangeNode
     | WriteRangeNode
     | AddToCollectionNode
+    | BuildDictionaryNode
     | ClearCollectionNode
     | AppendRangeNode
     | ReadCellNode

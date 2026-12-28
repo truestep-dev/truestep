@@ -432,3 +432,15 @@ upenbendre__UiPath-projects の Consolidate table.xaml の変換が完了した�
 
 知見388。Uipathtutorials__Usecases の Beginners/ExceptionHandlingSequenceChild.xaml と
 List.xaml の変換が完了した。新たに出た TODO は `Package(…)` と `OUData(…)` の 2 種類。
+
+## Microsoft.Activities の BuildDictionary（2026-12-28）
+
+単位 974、変換し終えた 257 → 260、拒否 58、TODO 659 → 656。
+
+| TODO の種類 | 変更前（だけ / 含む） | 変更後（だけ / 含む） |
+|---|---:|---:|
+| `unknown activity: BuildDictionary` | 3 / 9 | 0 / 0 |
+
+知見389。AndreiBarbuOz__uipath-doc-manipulation の framework/InitAllSettings.xaml と
+framework/tests/ の test_InitAllApplications.xaml、test_InitAllSettings.xaml の変換が完了した。
+新たに出た TODO の種類はない。

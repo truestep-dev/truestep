@@ -6561,3 +6561,33 @@ def test_wf_collection_arguments(element_form):
         collection=parts, item=VbExpr(text="file.ToString"), type_argument="x:String", display_name="操作"
     )
     assert activity("ClearCollection") == ClearCollectionNode(collection=parts, display_name="操作")
+
+
+def test_build_dictionary():
+    from truestep.uipath.dsl import BuildDictionaryNode
+
+    node = _parse_wf_fragment('''
+        <p:BuildDictionary xmlns:p="http://schemas.microsoft.com/workflow/2012/07/xaml/activities"
+          xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+          xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation"
+          xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+          x:TypeArguments="x:String, x:Object" DisplayName="Build the config dictionary"
+          sap:VirtualizedContainerService.HintSize="200,22" sap2010:WorkflowViewState.IdRef="BuildDictionary`2_2"
+          Result="[out_dictConfig]"/>''')
+    assert node == BuildDictionaryNode(
+        result=VbExpr(text="out_dictConfig"),
+        type_arguments="x:String, x:Object",
+        display_name="Build the config dictionary",
+    )
+
+
+@pytest.mark.parametrize("args", [
+    "/>",
+    'Result="{x:Null}"/>',
+    'Result="[config]" Extra="1"/>',
+    'Result="[config]"><p:BuildDictionary.Items/></p:BuildDictionary>',
+])
+def test_build_dictionary_unsupported(args):
+    from truestep.uipath.dsl.xaml_tree import WF_2012_NS
+
+    assert isinstance(_parse_wf_fragment(f'<p:BuildDictionary xmlns:p="{WF_2012_NS}" {args}'), UnknownActivityNode)
