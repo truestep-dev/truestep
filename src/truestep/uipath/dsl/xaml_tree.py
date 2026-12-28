@@ -2923,9 +2923,15 @@ def activity_settings_mention(project_dir: Path, activity: str) -> bool:
     """知見403: プロジェクトの活動設定(`.settings`、Studio の Activity Project Settings)が活動の既定値を上書きしうるか。
     shortcut: ファイル形式を確かめていないので活動名の文字があるかだけを見る。形式が分かればキーを読む。"""
     settings = project_dir / ".settings"
-    return settings.is_dir() and any(
-        activity in f.read_text(encoding="utf-8", errors="ignore") for f in settings.rglob("*") if f.is_file()
-    )
+    if not settings.is_dir():
+        return False
+    for f in settings.rglob("*"):
+        try:
+            if f.is_file() and activity in f.read_text(encoding="utf-8", errors="ignore"):
+                return True
+        except OSError:
+            return True  # 読めなければ上書きしうるとみなす
+    return False
 
 
 def _parse_retry_scope(elem: etree._Element) -> RetryScopeNode:

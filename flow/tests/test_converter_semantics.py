@@ -911,3 +911,6 @@ def test_uipath_retry_scope_defaults_are_unsupported_when_project_activity_setti
                          '<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /></Sequence></ActivityAction>'
                          '</ui:RetryScope.ActivityBody></ui:RetryScope>')
     assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path / "Main.xaml")  # ファイルを渡しても project.json の親の .settings を見る
+    assert any(i["status"] == "unsupported" and ".settings" in i["reason"] for i in r["items"])

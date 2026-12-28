@@ -1460,7 +1460,11 @@ def find_project(path: Path) -> tuple[str, dict[str, Path], str]:
 def convert_path(path: str | Path, cfg: Config | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
     source, files, entry = find_project(Path(path))
     conv = UiPathConverter(source, files, cfg)
-    conv.retry_settings = Path(path).is_dir() and activity_settings_mention(Path(path), "RetryScope")
+    start = Path(path).resolve()
+    start = start if start.is_dir() else start.parent
+    # codegen の _render_project と同じく project.json のある親をプロジェクトとみなす
+    root = next((d for d in (start, *start.parents) if (d / "project.json").is_file()), start)
+    conv.retry_settings = activity_settings_mention(root, "RetryScope")
     return conv.convert(entry)
 
 

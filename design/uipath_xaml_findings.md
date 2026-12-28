@@ -17391,7 +17391,7 @@ uipath2flow はもともと回数 3 を仮定していた。待ち時間は 3 �
 - プロジェクトの活動設定（`ArgumentSetting`）は、[Configuring Activity Project Settings](https://docs.uipath.com/studio/docs/configuring-activity-project-settings)
   によるとプロジェクトの `.settings` フォルダに保存される（レビューの指摘）。ファイル形式は確かめていないので値は読まず、
   `.settings` の下のファイルに `RetryScope` の文字があれば、省略を既定値にせず codegen は TODO、uipath2flow は Unsupported にする
-  （`activity_settings_mention`。codegen はプロジェクトとして変換するときだけ、uipath2flow はディレクトリを渡したときだけ見る）。
+  （`activity_settings_mention`。どちらも project.json のある一番近い親をプロジェクトとみなす。codegen は単体のファイルの変換では見ない。読めないファイルがあれば上書きしうるとみなす）。25.x では LogRetriedExceptions も活動設定で変えられるが、ログだけの差なので見ていない。
   コーパスには隠しフォルダが 1 つも無いので、コーパスでこの判定に掛かるものは無い。
 - 19.x の版では既定値をコンストラクターで入れるので、`NumberOfRetries="{x:Null}"` は既定値を消して 0 回になると思われる（未確認、
   コーパスに例は無い）。今の実装は `{x:Null}` を省略と同じに扱い、20.10 以降の挙動（3 回）にする。
