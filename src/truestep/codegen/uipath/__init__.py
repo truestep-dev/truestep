@@ -1418,6 +1418,10 @@ def _collect_imports(body: list[str]) -> list[str]:
             (f"{_WIN32_CREDENTIAL_HELPER_NAME}(",),
             (_WIN32_CREDENTIAL_HELPER_SOURCE.rstrip("\n"),),
         ),
+        (
+            ("_vb_timespan_format(",),
+            (runtime_block("vb", "_vb_timespan_format").rstrip("\n"),),
+        ),
         # `_Timer`/`_TimeSpan`(`StartTimer`→`.Elapsed`/
         # `.ElapsedMilliseconds`属性アクセス先、知見271)——`_Timer()`自体
         # が`time.monotonic()`を使うため`import time`も併せて注入する。
