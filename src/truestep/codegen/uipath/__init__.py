@@ -13154,7 +13154,13 @@ def _generate_get_outlook_mail_messages_body(
     if node.filter_by_message_ids is not None:
         ids = _describe_expr_for_comment(node.filter_by_message_ids)
         return [f"{prefix}# TODO: Get Outlook Mail Messages with FilterByMessageIds set ({ids}) — refusing to guess"]
-    old_version = _old_mail_activities()
+    if node.property_elements:
+        return [f"{prefix}# TODO: Get Outlook Mail Messages with {', '.join(node.property_elements)} written as a child element"]
+    if node.top is None and node.top_attr is not None:
+        return [f"{prefix}# TODO: Get Outlook Mail Messages with Top {node.top_attr!r} — refusing to guess"]
+    # 1.10 以降は OrderByDate を必ず書く(コーパスの 1.12.3 の全件、1.24.2 は DefaultValue が無い)。
+    # 版が分からず OrderByDate も無ければ 1.9 以前として扱う
+    old_version = _old_mail_activities() or (_mail_activities_version.get() is None and node.order_by_date is None)
     if node.order_by_date not in (None, "NewestFirst", "OldestFirst") or (old_version and node.order_by_date is not None):
         return [
             f"{prefix}# TODO: Get Outlook Mail Messages with OrderByDate {node.order_by_date!r} — refusing to guess"
@@ -13176,11 +13182,19 @@ def _generate_get_outlook_mail_messages_body(
     # UiPath は ReceivedTime で並べ(既定・1.9 以前は新しい順)、MailItem(1.10 以降は MeetingItem・ReportItem も)だけを
     # Top 件まで取る(1.3.0〜1.24.2 の逆コンパイル、知見450)。Class は OlObjectClass(olMail 43・olReport 46・会議 53〜57・181)
     classes = "(43,)" if old_version else "(43, 46, 53, 54, 55, 56, 57, 181)"
-    lines.append(f"{prefix}_items.Sort('[ReceivedTime]', {node.order_by_date != 'OldestFirst'})")
-    lines.append(f"{prefix}_items = [_item for _item in _items if _item.Class in {classes}]")
-    # Top の既定は 30(GetMailActivity の構築子、1.8.6・1.12.3)
+    # UiPath と同じく GetFirst・GetNext で、取った数が Top と等しくなるまで(負の Top は全部)。Top の既定は 30
+    # (GetMailActivity の構築子、1.8.6・1.12.3)
     count = f"int({VB_NUM_HELPER_NAME}({top}))" if top is not None else "30"
-    lines.append(f"{prefix}{target} = _items[:{count}]")
+    lines += [
+        f"{prefix}_items.Sort('[ReceivedTime]', {node.order_by_date != 'OldestFirst'})",
+        f"{prefix}_messages, _count = [], {count}",
+        f"{prefix}_item = _items.GetFirst()",
+        f"{prefix}while _item is not None and len(_messages) != _count:",
+        f"{prefix}{INDENT}if _item.Class in {classes}:",
+        f"{prefix}{INDENT * 2}_messages.append(_item)",
+        f"{prefix}{INDENT}_item = _items.GetNext()",
+        f"{prefix}{target} = _messages",
+    ]
     return lines
 
 

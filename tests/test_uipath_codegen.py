@@ -12714,7 +12714,7 @@ def test_get_outlook_mail_messages_with_confirmed_defaults_generates_real_code()
     assert "_outlook = win32com.client.Dispatch('Outlook.Application')" in code
     assert "_items = _outlook.GetNamespace('MAPI').GetDefaultFolder(6).Items" in code
     assert "_items.Sort('[ReceivedTime]', True)" in code
-    assert "EmailMessages = _items[:int(_vb_num('30'))]" in code
+    assert "_messages, _count = [], int(_vb_num('30'))" in code and "EmailMessages = _messages" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -12734,7 +12734,7 @@ def test_get_outlook_mail_messages_without_top_takes_30():
     """知見450: Top の既定は 30(GetMailActivity の構築子)。"""
     wf = _wrap([_get_outlook_mail_messages_node(top=None)])
     code = generate_python(wf)
-    assert "EmailMessages = _items[:30]" in code
+    assert "_messages, _count = [], 30" in code
     _compiles(code)
 
 
@@ -12751,8 +12751,15 @@ class _FakeOutlookItems:
         self.restricted = text
         return self
 
-    def __iter__(self):
-        return iter(self.items)
+    def GetFirst(self):
+        self.position = 0
+        return self.GetNext()
+
+    def GetNext(self):
+        if self.position >= len(self.items):
+            return None
+        self.position += 1
+        return self.items[self.position - 1]
 
 
 def _run_get_outlook_mail_messages(node, items, version=None):
@@ -12774,22 +12781,26 @@ def _run_get_outlook_mail_messages(node, items, version=None):
     return [item.Subject for item in namespace["Test"]()]
 
 
-@pytest.mark.parametrize(("version", "order", "expected"), [
-    # 1.9 以前は MailItem(Class 43)だけ、常に新しい順
-    ((1, 8, 6), None, ["m4", "m2", "m1"]),
+@pytest.mark.parametrize(("version", "order", "top", "expected"), [
+    # 1.9 以前は MailItem(Class 43)だけ、常に新しい順。版が分からず OrderByDate も無いときも
+    ((1, 8, 6), None, "3", ["m4", "m2", "m1"]),
+    (None, None, "3", ["m4", "m2", "m1"]),
     # 1.10 以降は MeetingItem(53〜57・181)・ReportItem(46)も。OrderByDate で向きが変わる
-    (None, None, ["m4", "r3", "m2"]),
-    ((1, 12, 3), "NewestFirst", ["m4", "r3", "m2"]),
-    ((1, 12, 3), "OldestFirst", ["m1", "c1", "m2"]),
+    ((1, 12, 3), None, "3", ["m4", "r3", "m2"]),
+    (None, "NewestFirst", "3", ["m4", "r3", "m2"]),
+    ((1, 12, 3), "OldestFirst", "3", ["m1", "c1", "m2"]),
+    # 負の Top は全部、0 は空
+    ((1, 8, 6), None, "-1", ["m4", "m2", "m1"]),
+    ((1, 8, 6), None, "0", []),
 ])
-def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, expected):
+def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, top, expected):
     """知見450: UiPath は ReceivedTime で並べ、メールの項目だけを Top 件まで取る。"""
     from types import SimpleNamespace
 
     items = [SimpleNamespace(Subject=subject, Class=cls, ReceivedTime=t) for subject, cls, t in [
         ("m2", 43, 5), ("task", 48, 9), ("m1", 43, 1), ("r3", 46, 6), ("c1", 53, 2), ("m4", 43, 8),
     ]]
-    node = _get_outlook_mail_messages_node(top=Literal(value="3"), order_by_date=order)
+    node = _get_outlook_mail_messages_node(top=Literal(value=top), order_by_date=order)
     assert _run_get_outlook_mail_messages(node, items, version) == expected
 
 
@@ -12797,9 +12808,23 @@ def test_get_outlook_mail_messages_sorts_and_keeps_mail_items(version, order, ex
     {"only_unread_messages": None},  # 既定は True(未読だけ)
     {"order_by_date": "Other"},
     {"filter_by_message_ids": VbExpr(text="ids")},
+    {"top": None, "top_attr": "{x:Null}"},
+    {"property_elements": ("Filter",)},
 ])
 def test_get_outlook_mail_messages_unconfirmed_options_are_todo(overrides):
     assert "# TODO: Get Outlook Mail Messages" in generate_python(_wrap([_get_outlook_mail_messages_node(**overrides)]))
+
+
+def test_get_outlook_mail_messages_child_element_property_is_parsed(tmp_path):
+    xml = """<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+      xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+      <Sequence><ui:GetOutlookMailMessages Messages="[m]" MailFolder="Inbox" Top="{x:Null}">
+        <ui:GetOutlookMailMessages.Filter><InArgument x:TypeArguments="x:String">[f]</InArgument></ui:GetOutlookMailMessages.Filter>
+      </ui:GetOutlookMailMessages></Sequence></Activity>"""
+    path = tmp_path / "T.xaml"
+    path.write_text(xml, encoding="utf-8")
+    node = parse_workflow_file(path).root.body[0]
+    assert node.property_elements == ("Filter",) and node.top is None and node.top_attr == "{x:Null}"
 
 
 def test_get_outlook_mail_messages_order_by_date_on_old_version_is_todo():

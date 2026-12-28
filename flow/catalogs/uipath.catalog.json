@@ -5023,8 +5023,10 @@
           "messages": {},
           "onlyUnreadMessages": {},
           "orderByDate": {},
+          "propertyElements": {},
           "timeoutMs": {},
-          "top": {}
+          "top": {},
+          "topAttr": {}
         },
         "additionalProperties": false
       },
