@@ -95,6 +95,7 @@ from .types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
     AppendRangeNode,
@@ -604,6 +605,41 @@ def _argument_text(prop_elem: etree._Element | None) -> str | None:
 def _value_arg_type(prop_elem: etree._Element | None) -> str | None:
     children = _direct_children(prop_elem) if prop_elem is not None else []
     return _arg_type(children[0]) if children else None
+
+
+def _parse_invoke_method(elem: etree._Element) -> InvokeMethodNode | UnknownActivityNode:
+    display = _attr(elem, "DisplayName")
+    unknown = UnknownActivityNode(tag=elem.tag, display_name=display, attrs=dict(elem.attrib))
+    method = _attr(elem, "MethodName") or ""
+    allowed = {"MethodName", "TargetObject", "RunAsynchronously", "DisplayName"}
+    if not method.isidentifier() or elem.get("RunAsynchronously", "False").lower() != "false" or any(
+        key not in allowed and _split_tag(key)[0] not in (SAP_NS, SAP2010_NS) for key in elem.attrib
+    ):
+        return unknown
+
+    target = _attr_expr(elem, "TargetObject")
+    target_type = None
+    target_is_list = False
+    arguments: list[Expr] = []
+    for child in _direct_children(elem):
+        if child.tag == f"{{{WF_NS}}}InvokeMethod.TargetObject":
+            children = _direct_children(child)
+            if target is not None or len(children) != 1 or children[0].tag != f"{{{WF_NS}}}InArgument":
+                return unknown
+            target = _in_argument_property_expr(elem, "TargetObject")
+            target_type = _value_arg_type(child)
+            # 型引数にも接頭辞があるので、外側の型名だけを InArgument のスコープで解決する。
+            match = re.fullmatch(r"([\w.-]+:List)\(.+\)", (target_type or "").strip())
+            if match:
+                target_is_list = _qualified_type_name(children[0], match[1]) == "System.Collections.Generic.List"
+        elif child.tag == f"{{{WF_NS}}}InArgument" and not _direct_children(child):
+            raw = child.text or ""
+            arguments.append(VbExpr(text="Nothing") if raw == "{x:Null}" else _parse_expr(raw, _arg_type(child)))
+        else:
+            return unknown
+    if target is None:
+        return unknown
+    return InvokeMethodNode(target, method, arguments, target_type, display, target_is_list=target_is_list)
 
 
 def _parse_add_to_collection(elem: etree._Element) -> AddToCollectionNode:
@@ -5051,6 +5087,7 @@ _DISPATCH = {
     (WF_NS, "Flowchart"): _parse_flowchart,
     (WF_NS, "Sequence"): _parse_sequence,
     (EXCEL_BUSINESS_NS, "SequenceX"): _parse_sequence,
+    (WF_NS, "InvokeMethod"): _parse_invoke_method,
     (WF_NS, "AddToCollection"): _parse_add_to_collection,
     (WF_2012_NS, "BuildDictionary"): _parse_build_dictionary,
     (WF_NS, "ClearCollection"): _parse_clear_collection,

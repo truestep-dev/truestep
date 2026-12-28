@@ -134,6 +134,7 @@ from truestep.uipath.dsl.types import (
     ReadRangeNode,
     WriteRangeNode,
     AddToCollectionNode,
+    InvokeMethodNode,
     BuildDictionaryNode,
     ClearCollectionNode,
     AppendRangeNode,
@@ -1876,6 +1877,9 @@ def _generate_node(
         todo: list[str] = []
         target = _render_target_or_todo(node.result, prefix, todo)
         return _with_scope_child_display_name(node, todo or [f"{prefix}{target} = {{}}"], prefix)
+    if isinstance(node, InvokeMethodNode):
+        prefix = INDENT * indent
+        return _with_scope_child_display_name(node, _generate_invoke_method(node, indent), prefix)
     if isinstance(node, (AddToCollectionNode, ClearCollectionNode)):
         lines = _generate_collection_change(node, indent)
         return _with_scope_child_display_name(node, lines, INDENT * indent)
@@ -11735,6 +11739,14 @@ def _generate_write_range_body(node: WriteRangeNode, indent: int) -> list[str]:
         f"{prefix}{_WRITE_ROWS_HELPER_NAME}(_ws, {rows}, {start_row}, {start_col}, {add_headers})",
         f"{prefix}_wb.save({workbook_path})",
     ]
+
+
+def _generate_invoke_method(node: InvokeMethodNode, indent: int) -> list[str]:
+    if node.target_is_list and node.method_name == "Add" and len(node.arguments) == 1:
+        add = AddToCollectionNode(collection=node.target, item=node.arguments[0])
+        return _generate_collection_change(add, indent)
+    target_type = " ".join((node.target_type or "").split()) or "unknown"
+    return [f"{INDENT * indent}# TODO: InvokeMethod {node.method_name} on {target_type}"]
 
 
 def _generate_collection_change(

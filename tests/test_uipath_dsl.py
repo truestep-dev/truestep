@@ -6591,3 +6591,34 @@ def test_build_dictionary_unsupported(args):
     from truestep.uipath.dsl.xaml_tree import WF_2012_NS
 
     assert isinstance(_parse_wf_fragment(f'<p:BuildDictionary xmlns:p="{WF_2012_NS}" {args}'), UnknownActivityNode)
+
+
+def test_wf_invoke_method():
+    from truestep.uipath.dsl import InvokeMethodNode, Literal
+
+    node = _parse_wf_fragment('''
+        <InvokeMethod xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" MethodName="Remove">
+          <InvokeMethod.TargetObject>
+            <InArgument x:TypeArguments="njl:JObject">[in_UserDto]</InArgument>
+          </InvokeMethod.TargetObject>
+          <InArgument x:TypeArguments="x:String">UnattendedRobot</InArgument>
+          <InArgument>[index]</InArgument>
+        </InvokeMethod>''')
+    assert isinstance(node, InvokeMethodNode)
+    assert node.target == VbExpr(text="in_UserDto")
+    assert node.method_name == "Remove"
+    assert node.target_type == "njl:JObject"
+    assert not node.target_is_list
+    assert node.arguments == [Literal("UnattendedRobot"), VbExpr(text="index")]
+
+
+@pytest.mark.parametrize("attrs, body", [
+    ('TargetType="ZipFile"', ""), ('GenericTypeArguments="T"', ""), ('Result="[x]"', ""),
+    ('RunAsynchronously="True"', ""), ("", "<OutArgument/>"), ("", "<InOutArgument/>"),
+    ("", "<InvokeMethod.Result/>"),
+])
+def test_wf_invoke_method_unsupported(attrs, body):
+    from truestep.uipath.dsl import UnknownActivityNode
+
+    xml = f'<InvokeMethod MethodName="Run" TargetObject="[obj]" {attrs}>{body}</InvokeMethod>'
+    assert isinstance(_parse_wf_fragment(xml), UnknownActivityNode)
