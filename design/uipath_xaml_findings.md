@@ -18132,3 +18132,15 @@ cameronmcnz の DedupeExcel・Xample01 が通る。
   結果を String に変換する。`_vb_add("1", 2)` は 3.0）も TypeError。.NET Framework（Windows-Legacy）は無効なパスの文字（`|`・`<` など）で ArgumentException
   を投げる（公式資料の例外の節）が、生成コードは投げない（.NET 6 以降はこの検査が無い）。これは 2 個以上の形でも同じで、
   Legacy のプロジェクトにも同じ変換をする。この例のプロジェクトは targetFramework が Windows。
+
+## 知見436: 空の括弧の `DateTime.Now.ToString()`（2026-12-28）
+
+- allenlooplee__RPABook の Demo2/Subprocesses/FileSystemProcess.xaml が `DateTime.Now.ToString() + ": …"` と書く。
+  括弧の無い `DateTime.Now.ToString`・`Now.ToString()` は前から `_vb_cstr(…, g=True)`（ja-JP の "G"、知見349）に変換していたが、
+  静的なプロパティから始まる連鎖（render.py の連鎖の分岐）で空の括弧の ToString だけが扱われず TODO になっていた。
+- VB の `Now`（Microsoft.VisualBasic.DateAndTime.Now）は DateTime.Now を返し、VB は引数の無いメソッドの括弧を省けるので、空の括弧の有無は同じ呼び出し（引数の無い
+  DateTime.ToString()、"G"。知見118）。連鎖で日付と分かる値の空の括弧の ToString を、括弧の無い形と同じ `_vb_cstr(…, g=True)` にした。
+  `DateTime.Today.ToString()` も同じ（`Today.ToString()` と同じ出力）。
+- カルチャ（ja-JP 前提）・"G" の形の前提は知見349 と同じで、新しい意味論は足していない。
+- レビューの気付き（前からの問題で未対応）：型の分からない値の `AddDays` の後も日付として扱うので、DateTimeOffset の
+  `o.AddDays(1).ToString()` も同じ "G" の形になる（.NET は時差を付ける）。

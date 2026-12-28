@@ -628,6 +628,23 @@ def test_path_combine_with_one_argument_renders_as_os_path_join():
     assert "Path.Combine with one argument that may not be a String" in code
 
 
+def test_datetime_now_tostring_with_empty_parens_renders_like_now_tostring():
+    """知見436: `DateTime.Now.ToString()`(allenlooplee/RPABook の FileSystemProcess.xaml)は
+    括弧の無い形・`Now.ToString()` と同じ "G" の文字列にする。"""
+    for text, base in (
+        ("DateTime.Now.ToString()", "datetime.datetime.now()"),
+        ("DateTime.Today.ToString()", "datetime.date.today()"),
+    ):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))]))
+        assert f"x = _vb_cstr({base}, g=True)" in code
+        assert "# TODO" not in code
+        _compiles(code)
+    code = generate_python(
+        _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="DateTime.Now.ToString().Length"))])
+    )
+    assert "x = len(_vb_cstr(datetime.datetime.now(), g=True))" in code
+
+
 def test_directory_getfiles_with_search_pattern_renders_as_glob():
     """知見134: `Directory.GetFiles(path, searchPattern)`(2引数形、
     `aimannoor17/UiPath-Automation-Projects`の実機XAML`Directory.
