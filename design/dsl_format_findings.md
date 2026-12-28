@@ -3451,7 +3451,9 @@ VM非依存の時間を使い、`uv run python3 -m dump_daemon.codegen_coverage`
 作った行を`AddRowToDataTable`で追加するDSLをPythonに変換して実行するテストを追加した。
 
 CSV・Excel・SQL・PDFの読み込みやFilter・Joinの結果も、0件でも判明している列を保持する。
-このため、例えばLeft結合で右表が空でも、右表に定義された列には`None`が入る。
+このため、例えばLeft結合で右表が空でも、右表に定義された列には`None`が入る(知見91のdecompileで、
+`BuildEmptyResultTable()`が結果の列を行ではなく両方の表の列から作ることを確認済み)。
+Excelの空の範囲と空の固定幅CSVは、列名の付け方が実機未確認なので従来どおり列を持たない。
 通常の`list`では従来どおり先頭行から列順を推測し、行の辞書への直接代入は追跡しない。
 今回の検証はPython側のみで、実機未確認の空表のCSV出力は変更していない
 (`include_column_names=True`では従来どおり改行だけを出力する)。

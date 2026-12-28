@@ -743,3 +743,12 @@ def test_header_only_csv_preserves_columns_and_empty_output() -> None:
     table = va.datatable_from_csv_text("a,b\n")
     assert table.columns == ["a", "b"]
     assert va.datatable_to_csv_text(table) == "\r\n"
+
+
+def test_join_datatable_left_with_empty_second_keeps_its_columns() -> None:
+    # 知見91: 結果の列は行ではなく両方の表の列から作られる
+    first = va.create_new_datatable([{"k": 1}])
+    second = va.DataTable(columns=["k", "c"])
+    result = va.join_datatable(first, second, [], "Left")
+    assert result.columns == ["k", "k (2)", "c"]
+    assert result == [{"k": 1, "k (2)": None, "c": None}]

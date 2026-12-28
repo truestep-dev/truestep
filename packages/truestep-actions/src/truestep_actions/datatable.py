@@ -154,7 +154,7 @@ def datatable_from_fixed_width_csv(
     """
     parsed_widths = _parse_fixed_column_widths(widths)
     lines = text.splitlines()
-    if not lines and first_line_contains_column_names:
+    if not lines:
         return DataTable()
     rows = [_split_fixed_width_line(line, parsed_widths) for line in lines]
     if trim_fields:
