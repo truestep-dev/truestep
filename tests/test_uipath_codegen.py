@@ -20453,6 +20453,64 @@ def test_flowchart_nodes_without_x_name_are_parsed_where_they_are_nested(tmp_pat
     assert stdout.getvalue().splitlines() == ["a", "k"]
 
 
+_UNRESOLVED_FLOWCHARTS = [
+    # StartNode が無いのに Nodes がある(CoreWF の FlowchartMissingStartNode)
+    ('<Flowchart><FlowStep x:Name="s"><ui:MessageBox Text="a" /></FlowStep></Flowchart>', "no StartNode"),
+    # 存在しない名前への x:Reference(属性値形・要素形)
+    (('<Flowchart><Flowchart.StartNode><FlowStep x:Name="s" Next="{x:Reference nope}"><ui:MessageBox Text="a" />'
+      '</FlowStep></Flowchart.StartNode></Flowchart>'), "'nope'"),
+    (('<Flowchart><Flowchart.StartNode><FlowStep x:Name="s"><ui:MessageBox Text="a" /><FlowStep.Next>'
+      '<x:Reference>nope</x:Reference></FlowStep.Next></FlowStep></Flowchart.StartNode></Flowchart>'), "'nope'"),
+    (('<Flowchart><Flowchart.Nodes><FlowStep x:Name="s"><ui:MessageBox Text="a" /></FlowStep></Flowchart.Nodes>'
+      '</Flowchart>'), "no StartNode"),
+    ('<Flowchart><Flowchart.StartNode><x:Reference>nope</x:Reference></Flowchart.StartNode></Flowchart>', "'nope'"),
+    (('<Flowchart><Flowchart.StartNode><FlowDecision x:Name="d" Condition="[True]" True="{x:Reference nope}" />'
+      '</Flowchart.StartNode></Flowchart>'), "'nope'"),
+    (('<Flowchart><Flowchart.StartNode><FlowSwitch x:Name="w" x:TypeArguments="x:String" Expression="[&quot;k&quot;]">'
+      '<x:Reference x:Key="k">nope</x:Reference></FlowSwitch></Flowchart.StartNode></Flowchart>'), "'nope'"),
+    # フローノードでない子要素(x:Name つきでも)
+    (('<Flowchart><Flowchart.StartNode><FlowStep x:Name="s"><ui:MessageBox Text="a" /><FlowStep.Next>'
+      '<Sequence x:Name="q" /></FlowStep.Next></FlowStep></Flowchart.StartNode></Flowchart>'), "Sequence"),
+]
+
+
+@pytest.mark.parametrize(("body", "reason"), _UNRESOLVED_FLOWCHARTS)
+def test_unresolved_flowchart_nodes_are_todo(tmp_path, body, reason):
+    """知見482: 解決できないフローノードで黙ってフローチャートを終えず TODO にする。"""
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'<Activity {_OUT_PROBE_NS} x:Class="Test">{body}</Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    _compiles(code)
+    todo = [line for line in code.splitlines() if "# TODO" in line]
+    assert len(todo) == 1
+    assert "Flowchart" in todo[0]
+    assert reason in todo[0]
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    ('<Flowchart />', []),
+    ('<Flowchart><Flowchart.StartNode><x:Null /></Flowchart.StartNode></Flowchart>', []),
+    (('<Flowchart StartNode="{x:Reference s}"><FlowStep x:Name="s"><ui:MessageBox Text="a" /><FlowStep.Next>'
+      '<x:Null /></FlowStep.Next></FlowStep></Flowchart>'), ["a"]),
+    # CoreWF の FlowSwitch: 一致したケースが null ならフローの終わり(Default には行かない)
+    (('<Flowchart><Flowchart.StartNode><FlowSwitch x:TypeArguments="x:String" Expression="[&quot;k&quot;]">'
+      '<FlowSwitch.Default><FlowStep><ui:MessageBox Text="d" /></FlowStep></FlowSwitch.Default>'
+      '<x:Null x:Key="k" /></FlowSwitch></Flowchart.StartNode></Flowchart>'), []),
+])
+def test_valid_flowchart_ends_are_not_todo(tmp_path, body, expected):
+    """知見482: 空の Flowchart・{x:Null}・属性値形の StartNode は TODO にしない。"""
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'<Activity {_OUT_PROBE_NS} x:Class="Test">{body}</Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Test"]()
+    assert stdout.getvalue().splitlines() == expected
+
+
 @pytest.mark.parametrize("control", ["Break", "Continue"])
 def test_root_flowchart_does_not_capture_loop_control(tmp_path, control):
     path = tmp_path / "Test.xaml"

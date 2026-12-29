@@ -18705,3 +18705,13 @@ UiPath.Python.Activities 1.1.6863.33404 で確認。CLR 名前空間と、実例
 Flowchart の解析は x:Name の付いた FlowStep・FlowDecision・FlowSwitch を先に集めてから中身を埋めていた（知見100）ので、x:Name の無いノードを Flowchart.StartNode・FlowStep.Next・FlowDecision.True/False・FlowSwitch のケースや Default に直接書くと None になり、フローチャートが空のまま（flow では converted と報告されて）変換されていた。x:Name の無いノードは XAML のどこからも x:Reference で参照できないので、その親からしか到達しない。そこで入れ子の位置でその場で 1 度だけ組み立てる（`_fill_flow_node`）。Flowchart の直接の子の無名ノード（Flowchart.Nodes の、どこにも繋がっていないノード）は StartNode から到達しないので今までどおり実行しない。
 
 コーパスでは無名ノードは直接の子の形だけで（upenbendre__UiPath-projects の Lesson 4 Notepad.xaml など 8 本）、入れ子の無名ノードは 0 件だった（Studio は到達するノードに __ReferenceIDn を付けて保存する）。指標は変わらない。
+
+## 知見482: 解決できないフローノード（2026-12-29）
+
+Flowchart の解析は、次の 3 つを None（フローの終わり）にしていたので、生成コードではフローチャートがそこで黙って終わり、flow では converted と報告していた。
+
+- StartNode が無いのに Nodes（Flowchart の直接の子か Flowchart.Nodes の子）がある。CoreWF の Flowchart.CacheMetadata（GatherReachableNodes）は `StartNode == null && Nodes.Count > 0` を検証エラー FlowchartMissingStartNode にするので、このワークフローは実行できない
+- 同じ Flowchart に無い名前への x:Reference（属性値形・要素形）
+- FlowStep・FlowDecision・FlowSwitch・x:Reference のどれでもない子要素（x:Name つきでも）
+
+どれも理由つきの UnknownActivityNode を体に持つ FlowStep にして、codegen では TODO、flow では unsupported にした（`_flow_unresolved`）。StartNode も Nodes も無い Flowchart・`<x:Null />` は今までどおり空のフローチャート・フローの終わり。StartNode の属性値形 `StartNode="{x:Reference …}"` も読むようにした。コーパスには該当が無く、指標は変わらない（974 / 358 / 58 / 558）。
