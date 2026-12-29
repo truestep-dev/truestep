@@ -1387,7 +1387,8 @@ def test_uipath_invoke_arguments_do_not_convert_implicitly(tmp_path, ptype, arg,
         assert call["args"] == {"p": uipath2flow.lit_int(10)}
 
 
-@pytest.mark.parametrize("value, status", [("Nothing", "unsupported"), ("(Nothing)", "unsupported"), ("s", "approximated")])
+@pytest.mark.parametrize("value, status", [("Nothing", "unsupported"), ("(Nothing)", "unsupported"), ("s", "approximated"),
+                                           ("&quot;a&quot; &amp; s", "converted")])
 def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     """知見350: Nothing を渡すと UiPath は呼ばれる側の既定値を使う。flow は既定値を読まないので止める(変数は注記)。"""
     (tmp_path / "Main.xaml").write_text(
