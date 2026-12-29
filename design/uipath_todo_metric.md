@@ -1095,3 +1095,7 @@ Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__P
 ## 知見464 旧版の IfElseIf
 
 `ui:IfElseIf`（ConditionBlocks に If・ElseIf・Else のブロックを並べる旧版）を変換した。Else 以外の条件を先にすべて評価してから分ける。rpapub__PurposefulPromethium の Process/DetermineEmailFormat.xaml が done になった。974 / 335 / 58 / 581（done +1）。
+
+## 知見465 Convert.ToInt64・Convert.ToInt16
+
+`Convert.ToInt64`・`Convert.ToInt16` を Int32 と同じ規則（範囲だけ違う）で変換した。UiPath-Services__OrchestratorManager の Entities/Users/ConfirmUserData.xaml が done になった。974 / 336 / 58 / 580（done +1）。

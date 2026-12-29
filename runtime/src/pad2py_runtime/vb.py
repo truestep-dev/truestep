@@ -81,7 +81,11 @@ def _net_int_parse(s: Any, bits: int = 32, try_parse: bool = False):
     return True if try_parse else value
 
 
-def _net_to_int32(x: Any):
+def _net_to_int32(x: Any, bits: int = 32, cell: bool = False):
+    # Convert.ToInt16・ToInt32・ToInt64。Double・Decimal は偶数への丸め、String は IntNN.Parse(pwsh で確認、知見465)
+    # cell: 引数が DataRow のセル。生成コードは DBNull を None で表し、Convert は DBNull で InvalidCastException
+    if x is None and cell:
+        raise TypeError("Object cannot be cast from DBNull to other types. (InvalidCastException in .NET)")
     if x is None:
         return 0
     if isinstance(x, bool):
@@ -89,11 +93,11 @@ def _net_to_int32(x: Any):
     if isinstance(x, float):
         x = round(x)
     elif isinstance(x, str):
-        return _net_int_parse(x)  # Convert.ToInt32(String) は Int32.Parse(String, CurrentCulture)
+        return _net_int_parse(x, bits)  # Convert.ToIntNN(String) は IntNN.Parse(String, CurrentCulture)
     else:
         x = int(x)
-    if not -(2**31) <= x < 2**31:
-        raise OverflowError("Value was either too large or too small for an Int32.")
+    if not -(2 ** (bits - 1)) <= x < 2 ** (bits - 1):
+        raise OverflowError(f"Value was either too large or too small for an Int{bits}.")
     return x
 
 
