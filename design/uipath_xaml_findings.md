@@ -18549,3 +18549,15 @@ AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activi
 
 ローカルの代わり（知見の Orchestrator の置き換え、assets.json）では、アセットの型を JSON の値の型（文字列・真偽値・整数）で決め、型が合えば値を書き換えて書き戻す（一時ファイルから os.replace、ほかのアセットは残す）。生成コードの値は Int32 と Int64、String と Char を区別できないので、Value の静的な型が String・Int32・Boolean と分かるとき（リテラル、宣言の型が 1 つの変数・引数）だけ変換し、ほかは TODO。ContinueOnError は TODO、FolderPath は GetRobotAsset と同じく WARNING で無視する。コーパスの SetAsset は 2 か所（MalikaRPA__MGMotors_Process_Cars_and_Cables、どちらも String の変数）。
 書き戻しは一意な一時ファイルから os.replace し、元の権限を写す。標準の JSON で書けない値（Infinity など）があれば書く前に止める。Int32 の変数が範囲の外の値を持つ（生成コードは桁あふれを止めない）ときは OverflowError。角括弧の無い Value は前後に空白が無く `[` で始まらないものだけ String とする（Trim・`[[` の読み方は確かめていない）。ロックはしないので、同時に書くと片方の更新が失われうる（残り）。
+
+## 知見473: Switch・FlowSwitch は式を T にした値で辞書を引く（2026-12-29）
+
+CoreWF（UiPath/CoreWF）の `Switch<T>`・`FlowSwitch<T>` は、式（`InArgument<T>`・`Activity<T>`）の値で `Cases`（`NullableKeyDictionary<T, …>`）の `TryGetValue` を呼ぶ。null の値は null のキーの case にだけ一致し、ほかは中の `Dictionary<T, …>` の既定の比較子（String は大文字小文字を区別する序数の比較）。一致しなければ Default、無ければ何もしない（FlowSwitch はフローチャートの終わり）。
+
+知見77 では VB の Select Case の類推で `_vb_cmp`（`=` の規則）で比べていたので、次が食い違っていた：String の Switch で Nothing が `""` の case に一致する、Integer の 5 が `"05"` の case に一致する（VB の暗黙の変換では `"5"`）、Int32 の Switch で `"2.5"` が `2` に一致しない（CInt は銀行丸めで 2）。式は case ごとに評価していた（WF は 1 度）。
+
+変換：式を 1 度だけ評価して `_switch` に入れ、T の値にしてから `==` で比べる。T と宣言した変数はそのまま、ほかは VB の暗黙の変換（Option Strict Off の CType）として String は `CType(式, String)`（Nothing は Nothing、DataRow のセルの DBNull は止める）、Int32・Double・Boolean は CInt・CDbl・CBool。ほかの型（Decimal など）は、T と宣言した変数でなければ TODO。角括弧の無い式とキーは XAML の文字列から T の値にする：String はそのまま、Boolean は true・false（大文字小文字を問わない）、数の型は符号と数字だけの整数。`{x:Null}` などマークアップ拡張のキー、ほかの形のキーは TODO（実行すると止まる）。
+
+パーサーは case のキーを `_attr(…) or …` で読んでいたので、`x:Key=""`（空文字列の case）を既定の分岐と取り違えていた（UiPath-Services__OrchestratorManager の Queues/UploadQueueItemsRequest.xaml の Throw、Users/EditUserRequest.xaml の空の case）。空文字列のキーとして読むようにした。
+
+残り：XAML の TypeConverter（Int32Converter など）でのキーの読み方は確かめていない（整数の数字の並びだけを受ける）。Double の NaN の case（Dictionary では NaN 同士が等しい）は読まない。974 / 345 / 58 / 571（変わらず）。
