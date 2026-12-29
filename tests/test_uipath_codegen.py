@@ -23788,3 +23788,26 @@ def test_if_else_if_without_condition_blocks_does_nothing(tmp_path):
     ns: dict[str, object] = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
     ns["Test"]()
+
+
+def test_if_else_if_non_else_block_without_condition_stops(tmp_path):
+    """知見464 のレビューの残り: Condition の無い ElseIf は条件を読めないので、本体を実行する前に止める。"""
+    blocks = _if_else_if_block("ElseIf", None, "a") + _if_else_if_block("Else", None, "other")
+    path = tmp_path / "Test.xaml"
+    path.write_text(_if_else_if_xaml(blocks, 1), encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "# TODO: expression not captured" in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout), pytest.raises(BaseException, match="expression not captured"):
+        ns["Test"]()
+    assert stdout.getvalue() == ""
+
+
+def test_if_else_if_else_block_condition_is_not_evaluated(tmp_path):
+    """知見464 のレビューの残り: Else の Condition は引数として評価しない(評価すると len(None) で止まる)。"""
+    blocks = _if_else_if_block("If", "x = 2", "two") + _if_else_if_block("Else", "s.Length = 0", "other")
+    code, out = _run_if_else_if(tmp_path, blocks, 1)
+    assert "len(s)" not in code.split("def Test():", 1)[1]
+    assert out == "other"
