@@ -1246,6 +1246,20 @@ def test_uipath_datarow_column_name_is_record_get(tmp_path):
     assert '{"op": "record.get", "args": [{"var": "a"}, "Name"]}' in json.dumps(p)
 
 
+@pytest.mark.parametrize("ty, cond, by_name", [
+    ("sd:DataRow", 'a.Item(&quot;Name&quot;).ToString = &quot;x&quot;', True),
+    ("sd:DataTable", 'a.Rows(0)(&quot;Name&quot;) Is Nothing', True),
+    ("sd:DataTable", "a.Rows(0)(1) Is Nothing", False),
+])
+def test_uipath_datarow_cells_note_dbnull_and_column_case(tmp_path, ty, cond, by_name):
+    """table.cell・row.Item も record.get と同じ食い違い(DBNull・列の名前の大文字小文字)を注記する。"""
+    p, r = _ui(tmp_path, _index_if(ty, cond))
+    it = next(i for i in r["items"] if i["action"] == "If")
+    assert it["status"] == "approximated" and any("DBNull" in n for n in it["notes"])
+    assert by_name == any("matched exactly" in n for n in it["notes"])
+    assert ('"record.get"' if ty == "sd:DataRow" else '"table.cell"') in json.dumps(p)
+
+
 @pytest.mark.parametrize("ty, cond", [
     ("sd:DataRow", "a(0) Is Nothing"),           # 列の番号: record の欄の並びは確かめていない
     ("x:String", 'a(0) = &quot;x&quot;'),       # String の Chars
