@@ -1174,3 +1174,7 @@ Rotomator__email-automation の FaceAuthentication.xaml・FaceAuthenticationSetu
 ## 知見481 x:Name の無いフローノード
 
 入れ子の x:Name の無い FlowStep・FlowDecision・FlowSwitch をその場で組み立て、空のフローチャートにしないようにした。コーパスには入れ子の無名ノードが無いので数は変わらない。974 / 358 / 58 / 558。
+
+## 知見482 解決できないフローノード
+
+StartNode が無いのに Nodes がある Flowchart・存在しない名前への x:Reference・フローノードでない子要素を、フローの終わりにせず TODO（flow は unsupported）にした。コーパスに該当が無いので数は変わらない。974 / 358 / 58 / 558。

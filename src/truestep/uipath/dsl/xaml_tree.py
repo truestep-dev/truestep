@@ -5574,6 +5574,17 @@ def _flow_attr_reference(elem: etree._Element, attr_name: str) -> str | None:
     return inner[len("x:Reference"):].strip()
 
 
+def _flow_unresolved(elem: etree._Element, reason: str) -> FlowStepNode:
+    """解決できないノード。黙ってフローを終えず、codegen では TODO、flow では unsupported にする。"""
+    return FlowStepNode(body=[UnknownActivityNode(tag=elem.tag, display_name=_attr(elem, "DisplayName"), reason=reason)])
+
+
+def _flow_reference(elem: etree._Element, name: str, name_to_node: dict[str, FlowNode]) -> FlowNode:
+    if name in name_to_node:
+        return name_to_node[name]
+    return _flow_unresolved(elem, f"Flowchart x:Reference to {name!r} names no node of this Flowchart")
+
+
 def _flow_make_placeholder(local_name: str) -> FlowStepNode | FlowDecisionNode | FlowSwitchNode:
     if local_name == "FlowDecision":
         return FlowDecisionNode(condition=None)
@@ -5612,7 +5623,7 @@ def _resolve_flow_target(
     本体定義形の場合の扱いは`_flow_node_from_element`と同じ。"""
     ref_name = _flow_attr_reference(elem, prop_name)
     if ref_name is not None:
-        return name_to_node.get(ref_name)
+        return _flow_reference(elem, ref_name, name_to_node)
     prop_elem = _find_property_element(elem, prop_name)
     if prop_elem is None:
         return None
@@ -5654,16 +5665,18 @@ def _flow_node_from_element(elem: etree._Element, name_to_node: dict[str, FlowNo
     参照されないので、ここで1度だけ組み立てる、知見481)かのいずれか。"""
     ns, local = _split_tag(elem.tag)
     if (ns, local) == (X_NS, "Reference"):
-        return name_to_node.get((elem.text or "").strip())
-    name = _attr(elem, "Name", X_NS) or _attr(elem, "Name")
-    if name:
-        return name_to_node.get(name)
+        return _flow_reference(elem, (elem.text or "").strip(), name_to_node)
+    if (ns, local) == (X_NS, "Null"):
+        return None  # {x:Null} はフローの終わり
     if local in _FLOW_NODE_LOCAL_NAMES:  # _flow_prescan_names と同じく名前空間は見ない
+        name = _attr(elem, "Name", X_NS) or _attr(elem, "Name")
+        if name:
+            return name_to_node[name]  # _flow_prescan_names が登録済み
         # x:Name の無いノードはどこからも参照されないので、ここで一度だけ組み立てる。
         node = _flow_make_placeholder(local)
         _fill_flow_node(elem, node, name_to_node)
         return node
-    return None
+    return _flow_unresolved(elem, f"Flowchart node {local} is not a FlowStep, FlowDecision or FlowSwitch")
 
 
 def _parse_flowchart(elem: etree._Element) -> FlowchartNode:
@@ -5708,15 +5721,16 @@ def _fill_flow_node(node_elem: etree._Element, target: FlowNode, name_to_node: d
 
 
 def _flow_start_node(elem: etree._Element, name_to_node: dict[str, FlowNode]) -> FlowNode:
-    """`Flowchart.StartNode`——中身がネストした本体定義か`<x:Reference>`か
-    (知見100、両方の実例を確認済み)のいずれか。"""
-    start_elem = _find_property_element(elem, "StartNode")
-    if start_elem is None:
-        return None
-    children = _direct_children(start_elem)
-    if not children:
-        return None
-    return _flow_node_from_element(children[0], name_to_node)
+    """`Flowchart.StartNode`(属性値形・要素形とも`_resolve_flow_target`で読む、知見100)。
+    StartNode が無いのに Nodes がある Flowchart は CoreWF の検証エラー(FlowchartMissingStartNode)で
+    実行できない(知見482)。"""
+    start = _resolve_flow_target(elem, "StartNode", name_to_node)
+    if start is not None:
+        return start
+    nodes_elem = _find_property_element(elem, "Nodes")
+    if _activity_children(elem) or (nodes_elem is not None and _direct_children(nodes_elem)):
+        return _flow_unresolved(elem, "Flowchart has nodes but no StartNode (FlowchartMissingStartNode)")
+    return None
 
 
 # (namespace_uri, local_name) -> パース関数。知見1〜36で実機確認済みの

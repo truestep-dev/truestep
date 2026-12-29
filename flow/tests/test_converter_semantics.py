@@ -993,6 +993,19 @@ def test_uipath_flowchart_nodes_without_x_name_are_converted(tmp_path):
     assert text.index('"message": "a"') < text.index('"message": "k"') < text.index('"message": "d"')
 
 
+@pytest.mark.parametrize(("activity", "reason"), [
+    ('<Flowchart><FlowStep x:Name="s"><WriteLine Text="a" /></FlowStep></Flowchart>', "no StartNode"),
+    (('<Flowchart><Flowchart.StartNode><FlowStep x:Name="s" Next="{x:Reference nope}"><WriteLine Text="a" />'
+      '</FlowStep></Flowchart.StartNode></Flowchart>'), "'nope'"),
+    (('<Flowchart><Flowchart.StartNode><FlowStep x:Name="s"><WriteLine Text="a" /><FlowStep.Next>'
+      '<Sequence /></FlowStep.Next></FlowStep></Flowchart.StartNode></Flowchart>'), "Sequence"),
+])
+def test_uipath_unresolved_flowchart_nodes_are_unsupported(tmp_path, activity, reason):
+    """知見482: 解決できないフローノードを、フローチャートの終わりとして converted にしない。"""
+    _, r = _ui(tmp_path, activity)
+    assert any(i["status"] == "unsupported" and "Flowchart" in i["reason"] and reason in i["reason"] for i in r["items"])
+
+
 @pytest.mark.parametrize("activity", [
     # Int32 の変数: .NET は CType(…, String) で "5" にするが、if の連鎖の eq は型を変換しない
     ('<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Int32" Name="n" /></Sequence.Variables>'
