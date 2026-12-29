@@ -1716,6 +1716,7 @@ def test_datatable_indexed_like_a_function_is_element_at_or_default():
     assert "row = _vb_dt_element_at(in_dt, in_i)" in code
     assert "unsupported function call" in generate("InArgument(x:Object)")
     assert "ToString of dt(i)" in generate(value="in_dt(in_i).ToString")  # 範囲の外は VB が NullReferenceException
+    assert "ToString of dt(i)" in generate(value="(in_dt(in_i)).ToString")
     ns = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102
     element_at = ns["_vb_dt_element_at"]

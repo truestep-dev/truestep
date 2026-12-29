@@ -1055,7 +1055,7 @@ def _apply_chained_property(base: str, member: str) -> str:
     length]`という小文字表記で発見)。"""
     member_lower = member.lower()
     if member_lower == "tostring":
-        if base.startswith("_vb_dt_element_at("):  # 範囲の外の Nothing は NullReferenceException だが、None は "" になる
+        if base.lstrip("(").startswith("_vb_dt_element_at("):  # 範囲の外の Nothing は NullReferenceException だが、None は "" になる
             raise NotImplementedError("ToString of dt(i) (Nothing out of range is None in the generated code)")
         return f"{VB_CSTR_HELPER_NAME}({base}, g=True)"  # DateTime.ToString() は 0 時でも時刻を付ける("G")
     if member_lower == "fullname":
