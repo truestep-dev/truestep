@@ -216,13 +216,15 @@ jobs:
           import importlib
           import pkgutil
           import re
-          from importlib.metadata import requires, version
+          from importlib.metadata import version
 
           import truestep_actions
 
-          # 宣言した下限の pywin32 が実際に入っていること（押し上げられたら宣言が確かめられていない）
-          (low,) = (m.group(1) for r in requires("truestep-actions") if (m := re.match(r"pywin32>=([\w.]+)", r)))
-          assert version("pywin32") == low, (version("pywin32"), low)
+          # 宣言した直接の依存がすべて下限の版で入っていること（押し上げられたら宣言が確かめられていない）
+          lows = [re.match(r"([\w.-]+)>=([\w.]+)", r).groups() for r in open("requirements-actions-low.txt").read().splitlines()]
+          assert any(name == "pywin32" for name, _ in lows), lows
+          raised = [(name, low, version(name)) for name, low in lows if version(name) != low]
+          assert not raised, raised
           for module in pkgutil.walk_packages(truestep_actions.__path__, "truestep_actions."):
               if not module.name.endswith(".__main__"):
                   importlib.import_module(module.name)
