@@ -4104,6 +4104,36 @@ def _parse_build_data_table(elem: etree._Element) -> BuildDataTableNode:
     )
 
 
+def _invoke_argument_value(arg: etree._Element) -> Expr:
+    """Invoke Workflow File の引数。子要素の式(Literal・VisualBasicValue・VisualBasicReference)も読む。
+    None は「束ねていない」と同じに扱われる。C# の式は読まない(ワークフロー全体の TODO が付く)。"""
+    inner = _direct_children(arg)
+    if not inner:
+        return _parse_expr(arg.text, _arg_type(arg))
+    if len(inner) != 1 or (arg.text or "").strip():
+        return None
+    child = inner[0]
+    local = _split_tag(child.tag)[1]
+    if local == "Literal" and not _direct_children(child):
+        value = _attr(child, "Value")
+        value = child.text or "" if value is None else _xaml_attribute_text(value)
+        type_arguments = _arg_type(child) or _arg_type(arg)
+        if value == "" and type_arguments == "x:String":
+            return VbExpr(text='""')  # 空のリテラルは「束ねていない」と取り違えられるので、空の文字列を束ねる式にする
+        if not value.strip():
+            return None  # 空白だけ・String 以外の空は読まない(前と同じ扱い)
+        return Literal(value=value, type_arguments=type_arguments)
+    if local in ("VisualBasicValue", "VisualBasicReference"):
+        expression = _xaml_attribute_text(_attr(child, "ExpressionText") or "").strip()
+        return VbExpr(text=expression) if expression else None
+    return None
+
+
+def _xaml_attribute_text(value: str) -> str:
+    """属性値の先頭の `{}` は XAML のエスケープ(知見261。`ExpressionText="{}{QueueName}"` は `{QueueName}`)。"""
+    return value.removeprefix("{}")
+
+
 def _parse_invoke_workflow_file(elem: etree._Element) -> InvokeWorkflowFileNode:
     args: dict[str, Expr] = {}
     args_elem = _find_property_element(elem, "Arguments")
@@ -4111,7 +4141,7 @@ def _parse_invoke_workflow_file(elem: etree._Element) -> InvokeWorkflowFileNode:
         for arg in _direct_children(args_elem):
             key = _attr(arg, "Key", X_NS) or _attr(arg, "Key")
             if key:
-                args[key] = _parse_expr(arg.text, _arg_type(arg))
+                args[key] = _invoke_argument_value(arg)
     return InvokeWorkflowFileNode(
         workflow_file=_attr(elem, "WorkflowFileName") or "",
         arguments=args,

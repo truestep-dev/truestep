@@ -1221,3 +1221,8 @@ Body の引数に Name の無いスコープ（パーサーが既定の名前を
 
 `<X.Condition><Literal x:TypeArguments="x:Boolean" Value="True" /></X.Condition>` を読むようにした。
 cameronmcnz__uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessingGame/Main.xaml が done になった。974 / 363 / 58 / 553（done +2）。
+
+## 知見497 Invoke Workflow File の引数の子要素の式
+
+引数の子要素の Literal・VisualBasicValue・VisualBasicReference を読むようにした。前は Int32 の In に 0 を渡し、ほかの In・Out を落としていた。
+生成コードが変わる単位は 30（引数を渡す・書き戻すようになった。読めない式は TODO）。974 / 363 / 58 / 553（変化なし）。

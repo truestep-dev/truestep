@@ -1242,7 +1242,7 @@ class UiPathConverter:
             fname = safe_name(k)
             if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
                 # 空の要素(束ねていない。UiPath は呼ばれる側の既定値・値型は 0、知見350)と、
-                # パーサーが読まない子要素の式(VisualBasicValue・CSharpValue など)はどちらもここに来て見分けられない
+                # パーサーが読まない子要素の式(CSharpValue・空白だけのリテラルなど)はどちらもここに来て見分けられない
                 raise Unsupported(f"argument {k}: no value read (empty, or an expression element the reader skips)")
             if direction in ("In", "InOut"):
                 want = ptype

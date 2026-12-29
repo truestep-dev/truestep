@@ -19886,6 +19886,51 @@ def test_generate_project_python_uses_argument_defaults_like_uipath(tmp_path):
     ]
 
 
+def test_invoke_arguments_given_as_expression_elements_are_passed(tmp_path):
+    """Invoke Workflow File の引数の子要素の式(Literal・VisualBasicValue・VisualBasicReference)を読む。
+    前は読まずに「束ねていない」と扱い、Int32 には 0 を渡し、ほかは渡さず、Out を書き戻さなかった。
+    空の String のリテラルは空の文字列を束ねる(呼ばれる側の既定値ではない)。属性値の `{}` は XAML のエスケープ。"""
+    ns = _OUT_PROBE_NS + ' xmlns:this="clr-namespace:" xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities"'
+    members = "".join(
+        f'<x:Property Name="{n}" Type="{k}Argument({t})" />'
+        for n, k, t in [("s", "In", "x:String"), ("n", "In", "x:Int32"), ("e", "In", "x:String"),
+                        ("o", "Out", "x:String")]
+    )
+    (tmp_path / "Sub.xaml").write_text(
+        f'<Activity {ns} x:Class="Sub" this:Sub.s="dflt" this:Sub.e="dflt">'
+        f"<x:Members>{members}</x:Members>"
+        '<Sequence><ui:MessageBox Text="[&quot;(&quot; &amp; s &amp; &quot;) &quot; &amp; n.ToString &amp; &quot; &quot; &amp; e]" />'
+        '<Assign><Assign.To><OutArgument x:TypeArguments="x:String">[o]</OutArgument></Assign.To>'
+        '<Assign.Value><InArgument x:TypeArguments="x:String">["back"]</InArgument></Assign.Value></Assign>'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity {ns} x:Class="Main"><Sequence>'
+        '<Sequence.Variables><Variable x:TypeArguments="x:String" Name="r" /></Sequence.Variables>'
+        '<ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml"><ui:InvokeWorkflowFile.Arguments>'
+        '<InArgument x:TypeArguments="x:String" x:Key="s"><Literal x:TypeArguments="x:String" Value="" /></InArgument>'
+        '<InArgument x:TypeArguments="x:Int32" x:Key="n"><Literal x:TypeArguments="x:Int32" Value="7" /></InArgument>'
+        '<InArgument x:TypeArguments="x:String" x:Key="e">'
+        '<mva:VisualBasicValue x:TypeArguments="x:String" ExpressionText="{}&quot;v&quot; &amp; &quot;w&quot;" />'
+        "</InArgument>"
+        '<OutArgument x:TypeArguments="x:String" x:Key="o">'
+        '<mva:VisualBasicReference x:TypeArguments="x:String" ExpressionText="r" /></OutArgument>'
+        "</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile>"
+        '<ui:MessageBox Text="[r]" /></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    (tmp_path / "project.json").write_text("{}", encoding="utf-8")
+    code = generate_project_python(tmp_path / "Main.xaml")
+    assert "TODO" not in code
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Main"]()
+    assert stdout.getvalue().splitlines() == ["() 7 vw", "back"]
+
+
 def test_argument_default_in_csharp_is_todo_and_variable_default_expression_is_converted():
     """知見350: 読めない(C# の)既定値は TODO。変数の既定値の `[式]` は式として変換する(前は `[1+2]` のリスト)。"""
     wf = WorkflowFile(
