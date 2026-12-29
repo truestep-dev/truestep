@@ -6,7 +6,7 @@
 
 **手書きDSL文字列を書く際の既知の落とし穴(2026-11-05発見)**: PAD自身のクリップボード
 DSLは`IF`/`LOOP`等の本体を必ずインデントする(`pad_dsl.block_tree`はインデント段差で
-本体を認識する)。手書きのテスト用DSL文字列で`"IF (...) THEN\n    SET X TO 1\nEND"`のように
+本体を認識する)。手書きのテスト用DSL文字列で`"IF (...) THEN\nSET X TO 1\nEND"`のように
 本体をインデント**しない**と、パーサーは本体を空(IF自身は`pass`のみ)と解釈し、
 `SET X TO 1`はIFの外側(無条件)の文として漏れる——`exec()`後に`namespace["X"] == 1`を
 アサートするだけのテストは、IFのゲートが実際に機能しているかに関わらず常に通ってしまう
@@ -3396,7 +3396,7 @@ def test_generate_python_from_real_if_function_contains_batch_converts_all_four(
 def test_generate_python_from_unknown_function_condition_raises() -> None:
     # 知見75の対照実験(`Blurgle(Var1, Var1)`はPAD自身に認識されず"Has error"になった)と
     # 同じ理由で、既知の4関数以外は安全にNotImplementedErrorへ倒す。
-    dsl = "SET Var1 TO $'''hello'''\nIF Blurgle(Var1, Var1) THEN\nSET Var2 TO $'''x'''\nEND"
+    dsl = "SET Var1 TO $'''hello'''\nIF Blurgle(Var1, Var1) THEN\n    SET Var2 TO $'''x'''\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     with pytest.raises(NotImplementedError, match="Blurgle"):
         generate_python(tree)
@@ -5276,6 +5276,15 @@ def test_generate_python_from_find_item_in_datatable_with_regex_by_column_index_
     namespace: dict[str, object] = {}
     exec(code, namespace)
     assert namespace["M"] == [(0, 0)]
+
+
+def test_generate_python_keeps_the_lines_after_a_stray_top_level_end() -> None:
+    # A top-level END closes nothing: it becomes a TODO line and the statements after it are kept.
+    code = generate_python(build_block_tree(parse_dsl("SET A TO 1\nEND\nSET B TO 2\n")))
+    assert "# TODO: unmapped keyword: END" in code
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["B"] == 2
 
 
 def test_generate_python_from_if_file_does_not_exist_converts() -> None:
