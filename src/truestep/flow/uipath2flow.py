@@ -578,11 +578,16 @@ class UiPathConverter:
         if "string" in (ta, tb) and {ta, tb} <= {"string", "null"} and o in ("=", "<>", "<", ">", "<=", ">="):
             # VB の String の比較(Operators.CompareString)は Nothing を "" とみなす(`s = Nothing` も。pwsh・VB で確認)。
             # flow は null を区別するので、Nothing のリテラルは "" に、リテラルでない側は coalesce で包む
-            # 型が null でも式(両方の枝が Nothing の If など)は評価するので、"" にするのは Nothing のリテラル(None)だけ
-            if any(t == "null" and x is not None for x, t in ((a, ta), (b, tb))):
-                self.approx("an If whose branches are all Nothing is an Object in VB; its comparison is not modelled")
+            # 型が null でも式(両方の枝が Nothing の If など)は評価するので、"" にするのは Nothing のリテラル(None)だけ。
+            # その式は VB では Object で、遅延バインディングの比較も Nothing を "" とみなす(下の注記)
             a, b = ("" if x is None else x if isinstance(x, str) else op("coalesce", x, "") for x in (a, b))
             ta = tb = "string"
+        if o in ("=", "<>", "<", ">", "<=", ">=") and (ta == "null") != (tb == "null") and type_default(tb if ta == "null" else ta) is not None:
+            # Nothing は相手の型の既定値として比べる。リテラルは VB の変換、型が null の式(両方の枝が Nothing の If)は
+            # Object の遅延バインディングの比較(ConditionalCompareObjectEqual・Less が Nothing を 0・False とみなす。pwsh で確認)
+            zero = type_default(tb if ta == "null" else ta)
+            a, b = (zero if x is None else op("coalesce", x, zero) if t == "null" else x for x, t in ((a, ta), (b, tb)))
+            ta = tb = ta if ta != "null" else tb
         if o in ("=", "<>"):
             if (tb == "null" and b is None) or (ta == "null" and a is None):  # Nothing のリテラル。null 型の式は下で評価する
                 x, other = (a, ta) if tb == "null" and b is None else (b, tb)
