@@ -2534,6 +2534,8 @@ def test_lookup_data_table_reads_column_properties_as_child_elements():
     assert node.lookup_column_name == VbExpr(text='"Id"')
     assert node.lookup_value == VbExpr(text="v")
     assert node.target_column_name == VbExpr(text='"Name"')
+    unreadable = xml.replace('["Name"]', '<VisualBasicValue x:TypeArguments="x:String" ExpressionText="&quot;Name&quot;" />')
+    assert parse_activity(etree.fromstring(unreadable)).target_column_name == VbExpr(text="<unreadable property element>")
 
 
 def test_sort_data_table_properties_with_order_alias_and_decending_typo():

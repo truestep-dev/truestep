@@ -2428,24 +2428,25 @@ def _parse_load_image(elem: etree._Element) -> LoadImageNode:
 
 
 def _parse_lookup_data_table(elem: etree._Element) -> LookupDataTableNode:
-    cell_value = _attr_expr(elem, "CellValue") or _in_argument_property_expr(
-        elem, "CellValue"
-    )
-    row_index = _attr_expr(elem, "RowIndex") or _in_argument_property_expr(
-        elem, "RowIndex"
-    )
+    def value(name: str) -> Expr:
+        # 要素の形で読めない値(VisualBasicValue・C# など)は省略と取り違えず、解析できない式にして TODO へ倒す(知見460)
+        found = _attr_expr(elem, name) or _in_argument_property_expr(elem, name)
+        if found is None and _find_property_element(elem, name) is not None:
+            return VbExpr(text="<unreadable property element>")
+        return found
+
     return LookupDataTableNode(
         display_name=_attr(elem, "DisplayName"),
-        data_table=_attr_expr(elem, "DataTable") or _in_argument_property_expr(elem, "DataTable"),
-        lookup_column_name=_attr_expr(elem, "LookupColumnName") or _in_argument_property_expr(elem, "LookupColumnName"),
-        lookup_column_index=_attr_expr(elem, "LookupColumnIndex") or _in_argument_property_expr(elem, "LookupColumnIndex"),
-        lookup_data_column=_attr_expr(elem, "LookupDataColumn") or _in_argument_property_expr(elem, "LookupDataColumn"),
-        lookup_value=_attr_expr(elem, "LookupValue") or _in_argument_property_expr(elem, "LookupValue"),
-        target_column_name=_attr_expr(elem, "TargetColumnName") or _in_argument_property_expr(elem, "TargetColumnName"),
-        target_column_index=_attr_expr(elem, "TargetColumnIndex") or _in_argument_property_expr(elem, "TargetColumnIndex"),
-        target_data_column=_attr_expr(elem, "TargetDataColumn") or _in_argument_property_expr(elem, "TargetDataColumn"),
-        cell_value=cell_value,
-        row_index=row_index,
+        data_table=value("DataTable"),
+        lookup_column_name=value("LookupColumnName"),
+        lookup_column_index=value("LookupColumnIndex"),
+        lookup_data_column=value("LookupDataColumn"),
+        lookup_value=value("LookupValue"),
+        target_column_name=value("TargetColumnName"),
+        target_column_index=value("TargetColumnIndex"),
+        target_data_column=value("TargetDataColumn"),
+        cell_value=_out_target(elem, "CellValue"),
+        row_index=_out_target(elem, "RowIndex"),
     )
 
 
