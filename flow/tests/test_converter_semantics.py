@@ -957,13 +957,15 @@ def test_uipath_invoke_results():
     assert convert('dt.Rows(i)("k")') == (op("table.cell", var("dt"), var("i"), "k"), "any")
     col = op("list.item", op("table.columns", var("dt")), integer(1))
     assert convert('dt.Rows(0)(1)') == (op("table.cell", var("dt"), integer(0), col), "any")
+    assert convert('dt.Rows(i).Item("k")') == convert('dt.Rows(i)("k")')
+    assert convert('dt.Rows(0).Item(1)') == (op("table.cell", var("dt"), integer(0), col), "any")
     assert convert('s.Split(":"c)') == (op("text.split", var("s"), ":"), "list")
     for t in ("Integer", "Int32", "Long"):
         assert convert(f"New List(Of {t})({{1}})") == (uipath2flow.lst(integer(1)), "list")
     for expr in ('New List(Of String)({1})', 'New List(Of String)({s})', 'New List(Of Integer)({"1"})',
                  'New List(Of Object)({1})', 's.Split("ab")', 's.Split("ab")(i)', 's.Split(s)',
                  'Split(s, ":")(s)', 's.Split(":")(1.5)', 's.Split(":")(1F)', 'dt.Rows(1D)(0)', 'dt.Rows(s)("k")', 'dt.Rows(x)(0)',
-                 'New List(Of String)(3)', 'x.Rows(0)("k")', 'Directory.GetFiles(s)(0)',
+                 'New List(Of String)(3)', 'x.Rows(0)("k")', 'Directory.GetFiles(s)(0)', 'x.Rows(0).Item("k")', 'dt.Rows(s).Item("k")',
                  'User("a")("b")', 'dt.Select("x")(0)', 'x.First()("c")', 'dt.Rows.Find(1)("ID")'):
         with pytest.raises(uipath2flow.Unsupported):
             convert(expr)
@@ -1302,6 +1304,13 @@ def test_uipath_numeric_conversion_of_a_datarow_cell_is_unsupported(tmp_path, co
     ("x:String", "Nothing", True),
     ("x:Int32", "n + 1", True),
     ("x:Object", "n", True),
+    ("x:String", "If(n = 1, &quot;a&quot;, Nothing)", True),   # Nothing の枝は String
+    ("x:String", "If(n = 1, Nothing, Nothing)", True),
+    ("x:Int32", "If(n = 1, 1, Nothing)", False),               # Integer の Nothing は 0(flow では null)
+    ("x:String", "If(n = 1, &quot;a&quot;c, Nothing)", False),  # Char の Nothing は ChrW(0)
+    ("x:String", "If(n = 1, (&quot;a&quot;c), Nothing)", False),
+    ("x:String", "If(n = 1, If(n = 2, &quot;a&quot;c, &quot;b&quot;c), Nothing)", False),
+    ("x:String", "IIf(n = 1, Nothing, &quot;a&quot;)", False),  # IIf は両方の枝を評価する
 ])
 def test_uipath_assign_does_not_convert_implicitly(tmp_path, target, value, ok):
     """VB の Assign は値を変数の型へ暗黙に変換する。flow は値をそのまま入れるので、型の違う値は止める。"""
@@ -1326,3 +1335,17 @@ def test_uipath_division_records_double_as_decimal(tmp_path):
     """VB の / は Double。flow の div は decimal で計算するので、その前提を記録する(1 回だけ)。"""
     _, r = _ui(tmp_path, _index_if("x:Int32", "a / 3 &gt; 1 AndAlso a / 2 &gt; 1"))
     assert [a["code"] for a in r["assumptions"]].count("double-as-decimal") == 1
+
+
+def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
+    """VB の比較は Nothing の String を "" と同じに扱う(If(False, "a", Nothing) = "" は True)。flow の eq(null, "") は false。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
+        '<Variable x:TypeArguments="x:Int32" Name="n" /><Variable x:TypeArguments="x:String" Name="v" />'
+        '</Sequence.Variables>'
+        '<Assign><Assign.To><OutArgument x:TypeArguments="x:String">[v]</OutArgument></Assign.To>'
+        '<Assign.Value><InArgument x:TypeArguments="x:String">[If(n = 1, &quot;a&quot;, Nothing)]</InArgument>'
+        '</Assign.Value></Assign></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "Assign")
+    assert it["status"] == "approximated", it
