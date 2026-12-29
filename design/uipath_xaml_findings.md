@@ -18911,4 +18911,11 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 根拠：式は呼ぶ側の型で評価される（Double の変数を Int32 の引数に渡すと CInt で丸める）。CoreWF の ActivityValidationServices の `AreTypesCompatible` は広げる数値の変換・参照の代入を通し、`Location<T>` の setter が `TypeHelper.Convert<T>` で広げる（レビューが CoreWF のソースで確認）が、UiPath の Invoke Workflow File が引数をどう渡すかは確かめていないので止める（宣言が Object でも呼ぶ側が Object でなければ止める）
 - In・InOut は値に `narrowing`（知見494）を宣言の .NET の型でかける（Int64 の変数を Int32 の引数に渡すものを止める）。Out・InOut の書き戻しは、変数の .NET の型が宣言の型と違えば止める（確かめていない）
 - 効果（flow の項目）：converted 5535 → 5533、unsupported 8703 → 8705（Janabank の Tests_ProcessTestCase で QueueItem を DataRow の引数に渡すもの 2 件）
-- 残り：呼ぶ側の型の無い引数（`x:TypeArguments` の無い要素）は比べない
+- 残り：呼ぶ側の型の無い引数（`x:TypeArguments` の無い要素）は比べない（渡し方は → 知見501）
+
+## 知見501: Invoke Workflow File の引数の渡し方（2026-12-29）
+- UiPath.System.Activities 24.2.0-preview・24.10.6 を逆コンパイル（ExecutorInvokeActivity・InvokeWorkflowFile・UiPath.Shared の JsonParser）。入力：`BeginExecute` は Out でない引数の値（呼ぶ側の `InArgument<T>` を評価した値、箱詰めのまま）を `Dictionary<string, object>` にして `IWorkflowRuntime.CreateWorkflowExecutor` に渡す。値を呼ばれる側の型に合わせる処理は Robot の実行器（パッケージに無い、非公開）の側で、確かめられない
+- `JsonParser.DeserializeArguments(DynamicActivity, …)` は、値の型が引数の型に代入できなければ JSON に直列化して `ToObject(型)` で変換し、変換が例外を投げるとその引数を**黙って落とす**（呼ばれる側の既定値になる）。パッケージの中には呼び出し元が無い（実行器が使うかは不明）
+- 書き戻し：`EndExecute` は実行器が返した値の型が呼ぶ側の引数の型に代入できなければ、同じく JSON を経て `ToObject` で変換して書く（`ArgumentsVariable` の辞書のときは辞書の既存の値の型へ）。Int64 → Int32 のあふれ・String → Int32 の変換の失敗は Newtonsoft の例外、Double → Int32 は JSON の数値の扱いに従う（確かめていない）
+- 判断：flow の `n_InvokeWorkflowFileNode`（知見500）は、呼ぶ側と宣言の型が違うものを広げる変換でも止めたままにする。入力は確かめられず、書き戻しの JSON の変換は flow の代入（narrowing、知見494）と意味論が違う。コーパスで該当するのは 2 項目だけ（知見500）
+- 逆コンパイルした所：/home/cuzic/tmp/claude-1002/s/186020263975/scratchpad/sa242/decw/UiPath.Core.Activities/ExecutorInvokeActivity.cs、24.10.6 は /home/cuzic/tmp/claude-1002/s/105716301944/scratchpad/sa/（コミットしない）
