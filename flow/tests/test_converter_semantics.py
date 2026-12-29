@@ -1479,6 +1479,7 @@ def test_uipath_wf_for_each_needs_an_enumerable_of_the_item_type(tmp_path, vtype
         '<WriteLine Text="A" /></ActivityAction></ForEach></Sequence></Activity>', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "ForEach")
+    assert (it["status"] != "unsupported") == ok, it
 
 
 @pytest.mark.parametrize("vtype, caller, direction, ptype, value, ok", [
