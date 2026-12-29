@@ -18778,3 +18778,11 @@ C# の式のプロジェクト（知見129）の Log Message は、Message・Lev
 - 子要素の Level は前は読まず、既定の Info にしていた（VB でも、子要素に書いた Level を黙って捨てていた）。`(UiPath.Core.Activities.)?LogLevel.<名前>` の形だけ名前を取り出し、ほかは「(property element)」として「unconfirmed Level」の TODO にする
 - 全体の「C# を読まない」の TODO（`_unhandled_csharp`）は、Log Message の Message・Level が読めたときは出さない
 - 残る限界：`"kill process" + exception`（Aledev21 の KillAllProcesses.xaml）のような連結は C# と VB で意味が違いうる（VB の `+` の型の規則）ので読まない
+
+## 知見489: 要素形の Condition の Boolean の Literal（2026-12-29）
+
+cameronmcnz/uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessingGame/Main.xaml は、InterruptibleDoWhile の条件を `<ui:InterruptibleDoWhile.Condition><Literal x:TypeArguments="x:Boolean" Value="True" /></…>` と書く（中の Break で抜ける無限ループ）。`_condition_expr` は要素形の VisualBasicValue（知見122）しか読まず、条件を None にしていた（codegen は TODO、flow は「missing condition」）。
+
+- `x:TypeArguments="x:Boolean"` の Literal で、Value が大文字小文字を問わず True・False のときだけ `VbExpr(text=Value)` にする。.NET 11 の Boolean.Parse・BooleanConverter は大文字小文字を区別せず、前後の空白を許す（pwsh で確認。System.Xaml の読み込みの経路と .NET Framework は未確認だが、designer が書くのは `True`・`False`）。VB の `True`・`False` も大文字小文字を区別しないので同じ値になる
+- ほかの値（`1` など Boolean.Parse が受けないもの）や、ほかの型の Literal は今までどおり None（TODO）
+- flow の「missing condition」の残り（Aledev21・ShonHarsh・yashbrahmbhatt）はすべて C# の `CSharpValue` の条件で、unsupported は正しい
