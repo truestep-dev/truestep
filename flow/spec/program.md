@@ -116,9 +116,9 @@ Loop limits:
   `≤ to` (step > 0) or `≥ to` (step < 0).
 
 What is deliberately absent in v0: `switch` (a converter lowers it to an `if` chain),
-`goto`/labels and flowcharts (a converter structures the simple shapes — a retry loop, a
-forward jump to the end — and reports the rest as `unsupported`), parallel loops, timers,
-in-place mutation, recursion.
+`goto`/labels and flowcharts (a converter structures simple shapes — today only tree-shaped
+UiPath flowcharts, open-questions.md item 2 — and reports the rest as `unsupported`), parallel
+loops, timers, in-place mutation, recursion.
 
 ## 4. Errors
 

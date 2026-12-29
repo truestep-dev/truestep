@@ -13,6 +13,16 @@ meanwhile.
 2. **`goto` and flowcharts.** PAD labels/`GOTO` and UiPath flowcharts are graphs. v0 rejects what
    a converter cannot structure. How much structuring (loops from back-edges, a state-machine
    lowering inside one flow) a converter should attempt is open; measure on real flows first.
+   Today uipath2flow structures a flowchart as nested statements only when the graph reachable
+   from its start node is a tree (steps, decisions and switches whose branches never meet again,
+   not even a decision whose two branches go to the same node) and its conditions and switch
+   expressions convert; any other flowchart becomes one `unsupported` statement. Nodes that the
+   start node cannot reach are dropped without a report item. pad2flow reports every `LABEL` and
+   `GOTO` as `unsupported`. In a corpus of public GitHub sources (collected 2026-11: 44 UiPath
+   repositories, 308 PAD flows), 76 of 1035 `.xaml` files hold 82 flowcharts, nested ones
+   included: 53 tree-shaped (37 convert, 16 are unsupported for other reasons), 17 whose
+   branches join, and 12 (in 6 repositories) with a loop. 36 PAD flows (from 21 repositories)
+   contain `LABEL`, 33 of them also `GOTO`.
 3. **Catching `MaybeAfterEffect`.** v0 requires an explicit per-arm opt-in. Should the opt-in also
    require a reconcile step (call a read capability) before continuing? Not specified.
 4. **Loop limit defaults.** *Decided:* every loop keeps its own literal `max` (program.md §3);
