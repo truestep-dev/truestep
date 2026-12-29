@@ -1063,3 +1063,7 @@ KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__
 ## 知見456 String の列の変数.Append(String の値).ToArray
 
 String[]・List(Of String) の変数に String の値を 1 個足す Append を、ToArray・ToList が直後に来る形だけ変換した。Silamir-RPA__PerformerProjet1LRE の Process/Initialisation/VerifierDossiers.xaml が done になった。974 / 330 / 58 / 586（done +1）。
+
+## 知見457 String 以外と宣言された変数を渡す String.IsNullOrEmpty
+
+String 以外の型だけで宣言された変数を直接渡す String.IsNullOrEmpty・String.IsNullOrWhiteSpace を TODO にした（暗黙の CStr で 0 は "0" だが、生成コードの `not 0` は True）。コーパスに当たる単位は無く、974 / 330 / 58 / 586（増減なし）。

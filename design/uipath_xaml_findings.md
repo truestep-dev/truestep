@@ -18438,3 +18438,9 @@ UiPath.System.Activities の CreateFile を逆コンパイルした。Execute �
 Silamir-RPA__PerformerProjet1LRE の Process/Initialisation/VerifierDossiers.xaml は、String[] の変数 `folders` を `New String() {}` で初めにし、`folders.Append(in_Config("…").ToString).ToArray` で 1 個ずつ足す（UiPath.System.Activities 24.10.6、targetFramework Windows）。Microsoft Learn の Enumerable.Append は、列の最後に 1 要素を足した遅延の列を返し、元の列は変えない。source が null なら ArgumentNullException（.NET Framework 4.7.1 以降・.NET Core 1.0 以降）。生成コードは `[*folders, 値]`（source が None なら TypeError で止まる。知見422 の Concat と同じ選び方）。
 
 Concat と同じく、先頭が String の列の変数（String[]・List(Of String)。別の型でも宣言する名前は除く）で、Append の直後に ToArray・ToList（または String.Join）が来る形だけを変換する。要素は String と分かるもの（文字列リテラル・String の変数・`.ToString` で終わる式）だけにして、TSource が String に決まるようにした。Object・Nothing・Char・書式つきの ToString は TODO。Append の後の Where・Count・First は、.NET では要素ごとに交互に評価されるので TODO（eager）。評価の順：VB は引数を先に評価し、列は ToArray の時に読むが、生成コードは列を先に読む。受け付ける引数に副作用が無いので結果は変わらない。前からのまま：`.ToString` は `_vb_cstr(x, g=True)` で、Nothing では ""（VB は NullReferenceException）、Dictionary などでは Python の表記（.NET は型名）になる。VerifierDossiers.xaml が done になった（974 / 330 / 58 / 586）。
+
+## 知見457: String 以外と宣言された変数を渡す String.IsNullOrEmpty（2026-12-29）
+
+`String.IsNullOrEmpty(x)`・`String.IsNullOrWhiteSpace(x)` は String を受けるので、Option Strict Off の VB は x を暗黙の CStr（Conversions.ToString）で String にしてから見る。pwsh（.NET 11）で `Conversions.ToString(0)` は "0"、`ToString(False)` は "False"、`ToString(0.0)` は "0" で、どれも IsNullOrEmpty・IsNullOrWhiteSpace は False。生成コードは `not (x)`・`not (x or '').strip()` なので、Int32 の 0・Boolean の False で True になり、黙って食い違う（知見455 の限界に書いた前からの誤り）。
+
+String 以外の型だけで宣言された変数（括弧は外す）を直接渡す形を TODO にした。String の変数・宣言の無い名前・`.ToString` を通した形は前のまま変換する。限界：ForEach の変数（宣言型を `single_declared_types` に入れない）、別の型でも宣言する名前、式（`a + b` など）は見ない。コーパスに当たる単位は無かった（974 / 330 / 58 / 586）。

@@ -1500,6 +1500,17 @@ def _is_dt_cell_value(node: ExprNode) -> bool:
     return _render_node(node).startswith("_vb_dt_cell(")
 
 
+def _is_declared_non_string(node: ExprNode) -> bool:
+    """String 以外の型だけで宣言された変数か(暗黙の CStr で 0 は "0"・False は "False" になり、Python の not と食い違う)。"""
+    while isinstance(node, Paren):
+        node = node.inner
+    if not isinstance(node, Ident):
+        return False
+    scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+    name = node.name.lower()
+    return name in scope.single_declared_types and name not in scope.string_vars
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
     if not node.args and _is_stopwatch_start_new(key):
@@ -1652,6 +1663,8 @@ def _render_func_call(node: FuncCall) -> str:
         if _is_dt_cell_value(node.args[0]):
             # セルは Object: 暗黙の CStr は DBNull で InvalidCastException、0 は "0"(空でない)。.ToString を通せば正しい
             raise NotImplementedError("String.IsNullOrEmpty of a DataRow cell without ToString")
+        if _is_declared_non_string(node.args[0]):
+            raise NotImplementedError("String.IsNullOrEmpty of a variable not declared as String")
         return f"(not ({args[0]}))"
     if key == "string.concat":
         # 知見146: `String.Concat(a, b, c, ...)`(`johnowino/
@@ -1675,6 +1688,8 @@ def _render_func_call(node: FuncCall) -> str:
             raise NotImplementedError("String.IsNullOrWhiteSpace expects exactly 1 argument")
         if _is_dt_cell_value(node.args[0]):
             raise NotImplementedError("String.IsNullOrWhiteSpace of a DataRow cell without ToString")
+        if _is_declared_non_string(node.args[0]):
+            raise NotImplementedError("String.IsNullOrWhiteSpace of a variable not declared as String")
         return f"(not ({args[0]} or '').strip())"
     if key == "file.readallbytes":
         # 知見130: `System.IO.File.ReadAllBytes(path)`(`Dits21/

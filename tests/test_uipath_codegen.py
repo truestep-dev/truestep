@@ -1635,6 +1635,22 @@ def test_isnothing_and_isnullorempty_of_datarow_cell_are_todo():
     assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True) is None" in code
 
 
+def test_isnullorempty_of_a_variable_not_declared_as_string_is_todo():
+    """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True。
+    String 以外と宣言された変数を渡す形は TODO。String の変数・宣言の無い名前は変換する。"""
+    def generate(text):
+        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="n", type_arguments="x:Int32"),
+                       VariableDecl(name="b", type_arguments="x:Boolean"),
+                       VariableDecl(name="o", type_arguments="x:Object"),
+                       VariableDecl(name="s", type_arguments="x:String")],
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+    for text in ["String.IsNullOrEmpty(n)", "String.IsNullOrEmpty((b))", "String.IsNullOrWhiteSpace(o)"]:
+        assert "of a variable not declared as String" in generate(text), text
+    code = generate("String.IsNullOrEmpty(s) OrElse String.IsNullOrWhiteSpace(s) OrElse String.IsNullOrEmpty(n.ToString)")
+    assert "# TODO" not in code and "(not (s))" in code
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""
