@@ -1215,7 +1215,7 @@ class UiPathConverter:
             if n.resize_window:
                 self.cur_notes.append("ResizeWindow ignored because the workbook has no Excel window")
         # the parser fills in a default name when the source names no handle: nothing can refer to it
-        handle = n.scope_var if getattr(n, "scope_var_named", True) else None
+        handle = n.scope_var if c == "ExcelApplicationCardNode" or n.scope_var_named else None
         self.resources.append((rname, argname, handle))
         body = self.block(n.body, f"{path}/body")
         self.resources.pop()
