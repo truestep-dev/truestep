@@ -1560,7 +1560,9 @@ def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, d
     ("OutArgument(x:String)", "", None, "converted"),  # Nothing
     ("OutArgument(x:Object)", "", None, "converted"),
     ("OutArgument(s:DateTime)", "", None, "approximated"),  # 既定値は DateTime.MinValue、flow では null
-    ("InOutArgument(x:Int32)", "", None, "converted"),  # InOut は呼ぶ側の値で始まる
+    ("OutArgument(ui:QueueItem)", "", None, "converted"),  # クラス(既定値は Nothing)
+    ("OutArgument(scg:IEnumerable(x:String))", "", None, "converted"),
+    ("InOutArgument(x:Int32)", "", uipath2flow.lit_int(0), "converted"),  # 渡す値(args)が init より先。渡さなければ 0(知見350)
 ])
 def test_uipath_out_argument_starts_at_the_type_default(tmp_path, ptype, default, init, status):
     """知見342(実機 run 37): Out は呼ぶ側の値を受けず型の既定値で始まり、呼び出し先が代入しなくても書き戻す。"""
@@ -1705,3 +1707,48 @@ def test_uipath_chained_and_stays_linear(tmp_path):
                          '<If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
     assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
     assert len(json.dumps(p)) < 20000
+
+
+_NO_INPUT = "the entry workflow's In/InOut arguments cannot be given by the run (flow starts them as when no input is given)"
+
+
+@pytest.mark.parametrize("ptype, default, init, notes", [
+    ("InArgument(x:Int32)", "", uipath2flow.lit_int(0), []),  # 実行器は入口のフローを引数なしで始める(知見350)
+    ("InOutArgument(x:Boolean)", "", False, []),
+    ("InArgument(x:String)", "", None, []),  # Nothing
+    ("InArgument(x:Int32)", ' this:Main.p="5"', None, ["In argument p: UiPath starts it as its declared default value, flow as null"]),
+    ("InOutArgument(x:String)", ' this:Main.p="a"', None,
+     ["InOut argument p: UiPath starts it as its declared default value (not measured for InOut), flow as null"]),
+    ("InArgument(s:DateTime)", "", None, ["In argument p: UiPath starts it as the default value of s:DateTime, flow as null"]),
+])
+def test_uipath_entry_in_argument_starts_at_the_default(tmp_path, ptype, default, init, notes):
+    """入口のフローの In・InOut は渡されないので、UiPath は宣言の既定値か型の既定値で始める(知見350)。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main"{default} xmlns:this="clr-namespace:" xmlns:s="clr-namespace:System;assembly=mscorlib" '
+        f'{_UI_NS}><x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
+    program, r = uipath2flow.convert_path(tmp_path)
+    flow = program["flows"]["Main"]
+    assert flow["params"]["p"].get("init") == init
+    if ptype.startswith("InOut"):
+        assert flow["outputs"]["p"].get("init") == init  # outputs の init が params の init を上書きしないように
+    it = next(i for i in r["items"] if i["kind"] == "WorkflowFile")
+    assert it["notes"] == [_NO_INPUT, *notes]
+    assert it["status"] == "approximated"
+
+
+@pytest.mark.parametrize("ptype, default", [
+    ("InArgument(x:Int32)", ' this:Sub.p="5"'),
+    ("InArgument(s:DateTime)", ""),
+])
+def test_uipath_called_in_argument_defaults_are_left_to_the_invoke(tmp_path, ptype, default):
+    """呼ばれるフローの In の既定値は Invoke の側で扱う(渡さなければ unsupported)ので、WorkflowFile には注記しない。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml" /></Sequence></Activity>',
+        encoding="utf-8")
+    (tmp_path / "Sub.xaml").write_text(
+        f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" xmlns:s="clr-namespace:System;assembly=mscorlib" '
+        f'{_UI_NS}><x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["kind"] == "WorkflowFile" and i["action"] == "Sub.xaml")
+    assert it["status"] == "converted" and "notes" not in it
+    assert next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")["status"] == "unsupported"
