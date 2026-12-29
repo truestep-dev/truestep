@@ -658,6 +658,11 @@ class UiPathConverter:
                 if t1 == "string":
                     self.approx("a Nothing String stays null in flow; VB treats it as \"\" in comparisons and '&' (the "
                                 "converter models '&' and comparisons with a String), other uses are not checked")
+            # IIf は関数なので両方の枝を評価する(選ばない枝の例外も投げる)。flow の cond は選んだ枝だけ。読むだけで失敗しない枝なら同じ
+            if nl == "iif" and not all(isinstance(x, (vb.Ident, vb.StringLiteral, vb.NumberLiteral, vb.BoolLiteral, vb.NothingLiteral))
+                                       for x in n.args[1:]):
+                self.approx("IIf evaluates both branches in VB (an error in the branch not taken is raised); "
+                            "flow evaluates only the chosen one")
             return op("cond", A(0), A(1), A(2)), t1 if t1 == t2 else "any"
         if nl == "string.isnullorempty" and k == 1:
             return op("or", op("isNull", A(0)), op("eq", A(0), "")), "bool"

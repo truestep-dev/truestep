@@ -1380,6 +1380,25 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
 
 
 
+@pytest.mark.parametrize("value, status", [
+    ("IIf(n = 1, v, &quot;a&quot;)", "converted"),
+    ("IIf(n = 1, v.Trim(), &quot;a&quot;)", "approximated"),  # VB は v が Nothing なら n = 1 でなくても例外
+    ("If(n = 1, v.Trim(), &quot;a&quot;)", "converted"),      # If は選んだ枝だけ評価する
+])
+def test_uipath_iif_evaluates_both_branches(tmp_path, value, status):
+    """IIf は関数なので両方の枝を評価する。flow の cond は選んだ枝だけなので、失敗しうる枝があれば注記する。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
+        '<Variable x:TypeArguments="x:Int32" Name="n" /><Variable x:TypeArguments="x:String" Name="v" />'
+        '<Variable x:TypeArguments="x:String" Name="w" /></Sequence.Variables>'
+        '<Assign><Assign.To><OutArgument x:TypeArguments="x:String">[w]</OutArgument></Assign.To>'
+        f'<Assign.Value><InArgument x:TypeArguments="x:String">[{value}]</InArgument>'
+        '</Assign.Value></Assign></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "Assign")
+    assert it["status"] == status, it
+
+
 @pytest.mark.parametrize("cond, expected", [
     ("v = &quot;&quot;", {"op": "eq", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, ""]}),
     ("v &lt; w", {"op": "lt", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]},
