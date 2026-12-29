@@ -18896,3 +18896,9 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - コーパスの For Each の組を数えるスクリプト：/home/cuzic/tmp/claude-1002/s/215314174308/scratchpad/fe2.py
 - 効果（flow の項目）：For Each 4 項目と中の 11 項目が unsupported に。converted 5535、unsupported 8703、approximated 1939
 - 残り：リストの要素の型は変数の宣言からしか分からない（式・引数の any は確かめない）。入れ子のリストの要素の型は見ない。**`ui:ForEach`（ForEachRow でない）で DataTable そのものを回すものは UiPath では失敗する（DataTable は IEnumerable でない、pwsh で確認）が、パーサーが ForEachRow と同じ ForEachNode にするので見分けられず変換する**（前から。コーパスに無い）。入れ子のリスト（List(Of List(Of String)) を List(Of String) で回す）は list<any> なので止める（止めすぎ）
+
+## 知見499: ui:ForEach と ForEachRow の区別（2026-12-29）
+- `ForEachNode.for_each_row`（パーサーの `_parse_for_each_row` だけが True）。flow の `n_ForEachNode` は、ForEachRow で DataTable（table）・any 以外を回すもの、`ui:ForEach`・`ForEach<T>` で DataTable そのもの（table）を回すものを unsupported にする（知見498 の残り）
+- 根拠：`ui:ForEach` の Values は IEnumerable で、DataTable は IEnumerable でない（`[IEnumerable].IsAssignableFrom([DataTable])` は False、DataRowCollection は True、pwsh で確認）。ForEachRow の DataTable は InArgument<DataTable> で `dt.Rows`（DataRowCollection）は渡せない
+- codegen は区別を使わない（ForEach で DataTable を回すものも行を回す。コーパスに無い）
+- 効果：コーパスで 0（flow の項目は converted 5535・unsupported 8703・approximated 1939・ignored 346 のまま）

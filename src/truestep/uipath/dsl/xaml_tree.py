@@ -1226,6 +1226,7 @@ def _parse_for_each_row(elem: etree._Element) -> ForEachNode:
         values=_attr_expr(elem, "DataTable"),
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "sd:DataRow",
+        for_each_row=True,
     )
 
 

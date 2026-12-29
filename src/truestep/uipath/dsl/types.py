@@ -228,6 +228,8 @@ class ForEachNode:
     values: Expr
     body: list["Node"] = field(default_factory=list)
     type_arguments: str = "x:Object"
+    # ui:ForEachRow なら True(values は DataTable)。ui:ForEach・ForEach<T> の values は IEnumerable で、DataTable は回せない
+    for_each_row: bool = False
 
 
 @dataclass

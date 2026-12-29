@@ -127,9 +127,7 @@ def _strip_children(node: Node) -> Node:
     if isinstance(node, ModernApplicationCardNode):
         return replace(node, body=[])
     if isinstance(node, ForEachNode):
-        return ForEachNode(
-            item_var=node.item_var, values=node.values, body=[], type_arguments=node.type_arguments
-        )
+        return replace(node, body=[])
     if isinstance(node, TryCatchNode):
         return TryCatchNode(
             try_body=[],

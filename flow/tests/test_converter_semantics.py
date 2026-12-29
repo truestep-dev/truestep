@@ -1432,6 +1432,7 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     ("scg:List(s:DateTime)", "s:DateTime", True, "xs"),
     ("sd:DataTable", "x:String", False, "xs"),
     ("sd:DataTable", "sd:DataRow", True, "xs.Rows"),
+    ("sd:DataTable", "sd:DataRow", False, "xs"),  # ui:ForEach の Values は IEnumerable で、DataTable は IEnumerable でない
 ])
 def test_uipath_for_each_needs_a_list_of_the_item_type(tmp_path, vtype, item, ok, values):
     (tmp_path / "Main.xaml").write_text(
@@ -1440,6 +1441,19 @@ def test_uipath_for_each_needs_a_list_of_the_item_type(tmp_path, vtype, item, ok
         f'<ui:ForEach x:TypeArguments="{item}" Values="[{values}]"><ui:ForEach.Body><ActivityAction x:TypeArguments="{item}">'
         f'<ActivityAction.Argument><DelegateInArgument x:TypeArguments="{item}" Name="it" /></ActivityAction.Argument>'
         '<WriteLine Text="A" /></ActivityAction></ui:ForEach.Body></ui:ForEach></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "ForEach")
+    assert (it["status"] != "unsupported") == ok, it
+
+
+@pytest.mark.parametrize("values, ok", [("xs", True), ("xs.Rows", False)])
+def test_uipath_for_each_row_needs_a_data_table(tmp_path, values, ok):
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS} xmlns:sd="clr-namespace:System.Data;assembly=System.Data">'
+        '<Sequence><Sequence.Variables><Variable x:TypeArguments="sd:DataTable" Name="xs" /></Sequence.Variables>'
+        f'<ui:ForEachRow DataTable="[{values}]"><ui:ForEachRow.Body><ActivityAction x:TypeArguments="sd:DataRow">'
+        '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="sd:DataRow" Name="row" /></ActivityAction.Argument>'
+        '<WriteLine Text="A" /></ActivityAction></ui:ForEachRow.Body></ui:ForEachRow></Sequence></Activity>', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "ForEach")
     assert (it["status"] != "unsupported") == ok, it

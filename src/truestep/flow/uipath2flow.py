@@ -1000,6 +1000,9 @@ class UiPathConverter:
         if cty not in ("list", "table", "table-rows", "any") or (cty != "list" and cty != "any" and ftype not in ("record", "any")):
             # flow の forEach はリストと表(行は record)だけを回す。String の Char などは実行時の TypeMismatch になる
             raise Unsupported(f"For Each of {n.type_arguments} over a {cty}: flow iterates lists and tables of rows only")
+        if n.for_each_row != (cty == "table") and cty != "any":
+            # ForEachRow は DataTable だけ、ui:ForEach の Values は IEnumerable で DataTable は IEnumerable でない(pwsh で確認)
+            raise Unsupported(f"{'For Each Row' if n.for_each_row else 'For Each'} over a {cty}")
         var = coll["var"] if isinstance(coll, dict) and set(coll) == {"var"} else None
         loc = next((v for sc in self.scopes for v in sc.values() if v.name == var), None)  # flow の名前(改名の後)で探す
         m = re.fullmatch(r"list<(\w+)>", loc.type) if loc else None
