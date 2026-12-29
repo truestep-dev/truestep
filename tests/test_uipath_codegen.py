@@ -8895,7 +8895,7 @@ def test_create_file_joins_path_and_name():
         ]
     )
     code = generate_python(wf)
-    assert "_full_path = os.path.join('C:/Hello/', 'Anuj.txt')" in code
+    assert "_path, _name = 'C:/Hello/', 'Anuj.txt'" in code
     assert 'open(_full_path, "w").close()' in code
     assert "# TODO" not in code
     _compiles(code)
@@ -8933,11 +8933,27 @@ def test_create_file_display_name_becomes_a_comment():
     _compiles(code)
 
 
-def test_create_file_with_missing_path_or_name_is_todo():
-    wf = _wrap([CreateFileNode(path=None, name=Literal(value="b.txt"))])
+def test_create_file_with_missing_path_and_name_is_todo():
+    wf = _wrap([CreateFileNode(path=None, name=None)])
     code = generate_python(wf)
     assert "# TODO: CreateFile with missing Path/Name" in code
     _compiles(code)
+
+
+def test_create_file_uses_the_other_of_path_and_name_when_one_is_empty(tmp_path):
+    """知見454: System.Activities 18.3・22.4.5 の CreateFile は Path が空なら Name、Name が空なら Path を
+    File.Create する(どちらも IsNullOrEmpty)。"""
+    for path, name, want in [(VbExpr(text="d"), None, "p.txt"), (VbExpr(text="d"), VbExpr(text="e"), "p.txt"),
+                             (None, VbExpr(text="d"), "p.txt"), (VbExpr(text="e"), VbExpr(text="d"), "p.txt"),
+                             (VbExpr(text="t"), VbExpr(text="n"), "q.txt")]:
+        code = generate_python(_wrap([CreateFileNode(path=path, name=name)]))
+        assert "# TODO" not in code
+        target = tmp_path / want
+        target.unlink(missing_ok=True)
+        ns = {"__name__": "generated", "d": str(tmp_path / "p.txt"), "e": "", "t": str(tmp_path), "n": "q.txt"}
+        exec(code, ns)  # noqa: S102
+        ns["Test"]()
+        assert target.exists(), (path, name)
 
 
 def test_create_file_with_path_resource_is_todo_not_guessed():
@@ -8955,19 +8971,16 @@ def test_create_file_with_path_resource_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_create_file_with_continue_on_error_is_todo_not_guessed():
-    wf = _wrap(
-        [
-            CreateFileNode(
-                path=Literal(value="a"),
-                name=Literal(value="b.txt"),
-                continue_on_error=Literal(value="False"),
-            )
-        ]
-    )
-    code = generate_python(wf)
-    assert "# TODO: CreateFile with ContinueOnError set" in code
+def test_create_file_with_continue_on_error():
+    """知見454: ContinueOnError True は File.Create の例外を捨てる(catch して throw しない)。式は TODO。"""
+    def gen(value):
+        return generate_python(_wrap([CreateFileNode(path=Literal(value="a"), name=Literal(value="b.txt"),
+                                                     output=VbExpr(text="result"), continue_on_error=value)]))
+    assert "try:" not in gen(Literal(value="False")) and "# TODO" not in gen(Literal(value="False"))
+    code = gen(Literal(value="True"))
+    assert "try:" in code and "except Exception:" in code and "# TODO" not in code
     _compiles(code)
+    assert "# TODO: CreateFile with ContinueOnError set" in gen(VbExpr(text="flag"))
 
 
 def test_close_tab_closes_current_page():

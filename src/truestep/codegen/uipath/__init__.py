@@ -10610,13 +10610,14 @@ def _generate_rename_folder_body(node: RenameFolderNode, indent: int) -> list[st
 # 「絶対パス文字列」表現で対応する。
 def _generate_create_file(node: CreateFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    lines = _generate_create_file_body(node, indent)
+    lines = _with_continue_on_error(
+        "CreateFile", node.continue_on_error, indent, lambda i: _generate_create_file_body(node, i))
     return _with_scope_child_display_name(node, lines, prefix)
 
 
 def _generate_create_file_body(node: CreateFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
-    if node.path is None or node.name is None:
+    if node.path is None and node.name is None:
         return [f"{prefix}# TODO: CreateFile with missing Path/Name"]
     if node.path_resource is not None:
         return [
@@ -10625,15 +10626,15 @@ def _generate_create_file_body(node: CreateFileNode, indent: int) -> list[str]:
             "Integration Service resource handling not confirmed, "
             "refusing to guess"
         ]
-    if node.continue_on_error is not None:
-        return [_unconfirmed_attr_todo(prefix, "CreateFile", "ContinueOnError", node.continue_on_error)]
     todo: list[str] = []
-    path = _render_value_or_todo(node.path, prefix, todo)
-    name = _render_value_or_todo(node.name, prefix, todo)
+    path = "None" if node.path is None else _render_value_or_todo(node.path, prefix, todo)
+    name = "None" if node.name is None else _render_value_or_todo(node.name, prefix, todo)
     if todo:
         return todo
+    # 知見454: Path・Name の片方が空(実行時の IsNullOrEmpty)なら他方だけで File.Create
     lines = [
-        f"{prefix}_full_path = os.path.join({path}, {name})",
+        f"{prefix}_path, _name = {path}, {name}",
+        f"{prefix}_full_path = (os.path.join(_path, _name) if _name else _path) if _path else _name",
         f'{prefix}open(_full_path, "w").close()',
     ]
     if node.output is not None:
