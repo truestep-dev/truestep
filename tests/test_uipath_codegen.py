@@ -1800,6 +1800,66 @@ def test_isnullorempty_of_a_char_variable_or_branch_is_todo():
     assert "_vb_str_chars(item, 0)" in generate("item(0)", "x:String")
 
 
+def test_element_at_of_a_string_array_or_list():
+    """知見476: String()・List(Of String) の ElementAt(i)。範囲の外(負も)は .NET が例外(pwsh で確認)。
+    String(Char を返す)・型の分からない変数は TODO のまま。"""
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_a": "InArgument(s:String[])",
+                                                                    "in_i": "InArgument(x:Int32)"},
+                                        root=SequenceNode(variables=[VariableDecl(name="s", type_arguments="x:String")],
+                                                          body=[AssignNode(target=VbExpr(text="out_r"),
+                                                                           value=VbExpr(text="in_a.ElementAt(in_i + 1)")),
+                                                                AssignNode(target=VbExpr(text="c"),
+                                                                           value=VbExpr(text="s.ElementAt(0)")),
+                                                                AssignNode(target=VbExpr(text="u"),
+                                                                           value=VbExpr(text="o.ElementAt(0)"))])))
+    lines = [line.strip() for line in code.splitlines()]
+    assert "out_r = _vb_element_at(in_a, _vb_add(in_i, 1))" in lines
+    assert "c = None" in lines and "u = None" in lines
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    element_at = ns["_vb_element_at"]
+    assert element_at(["a", "b"], 1) == "b"
+    for index in (2, -1):
+        with pytest.raises(IndexError):
+            element_at(["a", "b"], index)
+    with pytest.raises(TypeError):
+        element_at(None, 0)
+    for xs, index in ((["a"], 0.0), (["a"], True), ("ab", 0)):
+        with pytest.raises(ns["UnresolvedVbExpression"]):
+            element_at(xs, index)
+    # ParallelForEach の項目(型を見ない)が同じ名前を隠すときは変換しない(レビュー)
+    loop = ParallelForEachNode(item_var="in_a", values=VbExpr(text="in_t"), type_arguments="sd:DataTable",
+                               body=[AssignNode(target=VbExpr(text="r"), value=VbExpr(text="in_a.ElementAt(0)"))])
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_a": "InArgument(s:String[])"},
+                                        root=SequenceNode(body=[loop])))
+    assert "_vb_element_at(" not in code
+
+
+def test_is_numeric_of_a_string_variable():
+    """知見477: UiPath.Core.Activities の拡張メソッド String.IsNumeric は Long.TryParse か Double.TryParse
+    (UiPath.System.Activities 24.10.6 の逆コンパイル)。ja-JP と Invariant で pwsh と同じ結果になる文字列だけ答える。"""
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_s": "InArgument(x:String)"},
+                                        root=SequenceNode(variables=[VariableDecl(name="o", type_arguments="x:Object")],
+                                                          body=[AssignNode(target=VbExpr(text="out_b"),
+                                                                           value=VbExpr(text="in_s.IsNumeric")),
+                                                                AssignNode(target=VbExpr(text="u"),
+                                                                           value=VbExpr(text="o.IsNumeric"))])))
+    lines = [line.strip() for line in code.splitlines()]
+    assert "out_b = _ui_string_is_numeric(in_s)" in lines and "u = None" in lines
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    is_numeric = ns["_ui_string_is_numeric"]
+    # pwsh(.NET 11、ja-JP と Invariant)で True だったもの・False だったもの
+    for s in ["1", " 1 ", "1,", "1,,2", "1,.5", "1.", ".5", "-1e5", "+1", "1\x00", "1 \x00", "99999999999999999999"]:
+        assert is_numeric(s) is True, repr(s)
+    for s in [None, "", ",1", ".", "1e", "--1", "1\x00 ", "\u22121", "\uff11", "\u00a01", "1-", "(1)", "$1", "A", "0x1"]:
+        assert is_numeric(s) is False, repr(s)
+    # 桁あふれ・NaN・Infinity は .NET の版とカルチャで違う
+    for s in ["1e400", "NaN", "Infinity", "\u221e", 1]:
+        with pytest.raises(ns["UnresolvedVbExpression"]):
+            is_numeric(s)
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""

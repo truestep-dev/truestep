@@ -602,6 +602,10 @@ def _render_node_uncached(node: ExprNode) -> str:
                 if FILE_INFO_TARGET.get():  # 代入先を描いている間。_ImapMailMessage には setter が無い
                     raise NotImplementedError(f"assignment to a MailMessage member: .{member}")
                 return f"{_canonical_name(parts[0])}.{member}"
+            if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.string_vars
+                    and parts[1].lower() == "isnumeric" and not FILE_INFO_TARGET.get()):
+                # 知見477: UiPath.Core.Activities の拡張メソッド String.IsNumeric(UiPath.System.Activities 24.10.6 の逆コンパイル)
+                return f"_ui_string_is_numeric({_canonical_name(parts[0])})"
             # UiPath の DataTable 拡張（知見392）。型の確認は下の Rows.Count と共通。
             if len(parts) == 2 and parts[1].lower() == "rowcount":
                 parts = [parts[0], "Rows", "Count"]
@@ -994,6 +998,10 @@ def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
         # 連鎖で使われていた)はPythonの`in`演算子と同じ意味論
         # (部分文字列の包含判定、順序が逆になる点に注意)。
         return f"({args[0]}) in ({base})"
+    if last_lower == "elementat" and len(args) == 1 \
+            and base.lower() in (_ACTIVE_SCOPE.get() or ScopeInfo()).string_sequence_vars:
+        # 知見476: String()・List(Of String) の Enumerable.ElementAt(i)。範囲の外は例外(pwsh で確認)
+        return f"_vb_element_at({base}, {args[0]})"
     if last_lower == "chars" and len(args) == 1:
         # String.Chars(i)(実機 run 56: 範囲の外は IndexOutOfRangeException、Nothing は NullReferenceException)
         return f"_vb_str_chars({base}, {args[0]})"
@@ -2234,6 +2242,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_distinct": runtime_block("vb", "_vb_distinct"),
     "_vb_first": runtime_block("vb", "_vb_first"),
     "_vb_last": runtime_block("vb", "_vb_last"),
+    "_vb_element_at": runtime_block("vb", "_vb_element_at"),
     # 知見360: String の位置を使うメソッド(Microsoft Learn の String.Substring・Remove・Insert)。
     "_vb_substring": runtime_block("vb", "_vb_substring"),
     "_vb_str_remove": runtime_block("vb", "_vb_str_remove"),
@@ -2253,6 +2262,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_add_row": runtime_block("vb", "_vb_dt_add_row"),
     "_vb_intdiv": runtime_block("vb", "_vb_intdiv"),
     "_net_to_double": runtime_block("vb", "_net_to_double"),
+    "_ui_string_is_numeric": runtime_block("vb", "_ui_string_is_numeric"),
     "_vb_timespan_from": runtime_block("vb", "_vb_timespan_from"),
     # 実機 run 54(ToString(書式) と ToString(書式, ja-JP) が同じ結果の書式だけ。tests の test_vb_num_format に結果を写した)
     "_vb_num_format": runtime_block("vb", "_vb_num_format"),

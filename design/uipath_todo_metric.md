@@ -1143,3 +1143,14 @@ upenbendre__UiPath-projects の DataTableSelect.xaml・Data Table Filtering.xaml
 For Each Row の項目を同じ表の `dt.Rows.IndexOf(row)` で引く形を、表の中の同じ行の位置に変換した（pwsh で確かめた）。
 HarshadRanganathan__uipath-learning の Excel_Sum_For_Each.xaml（とそのディレクトリ）、upenbendre__UiPath-projects の
 Catch Exceptions.xaml・Sum A.xaml が done になった。974 / 352 / 58 / 564（done +4）。
+
+## 知見476 String()・List(Of String) の ElementAt
+
+String()・List(Of String) の変数への `.ElementAt(i)` を、範囲の外で例外を出す `_vb_element_at` に変換した（pwsh で確かめた）。
+Uipathtutorials__Usecases の ReadUnstructuredDataAndCpnvertToDataTable.xaml が done になった。974 / 353 / 58 / 563（done +1）。
+
+## 知見477 String.IsNumeric
+
+String の変数への `.IsNumeric`（UiPath.Core.Activities の拡張メソッド）を、Long.TryParse・Double.TryParse の書式を写した
+`_ui_string_is_numeric` に変換した（逆コンパイルと pwsh で確かめた）。Silamir-RPA__PerformerProjet1LRE の
+VerifierPerimetre.xaml が done になった。974 / 354 / 58 / 562（done +1）。

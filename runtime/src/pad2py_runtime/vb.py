@@ -1052,6 +1052,21 @@ def _vb_first(xs: Any, message: Any = "Sequence contains no elements"):
     raise ValueError(message)  # .NET は InvalidOperationException
 
 
+def _vb_element_at(xs: Any, index: Any):
+    """String() と List(Of String) の Enumerable.ElementAt(i)(知見476)。範囲の外(負も)は例外。"""
+    if xs is None:
+        raise TypeError("Value cannot be null. (Parameter 'source') (ArgumentNullException in .NET)")
+    if not isinstance(xs, list) or isinstance(index, bool) or not isinstance(index, int):
+        _unresolved_vb_expr("ElementAt of a value that is not a list, or with an index that is not an Integer")
+    if not 0 <= index < len(xs):
+        # .NET Framework の配列は IndexOutOfRangeException のはず(参照ソースから。確かめていない)
+        raise IndexError(
+            "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index') "
+            "(ArgumentOutOfRangeException in .NET)"
+        )
+    return xs[index]
+
+
 def _vb_last(xs: Any):
     xs = list(xs)
     if not xs:
@@ -1218,6 +1233,25 @@ def _net_to_double(x: Any):
     if not m:
         _unresolved_vb_expr("Convert.ToDouble of a value that is not a plain number string, number, Boolean or Nothing")
     return float(m.group(1).replace(",", ""))  # 1e400 は inf(.NET も Infinity)
+
+
+def _ui_string_is_numeric(s: Any) -> bool:
+    """UiPath.Core.Activities の拡張メソッド `s.IsNumeric`(知見477)。Long.TryParse か Double.TryParse(現在のカルチャ、
+    Float と桁区切り)が通るか。ja-JP と Invariant で pwsh とランダムに突き合わせた。"""
+    import re
+
+    if s is None:
+        return False
+    if type(s) is not str:
+        _unresolved_vb_expr("IsNumeric of a value that is not a String")
+    m = re.fullmatch(
+        r"[\t-\r ]*([+-]?(?:[0-9][0-9,]*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[\t-\r ]*\x00*", s
+    )
+    # 桁あふれは .NET が Infinity(True)、.NET Framework は失敗(False)。NaN・Infinity の記号はカルチャで違う
+    # 最大値の近くは .NET Framework の丸めが違いうる(レビュー、確かめていない)ので 1e308 を超えたら止める
+    if m and abs(float(m.group(1).replace(",", ""))) > 1e308 or not m and re.search("(?i)nan|inf|\u221e", s):
+        _unresolved_vb_expr("IsNumeric of an overflowing number, NaN or Infinity (differs between .NET versions and cultures)")
+    return m is not None
 
 
 def _vb_timespan_from(value: Any, ticks_per_unit: Any):
@@ -1817,6 +1851,7 @@ char_array = _vb_char_array
 scalar = _vb_scalar
 distinct = _vb_distinct
 first = _vb_first
+element_at = _vb_element_at
 last = _vb_last
 substring = _vb_substring
 str_remove = _vb_str_remove
@@ -1829,6 +1864,7 @@ net_char_is = _net_char_is
 dt_add_row = _vb_dt_add_row
 intdiv = _vb_intdiv
 net_to_double = _net_to_double
+ui_string_is_numeric = _ui_string_is_numeric
 timespan_from = _vb_timespan_from
 num_format = _vb_num_format
 str_search = _vb_str_search
