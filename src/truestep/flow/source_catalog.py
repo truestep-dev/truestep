@@ -157,7 +157,7 @@ def build_catalog(ns: str, col: Collector) -> dict[str, Any]:
             t = c.args[a]
             p: dict[str, Any] = {}
             if a in c.resource_args and c.resource_args[a]:
-                p = {"type": "string", "x-flow-type": f"resource:{c.resource_args[a]}"}
+                p = {"type": "object", "x-flow-type": f"resource:{c.resource_args[a]}"}
             elif a == "Files":
                 pass   # any: a binding may fan this argument out to one tool call per element
             elif t:
@@ -218,19 +218,38 @@ def pad_collector(files: list[Path]) -> Collector:
 def uipath_collector(paths: list[Path]) -> Collector:
     from truestep.uipath.dsl import types as T
     col = Collector("uipath")
+    resource_kinds = {an: kind for kind, an, *_ in uipath2flow._SCOPES.values()}
     # every generic activity the parser knows: argument names from its fields
     for cname, cls in sorted(vars(T).items()):
         if not (isinstance(cls, type) and dataclasses.is_dataclass(cls) and cname.endswith("Node")):
             continue
+        if cname in uipath2flow._SCOPES and cname != "ExcelApplicationCardNode":   # the card opens excelApplicationScope
+            # n_office_scope: open takes the scope's fields, close takes the resource and save
+            kind, an, _ = uipath2flow._SCOPES[cname]
+            base, act = "uipath." + lower_camel(cname[:-4]), cname[:-4]
+            opener = col.cap(base + ".open", f"{act} (open)")
+            opener.acquires = kind
+            for f in dataclasses.fields(cls):
+                if f.name not in ("scope_var", "body", "display_name"):
+                    opener.arg(uipath2flow.snake_to_camel(f.name), None)
+            closer = col.cap(base + ".close", f"{act} (close)")
+            closer.releases = kind
+            closer.resource_args[an] = kind
+            closer.arg(an, None)
+            closer.arg("save", "boolean")
         if cname == "UnknownActivityNode" or hasattr(uipath2flow.UiPathConverter, "n_" + cname) or cname in uipath2flow._SCOPES:
             continue
         if any("Node" in str(f.type) for f in dataclasses.fields(cls)):
             continue   # a container: the converter reports it as unsupported
         act = cname[:-4]
         c = col.cap("uipath." + lower_camel(act), act)
-        if cname == "ExcelReadRangeNode":
-            # generic_call binds the enclosing workbook for both Classic and Modern reads.
-            c.arg("workbook", None)
+        # generic_call passes the enclosing scope's resource (uipath2flow._RESOURCE_ARG, _PRES_CLASSES).
+        resource_args = [an for pref, an in uipath2flow._RESOURCE_ARG if cname.startswith(pref)]
+        if cname in uipath2flow._PRES_CLASSES:
+            resource_args.append("presentation")
+        for an in resource_args:
+            c.resource_args[an] = resource_kinds[an]
+            c.arg(an, None)
         reader = cname.startswith(uipath2flow._READER_PREFIXES)
         for f in dataclasses.fields(cls):
             if cname == "SendOutlookMailNode" and f.name == "files":

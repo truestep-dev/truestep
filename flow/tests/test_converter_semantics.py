@@ -760,9 +760,34 @@ def test_modern_excel_scope_and_read(tmp_path):
     schemas = {a["id"]: a["inputSchema"] for a in catalog["actions"]}
     for call in [scope["open"], read, scope["close"]]:
         assert call["args"].keys() <= schemas[call["capability"]]["properties"].keys()
+    # catalog-and-binding.md section 3: a resource parameter receives {"resource": {...}}
+    for cap, arg, kind in [("uipath.excelReadRange", "workbook", "uipath.excel_workbook"),
+                           ("uipath.wordAppendText", "document", "uipath.word_document"),
+                           ("uipath.deleteSlide", "presentation", "uipath.powerpoint_presentation")]:
+        assert schemas[cap]["properties"][arg] == {"type": "object", "x-flow-type": f"resource:{kind}"}
     path.write_text(xml.replace("Book.Sheet", "Other.Sheet"))
     _, report = uipath2flow.convert_path(tmp_path)
     assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
+
+
+def test_word_scope_calls_match_the_source_catalog(tmp_path):
+    program, _ = _ui(tmp_path, (
+        '<ui:WordApplicationScope FileName="a.docx"><ui:WordApplicationScope.Body>'
+        '<ActivityAction x:TypeArguments="ui:WordDocument"><ActivityAction.Argument>'
+        '<DelegateInArgument x:TypeArguments="ui:WordDocument" Name="doc" /></ActivityAction.Argument>'
+        '<ui:ReplaceTextInDocument Search="x" Replace="[srv]" /></ActivityAction>'
+        '</ui:WordApplicationScope.Body></ui:WordApplicationScope>'))
+    scope = program["flows"]["Main"]["body"][0]
+    calls = [scope["open"], scope["body"][0], scope["close"]]
+    catalog = {a["id"]: a for a in json.loads((ROOT / "catalogs/uipath.catalog.json").read_text())["actions"]}
+    assert catalog[scope["open"]["capability"]]["resource"]["acquires"] == scope["resource"]["kind"]
+    for call in calls:
+        props = catalog[call["capability"]]["inputSchema"]["properties"]
+        assert call["args"].keys() <= props.keys()
+        for k, v in call["args"].items():
+            if isinstance(v, dict) and "$resource" in v:
+                assert props[k]["x-flow-type"] == f"resource:{scope['resource']['kind']}"
+    assert scope["body"][0]["args"]["document"] == {"$resource": scope["resource"]["name"]}
 
 
 @pytest.mark.parametrize(("action", "attrs"), [
