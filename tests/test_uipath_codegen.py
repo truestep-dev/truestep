@@ -1615,21 +1615,25 @@ def test_is_with_neither_side_nothing_is_todo():
         assert " is (None)" not in code and "# TODO: unresolved VB expression" in code, text
 
 
-
 def test_isnothing_and_isnullorempty_of_datarow_cell_are_todo():
     """IsNothing(DBNull.Value) は False、CStr(DBNull) は InvalidCastException(pwsh で確認)。
-    生成コードは DBNull を None で表すので、セルを直接渡す形は TODO。.ToString を通す形は変換する。"""
-    for text in ['IsNothing(row("c"))', "IsNothing((row(0)))", 'String.IsNullOrEmpty(row("c"))',
-                 'String.IsNullOrEmpty((row("c")))']:
-        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
-            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+    生成コードは DBNull を None で表すので、セルそのもの(括弧・If のどの分岐も)を渡す形は TODO。.ToString を通す形は変換する。"""
+    def generate(text):
+        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow"),
+                       VariableDecl(name="dt", type_arguments="sd:DataTable"),
+                       VariableDecl(name="b", type_arguments="x:Boolean")],
             body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
-        assert "of a DataRow cell" in code, text
-    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
-        variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
-        body=[IfNode(condition=VbExpr(text='String.IsNullOrEmpty(row("c").ToString) OrElse IsNothing(row)'),
-                     then_body=[])])))
-    assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True)" in code
+    for text in ['IsNothing(row("c"))', "IsNothing((row(0)))", 'IsNothing(row.Item("c"))', 'IsNothing(dt.Rows(0)("c"))',
+                 'String.IsNullOrEmpty(row("c"))', 'String.IsNullOrEmpty((row("c")))',
+                 'String.IsNullOrEmpty(If(b, "", row("c")))', 'String.IsNullOrEmpty(If(b, row("c"), ""))',
+                 'String.IsNullOrWhiteSpace(row("c"))', 'String.IsNullOrWhiteSpace(dt.Rows(0).Item(0))',
+                 'dt.AsEnumerable.Where(Function(r) IsNothing(r("c"))).Any']:
+        assert "of a DataRow cell" in generate(text), text
+    code = generate('String.IsNullOrEmpty(row("c").ToString) OrElse IsNothing(row) OrElse IsNothing(row("c").ToString)'
+                    ' OrElse String.IsNullOrWhiteSpace(row("c").ToString.Trim)')
+    assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True) is None" in code
+
 
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。

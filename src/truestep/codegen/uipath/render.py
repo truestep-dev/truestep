@@ -1491,6 +1491,15 @@ _CTYPE_AS_FUNCTION = {"integer": "CInt", "int32": "CInt", "double": "CDbl", "boo
 _CTYPE_REFERENCE_TYPES = {"object", "process", "mailmessage", "jarray", "jobject", "jtoken", "datatable", "datarow", "exception"}
 
 
+def _is_dt_cell_value(node: ExprNode) -> bool:
+    """値が DataRow のセルそのものになりうるか(括弧を外し、If・IIf はどの分岐も見る)。.ToString などを通した形は False。"""
+    while isinstance(node, Paren):
+        node = node.inner
+    if isinstance(node, FuncCall) and node.name.lower() in ("if", "iif") and len(node.args) in (2, 3):
+        return any(_is_dt_cell_value(a) for a in node.args[-2:])
+    return _render_node(node).startswith("_vb_dt_cell(")
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
     if not node.args and _is_stopwatch_start_new(key):
@@ -1633,14 +1642,14 @@ def _render_func_call(node: FuncCall) -> str:
     if key == "isnothing":
         if len(args) != 1:
             raise NotImplementedError("IsNothing expects exactly 1 argument")
-        if "_vb_dt_cell(" in args[0]:
+        if _is_dt_cell_value(node.args[0]):
             # 知見453 と同じ: IsNothing(DBNull.Value) は False だが、生成コードは DBNull を None で表す
             raise NotImplementedError("IsNothing of a DataRow cell (DBNull is None in the generated code)")
         return _is_nothing(args[0])
     if key == "string.isnullorempty":
         if len(args) != 1:
             raise NotImplementedError("String.IsNullOrEmpty expects exactly 1 argument")
-        if args[0].lstrip("(").startswith("_vb_dt_cell("):
+        if _is_dt_cell_value(node.args[0]):
             # セルは Object: 暗黙の CStr は DBNull で InvalidCastException、0 は "0"(空でない)。.ToString を通せば正しい
             raise NotImplementedError("String.IsNullOrEmpty of a DataRow cell without ToString")
         return f"(not ({args[0]}))"
@@ -1664,6 +1673,8 @@ def _render_func_call(node: FuncCall) -> str:
         # 再現できる。
         if len(args) != 1:
             raise NotImplementedError("String.IsNullOrWhiteSpace expects exactly 1 argument")
+        if _is_dt_cell_value(node.args[0]):
+            raise NotImplementedError("String.IsNullOrWhiteSpace of a DataRow cell without ToString")
         return f"(not ({args[0]} or '').strip())"
     if key == "file.readallbytes":
         # 知見130: `System.IO.File.ReadAllBytes(path)`(`Dits21/

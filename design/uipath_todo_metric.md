@@ -1058,4 +1058,4 @@ KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__
 
 ## 知見455 DataRow のセルを渡す IsNothing・String.IsNullOrEmpty
 
-セルを直接渡す IsNothing と String.IsNullOrEmpty を TODO にした（空のセルは DBNull で、生成コードの None と取り違える）。コーパスに当たる単位は無く、974 / 329 / 58 / 587（増減なし）。
+セルを直接渡す IsNothing・String.IsNullOrEmpty・String.IsNullOrWhiteSpace を TODO にした（空のセルは DBNull で、生成コードの None と取り違える）。コーパスに当たる単位は無く、974 / 329 / 58 / 587（増減なし）。
