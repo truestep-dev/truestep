@@ -18886,4 +18886,4 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - C# の CSharpValue・CSharpReference（コーパスに約 500）は読まない（ワークフロー全体の TODO が付く。flow は「no value read」で unsupported）
 - 効果：codegen の指標は 974 / 363 / 58 / 553 で変わらない（生成コードが変わる単位は 30。done の単位では引数を渡す・書き戻すようになった）。flow の項目は converted 5536→5547、unsupported 8699→8688
 - レビュー対応：Value の無い Literal（`<Literal x:TypeArguments="x:String" />`、Nothing）は「束ねていない」のまま（呼ばれる側の既定値、知見350）。`Value=""` だけを空の文字列にする。`{}` 以外の `{` で始まる属性値（`{x:Null}` などのマークアップ拡張）は読まない
-- 残り：DateTime など codegen が変換できない型のリテラルは文字列のまま渡る（本文のテキストの形も前から同じ。変数の既定値は TODO にする）。Literal の本文の前後の空白を XAML が詰めるかは確かめていない（コーパスは 1 行だけ）。空白だけ・Object の空のリテラルは「束ねていない」と同じ扱い（前から）
+- 残り：DateTime など codegen が変換できない型のリテラルは文字列のまま渡る（本文のテキストの形も前から同じ。変数の既定値は TODO にする）。Literal の本文の前後の空白を XAML が詰めるかは確かめていない（コーパスは 1 行だけ）。空白だけ・Object の空のリテラルは「束ねていない」と同じ扱い（前から）。`{x:Null}` 以外のマークアップ拡張（`{x:Static s:String.Empty}` など）も「束ねていない」と同じ扱いで、TODO にならない（前から。コーパスに無い）

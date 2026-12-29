@@ -1376,6 +1376,8 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
     ("InArgument(x:String)", ('<InArgument x:TypeArguments="x:String" x:Key="p"><Literal '
                               'x:TypeArguments="x:String" Value="" /></InArgument>'), True),  # 空の文字列を束ねる
     ("InArgument(x:String)", ('<InArgument x:TypeArguments="x:String" x:Key="p"><Literal '
+                              'x:TypeArguments="x:String" Value="{}" /></InArgument>'), True),  # エスケープの後ろが空
+    ("InArgument(x:String)", ('<InArgument x:TypeArguments="x:String" x:Key="p"><Literal '
                               'x:TypeArguments="x:String" /></InArgument>'), False),  # Value の無いリテラルは Nothing
     ("InArgument(x:String)", ('<InArgument x:TypeArguments="x:String" x:Key="p"><Literal '
                               'x:TypeArguments="x:String" Value="{x:Null}" /></InArgument>'), False),  # マークアップ拡張は読まない

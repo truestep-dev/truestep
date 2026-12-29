@@ -4118,7 +4118,7 @@ def _invoke_argument_value(arg: etree._Element) -> Expr:
         attribute = _attr(child, "Value")
         value = child.text or "" if attribute is None else _xaml_attribute_text(attribute)
         type_arguments = _arg_type(child) or _arg_type(arg)
-        if attribute == "" and type_arguments == "x:String":
+        if attribute is not None and value == "" and type_arguments == "x:String":
             return VbExpr(text='""')  # Value="" は空の文字列を束ねる。空のリテラルは「束ねていない」と取り違えられるので式にする
         if value is None or not value.strip():
             return None  # Value の無いリテラル(Nothing)・空白だけ・マークアップ拡張は読まない(前と同じ扱い)
