@@ -18877,3 +18877,13 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
   - `narrowing`（.NET の型の縮める変換）は引数にかけていない（呼ばれる側の .NET の型を sigs に持たない）。Int16 の引数への Int32 は黙って通る
   - Double の引数への `NaN` は lit_number の壊れたリテラル、`1_000`・Int32 の範囲を超えるリテラルは Python の int() で通る（XAML の読み込みで失敗するはず、未確認）
   - For Each の変数は確かめていない
+
+## 知見497: Invoke Workflow File の引数の子要素の式（2026-12-29）
+
+- パーサーの `_invoke_argument_value`（xaml_tree.py）：引数の本文のテキストに加えて、子要素の `<Literal>`（Value 属性か本文、x:TypeArguments を残す）・`<VisualBasicValue>`・`<VisualBasicReference>`（ExpressionText）を読む。前は本文のテキストだけを読み、子要素の式は「束ねていない」と同じ扱いになった。codegen は Int32 などの値型の In に 0 を渡し、ほかの In を渡さず（呼ばれる側の既定値）、Out・InOut を書き戻さなかった（黙った誤り）
+- 空の String のリテラル（`<Literal x:TypeArguments="x:String" Value="" />`）は空の文字列を束ねる値なので `VbExpr('""')` にする（空白だけのリテラルは codegen・flow で「束ねていない」と同じ扱いになるため）。空白だけの本文・String 以外の空のリテラルは前と同じく読まない
+- 属性値の先頭の `{}` は XAML のエスケープ（知見261）。`ExpressionText="{}{QueueName}"` は `{QueueName}`（UiPath-Services__OrchestratorManager/Entities/Queues/GetModernQueueID.xaml）
+- C# の CSharpValue・CSharpReference（コーパスに約 500）は読まない（ワークフロー全体の TODO が付く。flow は「no value read」で unsupported）
+- 効果：codegen の指標は 974 / 363 / 58 / 553 で変わらない（生成コードが変わる単位は 30。done の単位では引数を渡す・書き戻すようになった）。flow の項目は converted 5536→5547、unsupported 8699→8688
+- レビュー対応：Value の無い Literal（`<Literal x:TypeArguments="x:String" />`、Nothing）は「束ねていない」のまま（呼ばれる側の既定値、知見350）。`Value=""` だけを空の文字列にする。`{}` 以外の `{` で始まる属性値（`{x:Null}` などのマークアップ拡張）は読まない
+- 残り：DateTime など codegen が変換できない型のリテラルは文字列のまま渡る（本文のテキストの形も前から同じ。変数の既定値は TODO にする）。Literal の本文の前後の空白を XAML が詰めるかは確かめていない（コーパスは 1 行だけ）。空白だけ・Object の空のリテラルは「束ねていない」と同じ扱い（前から）。`{x:Null}` 以外のマークアップ拡張（`{x:Static s:String.Empty}` など）も「束ねていない」と同じ扱いで、TODO にならない（前から。コーパスに無い）
