@@ -1752,3 +1752,15 @@ def test_uipath_called_in_argument_defaults_are_left_to_the_invoke(tmp_path, pty
     it = next(i for i in r["items"] if i["kind"] == "WorkflowFile" and i["action"] == "Sub.xaml")
     assert it["status"] == "converted" and "notes" not in it
     assert next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")["status"] == "unsupported"
+
+
+@pytest.mark.parametrize("ptype, short", [
+    ("InArgument(x:Double)", "Double"), ("OutArgument(s:Double[])", "Double"), ("InOutArgument(x:Single)", "Single")])
+def test_uipath_double_argument_records_double_as_decimal(tmp_path, ptype, short):
+    """引数の Double・Single(配列の要素も)も変数と同じく decimal に写す仮定を報告に残す(open-questions 7)。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" xmlns:s="clr-namespace:System;assembly=mscorlib" {_UI_NS}>'
+        f'<x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    assert [a for a in r["assumptions"] if a["code"] == "double-as-decimal"] == [
+        {"code": "double-as-decimal", "path": "Main", "detail": f"{short} mapped to decimal (open-questions 7)"}]
