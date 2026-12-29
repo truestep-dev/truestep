@@ -18850,6 +18850,8 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 効果（flow の項目、知見493 の後と比べて）：converted 5620→5619、unsupported 8679→8680（SuneetPatil__IRCTC-tatkal-booking の GmailLogin の `out_otp = otp`、GenericValue → String。GenericValue の暗黙の変換は確かめていない）。コーパスで型の違う組は計 30 で、ほかはどれも許す組
 - 残り：
   - `narrowing` は値の中の変数だけを見る。`CLng(…)` などの関数の結果の .NET の型は見ない
+  - 逆に、結果に流れない変数でも止める（Int32 の変数への `If(d > 0, 1, 0)`・`CInt(d)`、d は Decimal。止めすぎ、コーパスに 0 件）
+  - 計算の結果が変数の .NET の型の範囲を超えても黙って入る（前から）：Byte の 255 + 1、Int32 の Integer.MaxValue + 1、Int64 の変数への Int32 どうしの掛け算は VB で OverflowException、flow の int（Int64 の範囲）はそのまま入れる。範囲の端だけで、止めると数を数える処理がすべて止まるので変えていない
   - String の変数への `If(c, "a", Nothing)` は any になって止まる（止めすぎ）。If・IIf の片方の枝が null なら他方の型を採れば戻せる
   - 値の静的な型そのものの誤り（前から）：Boolean の変数への `Not n`（n は Int32、VB はビットごとの Not）、Decimal の変数への `d \ 2`（VB は CLng を経る。flow の idiv は decimal で TypeMismatch）が converted
   - String の変数への Int32 は止まる（toString で変換できる候補）
