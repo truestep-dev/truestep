@@ -18891,7 +18891,8 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 ## 知見498: flow の For Each のコレクションとループ変数の型（2026-12-29）
 
 - flow の forEach はリストと表（行は record）だけを回す（flow/spec/program.md、実行器は非リストで TypeMismatch）。uipath2flow の `n_ForEachNode` はコレクションの型を見ていなかった。String の Char を回す For Each（Uipathtutorials__Usecases の 2 件）、DataTable の無い ForEachRow（null を回す、lint のテストケース 2 件）を forEach に変換し、実行時に止まっていた
-- 次を unsupported にする：コレクションの静的な型がリスト・表・any 以外、表をDataRow（record）・Object 以外の型で回す、変数の宣言でリストの要素の型が分かっていてループ変数の型（Object を除く）と違う（VB の For Each は要素を宣言の型に変換しない。IEnumerable(Of T) への変換で実行時に失敗するはずだが、確かめていない）
+- 次を unsupported にする：コレクションの静的な型がリスト・表・`dt.Rows`（table-rows）・any 以外、表・`dt.Rows` を DataRow（record）・any 以外の型で回す、変数の宣言でリストの要素の型が分かっていてループ変数の .NET の型（Object を除く）と違う、要素の型の分からないリスト（list<any>）を any 以外の型で回す
+- 根拠：UiPath の `ui:ForEach` の Values は非ジェネリックの IEnumerable で、要素ごとに `(T)` でキャストする（レビューが UiPath.System.Activities 20.10.4・23・24 の ForEach`1・ForEachBase`1 を逆コンパイルして確認）。Int64 → Int32・Double → Decimal・Int32 → String・Int32 → Int64 のキャストは InvalidCastException（pwsh で確認）。flow では同じ int・decimal なので .NET の型の短い名前（`self.net`、List(…) は末尾の `)`、配列は `[]` を外す）で比べる。ループ変数も `self.net` に入れる
 - コーパスの For Each の組を数えるスクリプト：/home/cuzic/tmp/claude-1002/s/215314174308/scratchpad/fe2.py
 - 効果（flow の項目）：For Each 4 項目と中の 11 項目が unsupported に。converted 5535、unsupported 8703、approximated 1939
-- 残り：リストの要素の型は変数の宣言からしか分からない（式・引数の any は確かめない）。Double と Decimal は flow で同じ decimal なので見分けない。List(Of Object) を String で回すものは any なので通す
+- 残り：リストの要素の型は変数の宣言からしか分からない（式・引数の any は確かめない）。要素の型の分からないリストを any に写る型（Char・DateTime など）で回すものは通す。**`ui:ForEach`（ForEachRow でない）で DataTable そのものを回すものは UiPath では失敗する（DataTable は IEnumerable でない、pwsh で確認）が、パーサーが ForEachRow と同じ ForEachNode にするので見分けられず変換する**（前から。コーパスに無い）。入れ子のリスト（List(Of List(Of String)) を List(Of String) で回す）は list<any> なので止める（止めすぎ）

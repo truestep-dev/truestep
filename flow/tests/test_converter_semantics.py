@@ -1418,18 +1418,24 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     assert it["status"] == status, it
 
 
-@pytest.mark.parametrize("vtype, item, ok", [
-    ("scg:List(x:String)", "x:String", True),
-    ("scg:List(x:String)", "x:Object", True),
-    ("x:String", "x:Char", False),  # flow の forEach は文字列を回さない(実行時の TypeMismatch)
-    ("scg:List(x:Int32)", "x:String", False),  # VB は要素を宣言の型に変換しない(確かめていない)
-    ("sd:DataTable", "x:String", False),
+@pytest.mark.parametrize("vtype, item, ok, values", [
+    ("scg:List(x:String)", "x:String", True, "xs"),
+    ("scg:List(x:String)", "x:Object", True, "xs"),
+    ("x:String[]", "x:String", True, "xs"),
+    ("x:String", "x:Char", False, "xs"),  # flow の forEach は文字列を回さない(実行時の TypeMismatch)
+    ("scg:List(x:Int32)", "x:String", False, "xs"),  # UiPath は要素ごとに (T) でキャストする(InvalidCastException)
+    ("scg:List(x:Int64)", "x:Int32", False, "xs"),  # flow では同じ int でも .NET のキャストは失敗する
+    ("scg:List(x:Double)", "x:Decimal", False, "xs"),
+    ("scg:List(x:String)", "x:Char", False, "xs"),
+    ("scg:List(x:Object)", "x:String", False, "xs"),  # 要素の型が分からない
+    ("sd:DataTable", "x:String", False, "xs"),
+    ("sd:DataTable", "sd:DataRow", True, "xs.Rows"),
 ])
-def test_uipath_for_each_needs_a_list_of_the_item_type(tmp_path, vtype, item, ok):
+def test_uipath_for_each_needs_a_list_of_the_item_type(tmp_path, vtype, item, ok, values):
     (tmp_path / "Main.xaml").write_text(
         f'<Activity x:Class="Main" {_UI_NS} xmlns:sd="clr-namespace:System.Data;assembly=System.Data">'
         f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{vtype}" Name="xs" /></Sequence.Variables>'
-        f'<ui:ForEach x:TypeArguments="{item}" Values="[xs]"><ui:ForEach.Body><ActivityAction x:TypeArguments="{item}">'
+        f'<ui:ForEach x:TypeArguments="{item}" Values="[{values}]"><ui:ForEach.Body><ActivityAction x:TypeArguments="{item}">'
         f'<ActivityAction.Argument><DelegateInArgument x:TypeArguments="{item}" Name="it" /></ActivityAction.Argument>'
         '<WriteLine Text="A" /></ActivityAction></ui:ForEach.Body></ui:ForEach></Sequence></Activity>', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path)
