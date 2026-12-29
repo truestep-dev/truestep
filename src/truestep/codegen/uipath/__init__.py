@@ -5913,6 +5913,13 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             if string_table:
                 # 足りない欄(None、UiPath の DBNull)は Operand が Nothing でも一致しない。
                 conditions.append(f"(_frow[{col_access}] is not None and _frow[{col_access}] {op_py} {operand})")
+            elif filt.operator == "EQ":
+                # EqualsOperation.Validate: DBNull は Operand が Nothing でも偽、Boolean は IsNumeric でないので数値と偽
+                # (22.4.5・19.4・25.12 の逆コンパイル)。Python の None == None・True == 1 は真になる。
+                conditions.append(
+                    f"(_frow[{col_access}] is not None and _frow[{col_access}] == {operand} "
+                    f"and (type(_frow[{col_access}]) is bool) == (type({operand}) is bool))"
+                )
             else:
                 conditions.append(f"(_frow[{col_access}] {op_py} {operand})")
             if gte_value_types is not None:

@@ -5476,6 +5476,27 @@ def test_filter_data_table_gte_stops_on_value_not_of_column_type(row: str, colum
         ns["Test"]()
 
 
+@pytest.mark.parametrize(
+    ("operand", "rows", "expected"),
+    [
+        ("1", ('{"A", True}', '{"B", 1}'), [{"Name": "B", "Age": 1}]),  # Boolean は IsNumeric でない
+        ("True", ('{"A", True}', '{"B", 1}'), [{"Name": "A", "Age": True}]),
+        ("Nothing", ('{"A", Nothing}',), []),  # DBNull は Operand が Nothing でも偽
+        ("5.0", ('{"A", 5}',), [{"Name": "A", "Age": 5}]),  # 数値どうしは型を揃えて比べる
+        ('"5"', ('{"A", 5}',), []),
+    ],
+)
+def test_filter_data_table_eq_on_build_data_table_follows_equals_operation(operand, rows, expected) -> None:
+    """EqualsOperation.Validate(逆コンパイル): 型が違えば偽、ただし数値(Boolean は含まない)どうしは比べる。"""
+    wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", None], VbExpr(text=operand), None, rows)
+    wf.root.body[-1].filters[0].operator = "EQ"
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    ns: dict[str, object] = {}
+    exec(code + "\n    return dt2", ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]() == expected
+
+
 def test_filter_data_table_gte_declines_table_also_written_by_another_build_data_table() -> None:
     """同じ名前に 2 つの BuildDataTable が書くと、どちらの型の表か分からない。"""
     wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", "xs:int"])
