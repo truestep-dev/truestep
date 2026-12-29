@@ -22,9 +22,10 @@ meanwhile.
    `loop-max-default`; a count the converter computes from literals that exceeds the `max` ceiling
    (10 000 000) is clamped to it and reported as `loop-max-clamped` (conversion-report.md).
 5. **Conversion report schema.** *Decided:* fixed in [conversion-report.md](conversion-report.md)
-   (v0.1), without source line numbers. The PAD parser does not keep them, and `path` (also in the
-   statement's `origin.path`) already locates every item. Neither converter sets `origin.line`; the
-   program schema keeps it optional for other producers.
+   (v0.1), without source line numbers. `path` already locates every item (and is the `origin.path`
+   of the statement an item produced); the PAD parser does not keep line numbers, and the UiPath
+   converter, which could read them from the XAML, leaves them out so both converters agree. Neither
+   converter sets `origin.line`; the program schema keeps it optional for other producers.
 6. **`switch`.** *Decided:* no native `switch`; the converters lower PAD `SWITCH`, UiPath
    `Switch` and UiPath `FlowSwitch` to an `if` chain (the report items of the first two note the
    lowering). A native statement would need a new statement kind in the program schema, the
