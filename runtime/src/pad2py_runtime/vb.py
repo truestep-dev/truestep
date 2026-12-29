@@ -157,6 +157,10 @@ def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> Any:
         return _vb_cstr_timespan(x)
     if isinstance(x, float):
         return _vb_cstr_double(x)
+    if isinstance(x, (list, tuple, dict, set)):
+        if not g:  # CStr/& は List・配列で InvalidCastException(pwsh で確認)
+            raise TypeError("CStr/& of a collection (InvalidCastException in VB)")
+        _unresolved_vb_expr("ToString of a collection (.NET gives the type name)")
     return str(x)
 
 
