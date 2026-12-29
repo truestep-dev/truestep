@@ -20429,6 +20429,30 @@ def test_nested_flowchart_executes_and_resumes_outer_activity(tmp_path, outer):
     assert stdout.getvalue().splitlines() == expected
 
 
+def test_flowchart_nodes_without_x_name_are_parsed_where_they_are_nested(tmp_path):
+    """x:Name の無い FlowStep・FlowDecision・FlowSwitch を入れ子で書いても空のフローチャートにしない。"""
+    body = (
+        '<Flowchart><Flowchart.StartNode><FlowStep><ui:MessageBox Text="a" /><FlowStep.Next>'
+        '<FlowDecision Condition="[True]"><FlowDecision.True>'
+        '<FlowSwitch x:TypeArguments="x:String" Expression="[&quot;k&quot;]">'
+        '<FlowSwitch.Default><FlowStep><ui:MessageBox Text="d" /></FlowStep></FlowSwitch.Default>'
+        '<FlowStep x:Key="k"><ui:MessageBox Text="k" /></FlowStep></FlowSwitch>'
+        '</FlowDecision.True></FlowDecision></FlowStep.Next></FlowStep></Flowchart.StartNode>'
+        # 直接の子の無名ノードはどこからも参照されないので実行しない
+        '<FlowStep><ui:MessageBox Text="unreachable" /></FlowStep></Flowchart>'
+    )
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'<Activity {_OUT_PROBE_NS} x:Class="Test">{body}</Activity>', encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Test"]()
+    assert stdout.getvalue().splitlines() == ["a", "k"]
+
+
 @pytest.mark.parametrize("control", ["Break", "Continue"])
 def test_root_flowchart_does_not_capture_loop_control(tmp_path, control):
     path = tmp_path / "Test.xaml"

@@ -18699,3 +18699,9 @@ UiPath.Python.Activities 1.1.6863.33404 で確認。CLR 名前空間と、実例
 レビューで：pythonnet の ToPython は実行時の .NET の型で Python の型を選ぶので、Double の引数は常に float になる（生成コードの Double の変数は int のことがある）。Double の要素がある配列は `float()` にして渡し、Int32 と Double のほかの型の混ざった配列は TODO にした（`{1, 2.5}` は VB で Double() になる）。スクリプトの `sys.exit()` などの BaseException も pythonnet は PythonException にし、活動が InvalidOperationException に包むので、生成コードでは RuntimeError にした（前は Catch をすり抜け、Catch が無ければ成功として終わった）。逆コンパイルの Runtime の `Py_CompileString(string code, …)` は MarshalAs の無い DllImport で、文字列は ANSI のコードページで渡ると読めるので、ASCII 以外のソースは実行時に止める（実測はしていない）。同じく文字列の引数は UCS-2 で作られるので、BMP の外の文字を含む引数は止める。Isolated="False"（エンジンとモジュールをプロセスで共有）と入れ子の PythonScope（外の PythonObject は別のプロセスのもので UiPath は失敗する）は TODO にした。
 
 残り：確かめた版は 1.1.6863.33404 だけで、パッケージの版は見ていない（コーパスには 1.6.0 に依存するプロジェクトもある。その XAML はこれらの活動を使っていない）。値を代入していない PythonObject の GetObject は UiPath では ArgumentNullException だが、生成コードは Python の None と区別できず Nothing を返す。スコープを抜けた後の PythonObject を使っても生成コードは動く（UiPath はホストのプロセスが終わっていて失敗するはず、未確認）。974 / 358 / 58 / 558（done +2：Rotomator__email-automation/FaceAuthentication.xaml・FaceAuthenticationSetup.xaml）。
+
+## 知見481: x:Name の無いフローノード（2026-12-29）
+
+Flowchart の解析は x:Name の付いた FlowStep・FlowDecision・FlowSwitch を先に集めてから中身を埋めていた（知見100）ので、x:Name の無いノードを Flowchart.StartNode・FlowStep.Next・FlowDecision.True/False・FlowSwitch のケースや Default に直接書くと None になり、フローチャートが空のまま（flow では converted と報告されて）変換されていた。x:Name の無いノードは XAML のどこからも x:Reference で参照できないので、その親からしか到達しない。そこで入れ子の位置でその場で 1 度だけ組み立てる（`_fill_flow_node`）。Flowchart の直接の子の無名ノード（Flowchart.Nodes の、どこにも繋がっていないノード）は StartNode から到達しないので今までどおり実行しない。
+
+コーパスでは無名ノードは直接の子の形だけで（upenbendre__UiPath-projects の Lesson 4 Notepad.xaml など 8 本）、入れ子の無名ノードは 0 件だった（Studio は到達するノードに __ReferenceIDn を付けて保存する）。指標は変わらない。
