@@ -5000,6 +5000,7 @@ def _parse_python_scope(elem: etree._Element) -> PythonScopeNode:
         target_platform=_attr(elem, "TargetPlatform"),
         body=_unwrap_body_sequence(action),
         display_name=_attr(elem, "DisplayName"),
+        isolated=_attr(elem, "Isolated"),
     )
 
 

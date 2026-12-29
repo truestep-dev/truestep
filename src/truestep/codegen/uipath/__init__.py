@@ -362,6 +362,7 @@ from .render import (
     VB_PYTHON_STRING_HELPER_SOURCE,
     VB_PYTHON_INVOKE_HELPER_SOURCE,
     VB_PYTHON_LOAD_HELPER_SOURCE,
+    VB_PYTHON_CALL_HELPER_SOURCE,
     VB_PYTHON_SCOPE_HELPER_SOURCE,
     BUSINESS_RULE_EXCEPTION_NAME,
     BUSINESS_RULE_EXCEPTION_SOURCE,
@@ -1507,11 +1508,12 @@ def _collect_imports(body: list[str]) -> list[str]:
         ((f"{VB_NUM_HELPER_NAME}(",), (VB_NUM_HELPER_SOURCE.rstrip("\n"),)),
         # `_vb_div`(`/`のゼロ除算処理先、知見50)。
         ((f"{VB_DIV_HELPER_NAME}(",), (VB_DIV_HELPER_SOURCE.rstrip("\n"),)),
-        # `_vb_cdbl`(`CDbl`のNothing/桁区切り文字列強制先、知見52)。
         (("_vb_python_scope(",), (VB_PYTHON_SCOPE_HELPER_SOURCE.rstrip("\n"),)),
         (("_vb_python_load(",), (VB_PYTHON_LOAD_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_call(",), (VB_PYTHON_CALL_HELPER_SOURCE.rstrip("\n"),)),
         (("_vb_python_invoke(",), (VB_PYTHON_INVOKE_HELPER_SOURCE.rstrip("\n"),)),
         (("_vb_python_string(",), (VB_PYTHON_STRING_HELPER_SOURCE.rstrip("\n"),)),
+        # `_vb_cdbl`(`CDbl`のNothing/桁区切り文字列強制先、知見52)。
         ((f"{VB_CDBL_HELPER_NAME}(",), (VB_CDBL_HELPER_SOURCE.rstrip("\n"),)),
         (("ApplicationException(", "SystemException(", "ArgumentException(", "ExcelException("), (NET_EXCEPTION_CLASSES_SOURCE.rstrip("\n"),)),
         (("_vb_exception_type_name(",), (VB_EXCEPTION_TYPE_NAME_HELPER_SOURCE.rstrip("\n"),)),
@@ -2338,6 +2340,10 @@ def _generate_python_scope(node: PythonScopeNode, indent: int, invoke_resolver, 
     prefix = INDENT * indent
     if node.version not in ("Python_33", "Python_34", "Python_35", "Python_36"):
         return _python_todo(prefix, f"PythonScope unsupported Version {node.version or 'Auto'!r}")
+    # Isolated=False はエンジンとモジュールをプロセスで共有する。入れ子のスコープは外の PythonObject を別のプロセスで
+    # 使うことになる(UiPath は失敗する)。どちらも確かめていない
+    if (node.isolated or "").lower() == "false" or _python_cache.get() is not None:
+        return _python_todo(prefix, "PythonScope with Isolated False or nested in another PythonScope")
     lines = []
     path = _render_control_or_todo(node.path, prefix, lines) if node.path is not None else "None"
     cache = f"_python_modules_{indent}"
@@ -2355,18 +2361,22 @@ def _generate_python_scope(node: PythonScopeNode, indent: int, invoke_resolver, 
     ]
 
 
-def _python_argument_supported(item: object) -> bool:
+def _python_argument_kind(item: object) -> str | None:
+    """InvokeMethod の引数の静的な型(string・int32・boolean・double)。分からなければ None。"""
     if isinstance(item, StringLiteral):
-        return not item.char
+        return None if item.char else "string"
     if isinstance(item, NumberLiteral):
-        return not item.type_char and (type(item.value) is float or -(2**31) <= item.value < 2**31)
+        if item.type_char:
+            return None
+        if type(item.value) is float:
+            return "double"
+        return "int32" if -(2**31) <= item.value < 2**31 else None
     scope = get_active_scope()
     if isinstance(item, Ident) and scope:
         declared = scope.single_declared_types.get(item.name.lower(), "")
-        return _normalized_type(declared, xaml=True).removeprefix("system.") in {
-            "string", "int32", "boolean", "double",
-        }
-    return False
+        kind = _normalized_type(declared, xaml=True).removeprefix("system.")
+        return kind if kind in {"string", "int32", "boolean", "double"} else None
+    return None
 
 
 def _generate_python_activity(
@@ -2386,9 +2396,13 @@ def _generate_python_activity(
         args = "[]"
         if node.parameters is not None:
             tree = parse_vb_expr(node.parameters.text)[0] if isinstance(node.parameters, VbExpr) else None
-            if not isinstance(tree, ArrayLiteral) or not all(_python_argument_supported(i) for i in tree.items):
+            kinds = {_python_argument_kind(i) for i in tree.items} if isinstance(tree, ArrayLiteral) else {None}
+            # 型の混ざった配列の要素の型は確かめていない(Int32 と Double は VB の配列が Double() になる)
+            if None in kinds or len(kinds) > 1 and kinds != {"int32", "double"}:
                 return _python_todo(prefix, "Python InvokeMethod unsupported Parameters")
             args = value(node.parameters)
+            if "double" in kinds:  # pythonnet は実行時の型で選ぶ: Double は float(生成コードの Double は int のことがある)
+                args = f"[float(_a) for _a in {args}]"
         call = f"_vb_python_invoke({value(node.instance)}, {value(node.name)}, {args})"
     else:
         if node.type_argument != "x:String":

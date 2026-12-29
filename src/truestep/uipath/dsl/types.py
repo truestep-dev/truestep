@@ -5198,6 +5198,7 @@ class PythonScopeNode:
     target_platform: str | None
     body: list[Node]
     display_name: str | None = None
+    isolated: str | None = None
 
 
 @dataclass

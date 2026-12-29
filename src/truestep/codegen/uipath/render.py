@@ -272,6 +272,7 @@ VB_CDBL_HELPER_NAME = "_vb_cdbl"
 VB_CDBL_HELPER_SOURCE = runtime_block("vb", "_vb_cdbl")
 
 VB_PYTHON_SCOPE_HELPER_SOURCE = runtime_block("vb", "_vb_python_scope")
+VB_PYTHON_CALL_HELPER_SOURCE = runtime_block("vb", "_vb_python_call")
 VB_PYTHON_LOAD_HELPER_SOURCE = runtime_block("vb", "_vb_python_load")
 VB_PYTHON_INVOKE_HELPER_SOURCE = runtime_block("vb", "_vb_python_invoke")
 VB_PYTHON_STRING_HELPER_SOURCE = runtime_block("vb", "_vb_python_string")
