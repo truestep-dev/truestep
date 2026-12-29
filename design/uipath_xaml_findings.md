@@ -18746,8 +18746,8 @@ codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_sco
 
 - 最後の段を省くと、親の要素を操作してしまう。例：upenbendre の Lesson 4 Notepad.xaml の Get Text `<wnd … title='Font'/><wnd ctrlid='1136'/><wnd ctrlid='1001'/>` は、Font ダイアログ全体の window_text() を読んでいた。ほかに Basic Recorder.xaml の `<ctrl role='editable text'/>`、ApplicationAutomation/Main.xaml の `<ctrl role='graphic'/>`。最後の段が写せないときは素の `Desktop(backend="uia")` を返し、呼び出し側の「selector had no mappable attributes」の TODO にした
 - 最初の段を省くと `Desktop(backend="uia").child_window(…)` になり、Desktop に child_window が無いので実行時に AttributeError で落ちる。最後の段と同じく TODO にした
-- 途中の段・段の中の一部の属性（idx・role・app・aaname・ctrlid）を省くのは、検索の条件が広がるだけ。pywinauto は複数の要素が当てはまると ElementAmbiguousError で止まる（exists・wait も捕まえない）。ただし、目当ての要素が無いとき、または画面外にある（find_elements の既定は visible_only=True で、外すのは exists だけ）ときに、条件の広がった別の要素だけが当てはまると、その要素を操作する（Element Exists なら True になる）。この限界は残す（role の写し方は知見38 のとおり確かめていない）
-- wnd・ctrl 以外のタグ（uia・java・sap など）は、これまで ctrl の表で name を title、automationid を auto_id に写していた。それぞれの属性が UIA の同じ名前の性質か確かめていないので、段ごと写さない（途中の段なら省き、最初か最後なら TODO）
+- 途中の wnd・ctrl の段・段の中の一部の属性（idx・role・app・aaname・ctrlid）を省くのは、検索の条件が広がるだけ。pywinauto は複数の要素が当てはまると ElementAmbiguousError で止まる（exists・wait も捕まえない）。ただし、目当ての要素が無いとき、または画面外にある（find_elements の既定は visible_only=True で、外すのは exists だけ）ときに、条件の広がった別の要素だけが当てはまると、その要素を操作する（Element Exists なら True になる）。この限界は残す（role の写し方は知見38 のとおり確かめていない）
+- wnd・ctrl 以外のタグ（uia・java・sap など）は、これまで ctrl の表で name を title、automationid を auto_id に写していた。それぞれの属性が UIA の同じ名前の性質か確かめていないので、段ごと写さない（最初か最後なら TODO。途中の段も、のちに TODO にした：java・uia・nav などの段は後ろの段の探し方を変えうる（確かめていない）ので、省くと別の要素を操作しうる。コーパスの 1026 個の文字どおりのセレクタに、最初と最後が wnd・ctrl で途中に別のタグの段があるものは無い）
 - 式のセレクタ（`["<uia …automationid='num" + CType(num, String) + "Button' />"]`、allenlooplee の ClickNums.xaml）は、式の中の `<uia …/>` がそのまま XML として読めてしまい、連結の式を文字どおりの automationid にしていた。`selector_text_to_pywinauto` は `[` で始まる式のセレクタを写さない（定数の式はパーサの `_target_selector` が文字列にしてある）
 
 ## 知見487: 既定値 New DataTable の列の無い空の表（2026-12-29）

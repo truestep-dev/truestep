@@ -1207,3 +1207,7 @@ HarshadRanganathan__uipath-learning の Excel & Data Tables/Excel_Merge_Sheets_A
 
 C# の式のプロジェクトの Log Message で、逃がしの無い文字列の Message と LogLevel の列挙の Level を読むようにした。子要素の Level を黙って Info にしていたのも直した。
 ShonHarsh__UiPath-REFramework-TabularData の Framework/CloseAllApplications.xaml・InitAllApplications.xaml・KillAllProcesses.xaml、yashbrahmbhatt__LazyFramework の CloseApplications.xaml・InitializeApplications.xaml・REFramework/Framework/Process.xaml が done になった。974 / 361 / 58 / 555（done +6）。
+
+## 知見486 の続き：セレクタの途中の wnd・ctrl 以外の段
+
+デスクトップのセレクタの途中に java・uia などの段があるとき、その段を省いて後ろの段を探すのをやめ、素の Desktop（呼び出し側で TODO）にした。コーパスに該当するセレクタは無く、974 / 361 / 58 / 555（変化なし）。
