@@ -1043,3 +1043,7 @@ Outlook の MailMessage の `.Body` を変換した。cameronmcnz__uipath-tutori
 ## 知見451 Get Outlook Mail Messages の OnlyUnreadMessages
 
 未読だけの Get Outlook Mail Messages を変換した。cameronmcnz__uipath-tutorials の Xample02/Main.xaml が done になった。974 / 327 / 58 / 589（done +1）。
+
+## 知見452 For Each の KeyValuePair
+
+KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__RPABook の Demo2/Framework/GetLongestTestFileNameLength.xaml が done になった。974 / 328 / 58 / 588（done +1）。

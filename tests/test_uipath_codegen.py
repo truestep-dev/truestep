@@ -23177,3 +23177,59 @@ def test_vb_math_round_renders_double_and_runs():
         with pytest.raises(BaseException) as raised:
             rnd(*bad)
         assert not isinstance(raised.value, Exception)  # Catch に捕まらずに止める
+
+
+_KVP_XAML = """<Activity x:Class="T" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+  xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib">
+  <x:Members>
+    <x:Property Name="in_d" Type="InArgument(scg:Dictionary(x:String, scg:List(x:String)))" />
+    <x:Property Name="out_s" Type="OutArgument(x:String)" />
+  </x:Members>
+  <Sequence>{extra}
+    <ui:ForEach x:TypeArguments="scg:KeyValuePair(x:String, scg:List(x:String))" CurrentIndex="{{x:Null}}" Values="[in_d]">
+      <ui:ForEach.Body>
+        <ActivityAction x:TypeArguments="scg:KeyValuePair(x:String, scg:List(x:String))">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="scg:KeyValuePair(x:String, scg:List(x:String))" Name="kvp" />
+          </ActivityAction.Argument>
+          <Assign>
+            <Assign.To><OutArgument x:TypeArguments="x:String">[out_s]</OutArgument></Assign.To>
+            <Assign.Value><InArgument x:TypeArguments="x:String">[{value}]</InArgument></Assign.Value>
+          </Assign>
+        </ActivityAction>
+      </ui:ForEach.Body>
+    </ui:ForEach>
+  </Sequence>
+</Activity>"""
+
+
+def _kvp_code(tmp_path, value, extra=""):
+    path = tmp_path / "T.xaml"
+    path.write_text(_KVP_XAML.format(value=value, extra=extra), encoding="utf-8")
+    return generate_python(parse_workflow_file(path))
+
+
+def test_for_each_key_value_pair_reads_key_and_value(tmp_path):
+    """知見452: Dictionary を KeyValuePair で回すと、.Key・.Value はキーと値。"""
+    code = _kvp_code(tmp_path, 'out_s + kvp.Key + "=" + kvp.Value.Count.ToString + ";"')
+    assert "# TODO" not in code and ".items()" in code
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    assert ns["T"](in_d={"a": ["x"], "b": ["y", "z"]})["out_s"] == "a=1;b=2;"
+
+
+@pytest.mark.parametrize(("value", "extra"), [
+    # .NET の KeyValuePair の ToString は "[a, x]"、tuple の文字列は違う
+    ("kvp.ToString", ""),
+    ("CStr(kvp)", ""),
+    # 同じ名前がほかの型でも宣言されている
+    ("kvp.Key", '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="kvp" /></Sequence.Variables></Sequence>'),
+])
+def test_for_each_key_value_pair_other_uses_are_todo(tmp_path, value, extra):
+    assert "# TODO" in _kvp_code(tmp_path, value, extra)
+
+
+def test_parallel_for_each_key_value_pair_is_todo():
+    node = ParallelForEachNode(item_var="kvp", values=VbExpr(text="d"), type_arguments="scg:KeyValuePair(x:String, x:String)")
+    assert "# TODO: ParallelForEach of KeyValuePair" in generate_python(_wrap([node]))
