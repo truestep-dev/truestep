@@ -1367,6 +1367,20 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
     assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
     assert json.dumps(expected) in json.dumps(p)
 
+
+@pytest.mark.parametrize("ty, cond, expected, status", [
+    ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, 0]}, "converted"),  # Integer の Nothing は 0
+    ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [{"var": "v"}, False]}, "converted"),
+    ("x:Object", "v = Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "approximated"),  # "" や 0 とも等しい
+    ("x:Object", "v Is Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "converted"),
+])
+def test_uipath_equals_nothing_uses_the_default_value(tmp_path, ty, cond, expected, status):
+    """VB の `= Nothing` は Nothing を型の既定値にして比べる(Is Nothing は参照の比較)。"""
+    p, r = _ui(tmp_path, f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{ty}" Name="v" /></Sequence.Variables>'
+                         f'<If Condition="[{cond}]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == [status]
+    assert json.dumps(expected) in json.dumps(p)
+
 @pytest.mark.parametrize("ptype, arg, ok", [
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">[Nothing]</InArgument>', False),  # Integer の Nothing は 0
