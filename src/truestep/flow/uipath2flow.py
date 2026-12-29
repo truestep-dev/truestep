@@ -575,9 +575,22 @@ class UiPathConverter:
             return op(name, a, b), rt
         if o == "^":
             raise Unsupported("operator ^ (no power function in v0)")
+        if "string" in (ta, tb) and {ta, tb} <= {"string", "null"} and o in ("=", "<>", "<", ">", "<=", ">="):
+            # VB の String の比較(Operators.CompareString)は Nothing を "" とみなす(`s = Nothing` も。pwsh・VB で確認)。
+            # flow は null を区別するので、Nothing のリテラルは "" に、リテラルでない側は coalesce で包む
+            a, b = ("" if t == "null" else x if isinstance(x, str) else op("coalesce", x, "") for x, t in ((a, ta), (b, tb)))
+            ta = tb = "string"
         if o in ("=", "<>"):
             if tb == "null" or ta == "null":
-                e = op("isNull", a if tb == "null" else b)
+                x, other = (a, ta) if tb == "null" else (b, tb)
+                # VB の `= Nothing` は Nothing を型の既定値にして比べる(Int32 は 0・Boolean は False、Object は
+                # ConditionalCompareObjectEqual で "" や 0 とも等しい。VB で確認)。Is Nothing と違う
+                zero = type_default(other)
+                if zero is not None:
+                    return op("eq" if o == "=" else "ne", x, zero), "bool"
+                if other in ("any", "datetime"):
+                    self.approx("VB '= Nothing' compares with the type's default value (\"\", 0, MinValue); flow tests null")
+                e = op("isNull", x)
                 return (e if o == "=" else op("not", e)), "bool"
             if ta == "any" or tb == "any" or ta != tb:
                 self.approx("operand types unknown or different: VB '=' coercion is not modelled")
