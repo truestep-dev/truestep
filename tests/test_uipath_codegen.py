@@ -8980,6 +8980,16 @@ def test_create_file_reads_path_and_name_from_child_elements(tmp_path):
     )
     code = generate_python(parse_workflow_file(path))
     assert "_path, _name = folder, 'placeholder.txt'" in code
+    # 読めない子要素(VisualBasicValue)は省略と取り違えない
+    path.write_text(path.read_text().replace(
+        "[folder]", '<mva:VisualBasicValue x:TypeArguments="x:String" ExpressionText="folder" />').replace(
+        'xmlns:ui=', 'xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities" xmlns:ui='))
+    token = _system_activities_version.set((23, 4, 3))
+    try:
+        code = generate_python(parse_workflow_file(path))
+    finally:
+        _system_activities_version.reset(token)
+    assert "_path" not in code and "<unreadable property element>" in code
 
 
 def test_create_file_with_path_resource_is_todo_not_guessed():

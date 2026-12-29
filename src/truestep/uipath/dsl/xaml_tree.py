@@ -3183,9 +3183,16 @@ def _parse_rename_folder(elem: etree._Element) -> RenameFolderNode:
 
 def _parse_create_file(elem: etree._Element) -> CreateFileNode:
     output = _attr_expr(elem, "Output") or _in_argument_property_expr(elem, "Output")
+
+    def value(name: str) -> Expr:
+        # 要素の形で読めない値(VisualBasicValue・C# など)は省略と取り違えず、解析できない式にして TODO へ倒す
+        found = _attr_expr(elem, name) or _in_argument_property_expr(elem, name)
+        if found is None and _find_property_element(elem, name) is not None:
+            return VbExpr(text="<unreadable property element>")
+        return found
     return CreateFileNode(
-        path=_attr_expr(elem, "Path") or _in_argument_property_expr(elem, "Path"),
-        name=_attr_expr(elem, "Name") or _in_argument_property_expr(elem, "Name"),
+        path=value("Path"),
+        name=value("Name"),
         output=output,
         path_resource=_attr_expr(elem, "PathResource"),
         continue_on_error=_attr_expr(elem, "ContinueOnError"),
