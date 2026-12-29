@@ -1255,3 +1255,18 @@ def test_uipath_datarow_column_name_is_record_get(tmp_path):
 def test_uipath_other_indexers_are_unsupported(tmp_path, ty, cond):
     _, r = _ui(tmp_path, _index_if(ty, cond))
     assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["unsupported"]
+
+
+@pytest.mark.parametrize("ty, cond", [("scg:List(x:Int32)", "a(0) + 1 = 2"), ("s:Double[]", "a(0) + 1 = 2")])
+def test_uipath_list_item_has_the_element_type(tmp_path, ty, cond):
+    """知見492: 要素の型は宣言から。Double は decimal で、その前提を記録する。"""
+    _, r = _ui(tmp_path, _index_if(ty, cond))
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["approximated" if "Double" in ty else "converted"]
+    assert ("Double" in ty) == any(a["code"] == "double-as-decimal" for a in r["assumptions"])
+
+
+@pytest.mark.parametrize("conv", ["CDbl", "CInt"])
+def test_uipath_numeric_conversion_of_a_datarow_cell_is_unsupported(tmp_path, conv):
+    """DataRow のセルは型が分からない(文字列なら VB は解析する)。"""
+    _, r = _ui(tmp_path, _index_if("sd:DataRow", f'{conv}(a(&quot;n&quot;)) = 1'))
+    assert [i["reason"] for i in r["items"] if i["action"] == "If"] == [f"{conv} of a value of type any"]
