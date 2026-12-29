@@ -1070,8 +1070,12 @@ String.IsNullOrEmpty・String.IsNullOrWhiteSpace は、引数が String と式�
 
 ## 知見458 コレクションの CStr と ToString
 
-ランタイムの `_vb_cstr` で list・tuple・dict・set・bytes を止めた（CStr・`&` は TypeError、`.ToString` は UnresolvedVbExpression）。コード生成は変えていないので 974 / 329 / 58 / 587（増減なし）。
+ランタイムの `_vb_cstr` で list・tuple・dict・set・bytes・bytearray を止めた（CStr・`&` は TypeError、`.ToString` は UnresolvedVbExpression。要素がすべて 1 文字の str の list・tuple は Char() と String() を見分けられないので、どちらも UnresolvedVbExpression）。コード生成は変えていないので 974 / 329 / 58 / 587（増減なし）。
 
 ## 知見459 String・Char の For Each の項目を渡す String.IsNullOrEmpty
 
 宣言型が String・Char だけの For Each の項目を String と分かる値として受け付けた。Uipathtutorials__Usecases の PercentageOfDataMatched.xaml が done に戻った。974 / 330 / 58 / 586（done +1）。
+
+## 知見460 LookupDataTable の文字列の比較と TargetColumn の無い形
+
+LookupDataTable の比較をセルの ToString と LookupValue の文字列の比較にし、TargetColumnName の無い形（RowIndex だけを使う）を変換した。MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/11.Ecritures_dans_9010.xaml が done になった。974 / 331 / 58 / 585（done +1）。

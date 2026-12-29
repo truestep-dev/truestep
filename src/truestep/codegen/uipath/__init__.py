@@ -5568,25 +5568,35 @@ def _generate_lookup_data_table_body(node: LookupDataTableNode, indent: int) -> 
             "TargetColumnIndex set — column-index-based lookup not "
             "confirmed in real samples, refusing to guess"
         ]
-    if node.lookup_column_name is None or node.target_column_name is None:
-        return [
-            f"{prefix}# TODO: LookupDataTable with missing LookupColumnName/"
-            "TargetColumnName"
-        ]
+    if node.lookup_column_name is None:
+        return [f"{prefix}# TODO: LookupDataTable with missing LookupColumnName"]
     todo: list[str] = []
     data_table = _render_value_or_todo(node.data_table, prefix, todo)
     lookup_column_name = _render_value_or_todo(node.lookup_column_name, prefix, todo)
     lookup_value = _render_value_or_todo(node.lookup_value, prefix, todo)
-    target_column_name = _render_value_or_todo(node.target_column_name, prefix, todo)
+    target_column_name = (
+        None
+        if node.target_column_name is None
+        else _render_value_or_todo(node.target_column_name, prefix, todo)
+    )
     if todo:
         return todo
+    # System.Activities 18.3・22.4 の逆コンパイル(知見460):Row(列)?.ToString() = LookupValue の最初の行。
+    # TargetColumn が無ければ CellValue は Nothing。LookupValue が Nothing なら ArgumentException
     lines = [
+        f"{prefix}_lookup_value = {VB_CSTR_HELPER_NAME}({lookup_value}, nothing=None)",
+        f"{prefix}if _lookup_value is None:",
+        f"{prefix}{INDENT}raise ValueError('LookupDataTable: LookupValue is Nothing')",
         f"{prefix}_lookup_row_index = -1",
         f"{prefix}_lookup_cell_value = None",
         f"{prefix}for _lookup_i, _lookup_row in enumerate({data_table}):",
-        f"{prefix}{INDENT}if _lookup_row[{lookup_column_name}] == {lookup_value}:",
+        f"{prefix}{INDENT}if {VB_CSTR_HELPER_NAME}(_vb_dt_cell(_lookup_row, {lookup_column_name}), g=True) == _lookup_value:",
         f"{prefix}{INDENT * 2}_lookup_row_index = _lookup_i",
-        f"{prefix}{INDENT * 2}_lookup_cell_value = _lookup_row[{target_column_name}]",
+        *(
+            []
+            if target_column_name is None
+            else [f"{prefix}{INDENT * 2}_lookup_cell_value = _vb_dt_cell(_lookup_row, {target_column_name})"]
+        ),
         f"{prefix}{INDENT * 2}break",
     ]
     if node.row_index is not None:

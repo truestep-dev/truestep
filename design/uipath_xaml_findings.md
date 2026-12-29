@@ -18458,3 +18458,9 @@ Concat と同じく、先頭が String の列の変数（String[]・List(Of Stri
 宣言型が String・Char だけの For Each の項目を ScopeInfo の `string_vars`・`char_vars` に入れた。同じ名前を別の型の For Each・ほかのループ（ForEachFile・ParallelForEach など）の項目や番号・Catch の変数でも宣言していれば除く。Char は For Each の項目だけで、Char の Variable・引数は除く（既定値は ChrW(0) で IsNullOrEmpty は False だが、生成コードは None で True。レビューで VB で確認）。If(cond, Char, Nothing) の Nothing も ChrW(0) になるので、If・IIf の分岐の中の Char は受け付けない。String の項目が `string_vars` に入ったので、`item(0)` も Chars（`_vb_str_chars`）として読むようになった。
 
 あわせて IsNullOrWhiteSpace を `(not _vb_trim(x or ''))` で描くようにした：.NET は Char.IsWhiteSpace で見る（pwsh で `IsNullOrWhiteSpace([char]0x1c)` は False、`[char]0x85` は True）が、Python の strip は U+001C〜U+001F も消す（知見457 のレビュー）。限界：Values が String でない列（`s.Split(","c)` など）を Char で回すと .NET は InvalidCastException だが、生成コードは複数文字の str で黙って回る（型つきの For Each 全般の前からの限界）。PercentageOfDataMatched.xaml が done に戻った（974 / 330 / 58 / 586）。
+
+## 知見460: LookupDataTable の文字列の比較と TargetColumn の無い形（2026-12-29）
+
+UiPath.System.Activities の LookupDataTable（逆コンパイルで 18.3.6864 と 22.4.5 は同じ）は、LookupValue（String）が Nothing なら ArgumentException、Lookup の列を `GetColumnIndex` で求め、`Rows` の中で `Row(列)?.ToString() = LookupValue`（序数の文字列の比較）となる最初の行を探す。RowIndex はその行の番号か -1。TargetColumnIndex・TargetColumnName・TargetDataColumn がどれも無ければ CellValue は Nothing（行が見つかっても）で、例外にはならない。
+
+これまでの生成コードはセルと LookupValue を `==` で直接比べていたので、数の入ったセル（5 と "5"）や空のセル（DBNull.ToString は ""）で黙って -1 になった。比較を `_vb_cstr(_vb_dt_cell(行, 列), g=True) == _vb_cstr(LookupValue, nothing=None)` にし、LookupValue が Nothing なら ValueError、TargetColumnName の無い形は CellValue を None のまま RowIndex だけを求めるようにした。セルは `_vb_dt_cell` で読むので、列名の無い辞書行・リスト行は UnresolvedVbExpression で止まる。限界：Lookup・Target の列が無いと .NET は行が無くても ArgumentException だが、生成コードは行が無ければ -1 のまま（前からの限界）。MalikaRPA__MGMotors_Process_Cars_and_Cables の 11.Ecritures_dans_9010.xaml（TargetColumnName が `{x:Null}`、RowIndex だけを使う）が done になった（974 / 331 / 58 / 585）。
