@@ -1615,6 +1615,22 @@ def test_is_with_neither_side_nothing_is_todo():
         assert " is (None)" not in code and "# TODO: unresolved VB expression" in code, text
 
 
+
+def test_isnothing_and_isnullorempty_of_datarow_cell_are_todo():
+    """IsNothing(DBNull.Value) は False、CStr(DBNull) は InvalidCastException(pwsh で確認)。
+    生成コードは DBNull を None で表すので、セルを直接渡す形は TODO。.ToString を通す形は変換する。"""
+    for text in ['IsNothing(row("c"))', "IsNothing((row(0)))", 'String.IsNullOrEmpty(row("c"))',
+                 'String.IsNullOrEmpty((row("c")))']:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert "of a DataRow cell" in code, text
+    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+        body=[IfNode(condition=VbExpr(text='String.IsNullOrEmpty(row("c").ToString) OrElse IsNothing(row)'),
+                     then_body=[])])))
+    assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True)" in code
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""

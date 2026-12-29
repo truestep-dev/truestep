@@ -1633,10 +1633,16 @@ def _render_func_call(node: FuncCall) -> str:
     if key == "isnothing":
         if len(args) != 1:
             raise NotImplementedError("IsNothing expects exactly 1 argument")
+        if "_vb_dt_cell(" in args[0]:
+            # 知見453 と同じ: IsNothing(DBNull.Value) は False だが、生成コードは DBNull を None で表す
+            raise NotImplementedError("IsNothing of a DataRow cell (DBNull is None in the generated code)")
         return _is_nothing(args[0])
     if key == "string.isnullorempty":
         if len(args) != 1:
             raise NotImplementedError("String.IsNullOrEmpty expects exactly 1 argument")
+        if args[0].lstrip("(").startswith("_vb_dt_cell("):
+            # セルは Object: 暗黙の CStr は DBNull で InvalidCastException、0 は "0"(空でない)。.ToString を通せば正しい
+            raise NotImplementedError("String.IsNullOrEmpty of a DataRow cell without ToString")
         return f"(not ({args[0]}))"
     if key == "string.concat":
         # 知見146: `String.Concat(a, b, c, ...)`(`johnowino/

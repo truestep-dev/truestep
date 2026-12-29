@@ -1055,3 +1055,7 @@ KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__
 ## 知見454 CreateFile の Path だけ・Name だけ・ContinueOnError True
 
 名指しの版で、Path・Name の片方だけの CreateFile と ContinueOnError True を変換した。allenlooplee__RPABook の Demo2/Framework/CreateLogFile.xaml が done になった。974 / 329 / 58 / 587（done +1）。
+
+## 知見455 DataRow のセルを渡す IsNothing・String.IsNullOrEmpty
+
+セルを直接渡す IsNothing と String.IsNullOrEmpty を TODO にした（空のセルは DBNull で、生成コードの None と取り違える）。コーパスに当たる単位は無く、974 / 329 / 58 / 587（増減なし）。
