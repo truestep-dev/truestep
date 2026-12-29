@@ -2326,6 +2326,10 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                 # 変換するので、どちらも String と分かるものだけ。前に LINQ があると引数の評価の順が違うので先頭の変数だけ
                 code = f"[*{code}, *{_render_node(args[0])}]"
                 lazy, special, fresh, eager = True, True, True, True
+            elif m == "append" and step == i and _is_string_append(head, args, scope):
+                # Enumerable.Append は列の最後に 1 要素を足す遅延の列(文書)。Concat と同じく先頭の String の列の変数だけ
+                code = f"[*{code}, {_render_node(args[0])}]"
+                lazy, special, fresh, eager = True, True, True, True
             elif kind in ("seq", "rowseq") and m in ("tolist", "toarray") and not args:
                 code = code if fresh else f"list({code})"  # AsEnumerable().ToList は新しいリスト
                 kind, lazy, special, fresh, eager = "seq", False, True, False, False
@@ -2388,6 +2392,20 @@ def _is_string_concat(head: ExprNode, args, scope: ScopeInfo | None) -> bool:
     return isinstance(arg, ArrayLiteral) and bool(arg.items) and all(
         (isinstance(item, StringLiteral) and not item.char) or isinstance(item, NothingLiteral)
         or (isinstance(item, Ident) and item.name.lower() in scope.string_vars) for item in arg.items)
+
+
+def _is_string_append(head: ExprNode, args, scope: ScopeInfo | None) -> bool:
+    """`String の列の変数.Append(String と分かる値)`。値は文字列リテラル・String の変数・`.ToString` で終わる式。"""
+    if scope is None or args is None or len(args) != 1 or not isinstance(head, Ident) \
+            or head.name.lower() not in scope.string_sequence_vars:
+        return False
+    arg = args[0]
+    if isinstance(arg, StringLiteral):
+        return not arg.char
+    if isinstance(arg, Ident) and "." not in arg.name:
+        return arg.name.lower() in scope.string_vars
+    steps = _chain_of(arg)[1]
+    return bool(steps) and steps[-1][0].lower() == "tostring" and not steps[-1][1]
 
 
 # .NET と Python の re で意味が同じと分かっている字句だけ(知見416)。\d はどちらも Unicode の Nd。\w・\s・\b は Unicode の
