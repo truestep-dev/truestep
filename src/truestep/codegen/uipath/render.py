@@ -1315,8 +1315,13 @@ _NET_EXCEPTION_CLASSES = {
     "applicationexception": "ApplicationException",
     "systemexception": "SystemException",
     "argumentexception": "ArgumentException",
+    # UiPath.Excel.ExcelException(string) は base(message) だけ(Excel 2.24.3 ほかの逆コンパイル、知見463)
+    "excelexception": "ExcelException",
+    "uipath.excel.excelexception": "ExcelException",
 }
-NET_EXCEPTION_CLASSES_SOURCE = runtime_block("vb", "_VbUnconverted", "_VbException", "ApplicationException", "SystemException", "ArgumentException")
+NET_EXCEPTION_CLASSES_SOURCE = runtime_block(
+    "vb", "_VbUnconverted", "_VbException", "ApplicationException", "SystemException", "ArgumentException", "ExcelException"
+)
 
 # 型の名前を返してよい例外: 上のクラスと BusinessRuleException。Python の組み込みの例外は、生成コードの活動
 # (Verify Expression など)や変換したヘルパーが投げたもので、.NET の型と対応しない。

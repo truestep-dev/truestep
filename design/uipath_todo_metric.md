@@ -1087,3 +1087,7 @@ File の無い GetLastDownloadedFile を変換し、待ち方を逆コンパイ�
 ## 知見462 FlowDecision.Condition・FlowSwitch.Expression の要素の形
 
 子要素の VisualBasicValue で書いた FlowDecision.Condition・FlowSwitch.Expression を読むようにした。spritlesoftware__Uipath-RPA-AutomationProjects の FirstProcess/FlowchartExample.xaml が done になった。974 / 333 / 58 / 583（done +1）。
+
+## 知見463 New ExcelException(String)
+
+Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__PerformerProjet1LRE の Process/Rapports/SupprimerRapport.xaml が done になった。974 / 334 / 58 / 582（done +1）。

@@ -479,13 +479,17 @@ class ArgumentException(SystemException):
     pass
 
 
+class ExcelException(_VbException):  # UiPath.Excel.ExcelException(string): Exception の子で base(message) だけ
+    pass
+
+
 def _vb_exception_type_name(ex: Any):
     class _VbUnconvertedTypeName(BaseException):  # Catch の中で呼ぶので、外側の TryCatch に捕まらずに止める
         pass
 
     name = type(ex).__name__
     if (
-        name not in ("ApplicationException", "SystemException", "ArgumentException", "BusinessRuleException")
+        name not in ("ApplicationException", "SystemException", "ArgumentException", "ExcelException", "BusinessRuleException")
         or type(ex).__module__ != __name__
     ):
         raise _VbUnconvertedTypeName("GetType.Name of a " + name + " (no matching .NET exception type)")
