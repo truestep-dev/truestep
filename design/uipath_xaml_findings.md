@@ -18905,3 +18905,10 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 根拠：ui:ForEach の Values は `InArgument<IEnumerable>`、ForEachRow の DataTable は `InArgument<DataTable>`（必須、`SetValues` で Rows を回す）（レビューが UiPath.System.Activities 25.4.2 を逆コンパイルして確認）。ForEach<T> の Values は `InArgument<IEnumerable<T>>`（.NET の公開 API）。pwsh：`[IEnumerable].IsAssignableFrom([DataTable])` は False、`[IEnumerable].IsAssignableFrom([DataRowCollection])` は True、`[IEnumerable[DataRow]].IsAssignableFrom([DataRowCollection])` は False。値型の要素の IEnumerable は共変でない（List(Of Int32) は IEnumerable(Of Object) でない）
 - 残り：コレクションの静的な型が any（Object の変数など）のときは調べない（前から）。codegen は区別を使わない（ui:ForEach で DataTable を回すものも行を回す）
 - 効果：コーパスで 0（flow の項目は converted 5535・unsupported 8703・approximated 1939・ignored 346 のまま）
+
+## 知見500: flow の Invoke Workflow File の引数の型（2026-12-29）
+- パーサーは引数ごとの呼ぶ側の `x:TypeArguments` を `InvokeWorkflowFileNode.argument_types` に残す。flow（`n_InvokeWorkflowFileNode`）は、呼ぶ側の型と呼ばれる側の宣言の型が違えば（接頭辞を外した名前、ジェネリックの外側も比べる `_net_type`）unsupported。前はリテラルだけ比べ、式（`[n]`）は比べなかった
+- 根拠：式は呼ぶ側の型で評価される（Double の変数を Int32 の引数に渡すと CInt で丸める）。CoreWF の ActivityValidationServices の `AreTypesCompatible` は広げる数値の変換・参照の代入を通し、`Location<T>` の setter が `TypeHelper.Convert<T>` で広げる（レビューが CoreWF のソースで確認）が、UiPath の Invoke Workflow File が引数をどう渡すかは確かめていないので止める（宣言が Object でも呼ぶ側が Object でなければ止める）
+- In・InOut は値に `narrowing`（知見494）を宣言の .NET の型でかける（Int64 の変数を Int32 の引数に渡すものを止める）。Out・InOut の書き戻しは、変数の .NET の型が宣言の型と違えば止める（確かめていない）
+- 効果（flow の項目）：converted 5535 → 5533、unsupported 8703 → 8705（Janabank の Tests_ProcessTestCase で QueueItem を DataRow の引数に渡すもの 2 件）
+- 残り：呼ぶ側の型の無い引数（`x:TypeArguments` の無い要素）は比べない
