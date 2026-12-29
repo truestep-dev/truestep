@@ -543,7 +543,7 @@ def test_generate_python_converts_if_window_by_instance_or_handle_modes(
     # design/dsl_format_findings.md 知見121(decompile確認済み): `IfWindow`も知見117〜120と
     # 同じ3セレクタ構造を4モードそれぞれに持つ(計12セレクタ)——`WindowInstance`ベースの
     # 兄弟セレクタ4つ。
-    dsl = f"IF (UIAutomation.IfWindow.{mode} WindowInstance: AutomationWindow2) THEN\nSET X TO 1\nEND"
+    dsl = f"IF (UIAutomation.IfWindow.{mode} WindowInstance: AutomationWindow2) THEN\n    SET X TO 1\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     code = generate_python(tree)
     compile(code, "<generated>", "exec")
@@ -575,7 +575,7 @@ def test_generate_python_if_window_by_instance_or_handle_modes_evaluate_correctl
     # `WindowInstance`変数ベースの兄弟セレクタ4モードも同じ10パターンで真偽値まで検証する。
     from fake_pywinauto import FakeControl, FakeRegistry, fake_pywinauto_desktop
 
-    dsl = f"IF (UIAutomation.IfWindow.{mode} WindowInstance: AutomationWindow2) THEN\nSET X TO 1\nEND"
+    dsl = f"IF (UIAutomation.IfWindow.{mode} WindowInstance: AutomationWindow2) THEN\n    SET X TO 1\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     code = generate_python(tree)
     condition_source = next(line for line in code.splitlines() if line.startswith("if ")).removeprefix("if ").removesuffix(":")
@@ -609,7 +609,7 @@ def test_generate_python_if_window_by_instance_or_handle_modes_evaluate_correctl
 )
 def test_generate_python_converts_if_window_by_title_class_modes(mode: str, expected_condition: str) -> None:
     # design/dsl_format_findings.md 知見121の追記: `Title`+`Class`ベースの兄弟セレクタ4つ。
-    dsl = f"IF (UIAutomation.IfWindow.{mode} Title: $'''Notepad''' Class: $'''''') THEN\nSET X TO 1\nEND"
+    dsl = f"IF (UIAutomation.IfWindow.{mode} Title: $'''Notepad''' Class: $'''''') THEN\n    SET X TO 1\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     code = generate_python(tree)
     compile(code, "<generated>", "exec")
@@ -641,7 +641,7 @@ def test_generate_python_if_window_by_title_class_modes_evaluate_correctly(
     # セレクタ4モードも、Control/WindowInstanceベースと同じ10パターンで真偽値まで検証する。
     from fake_pywinauto import FakeControl, FakeElementNotFoundError, FakeRegistry, fake_pywinauto_desktop
 
-    dsl = f"IF (UIAutomation.IfWindow.{mode} Title: $'''Notepad''' Class: $'''''') THEN\nSET X TO 1\nEND"
+    dsl = f"IF (UIAutomation.IfWindow.{mode} Title: $'''Notepad''' Class: $'''''') THEN\n    SET X TO 1\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     code = generate_python(tree)
     if_line = next(line for line in code.splitlines() if line.startswith("if "))
@@ -776,7 +776,7 @@ def test_generate_python_converts_if_window_contains_element_in_state(state, dis
 def test_window_text_condition_requires_repository_window_selector() -> None:
     dsl = (
         "IF (UIAutomation.IfWindowContains.WindowContainsText Window: AutomationWindow2 "
-        "Text: $'''hello''') THEN\nSET X TO 1\nEND"
+        "Text: $'''hello''') THEN\n    SET X TO 1\nEND"
     )
     tree = build_block_tree(parse_dsl(dsl))
     with pytest.raises(NotImplementedError, match="WindowContainsText"):
@@ -3396,7 +3396,7 @@ def test_generate_python_from_real_if_function_contains_batch_converts_all_four(
 def test_generate_python_from_unknown_function_condition_raises() -> None:
     # 知見75の対照実験(`Blurgle(Var1, Var1)`はPAD自身に認識されず"Has error"になった)と
     # 同じ理由で、既知の4関数以外は安全にNotImplementedErrorへ倒す。
-    dsl = "SET Var1 TO $'''hello'''\nIF Blurgle(Var1, Var1) THEN\nSET Var2 TO $'''x'''\nEND"
+    dsl = "SET Var1 TO $'''hello'''\nIF Blurgle(Var1, Var1) THEN\n    SET Var2 TO $'''x'''\nEND"
     tree = build_block_tree(parse_dsl(dsl))
     with pytest.raises(NotImplementedError, match="Blurgle"):
         generate_python(tree)
@@ -5278,12 +5278,21 @@ def test_generate_python_from_find_item_in_datatable_with_regex_by_column_index_
     assert namespace["M"] == [(0, 0)]
 
 
+def test_generate_python_keeps_the_lines_after_a_stray_top_level_end() -> None:
+    # A top-level END closes nothing: it becomes a TODO line and the statements after it are kept.
+    code = generate_python(build_block_tree(parse_dsl("SET A TO 1\nEND\nSET B TO 2\n")))
+    assert "# TODO: unmapped keyword: END" in code
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["B"] == 2
+
+
 def test_generate_python_from_if_file_does_not_exist_converts() -> None:
     # design/dsl_format_findings.md 知見136: `File.IfFile.Exists`の兄弟セレクタ
     # `File.IfFile.DoesNotExist`(単純な否定、`ActionSelectorBase`一括列挙の監査で発見)。
     with tempfile.TemporaryDirectory() as tmp:
         missing_path = Path(tmp) / "missing.txt"
-        dsl = f"IF (File.IfFile.DoesNotExist File: $'''{missing_path}''') THEN\nSET X TO 1\nEND"
+        dsl = f"IF (File.IfFile.DoesNotExist File: $'''{missing_path}''') THEN\n    SET X TO 1\nEND"
         tree = build_block_tree(parse_dsl(dsl))
         code = generate_python(tree)
         compile(code, "<generated>", "exec")
@@ -5303,7 +5312,7 @@ def test_generate_python_from_if_file_does_not_exist_converts() -> None:
         # 直接検証し、ゲート自体が機能していることを確認する。
         existing_path = Path(tmp) / "exists.txt"
         existing_path.write_text("x", encoding="utf-8")
-        dsl2 = f"IF (File.IfFile.DoesNotExist File: $'''{existing_path}''') THEN\nSET X TO 1\nEND"
+        dsl2 = f"IF (File.IfFile.DoesNotExist File: $'''{existing_path}''') THEN\n    SET X TO 1\nEND"
         tree2 = build_block_tree(parse_dsl(dsl2))
         code2 = generate_python(tree2)
         if_line = next(line for line in code2.splitlines() if line.startswith("if "))
@@ -5324,7 +5333,7 @@ def test_generate_python_from_if_file_exists_evaluates_correctly() -> None:
         existing_path.write_text("x", encoding="utf-8")
         missing_path = Path(tmp) / "missing.txt"
         for path, expected in ((existing_path, True), (missing_path, False)):
-            dsl = f"IF (File.IfFile.Exists File: $'''{path}''') THEN\nSET X TO 1\nEND"
+            dsl = f"IF (File.IfFile.Exists File: $'''{path}''') THEN\n    SET X TO 1\nEND"
             tree = build_block_tree(parse_dsl(dsl))
             code = generate_python(tree)
             compile(code, "<generated>", "exec")
@@ -5343,7 +5352,7 @@ def test_generate_python_from_if_folder_does_not_exist_converts() -> None:
     # 基底型として正しく辿る方法で発見)。
     with tempfile.TemporaryDirectory() as tmp:
         missing_path = Path(tmp) / "missing_dir"
-        dsl = f"IF (Folder.IfFolderExists.DoesNotExist Path: $'''{missing_path}''') THEN\nSET X TO 1\nEND"
+        dsl = f"IF (Folder.IfFolderExists.DoesNotExist Path: $'''{missing_path}''') THEN\n    SET X TO 1\nEND"
         tree = build_block_tree(parse_dsl(dsl))
         code = generate_python(tree)
         compile(code, "<generated>", "exec")
@@ -5358,7 +5367,7 @@ def test_generate_python_from_if_folder_does_not_exist_converts() -> None:
         # 偽の分岐(フォルダが実在する)でも本体が実行されないことをeval()で確認する。
         existing_dir = Path(tmp) / "existing_dir"
         existing_dir.mkdir()
-        dsl2 = f"IF (Folder.IfFolderExists.DoesNotExist Path: $'''{existing_dir}''') THEN\nSET X TO 1\nEND"
+        dsl2 = f"IF (Folder.IfFolderExists.DoesNotExist Path: $'''{existing_dir}''') THEN\n    SET X TO 1\nEND"
         tree2 = build_block_tree(parse_dsl(dsl2))
         code2 = generate_python(tree2)
         if_line = next(line for line in code2.splitlines() if line.startswith("if "))
@@ -5376,7 +5385,7 @@ def test_generate_python_from_if_folder_exists_evaluates_correctly() -> None:
         existing_dir.mkdir()
         missing_dir = Path(tmp) / "missing_dir2"
         for path, expected in ((existing_dir, True), (missing_dir, False)):
-            dsl = f"IF (Folder.IfFolderExists.Exists Path: $'''{path}''') THEN\nSET X TO 1\nEND"
+            dsl = f"IF (Folder.IfFolderExists.Exists Path: $'''{path}''') THEN\n    SET X TO 1\nEND"
             tree = build_block_tree(parse_dsl(dsl))
             code = generate_python(tree)
             compile(code, "<generated>", "exec")

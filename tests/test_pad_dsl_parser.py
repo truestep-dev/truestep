@@ -2063,6 +2063,14 @@ def test_trailing_subflows_are_not_dropped() -> None:
     assert tree[0].header.name == "A" and tree[1].header.name == "B"  # type: ignore[union-attr]
 
 
+def test_stray_end_at_the_top_level_does_not_end_the_tree() -> None:
+    tree = build_block_tree(parse_dsl("SET X TO 1\nEND\nSET Y TO 2\nEND\n"))
+    # The top level has no END to close: each stray one stays as a record and the lines after it
+    # are kept (it used to end the tree and drop them).
+    assert [type(n).__name__ for n in tree] == ["SetVariableRecord", "KeywordRecord", "SetVariableRecord", "KeywordRecord"]
+    assert tree[1].name == "END" and tree[1].args == []  # type: ignore[union-attr]
+
+
 def test_unterminated_function_ends_at_input_end() -> None:
     tree = build_block_tree(parse_dsl("FUNCTION A GLOBAL\n    SET X TO 1\n"))
     assert len(tree) == 1 and isinstance(tree[0], FunctionNode)
