@@ -19696,22 +19696,23 @@ def test_flowchart_switch_with_no_matching_case_and_no_default_terminates():
     assert stdout.getvalue().strip() == ""
 
 
-def test_flowchart_decision_with_no_condition_falls_back_to_todo():
-    """`DoWhile`の「Condition未設定」ケース(知見38相当)と同じ方針——
-    でっち上げた既定分岐を選ばず`# TODO`に倒した上で、安全に`_flow = None`
-    へ倒れてハングしないことを確認する。"""
+@pytest.mark.parametrize("kind", ["decision", "switch"])
+def test_flowchart_node_with_no_expression_stops(kind):
+    """式が無い・読めない(C# など)FlowDecision・FlowSwitch は If と同じく止める(知見462。前は黙ってフローチャートを終えていた)。"""
     unreached = FlowStepNode(body=[MessageBoxNode(text=Literal(value="unreached"))])
-    decision = FlowDecisionNode(condition=None, true_branch=unreached, false_branch=unreached)
-    wf = _wrap_flowchart(start=decision)
+    node = FlowDecisionNode(condition=None, true_branch=unreached, false_branch=unreached) if kind == "decision" else \
+        FlowSwitchNode(expression=None, type_arguments="x:Int32",
+                       arms=[FlowSwitchArm(key="1", node=unreached), FlowSwitchArm(key=None, node=unreached)])
+    wf = _wrap_flowchart(start=node)
     code = generate_python(wf)
-    assert "# TODO: FlowDecision with no Condition set" in code
-    _compiles(code)
+    assert "# TODO: expression not captured" in code
     namespace: dict[str, object] = {}
     exec(code, namespace)  # noqa: S102
     stdout = io.StringIO()
-    with contextlib.redirect_stdout(stdout):
+    with contextlib.redirect_stdout(stdout), pytest.raises(BaseException) as info:
         namespace["Test"]()
-    assert stdout.getvalue().strip() == ""
+    assert not isinstance(info.value, Exception)
+    assert stdout.getvalue() == ""
 
 
 def test_flowchart_empty_variables_only_still_compiles():
@@ -19807,13 +19808,27 @@ def test_flow_decision_and_switch_read_condition_in_element_form(tmp_path):
         namespace["FlowchartTest"]()
     assert stdout.getvalue().strip() == "done"
 
+    csharp = xaml.replace(
+        '<mva:VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="count &lt; 3" />',
+        '<CSharpValue x:TypeArguments="x:Boolean">count &lt; 3</CSharpValue>',
+        1,
+    )
+    path.write_text(csharp, encoding="utf-8")
+    namespace = {}
+    exec(generate_python(parse_workflow_file(path)), namespace)  # noqa: S102
+    with pytest.raises(BaseException) as info:
+        namespace["FlowchartTest"]()
+    assert not isinstance(info.value, Exception)
+
     switch_xaml = xaml.replace(
         '<FlowStep x:Name="__ReferenceID2">',
         '<FlowSwitch x:TypeArguments="x:Int32" x:Name="__ReferenceID3"><FlowSwitch.Expression>'
         '<mva:VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="count * 2" />'
         '</FlowSwitch.Expression><FlowStep x:Key="6" x:Name="__ReferenceID2">',
         1,
-    ).replace("</FlowStep>\n            </FlowDecision.False>", "</FlowStep></FlowSwitch>\n            </FlowDecision.False>", 1)
+    ).replace(
+        "</FlowStep>\n            </FlowDecision.False>", "</FlowStep></FlowSwitch>\n            </FlowDecision.False>", 1
+    )
     path.write_text(switch_xaml, encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
     assert "no Expression set" not in code
