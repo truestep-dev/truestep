@@ -1059,8 +1059,11 @@ def _vb_element_at(xs: Any, index: Any):
     if not isinstance(xs, list) or isinstance(index, bool) or not isinstance(index, int):
         _unresolved_vb_expr("ElementAt of a value that is not a list, or with an index that is not an Integer")
     if not 0 <= index < len(xs):
-        # .NET は ArgumentOutOfRangeException、.NET Framework の配列は IndexOutOfRangeException
-        raise IndexError("Index was out of range. Must be non-negative and less than the size of the collection.")
+        # .NET Framework の配列は IndexOutOfRangeException のはず(参照ソースから。確かめていない)
+        raise IndexError(
+            "Index was out of range. Must be non-negative and less than the size of the collection. (Parameter 'index') "
+            "(ArgumentOutOfRangeException in .NET)"
+        )
     return xs[index]
 
 
@@ -1230,6 +1233,24 @@ def _net_to_double(x: Any):
     if not m:
         _unresolved_vb_expr("Convert.ToDouble of a value that is not a plain number string, number, Boolean or Nothing")
     return float(m.group(1).replace(",", ""))  # 1e400 は inf(.NET も Infinity)
+
+
+def _ui_string_is_numeric(s: Any) -> bool:
+    """UiPath.Core.Activities の拡張メソッド `s.IsNumeric`(知見477)。Long.TryParse か Double.TryParse(現在のカルチャ、
+    Float と桁区切り)が通るか。ja-JP と Invariant で pwsh とランダムに突き合わせた。"""
+    import re
+
+    if s is None:
+        return False
+    if type(s) is not str:
+        _unresolved_vb_expr("IsNumeric of a value that is not a String")
+    m = re.fullmatch(
+        r"[\t-\r ]*([+-]?(?:[0-9][0-9,]*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[\t-\r ]*\x00*", s
+    )
+    # 桁あふれは .NET が Infinity(True)、.NET Framework は失敗(False)。NaN・Infinity の記号はカルチャで違う
+    if m and abs(float(m.group(1).replace(",", ""))) == float("inf") or not m and re.search("(?i)nan|inf|\u221e", s):
+        _unresolved_vb_expr("IsNumeric of an overflowing number, NaN or Infinity (differs between .NET versions and cultures)")
+    return m is not None
 
 
 def _vb_timespan_from(value: Any, ticks_per_unit: Any):
@@ -1842,6 +1863,7 @@ net_char_is = _net_char_is
 dt_add_row = _vb_dt_add_row
 intdiv = _vb_intdiv
 net_to_double = _net_to_double
+string_is_numeric = _ui_string_is_numeric
 timespan_from = _vb_timespan_from
 num_format = _vb_num_format
 str_search = _vb_str_search

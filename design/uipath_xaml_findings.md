@@ -18624,9 +18624,24 @@ Remove した行は -1、InsertAt した行は入れた位置）。生成コー�
 
 `xs.ElementAt(i)`（System.Linq.Enumerable.ElementAt）は i 番目の要素を返し、範囲の外（負も）は例外、`xs` が Nothing なら
 ArgumentNullException（pwsh、.NET 11 で確かめた：`string[]` の 2 要素に 1 は "b"、2・-1 は ArgumentOutOfRangeException）。
-.NET Framework の Enumerable.ElementAt は IList なら `list[index]` なので、配列では IndexOutOfRangeException（例外の型と文が違うだけで、
+.NET Framework の Enumerable.ElementAt は IList なら `list[index]` なので、配列では IndexOutOfRangeException のはず（参照ソースからの推測で、確かめていない。例外の型と文が違うだけで、
 生成コードの Catch は Exception・BusinessRuleException しか受けないので分岐は変わらない）。宣言型が String()・List(Of String) だけの
 変数（ScopeInfo.string_sequence_vars）への `.ElementAt(i)` だけを runtime の `_vb_element_at` に変換する。値がリストでない・位置が
 Integer でないときは止める（Option Strict Off の Double の位置の丸めは確かめていない）。String の ElementAt（Char を返す）・
-Dictionary（KeyValuePair）・型の分からない変数は TODO のまま。
+Dictionary（KeyValuePair）・型の分からない変数は TODO のまま。レビューで：ParallelForEach などの型の分からないループの項目が同じ名前を隠す形も
+string_sequence_vars から外した（Concat（知見422）にも効く）。
 コーパスの Uipathtutorials__Usecases の ReadUnstructuredDataAndCpnvertToDataTable.xaml が done になった。
+
+## 知見477: UiPath の拡張メソッド String.IsNumeric（2026-12-29）
+
+`s.IsNumeric`（String の変数。括弧なし）は UiPath.Core.Activities.ObjectExtensions の拡張メソッドで、`s` が Nothing なら False、ほかは
+`Long.TryParse(s) OrElse Double.TryParse(s)`（現在のカルチャ。Double は NumberStyles.Float Or AllowThousands）（UiPath.System.Activities
+24.10.6 の Runtime.Windows（net6.0-windows）・Runtime.Legacy（net461）と 24.2.0-preview を逆コンパイルして確かめた。22.4.5 には無い。
+数値型には常に True、DateTime・TimeSpan には False の多重定義もある）。Long が通る文字列は Double も通るので、結果は Double の書式：
+前後の空白は U+0009〜U+000D・U+0020、符号は ASCII の + - が 1 個、整数部の桁区切り `,` は最初の数字の後ならいくつでも（`1,`・`1,,2`・`1,.5`
+も通る）、小数点、指数（数字が要る）、末尾の NUL（空白の後ろだけ）。pwsh（.NET 11）の ja-JP と Invariant で、ランダムな 4000 件と
+手で選んだ文字列を runtime の `_ui_string_is_numeric` と突き合わせて一致した（全角数字・U+2212・U+00A0 は False）。桁あふれ（`1e400`、.NET は
+Infinity で True、.NET Framework の Double.TryParse は失敗のはず）と、NaN・Infinity の記号（ja-JP は `∞`、Invariant は `Infinity` で違う）を含む
+文字列は止める。.NET Framework（NLS）の書式は測っていない。宣言型が String だけの変数（ScopeInfo.string_vars）の `.IsNumeric` だけを変換し、
+`s.IsNumeric()`・ほかの型は TODO のまま。
+コーパスの Silamir-RPA__PerformerProjet1LRE の Process/Extraction/VerifierPerimetre.xaml が done になった。
