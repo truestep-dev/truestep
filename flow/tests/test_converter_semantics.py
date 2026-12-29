@@ -1150,3 +1150,75 @@ def test_uipath_missing_condition_says_when_the_workflow_is_csharp(tmp_path):
         "missing condition (the workflow writes expressions in C#, which the converter does not read)"]
     _, r = _ui(tmp_path, '<If><If.Then><WriteLine Text="A" /></If.Then></If>')
     assert [i["reason"] for i in r["items"] if i["action"] == "If"] == ["missing condition"]
+
+
+_CS_MSG = ('<InArgument x:TypeArguments="x:Object"><CSharpValue x:TypeArguments="x:Object">"a" + srv</CSharpValue>'
+           '</InArgument>')
+
+
+@pytest.mark.parametrize("activity", [
+    f'<ui:LogMessage Level="Info"><ui:LogMessage.Message>{_CS_MSG}</ui:LogMessage.Message></ui:LogMessage>',
+    f'<TerminateWorkflow><TerminateWorkflow.Reason>{_CS_MSG}</TerminateWorkflow.Reason></TerminateWorkflow>',
+    ('<ui:ForEach x:TypeArguments="x:String"><ui:ForEach.Body><ActivityAction x:TypeArguments="x:Object">'
+     '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Object" Name="item" /></ActivityAction.Argument>'
+     '<WriteLine Text="A" /></ActivityAction></ui:ForEach.Body><ui:ForEach.Values><InArgument '
+     'x:TypeArguments="scg:IEnumerable(x:String)"><CSharpValue x:TypeArguments="scg:IEnumerable(x:String)">'
+     'new[] { srv }</CSharpValue></InArgument></ui:ForEach.Values></ui:ForEach>'),
+])
+def test_uipath_unread_csharp_value_is_not_null(tmp_path, activity):
+    """C# のワークフローではパーサーが読めない式を None にする(知見129)。null や省略として変換しない(知見491)。"""
+    p, r = _ui(tmp_path, activity)
+    assert [i["reason"] for i in r["items"] if i["status"] == "unsupported" and i["path"] == "Main/root/body/0"] == [
+        "value missing or written in C# (the workflow writes expressions in C#, which the converter does not read)"]
+    assert not any(s["kind"] in ("log", "stop", "forEach") for f in p["flows"].values() for s in walk_statements(f["body"]))
+
+
+def test_uipath_unset_value_in_vb_workflow_is_still_absent(tmp_path):
+    p, _ = _ui(tmp_path, '<TerminateWorkflow />')
+    assert [s["kind"] for f in p["flows"].values() for s in walk_statements(f["body"])] == ["stop"]
+
+
+def test_uipath_csharp_generic_call_says_which_arguments_are_left_out(tmp_path):
+    _, r = _ui(tmp_path, f'<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /><ui:CopyFile Overwrite="True">'
+                         f'<ui:CopyFile.Path>{_CS_MSG}</ui:CopyFile.Path></ui:CopyFile>'
+                         '<If><If.Condition><InArgument x:TypeArguments="x:Boolean"><CSharpValue x:TypeArguments="x:Boolean">'
+                         'srv == pw</CSharpValue></InArgument></If.Condition></If>')
+    it = next(i for i in r["items"] if i["action"] == "CopyFile")
+    assert it["status"] == "approximated"
+    assert any(n.startswith("arguments that are unset or written in C# are left out") and "path" in n.split(": ")[-1]
+               for n in it["notes"])
+
+
+@pytest.mark.parametrize("activity, reason", [
+    # パーサーは読めない path を "" にする
+    (('<ui:ExcelApplicationScope><ui:ExcelApplicationScope.WorkbookPath><InArgument x:TypeArguments="x:String">'
+      '<CSharpValue x:TypeArguments="x:String">srv + ".xlsx"</CSharpValue></InArgument></ui:ExcelApplicationScope.WorkbookPath>'
+      '<ui:ExcelApplicationScope.Body><ActivityAction><Sequence /></ActivityAction></ui:ExcelApplicationScope.Body>'
+      '</ui:ExcelApplicationScope>'), "workbookPath not captured"),
+    # 出力の欄が C# なら結果を捨てない
+    (('<ui:ReadTextFile FileName="a.txt"><ui:ReadTextFile.Content><OutArgument x:TypeArguments="x:String">'
+      '<CSharpReference x:TypeArguments="x:String">srv</CSharpReference></OutArgument></ui:ReadTextFile.Content>'
+      '</ui:ReadTextFile>'), "argument content (taken as a result) missing or written in C#"),
+    # 要素が C# の list の引数は要素が落ちている
+    (('<ui:FilterDataTable DataTable="[srv]" OutputDataTable="[pw]" SelectColumnsMode="Keep"><ui:FilterDataTable.SelectColumns>'
+      '<scg:List xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" x:TypeArguments="InArgument">'
+      '<InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">"Status"</CSharpValue></InArgument>'
+      '</scg:List></ui:FilterDataTable.SelectColumns></ui:FilterDataTable>'), "argument "),
+])
+def test_uipath_csharp_results_and_lists_are_unsupported(tmp_path, activity, reason):
+    _, r = _ui(tmp_path, activity)
+    assert [i["reason"][:len(reason)] for i in r["items"] if i["path"] == "Main/root/body/0"] == [reason]
+
+
+def test_uipath_unreadable_variable_default_is_not_a_string(tmp_path):
+    """C# の既定値の本文を文字列の既定値にしない(知見491)。"""
+    p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Object" Name="t"><Variable.Default>'
+                         '<CSharpValue x:TypeArguments="x:Object">null</CSharpValue></Variable.Default></Variable>'
+                         '</Sequence.Variables><WriteLine Text="A" /></Sequence>')
+    assert '"null"' not in json.dumps(p)
+    assert any(i["action"] == "Variable.Default" and i["status"] == "unsupported" for i in r["items"])
+
+
+def test_uipath_terminate_workflow_with_exception_is_unsupported(tmp_path):
+    _, r = _ui(tmp_path, '<TerminateWorkflow Exception="[New Exception(&quot;boom&quot;)]" />')
+    assert [i["status"] for i in r["items"] if i["action"] == "TerminateWorkflow"] == ["unsupported"]
