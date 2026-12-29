@@ -9000,8 +9000,8 @@ def test_create_file_with_path_resource_is_todo_not_guessed():
 def test_create_file_with_continue_on_error(tmp_path):
     """知見454: ContinueOnError True は File.Create の例外を捨てる(catch して throw しない)。引数の式は
     Execute の前に評価されるので捨てない。式・Output 付き・確かめていない版は TODO。"""
-    def gen(value, output=None, path=VbExpr(text="d"), version=(19, 4, 0)):
-        return _create_file_code(CreateFileNode(path=path, name=Literal(value="b.txt"), output=output,
+    def gen(value, output=None, path=None, version=(19, 4, 0)):
+        return _create_file_code(CreateFileNode(path=path or VbExpr(text="d"), name=Literal(value="b.txt"), output=output,
                                                 continue_on_error=value), version)
     assert "try:" not in gen(Literal(value="False")) and "# TODO" not in gen(Literal(value="False"))
     code = gen(Literal(value="True"))

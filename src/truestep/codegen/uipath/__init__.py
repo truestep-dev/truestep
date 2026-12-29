@@ -10631,11 +10631,11 @@ def _generate_create_file_body(node: CreateFileNode, indent: int) -> list[str]:
     if (node.path is None or node.name is None or coe) and \
             _system_activities_version.get() not in _CREATE_FILE_CONFIRMED_VERSIONS:
         what = "ContinueOnError True" if coe else "missing Path/Name"
-        return [f"{prefix}# TODO: CreateFile with {what} and UiPath.System.Activities "
-                f"{_system_activities_version.get()!r} — only versions whose Execute was decompiled are confirmed"]
+        return [(f"{prefix}# TODO: CreateFile with {what} and UiPath.System.Activities "
+                 f"{_system_activities_version.get()!r} — only versions whose Execute was decompiled are confirmed")]
     if coe and node.output is not None:
-        return [f"{prefix}# TODO: CreateFile with ContinueOnError True and Output — "
-                "the output after a swallowed error is not confirmed, refusing to guess"]
+        return [(f"{prefix}# TODO: CreateFile with ContinueOnError True and Output — "
+                 "the output after a swallowed error is not confirmed, refusing to guess")]
     if node.path_resource is not None:
         return [
             f"{prefix}# TODO: CreateFile with PathResource set "
