@@ -1276,7 +1276,8 @@ class UiPathConverter:
             caller = n.argument_types.get(k) or (v.type_arguments if isinstance(v, vb_types().Literal) else None)
             if caller and _net_type(caller) != _net_type(declared):
                 # 式は呼ぶ側の x:TypeArguments で評価される(CInt の丸めなど)。CoreWF の AreTypesCompatible は広げる変換・参照の
-                # 代入を通すが、UiPath の Invoke Workflow File が引数をどう渡すかは確かめていないので型の違うものは止める。
+                # 代入を通すが、UiPath の Invoke Workflow File の入力は Robot の実行器(非公開)が渡し、書き戻しは型が合わないと
+                # JSON を経て変換する(知見501)。どちらも flow の意味論と同じか確かめていないので型の違うものは止める。
                 # flow は Int64・Double などを畳むので .NET の名前で比べる。以下の変換の判定は呼ぶ側 = 宣言の型を前提にする
                 raise Unsupported(f"argument {k}: the caller passes {caller}, the callee declares {declared}")
             if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
