@@ -1059,3 +1059,7 @@ KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__
 ## 知見455 DataRow のセルを渡す IsNothing・String.IsNullOrEmpty
 
 セルを直接渡す IsNothing・String.IsNullOrEmpty・String.IsNullOrWhiteSpace を TODO にした（空のセルは DBNull で、生成コードの None と取り違える）。コーパスに当たる単位は無く、974 / 329 / 58 / 587（増減なし）。
+
+## 知見456 String の列の変数.Append(String の値).ToArray
+
+String[]・List(Of String) の変数に String の値を 1 個足す Append を、ToArray・ToList が直後に来る形だけ変換した。Silamir-RPA__PerformerProjet1LRE の Process/Initialisation/VerifierDossiers.xaml が done になった。974 / 330 / 58 / 586（done +1）。
