@@ -1707,14 +1707,15 @@ def test_assign_of_datarow_cell_to_typed_variable_rejects_dbnull():
 def test_datatable_indexed_like_a_function_is_element_at_or_default():
     """VB の `dt(i)` は DataTable.AsEnumerable().ElementAtOrDefault(i) にコンパイルされ、範囲の外(負も)は Nothing
     (VB で確認、知見468)。宣言がすべて DataTable の名前だけ変換する。"""
-    def generate(table_type="InArgument(sd:DataTable)"):
+    def generate(table_type="InArgument(sd:DataTable)", value="in_dt(in_i)"):
         return generate_python(WorkflowFile(
             class_name="Test", arguments={"in_dt": table_type, "in_i": "InArgument(x:Int32)"}, root=SequenceNode(
                 variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
-                body=[AssignNode(target=VbExpr(text="row"), value=VbExpr(text="in_dt(in_i)"))])))
+                body=[AssignNode(target=VbExpr(text="row"), value=VbExpr(text=value))])))
     code = generate()
     assert "row = _vb_dt_element_at(in_dt, in_i)" in code
     assert "unsupported function call" in generate("InArgument(x:Object)")
+    assert "ToString of dt(i)" in generate(value="in_dt(in_i).ToString")  # 範囲の外は VB が NullReferenceException
     ns = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102
     element_at = ns["_vb_dt_element_at"]
