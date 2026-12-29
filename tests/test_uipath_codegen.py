@@ -1648,6 +1648,10 @@ def test_convert_to_int_of_datarow_cell_rejects_dbnull():
     assert "_net_to_int32(_vb_cstr(_vb_dt_cell(row, 'c'), g=True), 16)" in generate('Convert.ToInt16(row("c").ToString)')
     for text in ('Convert.ToInt64(If(row Is Nothing, Nothing, row("c")))', 'Convert.ToInt64((If(n = 0, row("c"), Nothing)))'):
         assert "of If with a DataRow cell" in generate(text), text
+    # CType(…, Object) は値を変えないので、中のセル・If を同じに見る(PR #126 のレビュー)
+    assert "_net_to_int32(_vb_dt_cell(row, 'c'), 64, cell=True)" in generate('Convert.ToInt64(CType(row("c"), Object))')
+    assert "of If with a DataRow cell" in generate('Convert.ToInt64(CType(If(n = 0, row("c"), Nothing), System.Object))')
+    assert "IsNothing of a DataRow cell" in generate('IsNothing(CType((row("c")), Object))')
 
 
 def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
