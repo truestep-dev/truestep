@@ -1600,7 +1600,8 @@ def _todo_value(prefix: str, expr_desc: str) -> list[str]:
     return [f"{prefix}# TODO: unresolved VB expression: {single_line}"]
 
 
-def _render_value_or_todo(expr, prefix: str, todo_lines: list[str], annotation: str = "Any") -> str:
+def _render_value_or_todo(expr, prefix: str, todo_lines: list[str], annotation: str = "Any",
+                          target_type: str | None = None) -> str:
     """`annotation` は代入先の型(`--layout package`)。変換できない値の `_vb_todo(式, 型)` の型の点検に使う。"""
     tag = expr.type_arguments.lower() if isinstance(expr, Literal) and expr.type_arguments else ""
     if tag in _SWITCH_NUMERIC_TYPES or tag in _BOOLEAN_TYPES or tag.endswith(":timespan"):
@@ -1613,7 +1614,7 @@ def _render_value_or_todo(expr, prefix: str, todo_lines: list[str], annotation: 
         todo_lines.extend(own)
         return f"{_UNRESOLVED_EXPR_HELPER_NAME}({f'literal {expr.value!r} of type {expr.type_arguments} not converted'!r})"
     try:
-        return render_expr(expr)
+        return render_expr(expr, target_type)
     except NotImplementedError as e:
         todo_lines.extend(_todo_value(prefix, str(e)))
         if _var_annotations.get() is not None and isinstance(expr, VbExpr):
@@ -2232,10 +2233,19 @@ def _generate_assign(node: AssignNode, indent: int) -> list[str]:
     if todo:
         return todo
     annotation = (_var_annotations.get() or {}).get(target.lower(), "Any")
-    value = _render_value_or_todo(node.value, prefix, todo, annotation)
+    value = _render_value_or_todo(node.value, prefix, todo, annotation, target_type=_assign_target_type(node.target))
     if value == "None" and annotation != "Any":
         value = _nothing(annotation)  # 参照型の変数に Nothing(`--layout package` の型の注釈)
     return [*todo, f"{prefix}{target} = {value}"]
+
+
+def _assign_target_type(target) -> str | None:
+    """代入先の変数の宣言型(セルの DBNull の変換を決める、知見467)。変数でない代入先(セル・辞書の要素など)は None。"""
+    # shortcut: 変数でない代入先の型は見ない。セルを String の辞書などへ入れる例が出たら止める
+    if not (isinstance(target, VbExpr) and re.fullmatch(r"[A-Za-z_]\w*", target.text.strip())):
+        return None
+    scope = get_active_scope() or ScopeInfo()
+    return scope.single_declared_types.get(target.text.strip().lower(), "")
 
 
 def _generate_multiple_assign(node: MultipleAssignNode, indent: int) -> list[str]:

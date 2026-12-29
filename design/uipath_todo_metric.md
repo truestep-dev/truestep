@@ -1103,3 +1103,7 @@ Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__P
 ## 知見466 FilterRowsMode の無い Filter Data Table
 
 `FilterRowsMode` の無い Filter Data Table を Keep として変換した（逆コンパイルで確認）。mehmetbesli__UiPathExamples の DataScraping/Main.xaml が done になった。974 / 337 / 58 / 579（done +1）。
+
+## 知見467 セルを型つきの変数へ入れる Assign
+
+セルをそのまま String 以外の型（と型の分からない変数）へ入れる Assign を TODO に、String へは DBNull で止まる形にした。コーパスに該当が無く 974 / 337 / 58 / 579（変わらず）。
