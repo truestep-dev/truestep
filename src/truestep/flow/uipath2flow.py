@@ -204,6 +204,7 @@ class UiPathConverter:
         wf = self.parsed[rel]
         self.flow, self.locals, self.scopes, self.used, self.resources, self.in_catch = name, {}, [{}], set(), [], 0
         self.csharp = not isinstance(wf, Exception) and bool(wf.extra.get("csharp_expressions"))  # 知見129
+        self.net: dict[str, str] = {}  # flow の変数の名前 → .NET の型の短い名前(小文字、知見494)
         root = f"{name}"
         if isinstance(wf, Exception):
             reason = f"workflow file not supported by the parser: {type(wf).__name__}"
@@ -213,7 +214,8 @@ class UiPathConverter:
         outputs: dict[str, Any] = {}
         for argname, t in wf.arguments.items():
             direction, ftype = self.sigs[name][argname]
-            fname = self.declare(argname, ftype, map_type(re.sub(r"^\w+Argument\((.*)\)$", r"\1", t))[1], flow_level=False)
+            inner = re.sub(r"^\w+Argument\((.*)\)$", r"\1", t)
+            fname = self.declare(argname, ftype, map_type(inner)[1], flow_level=False, net=inner)
             decl = {"type": ftype}
             if direction in ("In", "InOut"):
                 params[fname] = dict(decl)
@@ -234,7 +236,7 @@ class UiPathConverter:
         return flow
 
     # ------------------------------------------------------------ variables and scopes
-    def declare(self, src: str, ftype: str, ty: str, flow_level: bool = True, init: Any = None) -> str:
+    def declare(self, src: str, ftype: str, ty: str, flow_level: bool = True, init: Any = None, net: str = "") -> str:
         base = safe_name(src, "v")
         fname, n = base, 2
         while fname in self.used:
@@ -243,6 +245,8 @@ class UiPathConverter:
             self.report.assume("variable-renamed", self.flow, f"variable {src!r} declared as {fname!r} (flow forbids shadowing)", fname)
         self.used.add(fname)
         self.scopes[-1][src] = Local(fname, ftype, ty)
+        if net:
+            self.net[fname] = re.split(r"[:.]", net.strip())[-1].lower()
         if flow_level:
             d: dict[str, Any] = {"type": ftype}
             if init is not None:
@@ -276,7 +280,7 @@ class UiPathConverter:
                     default = self.default_value(d.default, ty, path)
                 except Unsupported as u:
                     self.report.taint(u.taint)
-                    fname = self.declare(d.name, ftype, ty)
+                    fname = self.declare(d.name, ftype, ty, net=d.type_arguments)
                     st = self.unsupported_stmt(path, "Variable.Default", f"default of {d.name}: {u.reason}")
                     self.report.item(f"{path}/var/{d.name}", "Variable.Default", "VariableDecl", "unsupported", "unsupported", reason=u.reason)
                     pre.append(st)
@@ -284,9 +288,9 @@ class UiPathConverter:
             elif root_level:
                 default = type_default(ty)
             if root_level:
-                self.declare(d.name, ftype, ty, init=default)
+                self.declare(d.name, ftype, ty, init=default, net=d.type_arguments)
             else:
-                fname = self.declare(d.name, ftype, ty)
+                fname = self.declare(d.name, ftype, ty, net=d.type_arguments)
                 val = default if default is not None else type_default(ty)
                 pre.append(self.stmt("assign", path, "Variable", var=fname, value=val))
         return pre
@@ -542,6 +546,10 @@ class UiPathConverter:
             if not (ta in num and tb in num):
                 self.approx("operand types unknown: arithmetic may raise TypeMismatch at run time")
             rt = "decimal" if name == "div" or "decimal" in (ta, tb) else ("int" if ta == tb == "int" else "any")
+            if name == "div":
+                a_ = {"code": "double-as-decimal", "path": self.flow, "detail": "'/' gives a Double in VB; computed as decimal"}
+                if a_ not in self.report.assumptions:
+                    self.report.assumptions.append(a_)
             return op(name, a, b), rt
         if o == "^":
             raise Unsupported("operator ^ (no power function in v0)")
@@ -853,9 +861,47 @@ class UiPathConverter:
     def n_AssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         loc = self.want_var(n.target, "assignment target")
         v, ty = self.expr(n.value, path, loc.ty if loc.ty in ("int", "decimal", "bool", "string") else None)
+        # VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる。int → decimal は仕様の広げる変換
+        if (loc.ty in ("int", "decimal", "bool", "string") and ty != loc.ty
+                and (ty, loc.ty) not in (("null", "string"), ("int", "decimal"))):
+            raise Unsupported(f"assigning a value of type {ty} to a variable of type {loc.ty} (VB converts it implicitly)")
+        narrow = self.narrowing(loc.name, v)
+        if narrow:
+            raise Unsupported(f"assigning {narrow} to a variable of .NET type {self.net[loc.name]} "
+                              "(VB narrows it: overflow or lost precision)")
         st = self.stmt("assign", path, "Assign", var=loc.name, value=v)
         self.done(n, path, "assign")
         return [st]
+
+    _INT_RANK = {"byte": 1, "int16": 2, "int32": 3, "int": 3, "integer": 3, "int64": 4, "long": 4}
+
+    def narrowing(self, target: str, value: Any) -> str:
+        """flow の int・decimal はいくつもの .NET の型をまとめる。値が読む変数の .NET の型から縮める変換になるなら、その説明。
+
+        shortcut: 値の中の変数だけを見る(CLng(…) などの関数の結果の .NET の型は見ない)。
+        """
+        t = self.net.get(target)
+        if t not in self._INT_RANK and t not in ("single", "double", "decimal"):
+            return ""
+        names: set[str] = set()
+        def walk(x: Any) -> None:
+            if isinstance(x, dict):
+                if isinstance(x.get("var"), str):
+                    names.add(x["var"])
+                for y in x.values():
+                    walk(y)
+            elif isinstance(x, list):
+                for y in x:
+                    walk(y)
+        walk(value)
+        for n in sorted(names):
+            s = self.net.get(n)
+            if s in self._INT_RANK:
+                if (t in self._INT_RANK and self._INT_RANK[s] > self._INT_RANK[t]) or t == "single" or (t == "double" and s == "int64"):
+                    return f"a value computed from {n} ({s})"
+            elif s in ("single", "double", "decimal") and s != t and not (t == "double" and s == "single"):
+                return f"a value computed from {n} ({s})"
+        return ""
 
     def n_MultipleAssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         out = []
