@@ -577,6 +577,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     canonical_names: dict[str, str] = {}
     variable_names = {d.name.lower() for d in workflow.variables}
     other_declared_names: set[str] = set()  # ForEach の項目・Catch の変数など、Variable でも引数でもない宣言
+    untyped_names: set[str] = set()  # そのうち宣言型を declared_types に入れないもの
 
     def register_name(name: str) -> None:
         key = name.lower()
@@ -642,9 +643,12 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         nonlocal has_log_fields
         for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
             if hasattr(obj, attr):
-                loop_names.add((getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower())
+                loop_name = (getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower()
+                loop_names.add(loop_name)
+                if not (isinstance(obj, ForEachNode) and attr == "item_var"):  # ForEachNode の項目は下で型を見る
+                    untyped_names.add(loop_name)
                 if not (isinstance(obj, ForEachNode) and attr == "item_var" and _is_key_value_pair_type(obj.type_arguments)):
-                    other_loop_names.add((getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower())
+                    other_loop_names.add(loop_name)
         if isinstance(obj, VariableDecl):
             register_name(obj.name)
             variable_names.add(obj.name.lower())
@@ -659,6 +663,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 register_declared_type(obj.item_var, obj.type_arguments)
             elif obj.item_var:
                 other_declared_names.add(obj.item_var.lower())
+                if re.fullmatch(r"(?:\w+:|system\.)?(?:string|char)", obj.type_arguments.strip().lower()):
+                    register_declared_type(obj.item_var, obj.type_arguments)  # String・Char と分かる項目(知見459)
+                else:
+                    untyped_names.add(obj.item_var.lower())
             if obj.type_arguments.lower() == "sd:datarow":
                 register_name(obj.item_var)
                 data_row_vars.add(obj.item_var.lower())
@@ -719,6 +727,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             if obj.var_name:
                 exception_vars.add(obj.var_name.lower())
                 other_declared_names.add(obj.var_name.lower())
+                untyped_names.add(obj.var_name.lower())
         elif isinstance(obj, (AddLogFieldsNode, RemoveLogFieldsNode)):
             has_log_fields = True
         elif isinstance(obj, DeserializeJsonNode):
@@ -776,7 +785,13 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         ),
         string_vars=frozenset(
             name for name, types in declared_types.items()
-            if all(re.fullmatch(r"(?:\w+:|system\.)?string", t) for t in types) and name not in other_declared_names
+            if all(re.fullmatch(r"(?:\w+:|system\.)?string", t) for t in types) and name not in untyped_names
+        ),
+        # ForEach の項目だけ。Char の Variable・引数は既定値が ChrW(0) だが生成コードでは None(レビュー)
+        char_vars=frozenset(
+            name for name, types in declared_types.items()
+            if all(re.fullmatch(r"(?:\w+:|system\.)?char", t) for t in types) and name not in untyped_names
+            and name not in variable_names and name not in {a.lower() for a in workflow.arguments}
         ),
         string_sequence_vars=frozenset(
             name for name, types in declared_types.items()

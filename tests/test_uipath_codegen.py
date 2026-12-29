@@ -580,14 +580,14 @@ def test_string_isnullorwhitespace_renders():
         variables=[VariableDecl(name="y", type_arguments="x:String")],
         body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="String.IsNullOrWhiteSpace(y)"))]))
     code = generate_python(wf)
-    assert "x = (not (y or '').strip())" in code
+    assert "x = (not _vb_trim(y or ''))" in code
     assert "# TODO" not in code
     _compiles(code)
     namespace: dict[str, object] = {}
     exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
-    assert eval("(not (None or '').strip())") is True
-    assert eval("(not ('   ' or '').strip())") is True
-    assert eval("(not ('a' or '').strip())") is False
+    # .NET の Char.IsWhiteSpace で見る:U+001C は空白でない、U+0085 は空白(pwsh で確認、知見459)
+    for y, expected in [(None, True), ("   ", True), ("a", False), ("\x1c", False), ("\x85\u3000", True)]:
+        assert eval("(not _vb_trim(y or ''))", namespace, {"y": y}) is expected
 
 
 def test_path_combine_renders_as_os_path_join():
@@ -1657,6 +1657,52 @@ def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
                     ' OrElse String.IsNullOrEmpty(s & n) OrElse String.IsNullOrEmpty(If(b, s, Nothing))'
                     ' OrElse String.IsNullOrEmpty(s.Substring(1)) OrElse String.IsNullOrEmpty("")')
     assert "# TODO" not in code and "(not (s))" in code
+
+
+@pytest.mark.parametrize(("item_type", "other", "todo"), [
+    ("x:Char", None, False), ("x:String", None, False), ("x:Int32", None, True), ("x:Object", None, True),
+    ("x:Char", "x:Int32", True), ("x:String", "x:Object", True), ("x:String", "file", True),
+])
+def test_isnullorempty_of_a_string_or_char_for_each_item(item_type, other, todo):
+    """For Each の項目は宣言型が String・Char だけなら String と分かる(Char は暗黙の CStr で 1 文字、知見459)。
+    同じ名前を別の型でも宣言していれば TODO のまま。"""
+    loop = ForEachNode(item_var="item", values=VbExpr(text="in_s"), type_arguments=item_type,
+                       body=[IfNode(condition=VbExpr(text="String.IsNullOrWhiteSpace(item)"),
+                                    then_body=[AssignNode(target=VbExpr(text="n"), value=VbExpr(text="n + 1"))])])
+    variables = [VariableDecl(name="n", type_arguments="x:Int32")]
+    body: list = [loop]
+    if other == "file":  # ForEachFile の項目(FileInfo)と同じ名前
+        body.append(ForEachFileNode(item_var="item", folder=VbExpr(text="in_s"), body=[]))
+    elif other:
+        body.append(ForEachNode(item_var="item", values=VbExpr(text="in_s"), type_arguments=other, body=[]))
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_s": f"InArgument(x:String{'[]' * (item_type == 'x:String')})",
+                                                                  "out_n": "OutArgument(x:Int32)"},
+                                        root=SequenceNode(variables=variables, body=[
+                                            AssignNode(target=VbExpr(text="n"), value=VbExpr(text="0")), *body,
+                                            AssignNode(target=VbExpr(text="out_n"), value=VbExpr(text="n"))])))
+    assert ("of a value not known to be String" in code) == todo
+    if not todo:
+        ns = {"__name__": "generated"}
+        exec(code, ns)  # noqa: S102
+        assert ns["T"](in_s="a b" if item_type == "x:Char" else ["a", " ", None])["out_n"] == (1 if item_type == "x:Char" else 2)
+
+
+def test_isnullorempty_of_a_char_variable_or_branch_is_todo():
+    """Char の Variable・引数は既定値が ChrW(0)(生成コードは None)、If(cond, Char, Nothing) の Nothing も ChrW(0)
+    なので、VB の IsNullOrEmpty は False だが生成コードの not は True(レビューで VB で確認)。TODO のまま。"""
+    def generate(text, item_type="x:Char"):
+        loop = ForEachNode(item_var="item", values=VbExpr(text="in_s"), type_arguments=item_type,
+                           body=[AssignNode(target=VbExpr(text="r"), value=VbExpr(text=text))])
+        return generate_python(WorkflowFile(class_name="T", arguments={"in_s": "InArgument(x:String)",
+                                                                        "in_c": "InArgument(x:Char)"},
+                                            root=SequenceNode(variables=[VariableDecl(name="c", type_arguments="x:Char")],
+                                                              body=[loop])))
+    for text in ["String.IsNullOrEmpty(c)", "String.IsNullOrWhiteSpace(in_c)",
+                 "String.IsNullOrEmpty(If(in_s = \"\", item, Nothing))"]:
+        assert "of a value not known to be String" in generate(text), text
+    assert "# TODO" not in generate("String.IsNullOrEmpty(If(in_s = \"\", item, Nothing))", "x:String")
+    # String の項目は s(i) を Chars として読む
+    assert "_vb_str_chars(item, 0)" in generate("item(0)", "x:String")
 
 
 def test_timespan_totals_read_a_timedelta():
