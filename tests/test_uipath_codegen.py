@@ -22403,6 +22403,23 @@ def test_retry_scope_defaults_are_todo_when_project_activity_settings_mention_it
     assert "_retry_max" not in code
 
 
+def test_filter_data_table_omitted_rows_mode_is_todo_when_project_activity_settings_mention_it(tmp_path):
+    """知見466: FilterRowsMode の既定 Keep は .settings の活動設定で変わりうる。"""
+    (tmp_path / "project.json").write_text('{"main": "Main.xaml"}', encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:FilterDataTable DataTable="[dt]" OutputDataTable="[dt]" /></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    todo = "FilterRowsMode omitted, which the project's activity settings (.settings) may override"
+    assert todo not in generate_project_from_json(tmp_path)
+    (tmp_path / ".settings").mkdir()
+    (tmp_path / ".settings" / "x.json").write_text('{"FilterDataTable.FilterRowsMode": 1}', encoding="utf-8")
+    assert todo in generate_project_from_json(tmp_path)
+
+
 @pytest.mark.parametrize(
     ("attrs", "child", "todo"),
     [

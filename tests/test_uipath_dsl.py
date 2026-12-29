@@ -2636,6 +2636,17 @@ def test_filter_data_table_properties_with_string_columns_and_no_select_columns(
     assert filt.operand_type is None
 
 
+@pytest.mark.parametrize(("child", "mode"), [
+    ("", None),
+    (('<ui:FilterDataTable.FilterRowsMode><InArgument x:TypeArguments="ui:SelectMode">[SelectMode.Remove]</InArgument>'
+      "</ui:FilterDataTable.FilterRowsMode>"), "<element>"),
+])
+def test_parse_filter_data_table_filter_rows_mode_element_is_not_omission(child, mode):
+    """知見466: 属性の無い FilterRowsMode は既定の Keep なので、読まない要素の形を無いのと取り違えない。"""
+    xml = (f'<ui:FilterDataTable {_SCG_XMLNS} DataTable="[dt]" OutputDataTable="[dt]">{child}</ui:FilterDataTable>')
+    assert parse_activity(etree.fromstring(xml)).filter_rows_mode == mode
+
+
 def test_filter_data_table_properties_with_select_columns_and_multiple_filters():
     """知見207: 実機`PacktPublishing/Robotic-Process-Automation-RPA-
     for-Developers`(`Section 6/DataManipulation_DataTables.xaml`)で
