@@ -5770,7 +5770,8 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             f"{prefix}# TODO: FilterDataTable with missing DataTable/"
             "OutputDataTable"
         ]
-    if node.filter_rows_mode not in ("Keep", "Remove"):
+    # 無いのは Keep: 20.3・22.4 は値の無い InArgument(WF の実行時は default(SelectMode))、19.4 は列挙型の既定(知見466)
+    if node.filter_rows_mode not in ("Keep", "Remove", None):
         return [
             f"{prefix}# TODO: FilterDataTable with unrecognized "
             f"FilterRowsMode ({node.filter_rows_mode!r}) — refusing to guess"

@@ -5274,8 +5274,10 @@ def test_filter_data_table_empty_operator_with_column_index_removes_matching_row
     assert namespace["Test"]() == [{"Name": "Bob", "Age": 42}]
 
 
-def test_filter_data_table_multiple_and_filters_with_string_columns_keeps_matching_rows():
-    """知見207: 実機`PacktPublishing/Robotic-Process-Automation-RPA-
+@pytest.mark.parametrize("filter_rows_mode", ["Keep", None])
+def test_filter_data_table_multiple_and_filters_with_string_columns_keeps_matching_rows(filter_rows_mode):
+    """FilterRowsMode が無いのは Keep(知見466)。
+    知見207: 実機`PacktPublishing/Robotic-Process-Automation-RPA-
     for-Developers`相当——`Operator="GTE"`を2件`BooleanOperator="And"`
     で結合+`Column`が列名(`x:String`)+`FilterRowsMode="Keep"`で、両方
     の条件を満たす行だけを残す。"""
@@ -5297,7 +5299,7 @@ def test_filter_data_table_multiple_and_filters_with_string_columns_keeps_matchi
             FilterDataTableNode(
                 data_table=VbExpr(text="dt"),
                 output_data_table=VbExpr(text="dt2"),
-                filter_rows_mode="Keep",
+                filter_rows_mode=filter_rows_mode,
                 filters=[
                     FilterOperationArgument(
                         boolean_operator="And",
