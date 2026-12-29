@@ -1764,3 +1764,16 @@ def test_uipath_double_argument_records_double_as_decimal(tmp_path, ptype, short
     _, r = uipath2flow.convert_path(tmp_path)
     assert [a for a in r["assumptions"] if a["code"] == "double-as-decimal"] == [
         {"code": "double-as-decimal", "path": "Main", "detail": f"{short} mapped to decimal (open-questions 7)"}]
+
+
+def test_uipath_same_double_assumption_is_recorded_once_per_flow(tmp_path):
+    """Double の変数・引数が同じフローに何度出ても、同じ仮定は報告に一度だけ残す(#193 の残り)。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" xmlns:s="clr-namespace:System;assembly=mscorlib" {_UI_NS}>'
+        '<x:Members><x:Property Name="p" Type="InArgument(x:Double)" /><x:Property Name="q" Type="InArgument(x:Double)" />'
+        '</x:Members><Sequence><Sequence.Variables><Variable x:TypeArguments="x:Double" Name="v" />'
+        '</Sequence.Variables></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    assert [(a["path"], a["detail"]) for a in r["assumptions"] if a["code"] == "double-as-decimal"] == [
+        ("Main", "Double mapped to decimal (open-questions 7)"),
+        ("Main/root", "Double mapped to decimal (open-questions 7)")]
