@@ -138,6 +138,7 @@ class UiPathConverter:
         self.source = source
         self.files = files
         self.retry_settings = False  # 知見403: .settings が RetryScope の既定値を上書きしうる(convert_path が設定する)
+        self.csharp = False  # 変換中のファイルが C# の式を持つか(convert_flow が設定する)
         self.flow_names: dict[str, str] = {}
         for rel in sorted(files):
             base = safe_name(rel[:-5] if rel.lower().endswith(".xaml") else rel, "flow")
@@ -199,6 +200,7 @@ class UiPathConverter:
         name = self.flow_names[rel]
         wf = self.parsed[rel]
         self.flow, self.locals, self.scopes, self.used, self.resources, self.in_catch = name, {}, [{}], set(), [], 0
+        self.csharp = not isinstance(wf, Exception) and bool(wf.extra.get("csharp_expressions"))  # 知見129
         root = f"{name}"
         if isinstance(wf, Exception):
             reason = f"workflow file not supported by the parser: {type(wf).__name__}"
@@ -655,7 +657,8 @@ class UiPathConverter:
 
     def cond(self, e: Any, path: str) -> Any:
         if e is None:
-            raise Unsupported("missing condition")
+            raise Unsupported("missing condition" + (
+                " (the workflow writes expressions in C#, which the converter does not read)" if self.csharp else ""))
         v, ty = self.expr(e, path, "bool")
         if ty not in ("bool", "any"):
             raise Unsupported(f"condition has type {ty}, not bool")
