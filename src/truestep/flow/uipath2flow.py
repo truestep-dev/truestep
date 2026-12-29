@@ -903,16 +903,29 @@ class UiPathConverter:
         self.done(n, path, "return")
         return [self.stmt("return", path, "Return")]
 
+    def switch_subject(self, expression: Any, arms: Any, ty: str, path: str) -> Any:
+        """Switch<T>・FlowSwitch<T> は式を 1 度だけ T の値にして辞書を引く(知見473)。if の連鎖の eq は式を case ごとに
+        評価し、型を変換しないので、T と同じ型の変数・リテラルのときだけ変換する。"""
+        subject, sty = self.expr(expression, path, ty if ty != "any" else None)
+        if ty == "any" or sty != ty:
+            raise Unsupported(f"Switch of {ty} on a value of type {sty}: the conversion to the case type is not modeled")
+        if isinstance(subject, dict) and set(subject) != {"var"}:
+            raise Unsupported("Switch on an expression: the if chain would evaluate it once per case")
+        if any(a.key is not None and a.key.startswith("{") for a in arms):
+            raise Unsupported("Switch case key that is a markup extension ({x:Null}) or not an x:Key attribute")
+        return subject
+
     def n_SwitchNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         ftype, ty = map_type(n.type_arguments)
-        subject, _ = self.expr(n.expression, path, ty if ty != "any" else None)
-        arms = n.arms
+        subject = self.switch_subject(n.expression, n.arms, ty, path)
+        # パーサーは Default を先頭に置く。Default は case がどれも一致しないときの最後の else(知見473)
+        order = sorted(range(len(n.arms)), key=lambda i: n.arms[i].key is None)
 
         def build(k: int) -> list[dict[str, Any]]:
-            if k >= len(arms):
+            if k >= len(order):
                 return []
-            a = arms[k]
-            ap = f"{path}/arms/{k}"
+            a = n.arms[order[k]]
+            ap = f"{path}/arms/{order[k]}"
             if a.key is None:
                 return self.block(a.body, ap)
             key = self.literal_value(a.key, ty)
@@ -1134,13 +1147,15 @@ class UiPathConverter:
                     return out
                 elif c == "FlowSwitchNode":
                     ftype, ty = map_type(f.type_arguments)
-                    subject, _ = self.expr(f.expression, p, ty if ty != "any" else None)
+                    subject = self.switch_subject(f.expression, f.arms, ty, p)
 
-                    def arms(k: int) -> list[dict[str, Any]]:
-                        if k >= len(f.arms):
+                    order = sorted(range(len(f.arms)), key=lambda i: f.arms[i].key is None)  # Default は最後(知見473)
+
+                    def arms(k: int, order: list[int] = order) -> list[dict[str, Any]]:
+                        if k >= len(order):
                             return []
-                        a = f.arms[k]
-                        ap = f"{p}/arms/{k}/node"
+                        a = f.arms[order[k]]
+                        ap = f"{p}/arms/{order[k]}/node"
                         if a.key is None:
                             return chain(a.node, ap)
                         st = self.stmt("if", p, "FlowSwitchCase", cond=op("eq", subject, self.literal_value(a.key, ty)), then=chain(a.node, ap))

@@ -6934,3 +6934,27 @@ def test_modern_check_exists_preserves_output_and_other_guards(tmp_path, fixture
     check = parse_workflow_file(path).root.body[1]
     assert check.exists == VbExpr(text="ButtonAvailable")
     assert check.modern_target.unsupported_options == ["DelayBefore"]
+
+
+def test_switch_case_with_empty_key_is_not_the_default():
+    """知見473: `x:Key=""` は空文字列の case。既定の分岐(Switch.Default)と取り違えない。"""
+    xml = (
+        '<Switch xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:TypeArguments="x:String" Expression="[s]">'
+        '<Switch.Default><WriteLine Text="d" /></Switch.Default>'
+        '<WriteLine x:Key="" Text="e" /></Switch>'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert sorted(arm.key is None for arm in node.arms) == [False, True]
+    assert [arm.key for arm in node.arms if arm.key is not None] == [""]
+
+
+def test_switch_case_without_an_x_key_attribute_is_not_the_default():
+    """知見473: 要素の形の `<x:Key>` は読まず、既定の分岐(None)とも取り違えない。"""
+    xml = (
+        '<Switch xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:TypeArguments="x:String" Expression="[s]">'
+        '<WriteLine Text="e"><x:Key>b</x:Key></WriteLine></Switch>'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert [arm.key for arm in node.arms] == ["{x:Key not given as an attribute}"]

@@ -1127,3 +1127,7 @@ BuildDataTable の表（確かめた形のもの、コーパスの 58 のうち 
 ## 知見472 SetAsset
 
 `unknown activity: SetAsset` を assets.json の値の書き換えに変換した（逆コンパイルの型の規則どおり）。974 / 345 / 58 / 571（done +1）。
+
+## 知見473 Switch・FlowSwitch の比較
+
+Switch・FlowSwitch の case の比較を、VB の `=` の類推から CoreWF の辞書の検索（式を T にした値の等価比較）に直し、`x:Key=""` を既定の分岐と取り違えないようにした。974 / 345 / 58 / 571（変わらず）。

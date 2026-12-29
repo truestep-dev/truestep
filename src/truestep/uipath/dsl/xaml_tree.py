@@ -430,6 +430,14 @@ def _attr(elem: etree._Element, name: str, ns: str | None = None) -> str | None:
     return elem.get(key)
 
 
+def _switch_case_key(child: etree._Element) -> str | None:
+    """Switch・FlowSwitch の case の `x:Key`。`x:Key=""` は空文字列の case で、既定の分岐(None)ではない(知見473)。
+    属性の x:Key が無い case(要素の形の `<x:Key>` など)は読まず、`{` で始まる読めないキーにする(codegen・flow で TODO)。
+    既定の分岐と取り違えて case を黙って消さない。"""
+    key = _attr(child, "Key", X_NS)
+    return "{x:Key not given as an attribute}" if key is None else key
+
+
 def _attr_expr(elem: etree._Element, name: str) -> Expr:
     return _parse_expr(_attr(elem, name))
 
@@ -1272,7 +1280,7 @@ def _parse_switch(elem: etree._Element) -> SwitchNode:
         if default_children:
             arms.append(SwitchArm(key=None, body=[parse_activity(default_children[0])]))
     for child in _activity_children(elem):
-        key = _attr(child, "Key", X_NS) or _attr(child, "Key")
+        key = _switch_case_key(child)
         arms.append(SwitchArm(key=key, body=[parse_activity(child)]))
     return SwitchNode(
         expression=_condition_expr(elem, "Expression"),
@@ -5594,7 +5602,7 @@ def _parse_flow_switch_arms(
                 default_children[0], name_to_node
             )))
     for child in _activity_children(elem):
-        key = _attr(child, "Key", X_NS) or _attr(child, "Key")
+        key = _switch_case_key(child)
         arms.append(FlowSwitchArm(key=key, node=_flow_node_from_element(child, name_to_node)))
     return arms
 
