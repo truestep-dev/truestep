@@ -24759,6 +24759,11 @@ def test_classic_set_value_refuses_unconfirmed_settings(tmp_path, attrs, target_
     assert ".set_edit_text(" not in code
 
 
+def test_classic_set_value_refuses_unknown_property_elements(tmp_path):
+    code = _set_value_code(tmp_path, body="<ui:SetValue.Foo><InArgument x:TypeArguments=\"x:Int32\">5</InArgument></ui:SetValue.Foo>")
+    assert "unconfirmed Classic options (SetValue.Foo)" in code and ".set_edit_text(" not in code
+
+
 def test_classic_set_value_refuses_web_and_unmappable_selectors(tmp_path):
     web = _set_value_code(tmp_path, selector="&lt;html app='chrome.exe' /&gt;&lt;webctrl id='q' /&gt;")
     assert "requires a native UIA edit target" in web
