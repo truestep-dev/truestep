@@ -8895,7 +8895,7 @@ def test_create_file_joins_path_and_name():
         ]
     )
     code = generate_python(wf)
-    assert "_full_path = os.path.join('C:/Hello/', 'Anuj.txt')" in code
+    assert "_path, _name = 'C:/Hello/', 'Anuj.txt'" in code
     assert 'open(_full_path, "w").close()' in code
     assert "# TODO" not in code
     _compiles(code)
@@ -8933,11 +8933,63 @@ def test_create_file_display_name_becomes_a_comment():
     _compiles(code)
 
 
-def test_create_file_with_missing_path_or_name_is_todo():
-    wf = _wrap([CreateFileNode(path=None, name=Literal(value="b.txt"))])
+def test_create_file_with_missing_path_and_name_is_todo():
+    wf = _wrap([CreateFileNode(path=None, name=None)])
     code = generate_python(wf)
     assert "# TODO: CreateFile with missing Path/Name" in code
     _compiles(code)
+
+
+def _create_file_code(node, version=(19, 4, 0)):
+    """知見454: Path・Name の片方だけ・ContinueOnError True は UiPath.System.Activities の版を見る。"""
+    token = _system_activities_version.set(version)
+    try:
+        return generate_python(_wrap([node]))
+    finally:
+        _system_activities_version.reset(token)
+
+
+def test_create_file_uses_the_other_of_path_and_name_when_one_is_empty(tmp_path):
+    """知見454: System.Activities 19.4.0〜24.3.1 の CreateFile は Path が空なら Name、Name が空なら Path を
+    File.Create する(どちらも IsNullOrEmpty)。"""
+    for path, name, want in [(VbExpr(text="d"), None, "p.txt"), (VbExpr(text="d"), VbExpr(text="e"), "p.txt"),
+                             (None, VbExpr(text="d"), "p.txt"), (VbExpr(text="e"), VbExpr(text="d"), "p.txt"),
+                             (VbExpr(text="t"), VbExpr(text="n"), "q.txt")]:
+        code = _create_file_code(CreateFileNode(path=path, name=name))
+        assert "# TODO" not in code
+        target = tmp_path / want
+        target.write_text("old")
+        ns = {"__name__": "generated", "d": str(tmp_path / "p.txt"), "e": "", "t": str(tmp_path), "n": "q.txt"}
+        exec(code, ns)  # noqa: S102
+        ns["Test"]()
+        assert target.read_text() == "", (path, name)  # File.Create と同じく空にする
+    for version in [None, (25, 12, 2)]:
+        assert "only versions whose Execute was decompiled" in _create_file_code(
+            CreateFileNode(path=VbExpr(text="d"), name=None), version)
+
+
+def test_create_file_reads_path_and_name_from_child_elements(tmp_path):
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:CreateFile Name="placeholder.txt"><ui:CreateFile.Path><InArgument x:TypeArguments="x:String">'
+        '[folder]</InArgument></ui:CreateFile.Path></ui:CreateFile></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert "_path, _name = folder, 'placeholder.txt'" in code
+    # 読めない子要素(VisualBasicValue)は省略と取り違えない
+    path.write_text(path.read_text().replace(
+        "[folder]", '<mva:VisualBasicValue x:TypeArguments="x:String" ExpressionText="folder" />').replace(
+        'xmlns:ui=', 'xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities" xmlns:ui='))
+    token = _system_activities_version.set((23, 4, 3))
+    try:
+        code = generate_python(parse_workflow_file(path))
+    finally:
+        _system_activities_version.reset(token)
+    assert "_path" not in code and "<unreadable property element>" in code
 
 
 def test_create_file_with_path_resource_is_todo_not_guessed():
@@ -8955,19 +9007,27 @@ def test_create_file_with_path_resource_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_create_file_with_continue_on_error_is_todo_not_guessed():
-    wf = _wrap(
-        [
-            CreateFileNode(
-                path=Literal(value="a"),
-                name=Literal(value="b.txt"),
-                continue_on_error=Literal(value="False"),
-            )
-        ]
-    )
-    code = generate_python(wf)
-    assert "# TODO: CreateFile with ContinueOnError set" in code
-    _compiles(code)
+def test_create_file_with_continue_on_error(tmp_path):
+    """知見454: ContinueOnError True は File.Create の例外を捨てる(catch して throw しない)。引数の式は
+    Execute の前に評価されるので捨てない。式・Output 付き・確かめていない版は TODO。"""
+    def gen(value, output=None, path=None, version=(19, 4, 0)):
+        return _create_file_code(CreateFileNode(path=path or VbExpr(text="d"), name=Literal(value="b.txt"), output=output,
+                                                continue_on_error=value), version)
+    assert "try:" not in gen(Literal(value="False")) and "# TODO" not in gen(Literal(value="False"))
+    code = gen(Literal(value="True"))
+    assert "try:" in code and "except Exception:" in code and "# TODO" not in code
+    lines = [line.strip() for line in code.splitlines()]
+    assert lines.index("_path, _name = d, 'b.txt'") < lines.index("try:")
+    ns = {"__name__": "generated", "d": str(tmp_path / "missing" / "dir")}
+    exec(code, ns)  # noqa: S102
+    ns["Test"]()  # 作れない先の例外は捨てる
+    ns = {"__name__": "generated"}
+    exec(gen(Literal(value="True"), path=VbExpr(text="d.Substring(10)")), ns)  # noqa: S102
+    with pytest.raises(NameError):
+        ns["Test"]()  # 引数の式の失敗は捨てない
+    assert "# TODO: CreateFile with ContinueOnError set" in gen(VbExpr(text="flag"))
+    assert "# TODO: CreateFile with ContinueOnError True and Output" in gen(Literal(value="True"), VbExpr(text="r"))
+    assert "only versions whose Execute was decompiled" in gen(Literal(value="True"), version=(25, 12, 2))
 
 
 def test_close_tab_closes_current_page():
