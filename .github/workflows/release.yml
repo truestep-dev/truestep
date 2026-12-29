@@ -169,7 +169,10 @@ jobs:
           PY
           uv venv smoke-low --python ${{ matrix.python-version }}
           uv pip install --no-build --python smoke-low --resolution lowest-direct -r requirements-low.txt dist/*.whl
+          # 推移的な依存に押し上げられて宣言した下限が入らないもの（mcp が求める pywin32 など）は、ここで分かるように残す
+          uv pip freeze --python smoke-low
           for venv in smoke smoke-low; do
+          echo "::group::$venv"
           $venv/Scripts/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('$venv').resolve()), truestep.__file__"
           $venv/Scripts/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
           $venv/Scripts/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
@@ -194,9 +197,8 @@ jobs:
           from mcp.server.lowlevel.server import Server
           from mcp.server.stdio import stdio_server
           PY
+          echo "::endgroup::"
           done
-          # 推移的な依存に押し上げられて宣言した下限が入らないものは、ここで分かるように残す
-          uv pip freeze --python smoke-low
 
   publish:
     needs: [build, smoke-windows]
