@@ -24770,3 +24770,103 @@ def test_classic_set_value_refuses_web_and_unmappable_selectors(tmp_path):
     unmapped = _set_value_code(tmp_path, selector="&lt;wnd app='notepad.exe' /&gt;")
     assert "selector has an unmappable level" in unmapped
     assert ".set_edit_text(" not in web + unmapped
+
+
+def _window_scope_code(tmp_path, scope_selector, children, *, scope="WindowScope"):
+    path = tmp_path / "Main.xaml"
+    body = "".join(
+        f'<ui:Click><ui:Click.Target><ui:Target Selector="{child}" /></ui:Click.Target></ui:Click>'
+        for child in children
+    )
+    selector = "" if scope_selector is None else f' Selector="{scope_selector}"'
+    if scope == "AttachWindow":
+        inner = f"<ui:AttachWindow.Body><Sequence>{body}</Sequence></ui:AttachWindow.Body>"
+    else:
+        inner = (
+            f'<ui:{scope}.Body><ActivityAction x:TypeArguments="x:Object"><Sequence>{body}</Sequence>'
+            f"</ActivityAction></ui:{scope}.Body>"
+        )
+    extra = ' FileName="notepad.exe"' if scope == "OpenApplication" else ""
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence>'
+        f"<ui:{scope}{selector}{extra}>{inner}</ui:{scope}></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    _compiles(code)
+    return code
+
+
+_NOTEPAD_WND = "&lt;wnd app='notepad.exe' cls='Notepad' /&gt;"
+_NOTEPAD_CHAIN = "Desktop(backend=\"uia\").window(class_name='Notepad')"
+
+
+@pytest.mark.parametrize("scope", ["WindowScope", "AttachWindow", "OpenApplication"])
+def test_partial_selector_in_window_scope_is_searched_inside_the_scope_window(tmp_path, scope):
+    """知見484: コンテナの中の部分セレクタはコンテナのセレクタにつなげて探す。"""
+    code = _window_scope_code(tmp_path, _NOTEPAD_WND, ["&lt;wnd cls='Edit' /&gt;"], scope=scope)
+    assert f"{_NOTEPAD_CHAIN}.child_window(class_name='Edit').click_input()" in code
+    assert "Desktop(backend=\"uia\").window(class_name='Edit')" not in code
+
+
+def test_full_selector_in_window_scope_is_kept(tmp_path):
+    code = _window_scope_code(tmp_path, _NOTEPAD_WND, ["&lt;wnd app='calc.exe' cls='Calc' /&gt;"])
+    assert "Desktop(backend=\"uia\").window(class_name='Calc').click_input()" in code
+
+
+def test_nested_partial_window_scope_prefixes_outer_then_inner(tmp_path):
+    path = tmp_path / "Main.xaml"
+    click = '<ui:Click><ui:Click.Target><ui:Target Selector="&lt;wnd cls=\'Button\' /&gt;" /></ui:Click.Target></ui:Click>'
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence>'
+        f'<ui:AttachWindow Selector="{_NOTEPAD_WND}"><ui:AttachWindow.Body><Sequence>'
+        "<ui:AttachWindow Selector=\"&lt;wnd cls='Pane' /&gt;\"><ui:AttachWindow.Body><Sequence>"
+        f"{click}</Sequence></ui:AttachWindow.Body></ui:AttachWindow>"
+        "</Sequence></ui:AttachWindow.Body></ui:AttachWindow></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert f"{_NOTEPAD_CHAIN}.child_window(class_name='Pane').child_window(class_name='Button').click_input()" in code
+
+
+@pytest.mark.parametrize("scope_selector", [None, "[sel]"])
+def test_partial_selector_without_literal_scope_selector_is_todo(tmp_path, scope_selector):
+    code = _window_scope_code(tmp_path, scope_selector, ["&lt;wnd cls='Edit' /&gt;"])
+    assert "# TODO: WindowScope with partial child selectors but no literal window selector" in code
+    assert "click_input" not in code
+
+
+def test_partial_selector_check_reads_only_the_first_tag():
+    from truestep.uipath.selector import is_partial_window_selector
+
+    assert is_partial_window_selector("<wnd cls='Edit' /><ctrl app='x' />")
+    assert is_partial_window_selector("<ctrl name='a>b' />")
+    assert not is_partial_window_selector("<wnd app='notepad.exe' />")
+    assert not is_partial_window_selector("<wnd omit:title='x' app = 'a.exe' />")
+    assert not is_partial_window_selector("<webctrl tag='A' />")
+    assert not is_partial_window_selector("[sel]")
+
+
+@pytest.mark.parametrize("child", ["&lt;wnd ctrlid='1001' /&gt;", "&lt;wnd cls='Edit' /&gt;&lt;wnd ctrlid='1' /&gt;"])
+def test_partial_selector_with_unmappable_child_level_stays_todo(tmp_path, child):
+    """レビュー指摘: つないでもコンテナの窓そのものを操作しない。"""
+    code = _window_scope_code(tmp_path, _NOTEPAD_WND, [child])
+    assert "# TODO: Click selector had no mappable attributes" in code
+    assert "click_input" not in code
+
+
+@pytest.mark.parametrize("inner", ['Selector="[innerSel]"', ""])
+def test_nested_scope_without_literal_selector_is_not_prefixed_by_outer(tmp_path, inner):
+    path = tmp_path / "Main.xaml"
+    click = '<ui:Click><ui:Click.Target><ui:Target Selector="&lt;wnd cls=\'Edit\' /&gt;" /></ui:Click.Target></ui:Click>'
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence>'
+        f'<ui:AttachWindow Selector="{_NOTEPAD_WND}"><ui:AttachWindow.Body><Sequence>'
+        f"<ui:AttachWindow {inner}><ui:AttachWindow.Body><Sequence>"
+        f"{click}</Sequence></ui:AttachWindow.Body></ui:AttachWindow>"
+        "</Sequence></ui:AttachWindow.Body></ui:AttachWindow></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert "with partial child selectors but no literal window selector" in code
+    assert "click_input" not in code

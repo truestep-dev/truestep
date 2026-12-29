@@ -12,6 +12,7 @@ design/uipath_xaml_findings.md 知見1の利点をそのまま活かす設計)�
 """
 from __future__ import annotations
 
+import dataclasses
 import functools
 import keyword
 import math
@@ -22,7 +23,9 @@ from pathlib import Path
 from lxml import etree
 
 from truestep.uipath.expr import StringLiteral, parse_vb_expr
-from truestep.uipath.selector import is_full_web_selector, is_web_selector, is_window_selector
+from truestep.uipath.selector import (
+    is_full_web_selector, is_partial_window_selector, is_web_selector, is_window_selector,
+)
 from truestep.uipath.selector.dynamic import web_selector_template
 from .object_repository import ObjectRepository, UIX_NS
 from .types import (
@@ -4656,12 +4659,54 @@ def _parse_read_row(elem: etree._Element) -> ReadRowNode:
     )
 
 
+def partial_window_selector_nodes(body: list) -> list:
+    """デスクトップのスコープの本体で、部分セレクタを持つ子孫のノード(知見484)。
+    Web のスコープ・Modern のカード・部分でないセレクタの入れ子のスコープの中は、
+    それぞれのコンテナの相対なので見ない。"""
+    found: list = []
+    seen: set[int] = set()
+
+    def walk(value: object) -> None:
+        if isinstance(value, list):
+            for item in value:
+                walk(item)
+            return
+        if not dataclasses.is_dataclass(value) or isinstance(value, type) or id(value) in seen:
+            return
+        seen.add(id(value))
+        if isinstance(value, (ModernApplicationCardNode, OpenBrowserNode)) or (
+            isinstance(value, AttachWindowNode)
+            and (value.is_browser_scope or is_web_selector(value.selector))
+        ):
+            return
+        partial = is_partial_window_selector(getattr(value, "selector", None))
+        if isinstance(value, (AttachWindowNode, OpenApplicationNode)) and not partial:
+            return  # 中の部分セレクタはこのスコープ(式・無しなら codegen の TODO)のもの
+        if partial:
+            found.append(value)
+        for f in dataclasses.fields(value):
+            walk(getattr(value, f.name))
+
+    walk(body)
+    return found
+
+
+def _with_scope_selector(selector: str | None, body: list) -> list:
+    """UiPath はコンテナの中の部分セレクタをコンテナのセレクタの後ろにつなげて探す
+    (「Full versus Partial selectors」、知見484)。式のセレクタはつなげられないので
+    codegen が TODO にする。入れ子のスコープの子は内側から順につながる。"""
+    if selector and not selector.lstrip().startswith("[") and not is_web_selector(selector):
+        for node in partial_window_selector_nodes(body):
+            node.selector = selector + node.selector
+    return body
+
+
 def _parse_attach_window(elem: etree._Element) -> AttachWindowNode:
     body_elem = _find_property_element(elem, "Body")
-    body = _unwrap_body_sequence(body_elem)
+    selector = _attr_or_none(elem, "Selector")
     return AttachWindowNode(
-        selector=_attr_or_none(elem, "Selector"),
-        body=body,
+        selector=selector,
+        body=_with_scope_selector(selector, _unwrap_body_sequence(body_elem)),
         display_name=_attr(elem, "DisplayName"),
     )
 
@@ -4673,9 +4718,10 @@ def _parse_window_scope(elem: etree._Element) -> AttachWindowNode:
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
     body = _unwrap_body_sequence(action) if action is not None else []
+    selector = _attr_or_none(elem, "Selector")
     return AttachWindowNode(
-        selector=_attr_or_none(elem, "Selector"),
-        body=body,
+        selector=selector,
+        body=_with_scope_selector(selector, body),
         display_name=_attr(elem, "DisplayName"),
         application_window=_attr_expr(elem, "ApplicationWindow"),
         search_scope=_attr_expr(elem, "SearchScope"),
@@ -4799,15 +4845,16 @@ def _parse_open_application(elem: etree._Element) -> OpenApplicationNode:
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
     body = _unwrap_body_sequence(action) if action is not None else []
+    selector = _attr_or_none(elem, "Selector")
     return OpenApplicationNode(
         file_name=_attr_expr(elem, "FileName"),
-        selector=_attr_or_none(elem, "Selector"),
+        selector=selector,
         arguments=_attr_expr(elem, "Arguments"),
         working_directory=_attr_expr(elem, "WorkingDirectory"),
         application_window=_attr_expr(elem, "ApplicationWindow"),
         timeout_ms=_attr_expr(elem, "TimeoutMS"),
         continue_on_error=_attr_expr(elem, "ContinueOnError"),
-        body=body,
+        body=_with_scope_selector(selector, body),
         display_name=_attr(elem, "DisplayName"),
     )
 

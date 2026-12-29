@@ -331,7 +331,9 @@ from truestep.uipath.expr import (
     StringLiteral,
     parse_vb_expr,
 )
-from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention, parse_workflow_file
+from truestep.uipath.dsl.xaml_tree import (
+    _parse_expr, activity_settings_mention, parse_workflow_file, partial_window_selector_nodes,
+)
 import lxml.etree
 from lxml.etree import XMLSyntaxError
 
@@ -4796,7 +4798,7 @@ def _generate_click_body(node: ClickNode, indent: int) -> list[str]:
         return [_unconfirmed_attr_todo(prefix, "Click", "DelayMS", node.delay_ms)]
     if is_web_selector(node.selector):
         return _generate_web_click(node, indent, click_type, mouse_button)
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Click selector had no mappable attributes: {node.selector}"
@@ -4897,7 +4899,7 @@ def _generate_hover_body(node: HoverNode, indent: int) -> list[str]:
         if coords_kwargs:
             return [f"{prefix}# TODO: Hover Web offset references a different coordinate box"]
         return _generate_web_w2(node, indent, "Hover", "_web_action", arguments=(repr("hover"),))
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Hover selector had no mappable attributes: {node.selector}"
@@ -4937,7 +4939,7 @@ def _generate_activate_body(node: ActivateNode, indent: int) -> list[str]:
         return [_unconfirmed_attr_todo(prefix, "Activate", "DelayMS", node.delay_ms)]
     if node.continue_on_error is not None:
         return [_unconfirmed_attr_todo(prefix, "Activate", "ContinueOnError", node.continue_on_error)]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Activate selector had no mappable attributes: "
@@ -5007,7 +5009,7 @@ def _generate_check_body(node: CheckNode, indent: int) -> list[str]:
         ]
     if node.continue_on_error is not None:
         return [_unconfirmed_attr_todo(prefix, "Check", "ContinueOnError", node.continue_on_error)]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Check selector had no mappable attributes: {node.selector}"
@@ -5075,7 +5077,7 @@ def _generate_close_application_body(node: CloseApplicationNode, indent: int) ->
     prefix = INDENT * indent
     if not node.selector:
         return [f"{prefix}# TODO: CloseApplication with no selector captured"]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: CloseApplication selector had no mappable "
@@ -5109,7 +5111,7 @@ def _generate_close_window_body(node: CloseWindowNode, indent: int) -> list[str]
         return [f"{prefix}# TODO: CloseWindow with no selector captured"]
     if node.continue_on_error is not None:
         return [_unconfirmed_attr_todo(prefix, "CloseWindow", "ContinueOnError", node.continue_on_error)]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: CloseWindow selector had no mappable "
@@ -6574,7 +6576,7 @@ def _generate_take_screenshot_body(node: TakeScreenshotNode, indent: int) -> lis
         return todo
     if not node.selector:
         return [f"{prefix}{target} = PIL.ImageGrab.grab()"]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: TakeScreenshot selector had no mappable "
@@ -6679,7 +6681,7 @@ def _generate_get_ocr_text_body(node: GetOcrTextNode, indent: int) -> list[str]:
     if not node.selector:
         lines.append(f"{prefix}_img = PIL.ImageGrab.grab()")
     else:
-        rendered = selector_text_to_pywinauto(node.selector)
+        rendered = _scoped_pywinauto(node.selector)
         if rendered.expr == 'Desktop(backend="uia")':
             return [
                 f"{prefix}# TODO: GetOCRText selector had no mappable "
@@ -8499,7 +8501,7 @@ def _generate_type_into_body(node: TypeIntoNode, indent: int) -> list[str]:
         ]
     if is_web_selector(node.selector):
         return _generate_web_type_into(node, indent, click_before, clear_keys is not None, simulate_type)
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Type Into selector had no mappable attributes: "
@@ -8756,7 +8758,7 @@ def _generate_send_hotkey_body(node: SendHotkeyNode, indent: int) -> list[str]:
             return todo
         sleep = [f"{prefix}time.sleep({VB_NUM_HELPER_NAME}({delay_before}) / 1000.0)"] if delay_before else []
         return [*sleep, *_generate_web_keyboard_shortcut(node, indent)]
-    rendered = selector_text_to_pywinauto(node.selector) if node.selector else RenderedSelector(card_window, [])
+    rendered = _scoped_pywinauto(node.selector) if node.selector else RenderedSelector(card_window, [])
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: SendHotkey selector had no mappable attributes: "
@@ -8866,7 +8868,7 @@ def _generate_get_text_body(node: GetTextNode, indent: int) -> list[str]:
         ]
     if is_web_selector(node.selector):
         return _generate_web_get_text(node, indent)
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: {label} selector had no mappable attributes: "
@@ -8992,7 +8994,7 @@ def _generate_select_item_body(node: SelectItemNode, indent: int) -> list[str]:
         item = _render_value_or_todo(node.item, prefix, todo)
         return todo or _generate_web_w2(node, indent, "Select Item", "_web_action",
                                         arguments=(repr("select_option"), f"label={VB_CSTR_HELPER_NAME}({item})"))
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Select Item selector had no mappable "
@@ -9065,7 +9067,7 @@ def _generate_select_multiple_items_body(
             "unset-default behavior not confirmed by UiPath docs, refusing "
             "to guess"
         ]
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Select Multiple Items selector had no mappable "
@@ -9131,7 +9133,7 @@ def _generate_ui_element_exists_body(node: UiElementExistsNode, indent: int) -> 
         target = _render_value_or_todo(node.exists, prefix, todo)
         return todo or _generate_web_w2(node, indent, "Element Exists", "_web_wait",
                                         arguments=(repr("attached"),), target=f"{target} = ")
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Element Exists selector had no mappable "
@@ -9317,7 +9319,7 @@ def _generate_modern_check_state(
             lines.append(f"{prefix}else:")
             lines.extend(branch(False))
         return _with_scope_child_display_name(node, lines, prefix)
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return _modern_check_state_todo(
             node, lines, "Check App State selector had no mappable attributes",
@@ -9370,7 +9372,7 @@ def _generate_wait_ui_element_appear_body(
         ]
     if is_web_selector(node.selector):
         return _generate_web_find_element(node, indent)
-    rendered = selector_text_to_pywinauto(node.selector)
+    rendered = _scoped_pywinauto(node.selector)
     if rendered.expr == 'Desktop(backend="uia")':
         return [
             f"{prefix}# TODO: Find Element selector had no mappable "
@@ -11462,6 +11464,34 @@ def _generate_attach_window(
     return _with_scope_child_display_name(node, lines, prefix)
 
 
+_desktop_scope_selector: ContextVar[str | None] = ContextVar("_desktop_scope_selector", default=None)
+
+
+def _scoped_pywinauto(selector: str) -> RenderedSelector:
+    """コンテナにつないだ部分セレクタ(知見484)で、子の部分の段が写せないなら
+    写せないセレクタとして扱う。コンテナの窓そのものを操作しないため。"""
+    rendered = selector_text_to_pywinauto(selector)
+    scope = _desktop_scope_selector.get()
+    if scope and selector.startswith(scope) and len(selector) > len(scope):
+        try:
+            mapped = map_selector_nodes(parse_selector(selector[len(scope):]))
+        except XMLSyntaxError:
+            mapped = []
+        if not mapped or any(not part.kwargs for part in mapped):
+            return RenderedSelector('Desktop(backend="uia")', rendered.warnings)
+    return rendered
+
+
+def _partial_children_without_scope_selector(
+    node: AttachWindowNode | OpenApplicationNode, label: str, prefix: str
+) -> list[str]:
+    """部分セレクタはスコープのセレクタにつなげて探す(知見484)。つなぐ先が式・無しなら止める。"""
+    selector = (node.selector or "").lstrip()
+    if (not selector or selector.startswith("[")) and partial_window_selector_nodes(node.body):
+        return [f"{prefix}# TODO: {label} with partial child selectors but no literal window selector to prefix them"]
+    return []
+
+
 # 知見158: `ui:WindowScope`(`AttachWindow`と同義の別活動)が持つ
 # `ApplicationWindow`/`SearchScope`/`TimeoutMS`/`Window`は、実機確認
 # した9件以上全てで未設定だった——設定されている場合は
@@ -11520,13 +11550,17 @@ def _generate_attach_window_body(
         ]
     if node.continue_on_error is not None:
         return [_unconfirmed_attr_todo(prefix, "BrowserScope", "ContinueOnError", node.continue_on_error)]
+    if todo := _partial_children_without_scope_selector(node, label, prefix):
+        return todo
     lines: list[str] = []
     if node.selector:
         lines.append(f"{prefix}# Attach window: {node.selector}")
     token = _in_classic_web_scope.set(False)
+    scope = _desktop_scope_selector.set(node.selector)
     try:
         lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
     finally:
+        _desktop_scope_selector.reset(scope)
         _in_classic_web_scope.reset(token)
     return _ensure_nonempty_suite(lines, indent)
 
@@ -11869,10 +11903,16 @@ def _generate_open_application_body(
         file_name = render_expr(node.file_name)
     except NotImplementedError as e:
         return _todo_value(prefix, str(e))
+    if todo := _partial_children_without_scope_selector(node, "OpenApplication", prefix):
+        return todo
     lines: list[str] = [f"{prefix}subprocess.Popen([{VB_CSTR_HELPER_NAME}({file_name})])"]
     if node.selector:
         lines.append(f"{prefix}# Attach window: {node.selector}")
-    lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+    scope = _desktop_scope_selector.set(node.selector)
+    try:
+        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+    finally:
+        _desktop_scope_selector.reset(scope)
     return lines
 
 

@@ -219,6 +219,19 @@ def is_window_selector(text: str | None) -> bool:
     return bool(text and re.match(r"\s*<wnd(?=[\s/>])", text))
 
 
+def is_partial_window_selector(text: str | None) -> bool:
+    """コンテナ(Attach Window・Open Application)の中で使う、トップレベルを持たない
+    デスクトップの部分セレクタか(UiPath「Full versus Partial selectors」)。
+
+    最初のタグに app= があればトップレベルから始まる完全なセレクタとみなす。
+    shortcut: app= の有無だけで見分ける。app の無いトップレベルの窓のセレクタを
+    コンテナの中に書いたものも部分とみなすので、実例が出たら UiPath の判定を確かめる。"""
+    if not text or is_web_selector(text):
+        return False
+    first = re.match(r"""\s*<\w+((?:[^>"']|"[^"]*"|'[^']*')*)>""", text)
+    return bool(first) and not re.search(r"(?<![\w:])app\s*=", first.group(1))
+
+
 def _normalize_url_pattern(value: str) -> str:
     """ワイルドカードを含む url を、照合相手の page.url と同じ規則で正規化する。
 
