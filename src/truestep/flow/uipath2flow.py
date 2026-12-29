@@ -141,6 +141,17 @@ def type_default(ty: str) -> Any:
     return {"int": lit_int(0), "decimal": lit_int(0), "bool": False}.get(ty)
 
 
+def any_default_is_null(net: str) -> bool:
+    """flow の型が any の .NET の型 ``net`` の既定値が null か。any には DateTime・TimeSpan などの値型も入る(既定値は
+    MinValue など、知見352)ので、分かっている参照型のほかは False(参照型も止めすぎる側)。"""
+    t = _net_type(net)
+    return t in _REFERENCE_TYPES or t.startswith(("dictionary(", "idictionary("))
+
+
+_REFERENCE_TYPES = frozenset({"object", "jobject", "jarray", "jtoken", "bitmap", "image", "fileinfo", "directoryinfo",
+                              "securestring", "mailmessage", "exception"})
+
+
 CSHARP_NOTE = " (the workflow writes expressions in C#, which the converter does not read)"
 
 
@@ -231,6 +242,9 @@ class UiPathConverter:
                 params[fname] = dict(decl)
             if direction in ("Out", "InOut"):
                 outputs[fname] = dict(decl)
+            if direction == "Out" and type_default(ftype) is not None:
+                # 知見342(実機 run 37): Out は呼ぶ側の値を受けず型の既定値で始まり、代入しなくても書き戻す
+                outputs[fname]["init"] = type_default(ftype)
         flow: dict[str, Any] = {}
         body: list[dict[str, Any]] = []
         self.report.item(root, rel, "WorkflowFile", "converted", "flow")
@@ -1346,6 +1360,8 @@ class UiPathConverter:
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
+                if direction == "Out" and ptype == "any" and not any_default_is_null(declared):
+                    self.approx(f"argument {k}: if the callee does not assign it, UiPath writes back the default value of {declared}, flow null")
                 if loc.ty in self._SCALAR and (ptype != loc.ty or self.net.get(loc.name, net_short(declared)) != net_short(declared)):
                     # 広げる変換も Out の場所の式で通るか確かめていない。flow の int・decimal は .NET の型を畳むので名前でも比べる
                     raise Unsupported(f"argument {k}: binding a value of type {ptype} ({declared}) to a variable of type {loc.ty} "
@@ -1359,7 +1375,7 @@ class UiPathConverter:
             if k in self.parsed[target].argument_defaults:
                 raise Unsupported(f"argument {k} is not passed: UiPath uses the callee's default value (not read)")
             declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
-            if ptype == "any" and not (_net_type(declared) == "object" or _net_type(declared).startswith("dictionary(")):
+            if ptype == "any" and not any_default_is_null(declared):
                 # any には DateTime・TimeSpan などの値型も入る(既定値は MinValue など、知見352)。参照型か見分けないので止める
                 raise Unsupported(f"argument {k} is not passed: the default value of {declared} is not modelled")
             args[safe_name(k)] = type_default(ptype)
