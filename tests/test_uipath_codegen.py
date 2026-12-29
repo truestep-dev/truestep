@@ -16399,6 +16399,8 @@ def test_throw_new_exception_renders_as_raise():
     ('New System.SystemException("bad")', "SystemException:bad"),
     ('New ApplicationException("bad")', "ApplicationException:bad"),
     ('New BusinessRuleException("bad")', "BusinessRuleException:bad"),
+    ('New ExcelException("bad")', "ExcelException:bad"),
+    ('New UiPath.Excel.ExcelException("bad")', "ExcelException:bad"),
 ])
 def test_throw_net_exception_keeps_its_type_name_and_message(new, expected):
     """知見358: 1 引数の New ArgumentException など。Catch の ex.GetType.Name・ex.Message が .NET と同じ。"""
