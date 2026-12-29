@@ -149,7 +149,7 @@ class UiPathConverter:
         self.locals: dict[str, dict[str, Any]] = {}
         self.scopes: list[dict[str, Local]] = []
         self.used: set[str] = set()
-        self.resources: list[tuple[str, str]] = []   # (resource name, arg name)
+        self.resources: list[tuple[str, str, str | None]] = []   # (resource name, arg name, handle name)
         self.in_catch = 0
 
     # ------------------------------------------------------------ entry
@@ -1214,7 +1214,9 @@ class UiPathConverter:
             save = False  # Supported Modern activities only read existing files.
             if n.resize_window:
                 self.cur_notes.append("ResizeWindow ignored because the workbook has no Excel window")
-        self.resources.append((rname, argname))
+        # the parser fills in a default name when the source names no handle: nothing can refer to it
+        handle = None if n.scope_var == type(n).__dataclass_fields__["scope_var"].default else n.scope_var
+        self.resources.append((rname, argname, handle))
         body = self.block(n.body, f"{path}/body")
         self.resources.pop()
         st = self.stmt("scope", path, act, resource={"name": rname, "kind": kind},
@@ -1381,6 +1383,8 @@ class UiPathConverter:
             if f.name in ("display_name", "extra_attrs", "has_populated_collections", "has_populated_files",
                           "unread_options", "result_type"):  # 知見406: 読めたかと型は引数ではない
                 continue
+            if c in _PRES_CLASSES and f.name == "presentation":
+                continue  # names the scope's handle (not a flow variable): resolved below
             v = getattr(n, f.name)
             if isinstance(v, str):  # a raw attribute: `[VB]`, `%[text]`, `{}` and {x:Null} read as codegen does (知見445)
                 parsed = _parse_expr(v)
@@ -1416,15 +1420,23 @@ class UiPathConverter:
                 as_input.append(arg)
         for pref, argname in _RESOURCE_ARG:
             if c.startswith(pref):
-                for rname, an in reversed(self.resources):
+                for rname, an, _ in reversed(self.resources):
                     if an == argname:
                         args[argname] = {"$resource": rname}
                         break
         if c in _PRES_CLASSES:
-            for rname, an in reversed(self.resources):
-                if an == "presentation":
-                    args["presentation"] = {"$resource": rname}
-                    break
+            # Presentation="[P]" names the handle of the PowerPoint scope that declares P (VB names ignore case)
+            pv = n.presentation
+            pname = pv.text.strip().lower() if isinstance(pv, T.VbExpr) and _IDENT.match(pv.text.strip()) else None
+            if pname is not None and self.lookup(pname) is not None:
+                pname = None  # a flow variable of that name: which one the activity sees is not checked
+            # the innermost handle of that name, whatever its kind (an Excel handle P hides an outer PowerPoint P)
+            r, an = next(((r, an) for r, an, var in reversed(self.resources)
+                          if pname is not None and var is not None and var.lower() == pname), (None, None))
+            rname = r if an == "presentation" else None
+            if rname is None:
+                raise Unsupported("Presentation is not the handle of an enclosing PowerPoint scope")
+            args["presentation"] = {"$resource": rname}
         fields: dict[str, Any] = {"capability": "uipath." + lower_camel(act), "args": args}
         if bind:
             fields["bind"] = bind
