@@ -18801,12 +18801,15 @@ flow の変換（uipath2flow.py の `map_type`）は `s:String[]`・`sd:DataRow[
 パーサーは C# の式（`<CSharpValue>`・`<CSharpReference>`）を読まず、その欄を None にする（知見129）。flow の変換（uipath2flow.py）は None を「書かれていない」と同じに扱っていたので、C# のワークフローで黙った誤りになっていた（コーパスの Aledev21・ShonHarsh・yashbrahmbhatt の 3 プロジェクト）。
 
 - `expr(None)` は null だった：Log Message の `"Screenshot saved at: "+io_FilePath` が `message: null`、For Each の Values が `in: null`（いずれも converted）、Switch の Expression も同じ
-- RetryScope の NumberOfRetries が `Int32.Parse(in_Config["RetryNumberGetTransactionItem"].ToString())` でも既定の 3 回として変換していた。TerminateWorkflow の Reason・Repeat の StartAt も同じ形（省略の扱い）
-- 汎用の capability 呼び出しと Office の scope は None の欄を引数から外す（Read Range の workbook path が消えていた）
+- 汎用の capability 呼び出しと Office の scope は None の欄を引数から外していた（Read Range の workbook path や結果の dataTable が消え、結果の変数を読む後ろの文は converted のまま）
+- パーサーは list の引数の読めない要素を黙って落とし（`_parse_property_element_list`、FilterDataTable の SelectColumns など）、変換器の `field_value` は record の None の欄を外す
+- 変数の既定値の `<CSharpValue>` は本文がそのまま文字列の既定値になっていた（`"null"`・`"new DataTable()"`）。パーサーの `VariableDecl.default_unreadable` を読んでいなかった
 
 C# のワークフロー（`wf.extra["csharp_expressions"]`）では None の欄が「書かれていない」のか「C# で書かれている」のかを変換器は区別できないので、
-- 値として読む欄（`expr`、上の省略の判定）は unsupported「value missing or written in C# (…)」にする。コーパスの C# の Log Message 278 件はどれも Message を持っていて、省略の Log Message を誤って止めることは無い。RetryScope は省略の正当な形も止める（安全な向き）
-- 汎用の呼び出し・Office の scope は approximated にして、外した引数の名前を注記で言う（どの引数が省略可能かは活動ごとに違い、変換器は知らない）
+- 値として読む欄（`expr`、TerminateWorkflow の Reason・Repeat の StartAt・Delay・WriteLine の省略の判定）は unsupported「value missing or written in C# (…)」にする。コーパスの C# の Log Message 278 件はどれも Message を持っていて、省略の Log Message を誤って止めることは無い
+- 汎用の呼び出しの結果の欄（`_NODE_OUT_NAMES`・読む活動の `_READER_OUT_NAMES`）が None なら unsupported。list・record の形の引数も unsupported。ほかの入力の欄は approximated にして、外した引数の名前を注記で言う（どの引数が省略可能かは活動ごとに違い、変換器は知らない）。Office の scope も同じ注記で approximated
+- 読めない既定値（`default_unreadable`、VB でも）は Variable.Default を unsupported にする
+- RetryScope の回数・間隔は変えない：要素の形の C# はパーサーが前から止める（「RetryScope with NumberOfRetries set in a form that could not…」）。属性に C# は書けない
 - 「is not a plain variable」（代入先が C#）にも同じ注記を添える
-- VB のワークフローは変わらない
-- 効果（flow の項目、C# の 3 プロジェクトだけ）：converted 5683→5537、unsupported 8703→8899、approximated 1752→1720、ignored 364→346（unsupported になった活動の中の項目は「inside unsupported」に変わる）
+- あわせて、TerminateWorkflow の Exception を読まずに message の無い stop にしていたのを unsupported にした（VB でも。LemonPepperSeasoning・PacktPublishing の 5 項目）
+- 効果（flow の項目）：converted 5683→5533、unsupported 8703→8951、approximated 1752→1697、ignored 364→346（unsupported になった活動の中の項目は「inside unsupported」に変わる）

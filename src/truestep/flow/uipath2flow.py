@@ -267,8 +267,11 @@ class UiPathConverter:
         for d in decls:
             ftype, ty = map_type(d.type_arguments, self.report, path)
             default = None
-            if d.default is not None:
+            if d.default is not None or d.default_unreadable:
                 try:
+                    if d.default_unreadable:  # C# の CSharpValue など(本文を文字列の既定値にしない)
+                        raise Unsupported("default value written in a form the parser does not read"
+                                          + (CSHARP_NOTE if self.csharp else ""))
                     self.precheck_credentials(d)
                     default = self.default_value(d.default, ty, path)
                 except Unsupported as u:
@@ -674,6 +677,7 @@ class UiPathConverter:
 
     def timespan_ms(self, e: Any) -> int:
         T = vb_types()
+        self.given(e)
         if isinstance(e, T.Literal):
             m = _TIMESPAN.match(e.value.strip())
             if m:
@@ -1008,10 +1012,10 @@ class UiPathConverter:
             raise Unsupported(f"RetryScope with {', '.join(n.unread_properties)} set in a form that could not be read")
         if n.continue_on_error not in (None, vb_types().Literal(value="False")):
             raise Unsupported("RetryScope with ContinueOnError set")
-        if self.retry_settings and not (self.given(n.number_of_retries) and self.given(n.retry_interval)):
+        if self.retry_settings and (n.number_of_retries is None or n.retry_interval is None):
             raise Unsupported("RetryScope with an omitted option that the project's activity settings (.settings) may override")
         def lit(e: Any, default: int) -> int:
-            if not self.given(e):
+            if e is None:
                 return default
             v, _ = self.expr(e, path, "int")
             if isinstance(v, dict) and "$int" in v:
@@ -1020,7 +1024,7 @@ class UiPathConverter:
         retries = lit(n.number_of_retries, 3)
         if not 1 <= retries <= MAX_RETRY_MAX:
             raise Unsupported(f"RetryScope count outside 1..{MAX_RETRY_MAX}")
-        delay = self.timespan_ms(n.retry_interval) if self.given(n.retry_interval) else 5000
+        delay = self.timespan_ms(n.retry_interval) if n.retry_interval is not None else 5000
         # 知見403: UiPath.System.Activities の既定。プロジェクト設定による上書きは読まない。
         if n.number_of_retries is None:
             self.report.assume("uipath-default", path, "RetryScope NumberOfRetries not set: UiPath default 3 used", 3)
@@ -1054,6 +1058,8 @@ class UiPathConverter:
         return [self.stmt("rethrow", path, "Rethrow")]
 
     def n_TerminateWorkflowNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        if n.exception is not None:
+            raise Unsupported("TerminateWorkflow with an Exception")
         fields: dict[str, Any] = {"outcome": "failed"}
         if self.given(n.reason):
             m, ty = self.expr(n.reason, path)
@@ -1083,6 +1089,8 @@ class UiPathConverter:
         # 知見391: text=None は読めなかった形。空行と確定したときだけ空文字。
         if n.has_text_writer:
             raise Unsupported("WriteLine with a TextWriter")
+        if not n.blank_line:
+            self.given(n.text)
         if n.text is None and not n.blank_line:
             raise Unsupported("WriteLine with no Text captured")
         m, ty = self.expr(vb_types().Literal(value="") if n.blank_line else n.text, path)
@@ -1211,6 +1219,7 @@ class UiPathConverter:
         act = self.action_name(n)
         self.precheck_credentials(n)
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
+        self.given(getattr(n, pathfield))
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         left_out: list[str] = []
         for f in dataclasses.fields(n):
@@ -1417,8 +1426,13 @@ class UiPathConverter:
                 parsed = _parse_expr(v)
                 v = parsed if parsed is None or isinstance(parsed, T.VbExpr) else parsed.value
             if v is None:
+                if self.csharp and (f.name in _NODE_OUT_NAMES or (reader and f.name in _READER_OUT_NAMES)):
+                    raise Unsupported(f"result {snake_to_camel(f.name)} missing or written in C#" + CSHARP_NOTE)
                 left_out.append(snake_to_camel(f.name))
                 continue
+            if self.csharp and not isinstance(v, (str, bool, int, T.VbExpr, T.Literal)):
+                # パーサーは読めない要素(C#)を黙って落とし(_parse_property_element_list)、field_value は None の欄を外す
+                raise Unsupported(f"argument {snake_to_camel(f.name)} may have dropped parts" + CSHARP_NOTE)
             arg = snake_to_camel(f.name)
             if _is_secret_field(f.name):
                 if self.is_variable_ref(v):
