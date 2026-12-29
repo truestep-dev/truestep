@@ -1305,9 +1305,10 @@ def test_uipath_numeric_conversion_of_a_datarow_cell_is_unsupported(tmp_path, co
     ("x:Int32", "n + 1", True),
     ("x:Object", "n", True),
     ("x:String", "If(n = 1, &quot;a&quot;, Nothing)", True),   # Nothing の枝は String
-    ("x:String", "IIf(n = 1, Nothing, &quot;a&quot;)", True),
-    ("x:Int32", "If(n = 1, 1, Nothing)", False),               # Integer の Nothing は 0(flow では null)
     ("x:String", "If(n = 1, Nothing, Nothing)", True),
+    ("x:Int32", "If(n = 1, 1, Nothing)", False),               # Integer の Nothing は 0(flow では null)
+    ("x:String", "If(n = 1, &quot;a&quot;c, Nothing)", False),  # Char の Nothing は ChrW(0)
+    ("x:String", "IIf(n = 1, Nothing, &quot;a&quot;)", False),  # IIf は両方の枝を評価する
 ])
 def test_uipath_assign_does_not_convert_implicitly(tmp_path, target, value, ok):
     """VB の Assign は値を変数の型へ暗黙に変換する。flow は値をそのまま入れるので、型の違う値は止める。"""
@@ -1332,3 +1333,17 @@ def test_uipath_division_records_double_as_decimal(tmp_path):
     """VB の / は Double。flow の div は decimal で計算するので、その前提を記録する(1 回だけ)。"""
     _, r = _ui(tmp_path, _index_if("x:Int32", "a / 3 &gt; 1 AndAlso a / 2 &gt; 1"))
     assert [a["code"] for a in r["assumptions"]].count("double-as-decimal") == 1
+
+
+def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
+    """VB の比較は Nothing の String を "" と同じに扱う(If(False, "a", Nothing) = "" は True)。flow の eq(null, "") は false。"""
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
+        '<Variable x:TypeArguments="x:Int32" Name="n" /><Variable x:TypeArguments="x:String" Name="v" />'
+        '</Sequence.Variables>'
+        '<Assign><Assign.To><OutArgument x:TypeArguments="x:String">[v]</OutArgument></Assign.To>'
+        '<Assign.Value><InArgument x:TypeArguments="x:String">[If(n = 1, &quot;a&quot;, Nothing)]</InArgument>'
+        '</Assign.Value></Assign></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "Assign")
+    assert it["status"] == "approximated", it

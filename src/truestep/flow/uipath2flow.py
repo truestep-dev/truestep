@@ -624,9 +624,13 @@ class UiPathConverter:
             return op("isNull", A(0)), "bool"
         if nl in ("if", "iif") and k == 3:
             t1, t2 = args[1][1], args[2][1]
-            # Nothing の枝は他方の型になる。値型(int・decimal・bool)では Nothing は 0・False なので flow の null と違う
-            if "null" in (t1, t2) and {t1, t2} - {"null"} <= {"string", "list", "record", "table"}:
+            # If の Nothing の枝は他方の型になる。値型(int・decimal・bool・Char)では Nothing は 0・False・ChrW(0) で flow の null と違う。
+            # IIf は両方の枝を評価する(Nothing の判定の後ろの枝が例外を投げる)ので広げない
+            if (nl == "if" and "null" in (t1, t2) and {t1, t2} - {"null"} <= {"string", "list", "record", "table"}
+                    and not any(isinstance(x, vb.StringLiteral) and x.char for x in n.args[1:])):
                 t1 = t2 = ({t1, t2} - {"null"} or {"null"}).pop()
+                if t1 == "string":
+                    self.approx("a Nothing String equals \"\" in VB comparisons; flow compares null")
             return op("cond", A(0), A(1), A(2)), t1 if t1 == t2 else "any"
         if nl == "string.isnullorempty" and k == 1:
             return op("or", op("isNull", A(0)), op("eq", A(0), "")), "bool"
