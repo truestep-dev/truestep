@@ -18762,3 +18762,4 @@ codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_sco
 - Lookup Data Table は含めない。知見460 の逆コンパイルのとおり、列が無いと ArgumentException を投げるが、`[]` では -1 になる（レビューの指摘）。Filter・Sort・Remove Duplicate Rows・AddDataRow・AddDataColumn も含めない
 - Merge Data Table（MissingSchemaAction=Add、知見236）：.NET は列を合わせ、無い値を DBNull で埋める（pwsh で (A,B) に (B,C) を足すと A,B,C になる）。辞書行は行ごとの列のままなので、書き込み先と元の表の最初の行の列（並びも）が違えば、runtime `_vb_dt_merge` で止める。生成コードは常にこの部品を呼ぶ（前は `.extend` をその場に書いていて、列の違う表を足すと Write Range・Write CSV の列がずれた）
 - 残る限界：主キーのある表の Merge は、.NET では同じキーの行を上書きするが、部品は足す（前から）。宣言した Sequence の最初の活動がその表への Build Data Table なら既定値は読まれないが、その判定は入れていない（cameronmcnz の AddDataTableRow は TODO のまま）
+- 辞書行の表とリストの行の表（見出しなしで読んだ表）を混ぜる Merge も止める。In・InOut 引数の既定値が `New DataTable` のとき、呼ぶ側が Nothing を渡しても既定値の `[]` になる（`if n is None` で区別できない。前からの設計で、コーパスに該当は無い）

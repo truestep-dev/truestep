@@ -24997,6 +24997,6 @@ def test_merge_data_table_refuses_rows_with_different_columns():
     merge(dest, [{"A": 1, "B": 2}])
     merge(dest, [{"A": 3, "B": 4}])
     assert dest == [{"A": 1, "B": 2}, {"A": 3, "B": 4}]
-    for other in ([{"B": 5, "A": 6}], [{"A": 1, "C": 2}]):
+    for other in ([{"B": 5, "A": 6}], [{"A": 1, "C": 2}], [[1, 2]]):
         with pytest.raises(NotImplementedError, match="different columns"):
             merge(dest, other)
