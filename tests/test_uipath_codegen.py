@@ -2871,13 +2871,8 @@ def test_switch_with_unconfirmed_key_or_conversion_stops(var_type, switch_type, 
 
 
 def test_switch_comparison_matches_vb_select_case_semantics_not_python_bare_equality():
-    """知見77: Microsoft Learn「Select...Case Statement」のRemarksが
-    `Case expression`は`testexpression = expression`として評価されると
-    明記——`=`演算子と同じ型変換規則(知見47)に従うはずなので、`Switch`の
-    `Expression`が実行時に文字列型の値を保持していても(`type_arguments`の
-    宣言上はInt32)、数値キーと正しく一致することを確認する(修正前は
-    素の`==`で`"1" == 1`が`False`になり対応するアームが実行されなかった)。
-    """
+    """知見473: Switch<Int32> の式は Int32 の値にしてから引く。型の分からない変数の "1" は CInt で 1 になり、
+    キーの 1 に一致する(知見77 の素の `==` では "1" == 1 が False だった)。"""
     wf = _wrap(
         [
             AssignNode(target=VbExpr(text="result"), value=Literal(value="1")),
@@ -20043,10 +20038,8 @@ def test_flowchart_decision_with_loop_and_convergence_executes_correctly():
 
 
 def test_flowchart_switch_with_default_executes_matching_case():
-    """知見100: `FlowSwitch`は`Switch`と同じ`_vb_cmp()`比較規則(公式
-    ドキュメントが`FlowSwitch<T>`を`Switch<T>`と同様と明記していることに
-    基づく類推、知見77)で変換される——一致するケースが実行され、
-    `Default`は実行されないことを確認する。"""
+    """知見100・473: `FlowSwitch`は`Switch`と同じく式を T にした値で引く(角括弧の無い式はキーと同じく
+    文字列から T にする)——一致するケースが実行され、`Default`は実行されないことを確認する。"""
     case1 = FlowStepNode(body=[MessageBoxNode(text=Literal(value="one"))])
     case2 = FlowStepNode(body=[MessageBoxNode(text=Literal(value="two"))])
     default = FlowStepNode(body=[MessageBoxNode(text=Literal(value="other"))])
@@ -20068,6 +20061,40 @@ def test_flowchart_switch_with_default_executes_matching_case():
     with contextlib.redirect_stdout(stdout):
         namespace["Test"]()
     assert stdout.getvalue().strip() == "two"
+
+
+@pytest.mark.parametrize(("value", "expected"), [('[""]', "empty"), (None, "other"), ('["A"]', "other")])
+def test_flowchart_switch_looks_up_the_string_value(value, expected):
+    """知見473: FlowSwitch<String> で Nothing は "" の case に一致せず、大文字小文字を区別する。"""
+    empty = FlowStepNode(body=[MessageBoxNode(text=Literal(value="empty"))])
+    a = FlowStepNode(body=[MessageBoxNode(text=Literal(value="a"))])
+    default = FlowStepNode(body=[MessageBoxNode(text=Literal(value="other"))])
+    switch = FlowSwitchNode(
+        expression=VbExpr(text="v"), type_arguments="x:String",
+        arms=[FlowSwitchArm(key=None, node=default), FlowSwitchArm(key="", node=empty), FlowSwitchArm(key="a", node=a)],
+    )
+    wf = _wrap_flowchart(start=switch, variables=[VariableDecl(name="v", type_arguments="x:String", default=value)])
+    code = generate_python(wf)
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Test"]()
+    assert stdout.getvalue().strip() == expected
+
+
+def test_flowchart_switch_with_unreadable_key_stops():
+    """知見473: 属性でない x:Key の case(パーサーは `{` で始まるキーにする)は既定の分岐にせず止める。"""
+    switch = FlowSwitchNode(
+        expression=VbExpr(text="v"), type_arguments="x:String",
+        arms=[FlowSwitchArm(key="{x:Key not given as an attribute}", node=FlowStepNode(body=[]))],
+    )
+    wf = _wrap_flowchart(start=switch, variables=[VariableDecl(name="v", type_arguments="x:String")])
+    code = generate_python(wf)
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(BaseException, match="unresolved VB expression"):
+        namespace["Test"]()
 
 
 def test_flowchart_switch_with_no_matching_case_and_no_default_terminates():

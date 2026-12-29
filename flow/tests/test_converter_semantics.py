@@ -977,3 +977,16 @@ def test_uipath_switch_default_is_the_last_else(tmp_path, activity):
     text = json.dumps(p["flows"]["Main"]["body"])
     assert '"message": "A"' in text
     assert text.index('"message": "A"') < text.index('"message": "d"')
+
+
+@pytest.mark.parametrize("activity", [
+    # Int32 の変数: .NET は CType(…, String) で "5" にするが、if の連鎖の eq は型を変換しない
+    ('<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Int32" Name="n" /></Sequence.Variables>'
+     '<Switch x:TypeArguments="x:String" Expression="[n]"><WriteLine x:Key="5" Text="A" /></Switch></Sequence>'),
+    '<Switch x:TypeArguments="x:String" Expression="[srv]"><WriteLine x:Key="{x:Null}" Text="A" /></Switch>',
+    '<Switch x:TypeArguments="x:String" Expression="[srv.Trim]"><WriteLine x:Key="a" Text="A" /></Switch>',
+])
+def test_uipath_switch_unconfirmed_forms_are_unsupported(tmp_path, activity):
+    """知見473: Switch は式を 1 度だけ T の値にして辞書を引く。if の連鎖で同じにならない形は変換しない。"""
+    _, r = _ui(tmp_path, activity)
+    assert any(i["status"] == "unsupported" and "Switch" in i["reason"] for i in r["items"])

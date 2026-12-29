@@ -431,9 +431,11 @@ def _attr(elem: etree._Element, name: str, ns: str | None = None) -> str | None:
 
 
 def _switch_case_key(child: etree._Element) -> str | None:
-    """Switch・FlowSwitch の case の `x:Key`。`x:Key=""` は空文字列の case で、既定の分岐(None)ではない(知見473)。"""
+    """Switch・FlowSwitch の case の `x:Key`。`x:Key=""` は空文字列の case で、既定の分岐(None)ではない(知見473)。
+    属性の x:Key が無い case(要素の形の `<x:Key>` など)は読まず、`{` で始まる読めないキーにする(codegen・flow で TODO)。
+    既定の分岐と取り違えて case を黙って消さない。"""
     key = _attr(child, "Key", X_NS)
-    return _attr(child, "Key") if key is None else key
+    return "{x:Key not given as an attribute}" if key is None else key
 
 
 def _attr_expr(elem: etree._Element, name: str) -> Expr:

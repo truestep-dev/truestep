@@ -18562,4 +18562,6 @@ CoreWF（UiPath/CoreWF）の `Switch<T>`・`FlowSwitch<T>` は、式（`InArgume
 
 flow（uipath2flow.py）は arms を順に if の連鎖にしていたので、パーサーが先頭に置く Default で連鎖が終わり、Default のある Switch・FlowSwitch の case を全部黙って捨てていた。Default を最後の else に回した。
 
-残り：XAML の TypeConverter（Int32Converter など）でのキーの読み方は確かめていない（整数の数字の並びだけを受ける）。Double の NaN の case（Dictionary では NaN 同士が等しい）は読まない。974 / 345 / 58 / 571（変わらず）。
+レビューで：属性の x:Key が無い case（要素の形の `<x:Key>` など、コーパスには無い）も既定の分岐と取り違えていたので、読めないキー（`{` で始まる）にして TODO にした。名前空間の無い `Key` 属性は x:Key として読まない。flow の if の連鎖の eq は式を case ごとに評価し型を変換しないので、式の静的な型が T と同じ変数・リテラルのときだけ変換し、ほかと `{` で始まるキーは unsupported にした。
+
+残り：XAML の TypeConverter（Int32Converter など）でのキーの読み方は確かめていない（整数の数字の並びだけを受ける）。Double の NaN の case（Dictionary では NaN 同士が等しい）は読まない。CInt・CDbl・CStr の既存の限界は Switch にも及ぶ（範囲の外の値で OverflowException にならない、`"1_0"` を 10 と読む、Double の文字列の書式、Decimal を float で持つ）。case の無い Switch は式を評価しない（前から）。974 / 345 / 58 / 571（変わらず）。

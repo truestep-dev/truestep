@@ -6947,3 +6947,14 @@ def test_switch_case_with_empty_key_is_not_the_default():
     node = parse_activity(etree.fromstring(xml))
     assert sorted(arm.key is None for arm in node.arms) == [False, True]
     assert [arm.key for arm in node.arms if arm.key is not None] == [""]
+
+
+def test_switch_case_without_an_x_key_attribute_is_not_the_default():
+    """知見473: 要素の形の `<x:Key>` は読まず、既定の分岐(None)とも取り違えない。"""
+    xml = (
+        '<Switch xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:TypeArguments="x:String" Expression="[s]">'
+        '<WriteLine Text="e"><x:Key>b</x:Key></WriteLine></Switch>'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert [arm.key for arm in node.arms] == ["{x:Key not given as an attribute}"]
