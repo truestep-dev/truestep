@@ -1429,6 +1429,7 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
     ("x:Boolean", "v &lt;&gt; If(v, Nothing, Nothing)", {"op": "ne", "args": [{"var": "v"}, {"op": "coalesce", "args": [
         {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}]}, "converted"),
     ("x:Int32", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
+    ("x:Boolean", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, False]}, "approximated"),  # flow の lt は bool を受けない
     ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [False, {"var": "v"}]}, "converted"),
     ("x:Decimal", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),

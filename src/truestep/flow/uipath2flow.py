@@ -582,20 +582,18 @@ class UiPathConverter:
             # その式は VB では Object で、遅延バインディングの比較も Nothing を "" とみなす(下の注記)
             a, b = ("" if x is None else x if isinstance(x, str) else op("coalesce", x, "") for x in (a, b))
             ta = tb = "string"
-        if o in ("=", "<>", "<", ">", "<=", ">=") and (ta == "null") != (tb == "null") and type_default(tb if ta == "null" else ta) is not None:
+        cmps = ("=", "<>", "<", ">", "<=", ">=")
+        zero = type_default(tb if ta == "null" else ta) if o in cmps and (ta == "null") != (tb == "null") else None
+        if zero is not None:
             # Nothing は相手の型の既定値として比べる。リテラルは VB の変換、型が null の式(両方の枝が Nothing の If)は
             # Object の遅延バインディングの比較(ConditionalCompareObjectEqual・Less が Nothing を 0・False とみなす。pwsh で確認)
-            zero = type_default(tb if ta == "null" else ta)
             a, b = (zero if x is None else op("coalesce", x, zero) if t == "null" else x for x, t in ((a, ta), (b, tb)))
             ta = tb = ta if ta != "null" else tb
         if o in ("=", "<>"):
             if (tb == "null" and b is None) or (ta == "null" and a is None):  # Nothing のリテラル。null 型の式は下で評価する
                 x, other = (a, ta) if tb == "null" and b is None else (b, tb)
-                # VB の `= Nothing` は Nothing を型の既定値にして比べる(Int32 は 0・Boolean は False、Object は
+                # VB の `= Nothing` は Nothing を型の既定値にして比べる(int・decimal・bool は上で済み。Object は
                 # ConditionalCompareObjectEqual で "" や 0 とも等しい。VB で確認)。Is Nothing と違う
-                zero = type_default(other)
-                if zero is not None:
-                    return op("eq" if o == "=" else "ne", x, zero), "bool"
                 if other in ("any", "datetime"):
                     self.approx("VB '= Nothing' compares with the type's default value (\"\", 0, MinValue); flow tests null")
                 e = op("isNull", x)
@@ -605,7 +603,7 @@ class UiPathConverter:
             return op("eq" if o == "=" else "ne", a, b), "bool"
         cmp = {"<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
         if o in cmp:
-            if ta != tb or ta == "any":
+            if ta != tb or ta in ("any", "bool"):  # flow の lt は bool を受けない(VB は True を -1 として比べる)
                 self.approx("operand types unknown or different: ordering may raise TypeMismatch at run time")
             return op(cmp[o], a, b), "bool"
         logic = {"and": "and", "andalso": "and", "or": "or", "orelse": "or", "xor": "xor"}
