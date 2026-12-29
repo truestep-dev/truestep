@@ -1257,7 +1257,8 @@ def test_uipath_datarow_cells_note_dbnull_and_column_case(tmp_path, ty, cond, by
     it = next(i for i in r["items"] if i["action"] == "If")
     assert it["status"] == "approximated" and any("DBNull" in n for n in it["notes"])
     assert by_name == any("matched exactly" in n for n in it["notes"])
-    assert ('"record.get"' if ty == "sd:DataRow" else '"table.cell"') in json.dumps(p)
+    head = '{"op": "record.get", "args": [{"var": "a"}, "Name"]}' if ty == "sd:DataRow" else '{"op": "table.cell", "args": [{"var": "a"}'
+    assert head in json.dumps(p)
 
 
 @pytest.mark.parametrize("ty, cond", [

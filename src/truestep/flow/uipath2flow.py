@@ -631,7 +631,7 @@ class UiPathConverter:
         raise Unsupported(f"indexer {name}() on a value of type {loc.ty}")
 
     def row_get(self, row: Any, arg: Any) -> tuple[Any, str]:
-        """DataRow の ``row("列")``・``row.Item("列")``(列の名前だけ。列の番号は辞書の行の順が未確認)。"""
+        """DataRow の ``row("列")``・``row.Item("列")``(列の名前だけ。列の番号は record の欄の並びを確かめていない)。"""
         col, ty = self.E(arg)
         if ty != "string":
             raise Unsupported("DataRow column by index or of unknown type")

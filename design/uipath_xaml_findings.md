@@ -18836,3 +18836,4 @@ flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に 
 - `row.Item("列")`（DataRow の Item を名前で書いた形）は `row("列")` と同じ record.get（注記も同じ）。「member '.item'」で止めていた
 - DataRow の `row(0)`・`row.Item(0)`（列の番号や型の分からない式）は unsupported のまま、理由を「DataRow column by index or of unknown type」に変えた
 - 効果（flow の項目、知見492 の後と比べて）：unsupported 8680→8679、approximated 1877→1878（PacktPublishing の `row.Item(…)` の 1 項目）。コーパスの table.cell は converted の項目に当たらず、数は変わらない。理由の文言が変わったのは 33 項目
+- 残り：`dt.Rows(0).Item("列")` は「member '.Rows' on a value of type table」で unsupported のまま。Assign は値の型を確かめないので、Int32 の変数への `n = row.Item("A")` はセルの文字列を変換せずに入れる（.NET は Integer への変換、"abc" なら InvalidCastException）。次の PR で扱う
