@@ -995,10 +995,28 @@ class UiPathConverter:
         return m
 
     def n_ForEachNode(self, n: Any, path: str) -> list[dict[str, Any]]:
-        coll, _ = self.expr(n.values, path)
+        coll, cty = self.expr(n.values, path)
         ftype, ty = map_type(n.type_arguments)
+        if cty not in ("list", "table", "table-rows", "any") or (cty != "list" and cty != "any" and ftype not in ("record", "any")):
+            # flow の forEach はリストと表(行は record)だけを回す。String の Char などは実行時の TypeMismatch になる
+            raise Unsupported(f"For Each of {n.type_arguments} over a {cty}: flow iterates lists and tables of rows only")
+        var = coll["var"] if isinstance(coll, dict) and set(coll) == {"var"} else None
+        loc = next((v for sc in self.scopes for v in sc.values() if v.name == var), None)  # flow の名前(改名の後)で探す
+        m = re.fullmatch(r"list<(\w+)>", loc.type) if loc else None
+        if m:
+            # UiPath の ForEach は要素ごとに (T) でキャストする(逆コンパイルで確認)。Int32 → Int64・Double → Decimal も
+            # InvalidCastException(pwsh で確認)なので .NET の型の名前で比べる。要素の型の分からないリスト(any)は Object だけ
+            # self.net は List(…) の要素の型を "int32)"、配列を "string[]" の形で持つ。残りに ")" があれば入れ子で分からない
+            elem = re.sub(r"\)$|\[\]$", "", self.net.get(var, ""))
+            item = net_short(n.type_arguments)
+            if m.group(1) == "any":
+                ok = ftype == "any" and (not elem or ")" in elem or item in ("object", elem))
+            else:
+                ok = item == "object" or (item == elem if elem else ftype == m.group(1))
+            if not ok:
+                raise Unsupported(f"For Each of {n.type_arguments} over a {loc.type}")
         self.scopes.append({})
-        fname = self.loop_var(n.item_var, ftype, ty)
+        fname = self.declare(n.item_var, ftype, ty, net=n.type_arguments)
         body = self.block(n.body, f"{path}/body")
         self.scopes.pop()
         st = self.stmt("forEach", path, "ForEach", var=fname, **{"in": coll}, max=self.max_for(path, "ForEach"), body=body)
