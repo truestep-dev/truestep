@@ -994,6 +994,10 @@ def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
         # 連鎖で使われていた)はPythonの`in`演算子と同じ意味論
         # (部分文字列の包含判定、順序が逆になる点に注意)。
         return f"({args[0]}) in ({base})"
+    if last_lower == "elementat" and len(args) == 1 \
+            and base.lower() in (_ACTIVE_SCOPE.get() or ScopeInfo()).string_sequence_vars:
+        # 知見476: String()・List(Of String) の Enumerable.ElementAt(i)。範囲の外は例外(pwsh で確認)
+        return f"_vb_element_at({base}, {args[0]})"
     if last_lower == "chars" and len(args) == 1:
         # String.Chars(i)(実機 run 56: 範囲の外は IndexOutOfRangeException、Nothing は NullReferenceException)
         return f"_vb_str_chars({base}, {args[0]})"
@@ -2234,6 +2238,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_distinct": runtime_block("vb", "_vb_distinct"),
     "_vb_first": runtime_block("vb", "_vb_first"),
     "_vb_last": runtime_block("vb", "_vb_last"),
+    "_vb_element_at": runtime_block("vb", "_vb_element_at"),
     # 知見360: String の位置を使うメソッド(Microsoft Learn の String.Substring・Remove・Insert)。
     "_vb_substring": runtime_block("vb", "_vb_substring"),
     "_vb_str_remove": runtime_block("vb", "_vb_str_remove"),

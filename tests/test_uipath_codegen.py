@@ -1800,6 +1800,35 @@ def test_isnullorempty_of_a_char_variable_or_branch_is_todo():
     assert "_vb_str_chars(item, 0)" in generate("item(0)", "x:String")
 
 
+def test_element_at_of_a_string_array_or_list():
+    """知見476: String()・List(Of String) の ElementAt(i)。範囲の外(負も)は .NET が例外(pwsh で確認)。
+    String(Char を返す)・型の分からない変数は TODO のまま。"""
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_a": "InArgument(s:String[])",
+                                                                    "in_i": "InArgument(x:Int32)"},
+                                        root=SequenceNode(variables=[VariableDecl(name="s", type_arguments="x:String")],
+                                                          body=[AssignNode(target=VbExpr(text="out_r"),
+                                                                           value=VbExpr(text="in_a.ElementAt(in_i + 1)")),
+                                                                AssignNode(target=VbExpr(text="c"),
+                                                                           value=VbExpr(text="s.ElementAt(0)")),
+                                                                AssignNode(target=VbExpr(text="u"),
+                                                                           value=VbExpr(text="o.ElementAt(0)"))])))
+    lines = [line.strip() for line in code.splitlines()]
+    assert "out_r = _vb_element_at(in_a, _vb_add(in_i, 1))" in lines
+    assert "c = None" in lines and "u = None" in lines
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    element_at = ns["_vb_element_at"]
+    assert element_at(["a", "b"], 1) == "b"
+    for index in (2, -1):
+        with pytest.raises(IndexError):
+            element_at(["a", "b"], index)
+    with pytest.raises(TypeError):
+        element_at(None, 0)
+    for xs, index in ((["a"], 0.0), (["a"], True), ("ab", 0)):
+        with pytest.raises(ns["UnresolvedVbExpression"]):
+            element_at(xs, index)
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""

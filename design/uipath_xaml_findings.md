@@ -18619,3 +18619,14 @@ Remove した行は -1、InsertAt した行は入れた位置）。生成コー�
 （前から）。同じ行（`is`）を消す `_vb_dt_remove_row` にした（無ければ前と同じ ValueError）。ラムダの引数がループの項目の名前を
 隠す形（VB は BC36641 で拒むはず、確かめていない）は、ラムダの本体では変換しない。
 コーパスの 3 単位（Excel の Write Cell の行番号・Excel の表の行番号）が done になった（同じプロジェクトのディレクトリの単位も）。
+
+## 知見476: String()・List(Of String) の Enumerable.ElementAt（2026-12-29）
+
+`xs.ElementAt(i)`（System.Linq.Enumerable.ElementAt）は i 番目の要素を返し、範囲の外（負も）は例外、`xs` が Nothing なら
+ArgumentNullException（pwsh、.NET 11 で確かめた：`string[]` の 2 要素に 1 は "b"、2・-1 は ArgumentOutOfRangeException）。
+.NET Framework の Enumerable.ElementAt は IList なら `list[index]` なので、配列では IndexOutOfRangeException（例外の型と文が違うだけで、
+生成コードの Catch は Exception・BusinessRuleException しか受けないので分岐は変わらない）。宣言型が String()・List(Of String) だけの
+変数（ScopeInfo.string_sequence_vars）への `.ElementAt(i)` だけを runtime の `_vb_element_at` に変換する。値がリストでない・位置が
+Integer でないときは止める（Option Strict Off の Double の位置の丸めは確かめていない）。String の ElementAt（Char を返す）・
+Dictionary（KeyValuePair）・型の分からない変数は TODO のまま。
+コーパスの Uipathtutorials__Usecases の ReadUnstructuredDataAndCpnvertToDataTable.xaml が done になった。

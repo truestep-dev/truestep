@@ -1052,6 +1052,18 @@ def _vb_first(xs: Any, message: Any = "Sequence contains no elements"):
     raise ValueError(message)  # .NET は InvalidOperationException
 
 
+def _vb_element_at(xs: Any, index: Any):
+    """String() と List(Of String) の Enumerable.ElementAt(i)(知見476)。範囲の外(負も)は例外。"""
+    if xs is None:
+        raise TypeError("Value cannot be null. (Parameter 'source') (ArgumentNullException in .NET)")
+    if not isinstance(xs, list) or isinstance(index, bool) or not isinstance(index, int):
+        _unresolved_vb_expr("ElementAt of a value that is not a list, or with an index that is not an Integer")
+    if not 0 <= index < len(xs):
+        # .NET は ArgumentOutOfRangeException、.NET Framework の配列は IndexOutOfRangeException
+        raise IndexError("Index was out of range. Must be non-negative and less than the size of the collection.")
+    return xs[index]
+
+
 def _vb_last(xs: Any):
     xs = list(xs)
     if not xs:
@@ -1817,6 +1829,7 @@ char_array = _vb_char_array
 scalar = _vb_scalar
 distinct = _vb_distinct
 first = _vb_first
+element_at = _vb_element_at
 last = _vb_last
 substring = _vb_substring
 str_remove = _vb_str_remove
