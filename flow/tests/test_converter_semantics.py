@@ -790,6 +790,46 @@ def test_word_scope_calls_match_the_source_catalog(tmp_path):
     assert scope["body"][0]["args"]["document"] == {"$resource": scope["resource"]["name"]}
 
 
+def _pptx_scope(var, body):
+    return (f'<ui:PowerPointApplicationScope PresentationPath="{var}.pptx" Password="{{x:Null}}">'
+            '<ui:PowerPointApplicationScope.Body><ActivityAction x:TypeArguments="ui:IPresentationQuickHandle">'
+            '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="ui:IPresentationQuickHandle" '
+            f'Name="{var}" /></ActivityAction.Argument><Sequence>{body}</Sequence></ActivityAction>'
+            '</ui:PowerPointApplicationScope.Body></ui:PowerPointApplicationScope>')
+
+
+def test_powerpoint_scope_calls_match_the_source_catalog(tmp_path):
+    program, _ = _ui(tmp_path, _pptx_scope("P", '<ui:InsertTextInPresentation Presentation="[p]" ShapeName="T" '
+                                                'SlideIndex="1" Text="[srv]" />'))
+    scope = program["flows"]["Main"]["body"][0]
+    call = scope["body"][0]
+    catalog = {a["id"]: a for a in json.loads((ROOT / "catalogs/uipath.catalog.json").read_text())["actions"]}
+    assert catalog[scope["open"]["capability"]]["resource"]["acquires"] == scope["resource"]["kind"]
+    for c in (scope["open"], call, scope["close"]):
+        assert c["args"].keys() <= catalog[c["capability"]]["inputSchema"]["properties"].keys()
+    props = catalog[call["capability"]]["inputSchema"]["properties"]
+    assert props["presentation"]["x-flow-type"] == f"resource:{scope['resource']['kind']}"
+    assert call["args"]["presentation"] == {"$resource": scope["resource"]["name"]}
+
+
+def test_powerpoint_presentation_names_the_scope_that_declares_it(tmp_path):
+    inner = _pptx_scope("Q", '<ui:DeleteSlide Presentation="[P]" SlideIndex="1" />')
+    program, _ = _ui(tmp_path, _pptx_scope("P", inner))
+    outer = program["flows"]["Main"]["body"][0]
+    call = outer["body"][0]["body"][0]
+    assert call["args"]["presentation"] == {"$resource": outer["resource"]["name"]}
+
+
+@pytest.mark.parametrize("activity", [
+    '<ui:DeleteSlide Presentation="[srv]" SlideIndex="1" />',  # outside any PowerPoint scope
+    _pptx_scope("P", '<ui:DeleteSlide Presentation="[Q]" SlideIndex="1" />'),  # not the scope's handle
+    _pptx_scope("srv", '<ui:DeleteSlide Presentation="[srv]" SlideIndex="1" />'),  # a flow variable of that name
+])
+def test_powerpoint_presentation_not_a_scope_handle_is_unsupported(tmp_path, activity):
+    _, report = _ui(tmp_path, activity)
+    assert any(i["status"] == "unsupported" and i["action"] == "DeleteSlide" for i in report["items"])
+
+
 @pytest.mark.parametrize(("action", "attrs"), [
     ("WriteRangeX", 'Source="[dt]"'), ("WriteRangeX", 'Append="True" Source="[dt]"'),  # 知見408 は codegen だけ
     ("ClearRangeX", ""),
