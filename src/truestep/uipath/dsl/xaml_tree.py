@@ -5435,12 +5435,12 @@ def _parse_flowchart(elem: etree._Element) -> FlowchartNode:
             target.next = _resolve_flow_target(node_elem, "Next", name_to_node)
         elif local == "FlowDecision":
             assert isinstance(target, FlowDecisionNode)
-            target.condition = _attr_expr(node_elem, "Condition")
+            target.condition = _condition_expr(node_elem, "Condition")
             target.true_branch = _resolve_flow_target(node_elem, "True", name_to_node)
             target.false_branch = _resolve_flow_target(node_elem, "False", name_to_node)
         else:  # FlowSwitch
             assert isinstance(target, FlowSwitchNode)
-            target.expression = _attr_expr(node_elem, "Expression")
+            target.expression = _condition_expr(node_elem, "Expression")
             target.type_arguments = (
                 _attr(node_elem, "TypeArguments", X_NS) or _attr(node_elem, "TypeArguments") or ""
             )

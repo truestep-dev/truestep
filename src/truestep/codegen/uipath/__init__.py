@@ -3227,20 +3227,13 @@ def _flow_node_lines(n, inner_indent: int, goto, invoke_resolver, out_arg_resolv
         lines.extend(_generate_body(n.body, inner_indent, invoke_resolver, out_arg_resolver))
         lines.append(goto(inner_prefix, n.next))
     elif isinstance(n, FlowDecisionNode):
-        if n.condition is None:
-            lines.append(f"{inner_prefix}# TODO: FlowDecision with no Condition set — intent unclear")
-            lines.append(goto(inner_prefix, None))
-            return lines
+        # 式が無い・読めない(C# など)ときは If と同じく止める(知見346・462)。黙ってフローチャートを終えない
         cond = _render_control_or_todo(n.condition, inner_prefix, lines)
         lines.append(f"{inner_prefix}if {VB_BOOL_HELPER_NAME}({cond}):")
         lines.append(goto(INDENT * (inner_indent + 1), n.true_branch))
         lines.append(f"{inner_prefix}else:")
         lines.append(goto(INDENT * (inner_indent + 1), n.false_branch))
     else:
-        if n.expression is None:
-            lines.append(f"{inner_prefix}# TODO: FlowSwitch with no Expression set — intent unclear")
-            lines.append(goto(inner_prefix, None))
-            return lines
         expr = _render_control_or_todo(n.expression, inner_prefix, lines)
         if expr.startswith(_UNRESOLVED_EXPR_HELPER_NAME):  # 既定の分岐だけでも先に止める
             lines.append(f"{inner_prefix}{expr}")
