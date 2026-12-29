@@ -4487,7 +4487,6 @@ _LOG_LEVEL_ENUM_PREFIX = "UiPath.Core.Activities.LogLevel."
 _CSHARP_AS_VB_LOG = r'"[^"\\\u201c\u201d\uff02\r\n\u0085\u2028\u2029]*"|(?:UiPath\.Core\.Activities\.)?LogLevel\.\w+'
 
 
-
 def _parse_log_level(elem: etree._Element) -> str | None:
     """知見122で発見・保留した`Level`の列挙参照形(知見124で解決)。
     `Level="Info"`のような生の文字列が通常形だが、`[UiPath.Core.
@@ -4930,8 +4929,8 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
     value = (nested[0].text or "").strip()
     if kind in ("CSharpValue", "CSharpReference"):
         # `<CSharpValue.Result>` の子の後ろに式を書く形(Aledev21)。ほかの子要素があれば読まない
-        results = _direct_children(nested[0])
-        if any(not _split_tag(r.tag)[1].endswith(".Result") for r in results):
+        results = list(nested[0])  # コメント・処理命令も数える(後ろの式を捨てないように)
+        if any(not isinstance(r.tag, str) or not _split_tag(r.tag)[1].endswith(".Result") for r in results):
             return None
         value = "".join([nested[0].text or "", *(r.tail or "" for r in results)]).strip()
     if kind == "Literal":
