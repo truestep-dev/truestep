@@ -70,7 +70,7 @@
         "names": {
           "type": "list<string>"
         },
-        "len": {
+        "textLen": {
           "type": "int",
           "init": {
             "$int": "0"
@@ -445,14 +445,14 @@
             "action": "InvokeWorkflowFile"
           },
           "bind": {
-            "len": "out_len"
+            "textLen": "out_len"
           }
         },
         {
           "kind": "assign",
           "var": "out_count",
           "value": {
-            "var": "len"
+            "var": "textLen"
           },
           "origin": {
             "tool": "uipath",

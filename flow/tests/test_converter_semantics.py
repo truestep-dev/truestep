@@ -1222,3 +1222,36 @@ def test_uipath_unreadable_variable_default_is_not_a_string(tmp_path):
 def test_uipath_terminate_workflow_with_exception_is_unsupported(tmp_path):
     _, r = _ui(tmp_path, '<TerminateWorkflow Exception="[New Exception(&quot;boom&quot;)]" />')
     assert [i["status"] for i in r["items"] if i["action"] == "TerminateWorkflow"] == ["unsupported"]
+
+
+def _index_if(ty, cond):
+    return (f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{ty}" Name="a" /></Sequence.Variables>'
+            f'<If Condition="[{cond}]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+
+
+@pytest.mark.parametrize("ty", ["s:String[]", "scg:List(x:String)"])
+def test_uipath_list_index_is_list_item(tmp_path, ty):
+    """知見492: 配列・List の添字は list.item。範囲外は flow の IndexOutOfRange(.NET も例外)。要素の型は宣言から。"""
+    p, r = _ui(tmp_path, _index_if(ty, "a(0).Length = 1"))
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    cond = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "if")["cond"]
+    assert cond["args"][0] == {"op": "text.length", "args": [
+        {"op": "list.item", "args": [{"var": "a"}, {"$int": "0"}]}]}
+
+
+def test_uipath_datarow_column_name_is_record_get(tmp_path):
+    p, r = _ui(tmp_path, _index_if("sd:DataRow", 'a(&quot;Name&quot;).ToString = &quot;x&quot;'))
+    it = next(i for i in r["items"] if i["action"] == "If")
+    assert it["status"] == "approximated" and any("matched exactly" in n for n in it["notes"])
+    assert '{"op": "record.get", "args": [{"var": "a"}, "Name"]}' in json.dumps(p)
+
+
+@pytest.mark.parametrize("ty, cond", [
+    ("sd:DataRow", "a(0) Is Nothing"),           # 列の番号: record の欄の並びは確かめていない
+    ("x:String", 'a(0) = &quot;x&quot;'),       # String の Chars
+    ("s:String[]", 'a(&quot;0&quot;) = &quot;x&quot;'),
+    ("x:Object", "a(0) Is Nothing"),
+])
+def test_uipath_other_indexers_are_unsupported(tmp_path, ty, cond):
+    _, r = _ui(tmp_path, _index_if(ty, cond))
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["unsupported"]

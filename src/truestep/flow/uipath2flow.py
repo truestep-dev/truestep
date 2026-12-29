@@ -574,6 +574,9 @@ class UiPathConverter:
                     e, ty = self.member(e, ty, m, n.args if i == len(segs) - 1 else None)
                 return e, ty
             raise Unsupported(f"call of {name}()")
+        loc = self.lookup(name)
+        if loc is not None:
+            return self.indexer(loc, name, n.args)
         args = [self.E(x) for x in n.args]
         def A(i: int) -> Any:
             return args[i][0]
@@ -610,6 +613,19 @@ class UiPathConverter:
         if nl == "trim" and k == 1:
             return op("text.trim", A(0)), "string"
         raise Unsupported(f"function or indexer {name}()")
+
+    def indexer(self, loc: Local, name: str, args: Any) -> tuple[Any, str]:
+        """``arr(i)``・``list(i)``・``row("列")``(知見492)。"""
+        if len(args) == 1 and loc.ty == "list":
+            el = loc.type[5:-1] if loc.type.startswith("list<") else "any"
+            return (op("list.item", var(loc.name), self.integer_index(args[0])),
+                    el if el in ("string", "int", "decimal", "bool", "datetime", "record", "table") else "any")
+        if len(args) == 1 and loc.ty == "record":
+            col, ty = self.E(args[0])
+            if ty == "string":
+                self.approx("DataRow column names are matched exactly; .NET also finds a column whose name differs only in case")
+                return op("record.get", var(loc.name), col), "any"
+        raise Unsupported(f"indexer {name}() on a value of type {loc.ty}")
 
     def interpolated(self, raw: str) -> tuple[Any, str]:
         body = raw[2:-1]

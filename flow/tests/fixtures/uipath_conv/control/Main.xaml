@@ -9,7 +9,7 @@
       <Variable x:TypeArguments="x:Int32" Name="n" />
       <Variable x:TypeArguments="x:Boolean" Name="ok" />
       <Variable x:TypeArguments="scg:List(x:String)" Name="names" />
-      <Variable x:TypeArguments="x:Int32" Name="len" />
+      <Variable x:TypeArguments="x:Int32" Name="textLen" />
     </Sequence.Variables>
     <ui:Comment Text="synthetic fixture" />
     <Assign>
@@ -97,12 +97,12 @@
     <ui:InvokeWorkflowFile DisplayName="Invoke Helper" WorkflowFileName="Helper.xaml">
       <ui:InvokeWorkflowFile.Arguments>
         <InArgument x:TypeArguments="x:String" x:Key="in_text">[in_name]</InArgument>
-        <OutArgument x:TypeArguments="x:Int32" x:Key="out_len">[len]</OutArgument>
+        <OutArgument x:TypeArguments="x:Int32" x:Key="out_len">[textLen]</OutArgument>
       </ui:InvokeWorkflowFile.Arguments>
     </ui:InvokeWorkflowFile>
     <Assign>
       <Assign.To><OutArgument x:TypeArguments="x:Int32">[out_count]</OutArgument></Assign.To>
-      <Assign.Value><InArgument x:TypeArguments="x:Int32">[len]</InArgument></Assign.Value>
+      <Assign.Value><InArgument x:TypeArguments="x:Int32">[textLen]</InArgument></Assign.Value>
     </Assign>
     <ui:CommentOut DisplayName="disabled">
       <ui:CommentOut.Body>

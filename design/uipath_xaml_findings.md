@@ -18814,3 +18814,14 @@ C# のワークフロー（`wf.extra["csharp_expressions"]`）では None の欄
 - 「is not a plain variable」（代入先が C#）にも同じ注記を添える
 - あわせて、TerminateWorkflow の Exception（属性の形）を読まずに message の無い stop にしていたのを unsupported にした（VB でも。LemonPepperSeasoning・PacktPublishing の 5 項目）。要素の形の Exception はパーサーが読まないので残る（コーパスの 3 件はすべて C# で、Reason で止まる）
 - 効果（コーパス全体の flow の項目。変わるのは C# の 3 プロジェクトと上の VB の 5 項目）：converted 5683→5533、unsupported 8703→8951、approximated 1752→1697、ignored 364→346（unsupported になった活動の中の項目は「inside unsupported」に変わる）
+
+## 知見492: flow の配列・List の添字と DataRow の列の名前（2026-12-29）
+
+flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に `( )` を付けた式（VB の既定のプロパティ Item）を「function or indexer」で unsupported にしていた（コーパスで 513 項目、うち DataRow 127・配列や List 約 20、残りの大半は Dictionary の `in_Config("…")`）。
+
+- 配列・List（静的な型が list）の `a(i)` は `list.item(a, i)`。添字は Integer の式だけ（`integer_index`）。範囲外は .NET が IndexOutOfRangeException（配列）・ArgumentOutOfRangeException（List）、flow は `IndexOutOfRange`（expressions.md §4.7）でどちらも例外（Catch の種類の写し方は Try Catch の既存の注記のとおり）。要素の静的な型は宣言の `list<T>` から
+- DataRow（record）の `row("列")`（列の名前が String の式）は `record.get(row, "列")`、型は any。For Each の DataRow は flow では表の行の record で、欄は列（program.md の forEach）。空のセルは null で、`.ToString` の text(null) は ""（.NET の DBNull.ToString() も ""）。無い列は .NET が ArgumentException、flow は KeyNotFound（どちらも例外）
+- ただし .NET の DataColumnCollection は大文字小文字だけ違う列の名前も見つける（同じ名前が無ければ）。record.get は完全一致なので approximated にして注記する（既存の `dt.Rows(i)("列")` の table.cell も同じ食い違いを持つが変えていない）
+- 列の番号 `row(0)` は unsupported のまま（flow の record の欄の並びを確かめていない）。String の `s(0)`（Chars）・Object・Dictionary（flow に型が無い）も unsupported で、理由は「indexer X() on a value of type T」
+- 固定データ uipath_conv/control の Main.xaml は Int32 の変数 `len` と `Len(msg)` が同居していた。VB では局所変数が関数を隠し、BC30690（Integer に既定のプロパティが無い）でコンパイルできない（dotnet の VB で確かめた）。新しい変換は「indexer len() on a value of type int」と止めるので、変数の名前を textLen に変えた
+- 効果（flow の項目、ラウンド 96 の終わりと比べて）：converted 5683→5770、unsupported 8703→8428、approximated 1752→1936（unsupported だった活動の中の項目が変換される分を含む）
