@@ -32,7 +32,7 @@ into one document, and a binding names the catalog of each server it uses.
 
 | Field | Rule |
 |---|---|
-| `unverifiableReasonCodes` (top level) | the reason codes an `Unverifiable` result can carry (`Declared`, `ObserverFailed`, `NoValidatedExpect`, `EffectNotDurable`, `HumanAttested`), each with a `meaning` |
+| `unverifiableReasonCodes` (top level) | the reason codes an `Unverifiable` result can carry (`Declared`, `ObserverFailed`, `NoValidatedExpect`, `ExpectAlreadyTrue`, `EffectNotDurable`, `HumanAttested`), each with a `meaning` |
 | `verification.timeoutMs`, `settleMs`, `reasonCodes` | how long the verifier may take, how long it waits for the effect to settle, and the codes it can report (`ObserverFailed` when verifiable, `Declared` when not) |
 | value types of `inputSchema`/`outputSchema` | besides `string`/`boolean`/enum: `Int` (`integer`, Int64 bounds, `x-flow-type: int64`), `Decimal` (canonical string, `decimal`), `DateTime` (`date-time` string, `datetime`), `ListOf` (`array`), `Nullable` (`anyOf` the inner schema and `null`), `Secret` (`{"$secret": {id, version}}`, `secret`) |
 | `safety.effect` | `ReadOnly` < `Additive` (only adds) < `Destructive` (may lose data). The **worst case** over all argument values |
@@ -81,28 +81,35 @@ caller is the gate.
 
 Each item says what exists today; the open remainder is open question 14.
 
-1. Server identity: `catalog.schema.json` allows an optional top-level `server: {name, version}`
-   and the source catalogs (§4a) carry it, but the F# servers' catalogs do not, and nothing yet
-   checks that a catalog belongs to the pinned server. Open.
+1. Server identity: `catalog.schema.json` allows an optional top-level `server: {name, version}`.
+   The source catalogs (§4a) and the UI server's catalog carry it; the F# server's catalog
+   (`servers/catalog.json`) does not, and nothing yet checks that a catalog belongs to the pinned
+   server. Open.
 2. `x-flow-type`: the schema accepts `path`, `secret`, `datetime`, `int64`, `decimal`, `table`,
-   `bytes`, `connection`, `handle:<kind>` and `resource:<kind>`. The F# servers emit `path`,
-   `int64`, `decimal`, `datetime` and `secret` (the value types above); the source catalogs also
-   use `resource:<kind>` (§5). No catalog uses `table`, `bytes`, `connection` or `handle:<kind>`
-   yet.
-3. Per-action `version` / `preVersion`: needed to detect that a recorded call was made by an
-   incompatible implementation. The schema allows an optional action `version`; a server records
-   `preVersion` in its journal, but no catalog carries either. Open.
-4. Capability names: closed. The fs server uses common names (`fs.*`); a source capability
-   (`pad.file.copy`, ...) binds to a tool through an adapter (§2.2) and is declared by a source
-   catalog (§4a), whose `aliases` hold the source action id.
+   `bytes`, `connection`, `handle:<kind>` and `resource:<kind>`. The F# action library can emit
+   `path`, `int64`, `decimal`, `datetime` and `secret`; the F# server's catalog uses `path` and
+   `int64`, and `uipath.catalog.json` uses `resource:<kind>` (§5). No server or source catalog
+   uses `table`, `bytes`, `connection` or `handle:<kind>` yet.
+3. Per-action `version` / `preVersion` in the catalog, so that a runner or binding can see an
+   action's contract version before calling. A server already detects a call recorded by an
+   incompatible implementation from its journal (`impl` and `preVersion`, `ImplMismatch`). The
+   schema allows an optional action `version` (a string) but has no `preVersion`, and no catalog
+   carries either. Open.
+4. Capability names: closed. The F# server uses common names (`fs.*`, `zip.*`); a source
+   capability (`pad.file.copy`, ...) binds to a tool through an adapter (§2.2) and is declared by
+   a source catalog (§4a), whose `aliases` hold the source action id.
 5. `description` / `how` are free text in one language; fine, but not normative.
-6. `errors` has no description per code. The `unverifiable` reasons are listed, with their
-   meaning, in `unverifiableReasonCodes` (above).
-7. Secrets: closed. `Secret` parameters exist (`x-flow-type: secret`, above and §3), and a server
-   never writes a secret to its result, journal, evidence or error messages (secrets.md §4).
+6. `errors`: the schema allows an optional `description` per code. The source catalogs set it only
+   for their generic failure code, and the F# server's catalog sets none. Open. The `unverifiable`
+   reasons are listed, with their meaning, in `unverifiableReasonCodes` (above), which the F# and
+   UI servers' catalogs carry.
+7. Secrets: closed in the spec. The `Secret` value type exists (`x-flow-type: secret`, above and
+   §3), and secrets.md §4 requires that a server never write a secret to its result, journal,
+   evidence or error messages. No server resolves secrets yet.
 
-`catalog.schema.json` validates the current `schemaVersion` 6 catalog as is and allows the open
-fields as optional, so adding them is not a breaking change.
+`catalog.schema.json` validates the current `schemaVersion` 6 catalog as is and allows `server`,
+action `version` and error `description` as optional, so adding them is not a breaking change;
+`preVersion` is not in the schema yet.
 
 ## 2. Binding
 
