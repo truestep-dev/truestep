@@ -22414,7 +22414,8 @@ def test_filter_data_table_omitted_rows_mode_is_todo_when_project_activity_setti
         encoding="utf-8",
     )
     todo = "FilterRowsMode omitted, which the project's activity settings (.settings) may override"
-    assert todo not in generate_project_from_json(tmp_path)
+    code = generate_project_from_json(tmp_path)
+    assert todo not in code and "FilterDataTable with no Filters captured" in code  # 既定の Keep で先へ進む
     (tmp_path / ".settings").mkdir()
     (tmp_path / ".settings" / "x.json").write_text('{"FilterDataTable.FilterRowsMode": 1}', encoding="utf-8")
     assert todo in generate_project_from_json(tmp_path)

@@ -2638,12 +2638,14 @@ def test_filter_data_table_properties_with_string_columns_and_no_select_columns(
 
 @pytest.mark.parametrize(("child", "mode"), [
     ("", None),
+    ("", ""),
     (('<ui:FilterDataTable.FilterRowsMode><InArgument x:TypeArguments="ui:SelectMode">[SelectMode.Remove]</InArgument>'
       "</ui:FilterDataTable.FilterRowsMode>"), "<element>"),
 ])
 def test_parse_filter_data_table_filter_rows_mode_element_is_not_omission(child, mode):
     """知見466: 属性の無い FilterRowsMode は既定の Keep なので、読まない要素の形を無いのと取り違えない。"""
-    xml = (f'<ui:FilterDataTable {_SCG_XMLNS} DataTable="[dt]" OutputDataTable="[dt]">{child}</ui:FilterDataTable>')
+    attr = ' FilterRowsMode=""' if mode == "" else ""
+    xml = f'<ui:FilterDataTable {_SCG_XMLNS} DataTable="[dt]" OutputDataTable="[dt]"{attr}>{child}</ui:FilterDataTable>'
     assert parse_activity(etree.fromstring(xml)).filter_rows_mode == mode
 
 
