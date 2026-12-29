@@ -18565,3 +18565,40 @@ flow（uipath2flow.py）は arms を順に if の連鎖にしていたので、�
 レビューで：属性の x:Key が無い case（要素の形の `<x:Key>` など、コーパスには無い）も既定の分岐と取り違えていたので、読めないキー（`{` で始まる）にして TODO にした。名前空間の無い `Key` 属性は x:Key として読まない。flow の if の連鎖の eq は式を case ごとに評価し型を変換しないので、式の静的な型が T と同じ変数・リテラルのときだけ変換し、ほかと `{` で始まるキーは unsupported にした。
 
 残り：XAML の TypeConverter（Int32Converter など）でのキーの読み方は確かめていない（整数の数字の並びだけを受ける）。Double の NaN の case（Dictionary では NaN 同士が等しい）は読まない。CInt・CDbl・CStr の既存の限界は Switch にも及ぶ（範囲の外の値で OverflowException にならない、`"1_0"` を 10 と読む、Double の文字列の書式、Decimal を float で持つ）。case の無い Switch は式を評価しない（前から）。flow は型を map_type の族（int・decimal など）でしか比べないので、`Switch<Byte>` を Int32 の変数で引くと、範囲の外の値で OverflowException にならず既定の分岐に進む。974 / 345 / 58 / 571（変わらず）。
+
+## 知見474: Read CSV の表の DataTable.Select（2026-12-29）
+
+`dt.Select("…")`（DataTable.Select(filterExpression)）を、Read CSV（知見418、列はすべて `new DataColumn(名前)` の String）の表に限って
+ランタイムの `_vb_dt_select`・`_vb_dt_filter` に変換する。コーパスで `unsupported chained method call: .Select(…)` だけが残っていた
+5 単位のうち、Read CSV の表の 3 単位が done になった（ほかは Excel の Read Range の表と、引数の表）。
+
+- 式：列（名前・`[名前]`）と `'…'`（`''` は `'`）の `=`・`<>`・`<`・`>`・`<=`・`>=`、AND・OR・NOT・括弧だけを読む。優先順位は比較 >
+  NOT > AND > OR（ExpressionParser と pwsh で確かめた）。数との比較は String の列では EvaluateException（`Cannot perform '>'
+  operation on System.String and System.Int32`、pwsh）。関数・LIKE・IN・IS・列どうしの比較・U+0020 より上の空白は確かめて
+  いないので、実行時に止める（`_unresolved_vb_expr`）。列名は完全に一致しなければ大文字小文字を区別せずに 1 つだけ探す
+  （DataColumnCollection と同じ。ASCII の名前だけ）。
+- 比べ方は `DataTable.Compare`（末尾の U+0020・U+3000 を除き、Locale のカルチャで IgnoreCase・IgnoreKanaType・IgnoreWidth）。
+  値と `'…'` が英数字と空白だけなら、末尾の空白を除いて小文字にした文字コードの比較と同じ（pwsh の .NET 11・ICU、en-US と
+  ja-JP。ランダムな表と式 1200 件で一致。式の空白は U+0020 以下だけ）。ほかの文字の値は実行時に止める。**カルチャの前提**：tr-TR（I と i）・cs-CZ（ch）・
+  da-DK（aa）・et-EE（z）では順も一致も違う（レビューで pwsh で確かめた）。知見361 と同じく ja-JP・Invariant に近いカルチャと
+  みなす。Windows の .NET Framework（NLS）は測っていない（VM で確かめる）。
+- 行の順：Select.cs（dotnet/runtime）の SelectRows は表にある索引を探し（AND の 列 op '…'（<> を除く）があれば
+  FindClosestCandidateIndex、OR・NOT・括弧が上にあるなどで式を順に調べるときは FindSortIndex で最初の索引）、無ければ式の列を
+  表の列の順に並べた索引を作り（CreateIndex）、結果はその索引の順（索引の列で比べ、同じなら行の rowID の順）。どの候補の
+  比較も `=` なら作った索引を表に残す（AddRef）。前の Select の索引で順が変わる（2〜4 回続けた 600 件のうち 91 件、pwsh）。
+  表に残った索引はレコードが変わると捨てられる（DataTable.LiveIndexes、同じ値を書いても。レビューで pwsh で確かめた）ので、
+  索引の状態を実行時に写すのはやめた。代わりに表ごとに Select の呼び出しを 1 か所に限り、ランタイムが式の形（列・演算子・
+  AND・OR・NOT・括弧）が呼び出しごとに毎回同じと確かめる（違えば止める）。それなら毎回同じ索引になり、順は新しい表と同じ
+  （式の列を表の列の順に並べて比べ、同じなら行の順）。同じ形の式を 3 回続けた 600 件も pwsh（ja-JP）と一致した。
+- 両側が NOT の AND（`NOT a = 'x' AND NOT b = 'y' AND c = 'z'` の前半など）は、索引で探す式のとき AnalyzeExpression が右側を
+  調べない（.NET の結果が式と違う。レビューで見つけ pwsh で確かめた）。写さずに止める。
+- codegen：Read CSV の出力の表（ScopeInfo.select_tables）で、木のすべての文字列（式・変数の既定値。表示名と型を除く）に
+  表の名前が Read CSV の出力・既定値の無い宣言・1 か所の `.Select(`・`.Rows(`・`.Rows.Count` の形でしか現れず、引数でなく、
+  BuildDataTable も書かず、単位に未知の活動（子を読まない）・Invoke Workflow File（行を渡すと呼ぶ側が `row.Table` に索引を
+  作りうる）・`.Table` が無いときだけ。DataView・Sort Data Table・主キー・
+  Rows.Find などの索引は写していないので、それらがありうる表は TODO のまま。
+- Read CSV の逆コンパイル（CSVHelper.ReadCSV、2.8.6・2.24.3）は索引・主キー・DefaultView を作らない。
+- 残り：`_vb_dt_filter.shapes` の鍵は呼び出しの式の文字列なので、プロジェクトの 1 モジュールで別のワークフローが同じ文字列の
+  Select を違う形で使うと止まる（誤った結果にはならない）。TODO になった書き込み（`dt.Rows(0).Delete` など）は前から `= None` で続く。空の表（見出しだけの CSV）は列が分からないので止める（UiPath は 0 行か、無い列なら例外）。結果の行の `row(0)` は
+  辞書行の番号の読みが確かめていないので実行時に止まる（`_vb_dt_cell`、前から）。生成コードの部品は ruff の C901 を受けるので
+  クラスに分けた。

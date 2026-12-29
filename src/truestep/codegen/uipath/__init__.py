@@ -563,6 +563,34 @@ def _walk_scope_sources(obj, visited: set[int], on_node) -> None:
             _walk_scope_sources(value, visited, on_node)
 
 
+def _select_table_uses(name: str, texts: list[tuple[object, str, str]]) -> bool:
+    """知見474: Read CSV の表 `name` が、Read CSV の出力・宣言(既定値なし)・1 か所の `name.Select(…)`・`name.Rows(…)`・
+    `name.Rows.Count` にしか現れないか。DataTable.Select の結果の順は表にある索引で変わる。Select の呼び出しが 1 か所で式の
+    形が毎回同じ(実行時に確かめる)なら毎回同じ索引になるが、DataView・Sort・主キー・Find などが作る索引、ほかの活動・
+    ワークフローに渡した表は分からないので、それらの無い表だけ変換する。子を読まない未知の活動、Invoke Workflow File、
+    `.Table` があれば変換しない。"""
+    selects = 0
+    for obj, field, text in texts:
+        if isinstance(obj, (UnknownActivityNode, InvokeWorkflowFileNode)):  # 呼ぶワークフローが行から表に索引を作りうる
+            return False
+        if isinstance(obj, (VbExpr, Literal)) or field in ("display_name", "type_arguments"):  # 式は持ち主の欄で見る。表示名・型は式でない
+            continue
+        if re.search(r"\.\s*table\b", text, re.IGNORECASE):  # 行から表へ(`rows(0).Table.DefaultView` など)
+            return False
+        for m in re.finditer(rf"(?<![\w.]){re.escape(name)}(?!\w)", text, re.IGNORECASE):
+            rest = text[m.end():]
+            if isinstance(obj, VariableDecl) and field == "name" and text.lower() == name:
+                if obj.default or obj.default_unreadable:
+                    return False
+            elif isinstance(obj, ReadCsvFileNode) and field == "data_table" and text.strip().lower() == name:
+                pass
+            elif re.match(r"\s*\.\s*select\s*\(", rest, re.IGNORECASE):
+                selects += 1
+            elif not re.match(r"\s*\.\s*rows\s*(?:\(|\.\s*count\b)", rest, re.IGNORECASE):
+                return False
+    return selects == 1
+
+
 def _declared_index_kind(type_text: str) -> str | None:
     """宣言型(`InArgument(sd:DataRow)`・`scg:Dictionary(x:String, x:Object)`等)から
     `name(key)` を添字として読めるかを返す: DataRow は "row"、Dictionary/List/配列は
@@ -681,7 +709,15 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     for decl in workflow.variables:
         register_declared_type(decl.name, decl.type_arguments)
 
+    table_texts: list[tuple[object, str, str]] = []  # 知見474: 木のすべての文字列(式・既定値・属性)
+
     def on_node(obj) -> None:
+        for f in dataclasses.fields(obj):
+            value = getattr(obj, f.name)
+            items = value.values() if isinstance(value, dict) else value if isinstance(value, (list, tuple)) else [value]
+            for item in items:
+                if isinstance(item, (str, VbExpr)):
+                    table_texts.append((obj, f.name, item.text if isinstance(item, VbExpr) else item))
         # 知見471: 表の変数を読むだけと分かる欄のほかに現れた名前(Read CSV・Assign の左辺・Invoke の引数など)
         for f in dataclasses.fields(obj):
             value = getattr(obj, f.name)
@@ -792,6 +828,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 json_object_vars.add(obj.json_array.text.lower())
 
     _walk_scope_sources(workflow.root, set(), on_node)
+    for decl in workflow.variables:
+        on_node(decl)
 
     return ScopeInfo(
         canonical_names=canonical_names,
@@ -809,6 +847,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
         csv_data_tables=frozenset(csv_data_tables),
+        select_tables=frozenset(
+            name for name in csv_data_tables
+            if name not in data_table_columns and name not in {n.lower() for n in workflow.arguments}
+            and _select_table_uses(name, table_texts)
+        ),
         excel_read_tables=frozenset(excel_read_tables - other_excel_reads),
         data_table_vars=frozenset(data_table_vars),
         # 同じ名前が別の型でも宣言されていれば DataTable と決めない(`RowCount` は DataGridView などにもある)。

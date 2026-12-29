@@ -1337,6 +1337,139 @@ class _vb_dt_column:
         self.row[self.column] = x
 
 
+def _vb_dt_select(table: Any, expression: Any, site: str) -> "list[dict[str, Any]]":
+    # 知見474: DataTable.Select(filter) を Read CSV の表(列はすべて String)に。行の順は Select が使う索引の順で、表に前の
+    # Select の索引があると変わる(セルを書くと .NET はその索引を捨てる)。codegen は表ごとに Select の呼び出しを 1 か所に限り、
+    # ここで式の形(列・演算子・AND・OR・NOT・括弧)が呼び出し(site)ごとに毎回同じと確かめる。それなら毎回同じ索引になり、
+    # 新しい表と同じく式の列(表の列の順)で比べ、同じなら行の順
+    if not (isinstance(table, list) and table and all(isinstance(r, dict) for r in table)):
+        _unresolved_vb_expr("DataTable.Select of a DataTable that is not a non-empty list of dict rows")
+    if not isinstance(expression, str):
+        _unresolved_vb_expr("DataTable.Select with a filter that is not a String")
+    found = _vb_dt_filter(expression, list(table[0]))
+    if _vb_dt_filter.shapes.setdefault(site, found.shape(found.tree)) != found.shape(found.tree):
+        _unresolved_vb_expr(f"DataTable.Select filter changed its columns or operators: {expression!r}")
+    ordered = [c for c in table[0] if c in found.deps]
+    if any(not _vb_dt_filter.plain(row.get(c)) for row in table for c in ordered):
+        _unresolved_vb_expr("DataTable.Select of a cell that is not a String of letters, digits and spaces")
+    rows = sorted(table, key=lambda row: tuple(row[c].rstrip(" ").lower() for c in ordered))
+    return [row for row in rows if found.test(found.tree, row)]
+
+
+class _vb_dt_filter:
+    # 知見474: DataTable の式のうち、列と '…' の =・<>・<・>・<=・>=、AND・OR・NOT・括弧だけ。比べ方は DataTable.Compare
+    # (末尾の空白を除き、大文字小文字を区別しないカルチャの比較)で、英数字と空白だけの値なら小文字にした文字コードの比較と
+    # 同じ(pwsh の en-US・ja-JP、ICU で確かめた。tr-TR などは違う。知見361 と同じく ja-JP・Invariant のカルチャとみなす)。
+    # 数との比較(String の列は EvaluateException)・関数・LIKE・IN・IS NULL・列どうし・ほかの文字は確かめていないので止める
+    shapes: "dict[str, Any]" = {}  # noqa: RUF012  # Select の呼び出し → 最初の式の形
+
+    def __init__(self, expression: str, columns: "list[str]"):
+        self.expression, self.columns, self.deps = expression, columns, set()
+        self.tokens, self.i = self.tokenize(expression), 0
+        self.tree = self.parse_or()
+        if self.i != len(self.tokens):
+            self.fail()
+
+    @staticmethod
+    def plain(value: Any) -> bool:
+        import re
+
+        return isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9 ]*", value) is not None
+
+    def fail(self) -> "NoReturn":  # 生成コードでは NoReturn の import が後ろにある
+        _unresolved_vb_expr(f"DataTable.Select filter: {self.expression!r}")
+
+    def tokenize(self, expression: str) -> "list[tuple[str, str]]":
+        import re
+
+        # .NET の式の空白は U+0020 以下の文字だけ(全角の空白などは名前の一部で、列が無ければ例外)
+        pattern = re.compile(
+            r"[\x00-\x20]*(?:(\[[^\]\\]*\])|'((?:[^']|'')*)'|(<>|<=|>=|[=<>()])|([A-Za-z_][A-Za-z0-9_]*))"
+        )
+        tokens, pos = [], 0
+        while re.search(r"[^\x00-\x20]", expression[pos:]):
+            m = pattern.match(expression, pos) or self.fail()
+            bracket, text, op, name = m.groups()
+            word = (name or "").lower()
+            if word in ("like", "in", "is", "null", "true", "false", "between", "child", "parent"):
+                self.fail()
+            if word in ("and", "or", "not"):
+                tokens.append(("kw", word))
+            elif text is not None:
+                tokens.append(("str", text.replace("''", "'")))
+            else:
+                tokens.append(("op", op) if op else ("col", name or bracket[1:-1]))
+            pos = m.end()
+        return tokens
+
+    def take(self, kind: str, value: "str | None" = None) -> "str | None":
+        if self.i < len(self.tokens) and self.tokens[self.i][0] == kind and value in (None, self.tokens[self.i][1]):
+            self.i += 1
+            return self.tokens[self.i - 1][1]
+        return None
+
+    def parse_or(self) -> Any:
+        node = self.parse_and()
+        while self.take("kw", "or"):
+            node = ("or", node, self.parse_and())
+        return node
+
+    def parse_and(self) -> Any:
+        node = self.parse_not()
+        while self.take("kw", "and"):
+            node = ("and", node, self.parse_not())
+            # Select.AnalyzeExpression は両側が NOT の AND の右側を、索引で探す式のときに調べない(pwsh)。写さずに止める
+            if all(self.unparen(n)[0] == "not" for n in node[1:]):
+                self.fail()
+        return node
+
+    @staticmethod
+    def unparen(node: Any) -> Any:
+        while node[0] == "paren":
+            node = node[1]
+        return node
+
+    def parse_not(self) -> Any:
+        if self.take("kw", "not"):
+            return ("not", self.parse_not())
+        if self.take("op", "("):
+            node = self.parse_or()
+            return ("paren", node) if self.take("op", ")") else self.fail()
+        name = self.take("col")
+        literal = None if name else self.take("str")
+        op = next((o for o in ("<>", "<=", ">=", "=", "<", ">") if self.take("op", o)), None)
+        if name:
+            literal = self.take("str")
+        else:
+            flipped = {"=": "=", "<>": "<>", "<": ">", ">": "<", "<=": ">=", ">=": "<="}  # 'x' < 列 は 列 > 'x'
+            name, op = self.take("col"), flipped.get(op or "")
+        if op is None or name is None or not self.plain(literal):
+            self.fail()
+        return ("cmp", self.column(name), op, literal.rstrip(" ").lower())
+
+    def column(self, name: str) -> str:
+        if name not in self.columns:
+            # .NET は完全に一致する列が無ければ大文字小文字を区別せずに探す(ASCII の名前だけ)
+            found = [c for c in self.columns if c.isascii() and name.isascii() and c.lower() == name.lower()]
+            if len(found) != 1:
+                _unresolved_vb_expr(f"DataTable.Select column {name!r} is not a column of this table")
+            name = found[0]
+        self.deps.add(name)
+        return name
+
+    def test(self, node: Any, row: Any) -> bool:
+        if node[0] in ("or", "and"):
+            left = self.test(node[1], row)
+            return (left or self.test(node[2], row)) if node[0] == "or" else (left and self.test(node[2], row))
+        if node[0] in ("not", "paren"):
+            return self.test(node[1], row) == (node[0] == "paren")
+        a, b = row[node[1]].rstrip(" ").lower(), node[3]
+        return {"=": a == b, "<>": a != b, "<": a < b, ">": a > b, "<=": a <= b, ">=": a >= b}[node[2]]
+
+    def shape(self, node: Any) -> Any:
+        return node[:3] if node[0] == "cmp" else (node[0], *(self.shape(n) for n in node[1:]))
+
+
 def _vb_string_format(fmt: Any, *args: Any) -> str:
     import re
 
@@ -1665,6 +1798,8 @@ str_search = _vb_str_search
 str_search_char_safe = _vb_str_search_char_safe
 dt_cell = _vb_dt_cell
 dt_column = _vb_dt_column
+dt_select = _vb_dt_select
+dt_filter = _vb_dt_filter
 string_format = _vb_string_format
 fmt_item = _vb_fmt_item
 parse_exact = _vb_parse_exact

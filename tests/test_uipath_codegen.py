@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import runpy
+import subprocess
 import sys
 import tempfile
 import types
@@ -24236,3 +24237,106 @@ def test_if_else_if_else_block_condition_is_not_evaluated(tmp_path):
     code, out = _run_if_else_if(tmp_path, blocks, 1)
     assert "len(s)" not in code.split("def Test():", 1)[1]
     assert out == "other"
+
+
+def _dt_select_wf(*extra, filter_text='dt.Select("Name > \'b\'")') -> WorkflowFile:
+    return WorkflowFile(class_name="Test", root=SequenceNode(variables=[VariableDecl(name="dt", type_arguments="sd:DataTable")], body=[
+        ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")),
+        AssignNode(target=VbExpr(text="rows"), value=VbExpr(text=filter_text)),
+        *extra,
+    ]))
+
+
+def test_dt_select_of_read_csv_table_runs_in_index_order(tmp_path):
+    """知見474: Select の行は式の列の順(大文字小文字を区別しない、同じなら行の順)。生成したファイルを別のプロセスで動かす
+    (注釈の名前が読み込みの時に評価されるか)。"""
+    (tmp_path / "in.csv").write_text("Id,Name\n1,c\n2,B\n3,a\n4,b \n5,C\n6,d\n", encoding="utf-8")
+    (tmp_path / "gen.py").write_text(
+        generate_python(_dt_select_wf()) + "\n    print([r['Id'] for r in rows])\nTest()\n", encoding="utf-8"
+    )
+    run = subprocess.run([sys.executable, "gen.py"], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.splitlines() == ["['1', '5', '6']"]  # pwsh と同じ
+
+
+def test_dt_select_stops_when_the_filter_shape_changes(tmp_path):
+    """知見474: 同じ呼び出しで式の形が変わると、前の Select の索引で順が変わりうる(pwsh: Name = 'x' の後の OR は Name の順)。"""
+    (tmp_path / "in.csv").write_text("Id,Name\n1,c\n2,B\n", encoding="utf-8")
+    loop = WhileNode(condition=VbExpr(text="i < 2"), body=[
+        AssignNode(target=VbExpr(text="i"), value=VbExpr(text="i + 1")),
+        AssignNode(target=VbExpr(text="f"), value=VbExpr(text='If(i = 1, "Name = \'x\'", "Id = \'2\' OR Name > \'b\'")')),
+        AssignNode(target=VbExpr(text="rows"), value=VbExpr(text="dt.Select(f)")),
+    ])
+    wf = _dt_select_wf()
+    wf.root.body[1:] = [loop]
+    wf.root.variables += [VariableDecl(name="i", type_arguments="x:Int32", default="0"),
+                          VariableDecl(name="f", type_arguments="x:String")]
+    (tmp_path / "gen.py").write_text(generate_python(wf) + "\nTest()\n", encoding="utf-8")
+    run = subprocess.run([sys.executable, "gen.py"], cwd=tmp_path, capture_output=True, text=True, check=False)
+    assert "filter changed its columns or operators" in run.stderr
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        SortDataTableNode(data_table=VbExpr(text="dt"), output_data_table=VbExpr(text="dt2")),
+        AssignNode(target=VbExpr(text="n"), value=VbExpr(text="dt.DefaultView.Count")),
+        AssignNode(target=VbExpr(text="n"), value=VbExpr(text="dt.Rows(0).Table.DefaultView.Count")),
+        AssignNode(target=VbExpr(text="dt"), value=VbExpr(text="other")),
+        SequenceNode(variables=[VariableDecl(name="dv", type_arguments="sd:DataView", default="[dt.DefaultView]")]),
+        UnknownActivityNode(tag="ui:Mystery"),
+        InvokeWorkflowFileNode(workflow_file="Other.xaml"),
+        AssignNode(target=VbExpr(text="rows2"), value=VbExpr(text='dt.Select("Id = \'1\'")')),
+        AssignNode(target=VbExpr(text="n"), value=VbExpr(text="rows(0).Table.DefaultView.Count")),
+    ],
+)
+def test_dt_select_not_converted_when_the_table_may_have_an_index(extra):
+    """知見474: DataView・Sort などが索引を作ると Select の行の順が変わる。読まない子を持つ未知の活動も分からない。"""
+    assert "_vb_dt_select(" not in generate_python(_dt_select_wf(extra))
+
+
+def test_dt_select_not_converted_for_arguments_or_variables_with_defaults():
+    wf = _dt_select_wf()
+    wf.arguments["dt"] = "InOutArgument(sd:DataTable)"
+    assert "_vb_dt_select(" not in generate_python(wf)
+    wf = _dt_select_wf()
+    wf.root.variables.append(VariableDecl(name="dt", type_arguments="sd:DataTable", default="[other]"))
+    assert "_vb_dt_select(" not in generate_python(wf)
+
+
+def test_dt_select_still_converts_with_row_reads():
+    extra = AssignNode(target=VbExpr(text="n"), value=VbExpr(text='dt.Rows.Count + dt.Rows(0)("Id").ToString.Length'))
+    assert "_vb_dt_select(" in generate_python(_dt_select_wf(extra))
+
+
+@pytest.mark.parametrize(
+    ("rows", "expression", "message"),
+    [
+        ([{"Age": "30"}], "Age < 40", "DataTable.Select filter"),
+        ([{"Age": "30"}], "Age LIKE '3*'", "DataTable.Select filter"),
+        ([{"Age": "3-0"}], "Age = '30'", "letters, digits and spaces"),
+        ([{"Age": "30"}], "Len(Age) = '2'", "DataTable.Select filter"),
+        ([{"Age": "30"}], "Ag = '30'", "not a column"),
+        ([{"Age": "30"}], "NOT Age = '1' AND (NOT Age = '2') AND Age = '30'", "DataTable.Select filter"),
+        ([], "Age = '30'", "non-empty"),
+    ],
+)
+def test_dt_select_unconfirmed_forms_are_unresolved(rows, expression, message):
+    vb = runpy.run_path(str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"))
+    with pytest.raises(BaseException, match=message):
+        vb["_vb_dt_select"](rows, expression, expression)
+
+
+def test_dt_select_matches_dotnet_examples():
+    """知見474: pwsh(.NET の DataTable.Select、en-US・ja-JP)で測った結果。"""
+    vb = runpy.run_path(str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"))
+    names = ["Sales", "sales", "Sales  ", " Sales", "SALES", "b", "B", "ab", "a b"]
+    table = [{"Name": n, "K": str(i)} for i, n in enumerate(names)]
+
+    def ks(e):
+        return [r["K"] for r in vb["_vb_dt_select"](table, e, e)]
+
+    assert ks("name = 'sales'") == ["0", "1", "2", "4"]
+    assert ks("[Name] <> 'Sales'") == ["3", "8", "7", "5", "6"]
+    assert ks("NOT Name > 'b' AND 'b' <= Name") == ["5", "6"]
+    assert ks("Name = 'b' OR K = '8'") == ["8", "5", "6"]
