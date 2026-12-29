@@ -4115,23 +4115,26 @@ def _invoke_argument_value(arg: etree._Element) -> Expr:
     child = inner[0]
     local = _split_tag(child.tag)[1]
     if local == "Literal" and not _direct_children(child):
-        value = _attr(child, "Value")
-        value = child.text or "" if value is None else _xaml_attribute_text(value)
+        attribute = _attr(child, "Value")
+        value = child.text or "" if attribute is None else _xaml_attribute_text(attribute)
         type_arguments = _arg_type(child) or _arg_type(arg)
-        if value == "" and type_arguments == "x:String":
-            return VbExpr(text='""')  # 空のリテラルは「束ねていない」と取り違えられるので、空の文字列を束ねる式にする
-        if not value.strip():
-            return None  # 空白だけ・String 以外の空は読まない(前と同じ扱い)
+        if attribute == "" and type_arguments == "x:String":
+            return VbExpr(text='""')  # Value="" は空の文字列を束ねる。空のリテラルは「束ねていない」と取り違えられるので式にする
+        if value is None or not value.strip():
+            return None  # Value の無いリテラル(Nothing)・空白だけ・マークアップ拡張は読まない(前と同じ扱い)
         return Literal(value=value, type_arguments=type_arguments)
     if local in ("VisualBasicValue", "VisualBasicReference"):
-        expression = _xaml_attribute_text(_attr(child, "ExpressionText") or "").strip()
-        return VbExpr(text=expression) if expression else None
+        expression = _xaml_attribute_text(_attr(child, "ExpressionText") or "")
+        return VbExpr(text=expression.strip()) if expression and expression.strip() else None
     return None
 
 
-def _xaml_attribute_text(value: str) -> str:
-    """属性値の先頭の `{}` は XAML のエスケープ(知見261。`ExpressionText="{}{QueueName}"` は `{QueueName}`)。"""
-    return value.removeprefix("{}")
+def _xaml_attribute_text(value: str) -> str | None:
+    """属性値の先頭の `{}` は XAML のエスケープ(知見261。`ExpressionText="{}{QueueName}"` は `{QueueName}`)。
+    ほかの `{` で始まる値はマークアップ拡張(`{x:Null}` など)で、読まない(None)。"""
+    if value.startswith("{}"):
+        return value[2:]
+    return None if value.startswith("{") else value
 
 
 def _parse_invoke_workflow_file(elem: etree._Element) -> InvokeWorkflowFileNode:
