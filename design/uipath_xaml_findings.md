@@ -18827,3 +18827,13 @@ flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に 
 - 固定データ uipath_conv/control の Main.xaml は Int32 の変数 `len` と `Len(msg)` が同居していた。VB では局所変数が関数を隠し、BC30690（Integer に既定のプロパティが無い）でコンパイルできない（dotnet の VB で確かめた）。新しい変換は「indexer len() on a value of type int」と止めるので、変数の名前を textLen に変えた
 - 効果（flow の項目、知見491 の後と比べて）：converted 5533→5620、unsupported 8951→8680、approximated 1697→1877（unsupported だった活動の中の項目が変換される分を含む）
 - 残り：Assign は値の型を確かめない（`n = arr(0)` の Int32 ← String も converted、前から `n = s` も同じ）。`row.Item("x")` は「member '.Item'」のまま。既存の `dt.Rows(i)("列")`（table.cell）は DBNull の食い違いも注記していない（`dt.Rows(0)("A") Is Nothing` が converted）。引数（`InArgument(x:Double)`・`Double[]`）は double-as-decimal の前提を記録しない（`arg_sig`、前から）
+
+## 知見493: flow の table.cell と row.Item の注記（2026-12-29）
+
+知見492 の残りのうち、DataRow のセルを読む別の形にも同じ注記を付けた（uipath2flow.py の `row_get`・`cell_notes`）。
+
+- `dt.Rows(i)("列")`・`dt.Rows(i)(番号)`（table.cell）は、空のセルが flow では null・.NET では DBNull という食い違いを注記して approximated にする。列の名前の形では、.NET が大文字小文字だけ違う列も見つける食い違いも注記する（列の番号の形には付けない）
+- `row.Item("列")`（DataRow の Item を名前で書いた形）は `row("列")` と同じ record.get（注記も同じ）。「member '.item'」で止めていた
+- DataRow の `row(0)`・`row.Item(0)`（列の番号や型の分からない式）は unsupported のまま、理由を「DataRow column by index or of unknown type」に変えた
+- 効果（flow の項目、知見492 の後と比べて）：unsupported 8680→8679、approximated 1877→1878（PacktPublishing の `row.Item(…)` の 1 項目）。コーパスの table.cell は converted の項目に当たらず、数は変わらない。理由の文言が変わったのは 33 項目
+- 残り：`dt.Rows(0).Item("列")` は「member '.Rows' on a value of type table」で unsupported のまま。Assign は値の型を確かめないので、Int32 の変数への `n = row.Item("A")` はセルの文字列を変換せずに入れる（.NET は Integer への変換、"abc" なら InvalidCastException）。次の PR で扱う

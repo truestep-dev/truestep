@@ -429,6 +429,7 @@ class UiPathConverter:
                         col = op("list.item", op("table.columns", table), col)
                     elif ty != "string":
                         raise Unsupported("unknown DataTable column type")
+                    self.cell_notes(by_name=ty == "string")
                     return op("table.cell", table, self.integer_index(target.args[0]), col), "any"
             raise Unsupported("expression node Invoke")
         if isinstance(n, T.FuncCall):
@@ -471,6 +472,8 @@ class UiPathConverter:
 
     def member(self, e: Any, ty: str, m: str, args: tuple[Any, ...] | None) -> tuple[Any, str]:
         ml = m.lower()
+        if ty == "record" and ml == "item" and args is not None and len(args) == 1:
+            return self.row_get(e, args[0])
         a = [self.E(x) for x in args] if args is not None else []
         if ty == "error" and ml == "message" and args is None:
             return op("record.get", e, "message"), "string"
@@ -624,13 +627,22 @@ class UiPathConverter:
             return (op("list.item", var(loc.name), self.integer_index(args[0])),
                     el if el in ("string", "int", "decimal", "bool", "record", "table") else "any")
         if len(args) == 1 and loc.ty == "record":
-            col, ty = self.E(args[0])
-            if ty == "string":
-                self.approx("DataRow column names are matched exactly; .NET also finds a column whose name differs only in case")
-                self.approx("an empty cell is null; .NET gives DBNull, which is not Nothing (Is Nothing is False) and "
-                            "does not convert to String or a number implicitly (InvalidCastException)")
-                return op("record.get", var(loc.name), col), "any"
+            return self.row_get(var(loc.name), args[0])
         raise Unsupported(f"indexer {name}() on a value of type {loc.ty}")
+
+    def row_get(self, row: Any, arg: Any) -> tuple[Any, str]:
+        """DataRow の ``row("列")``・``row.Item("列")``(列の名前だけ。列の番号は record の欄の並びを確かめていない)。"""
+        col, ty = self.E(arg)
+        if ty != "string":
+            raise Unsupported("DataRow column by index or of unknown type")
+        self.cell_notes(by_name=True)
+        return op("record.get", row, col), "any"
+
+    def cell_notes(self, by_name: bool) -> None:
+        if by_name:
+            self.approx("DataRow column names are matched exactly; .NET also finds a column whose name differs only in case")
+        self.approx("an empty cell is null; .NET gives DBNull, which is not Nothing (Is Nothing is False) and "
+                    "does not convert to String or a number implicitly (InvalidCastException)")
 
     def interpolated(self, raw: str) -> tuple[Any, str]:
         body = raw[2:-1]
