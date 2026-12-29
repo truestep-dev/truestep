@@ -1136,6 +1136,6 @@ def test_uipath_array_variable_is_a_list(tmp_path, ty, flow_type):
     assert json.dumps(p).count('"list.count"') == 2
 
 
-@pytest.mark.parametrize("ty", ["s:String[,]", "s:String[][]", "s:String"])
+@pytest.mark.parametrize("ty", ["s:String[,]", "s:String[][]", "s:String", "s:Byte[]"])
 def test_uipath_multidimensional_or_jagged_array_is_not_a_list(tmp_path, ty):
     assert uipath2flow.map_type(ty)[1] != "list"

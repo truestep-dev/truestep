@@ -18791,7 +18791,7 @@ cameronmcnz/uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessi
 
 flow の変換（uipath2flow.py の `map_type`）は `s:String[]`・`sd:DataRow[]` など配列の宣言型を any にしていたので、`arr.Count`・`arr.Count()` が「member '.Count' on a value of type any」で unsupported だった（コーパスで 23 項目）。一方、Split の結果や配列リテラルは前から list として扱っている。
 
-- 一次元の配列 `T[]` は `List(T)` と同じ list（`list<T の flow の型>`）にする。flow には list を書き換える操作が無いので、配列が固定長であることの違いは出ない。宣言に既定値が無い配列は null（.NET の Nothing と同じ）
+- 一次元の配列 `T[]` は `List(T)` と同じ list（`list<T の flow の型>`）にする。変換器は要素の代入も in-place の変更も出さず（`arr(0) = x` は「not a plain variable」）、配列は固定長なので Count は in-place の変更の影響も受けない。宣言に既定値が無い配列は null（.NET の Nothing と同じ）
 - VB の `arr.Count`・`arr.Count()` は Enumerable.Count で要素数と同じ（pwsh で `[Linq.Enumerable]::Count` と Length が一致）。list の `.Count()` も受けるようにした（`SelectedUsers.Count() = 0` など）
-- 多次元（`T[,]`）・ジャグ（`T[][]`）は any のまま。配列の添字 `arr(i)` は List と同じく未対応（「function or indexer」）
+- 多次元（`T[,]`）・ジャグ（`T[][]`）は any のまま。`Byte[]` も any のまま（flow の仕様は `byte[]` を `bytes` に対応させ、eq は値で比べる。.NET の配列は参照で比べる）。配列の添字 `arr(i)` は List と同じく未対応（「function or indexer」）
 - 効果：flow の項目で converted +14・unsupported −20・approximated +6

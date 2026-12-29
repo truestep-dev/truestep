@@ -120,9 +120,9 @@ def map_type(type_args: str, rep: Report | None = None, path: str = "") -> tuple
     if m:
         inner = map_type(m.group(1))[0]
         return (f"list<{inner}>" if inner in ("string", "int", "decimal", "bool", "datetime", "bytes", "record", "table", "any") else "list<any>"), "list"
-    # 一次元の配列は Split・配列リテラルの結果と同じ list(flow に書き換える操作は無い)。多次元・ジャグは any のまま
+    # 一次元の配列は Split・配列リテラルの結果と同じ list(知見490)。多次元・ジャグと Byte[](flow の bytes と食い違う)は any
     m = re.match(r"^([^\[\],]+)\[\]$", t)
-    if m:
+    if m and re.split(r"[:.]", m.group(1))[-1].lower() != "byte":
         return map_type(f"scg:List({m.group(1)})")
     return "any", "any"
 
