@@ -1000,6 +1000,10 @@ class UiPathConverter:
         if cty not in ("list", "table", "table-rows", "any") or (cty != "list" and cty != "any" and ftype not in ("record", "any")):
             # flow の forEach はリストと表(行は record)だけを回す。String の Char などは実行時の TypeMismatch になる
             raise Unsupported(f"For Each of {n.type_arguments} over a {cty}: flow iterates lists and tables of rows only")
+        if cty != "any" and ((n.kind == "row") != (cty == "table") or (n.kind == "wf" and cty == "table-rows")):
+            # ForEachRow は DataTable だけ。ui:ForEach の Values は IEnumerable で DataTable は IEnumerable でない。ForEach<T> の
+            # Values は IEnumerable<T> で DataRowCollection は IEnumerable<DataRow> でない(pwsh で確認、知見499)。any は見ない
+            raise Unsupported(f"For Each ({n.kind}) over a {cty}")
         var = coll["var"] if isinstance(coll, dict) and set(coll) == {"var"} else None
         loc = next((v for sc in self.scopes for v in sc.values() if v.name == var), None)  # flow の名前(改名の後)で探す
         m = re.fullmatch(r"list<(\w+)>", loc.type) if loc else None
@@ -1009,7 +1013,12 @@ class UiPathConverter:
             # self.net は List(…) の要素の型を "int32)"、配列を "string[]" の形で持つ。残りに ")" があれば入れ子で分からない
             elem = re.sub(r"\)$|\[\]$", "", self.net.get(var, ""))
             item = net_short(n.type_arguments)
-            if m.group(1) == "any":
+            if n.kind == "wf":
+                # IEnumerable<T> へのキャスト。参照型の要素は共変(List(Of String) は IEnumerable(Of Object))、値型は共変でない
+                # (List(Of Int32) は IEnumerable(Of Object) でない、pwsh で確認)。Object へは知っている参照型だけ通す
+                ok = (item == elem or (item == "object" and elem in ("string", "datarow", "datatable", "exception"))
+                      if elem else m.group(1) != "any" and ftype == m.group(1))
+            elif m.group(1) == "any":
                 ok = ftype == "any" and (not elem or ")" in elem or item in ("object", elem))
             else:
                 ok = item == "object" or (item == elem if elem else ftype == m.group(1))

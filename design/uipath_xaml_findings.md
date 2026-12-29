@@ -18895,4 +18895,13 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 根拠：UiPath の `ui:ForEach` の Values は非ジェネリックの IEnumerable で、要素ごとに `(T)` でキャストする（レビューが UiPath.System.Activities 20.10.4・23・24 の ForEach`1・ForEachBase`1 を逆コンパイルして確認）。Int64 → Int32・Double → Decimal・Int32 → String・Int32 → Int64 のキャストは InvalidCastException（pwsh で確認）。flow では同じ int・decimal なので .NET の型の短い名前（`self.net`、List(…) は末尾の `)`、配列は `[]` を外す）で比べる。ループ変数も `self.net` に入れる
 - コーパスの For Each の組を数えるスクリプト：/home/cuzic/tmp/claude-1002/s/215314174308/scratchpad/fe2.py
 - 効果（flow の項目）：For Each 4 項目と中の 11 項目が unsupported に。converted 5535、unsupported 8703、approximated 1939
-- 残り：リストの要素の型は変数の宣言からしか分からない（式・引数の any は確かめない）。入れ子のリストの要素の型は見ない。**`ui:ForEach`（ForEachRow でない）で DataTable そのものを回すものは UiPath では失敗する（DataTable は IEnumerable でない、pwsh で確認）が、パーサーが ForEachRow と同じ ForEachNode にするので見分けられず変換する**（前から。コーパスに無い）。入れ子のリスト（List(Of List(Of String)) を List(Of String) で回す）は list<any> なので止める（止めすぎ）
+- 残り：リストの要素の型は変数の宣言からしか分からない（式・引数の any は確かめない）。入れ子のリストの要素の型は見ない。**`ui:ForEach`（ForEachRow でない）で DataTable そのものを回すものは UiPath では失敗する（DataTable は IEnumerable でない、pwsh で確認）が、パーサーが ForEachRow と同じ ForEachNode にするので見分けられず変換する**（前から。コーパスに無い）（→ 知見499 で対応）。入れ子のリスト（List(Of List(Of String)) を List(Of String) で回す）は list<any> なので止める（止めすぎ）
+
+## 知見499: ui:ForEach・ForEach<T>・ForEachRow の区別（2026-12-29）
+- `ForEachNode.kind`：`"ui"`（ui:ForEach）・`"wf"`（System.Activities の ForEach<T>、知見155）・`"row"`（ui:ForEachRow）。flow の `n_ForEachNode` は次を unsupported にする（知見498 の残り）
+  - ForEachRow で DataTable（table）でないもの（`dt.Rows`・リスト）
+  - ui:ForEach・ForEach<T> で DataTable そのもの
+  - ForEach<T> で `dt.Rows`、および変数の宣言のリストの要素の .NET の型が T と違うもの（T が Object なら String・DataRow・DataTable・Exception の要素は通す。参照型の IEnumerable は共変、値型は共変でない（pwsh で `[IEnumerable[object]].IsAssignableFrom([List[int]])` は False、`List[string]` は True））。要素の .NET の型が分からないときは flow の型（any を除く）で比べる
+- 根拠：ui:ForEach の Values は `InArgument<IEnumerable>`、ForEachRow の DataTable は `InArgument<DataTable>`（必須、`SetValues` で Rows を回す）（レビューが UiPath.System.Activities 25.4.2 を逆コンパイルして確認）。ForEach<T> の Values は `InArgument<IEnumerable<T>>`（.NET の公開 API）。pwsh：`[IEnumerable].IsAssignableFrom([DataTable])` は False、`[IEnumerable].IsAssignableFrom([DataRowCollection])` は True、`[IEnumerable[DataRow]].IsAssignableFrom([DataRowCollection])` は False。値型の要素の IEnumerable は共変でない（List(Of Int32) は IEnumerable(Of Object) でない）
+- 残り：コレクションの静的な型が any（Object の変数など）のときは調べない（前から）。codegen は区別を使わない（ui:ForEach で DataTable を回すものも行を回す）
+- 効果：コーパスで 0（flow の項目は converted 5535・unsupported 8703・approximated 1939・ignored 346 のまま）
