@@ -1500,6 +1500,37 @@ def _is_dt_cell_value(node: ExprNode) -> bool:
     return _render_node(node).startswith("_vb_dt_cell(")
 
 
+# String を返すと分かるメンバー・関数(最後の名前で見る)
+_STRING_RESULT_MEMBERS = {"tostring", "trim", "trimstart", "trimend", "toupper", "tolower", "substring", "replace"}
+_STRING_RESULT_FUNCS = {"cstr", "string.format", "string.join", "string.concat"}
+
+
+def _is_known_string(node: ExprNode) -> bool:
+    """値が String(か Nothing)と式の木で分かるか。String.IsNullOrEmpty の暗黙の CStr で 0 は "0"・False は "False"
+    になり Python の not と食い違うので、分からない値は TODO にする(知見457)。"""
+    while isinstance(node, Paren):
+        node = node.inner
+    if isinstance(node, (NothingLiteral, InterpolatedString)):
+        return True
+    if isinstance(node, StringLiteral):
+        return not node.char
+    if isinstance(node, BinOp):
+        return node.op == "&"
+    if isinstance(node, Ident):
+        scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+        head, _, member = node.name.rpartition(".")
+        return (node.name.lower() in scope.string_vars if not head
+                else member.lower() in _STRING_RESULT_MEMBERS)
+    if isinstance(node, ChainedAccess):
+        return node.members[-1].lower() in _STRING_RESULT_MEMBERS
+    if isinstance(node, FuncCall):
+        key = node.name.lower()
+        if key in ("if", "iif") and len(node.args) in (2, 3):
+            return all(_is_known_string(a) for a in node.args[-2:])
+        return key in _STRING_RESULT_FUNCS or ("." in key and key.rpartition(".")[2] in _STRING_RESULT_MEMBERS)
+    return False
+
+
 def _render_func_call(node: FuncCall) -> str:
     key = node.name.lower()
     if not node.args and _is_stopwatch_start_new(key):
@@ -1652,6 +1683,8 @@ def _render_func_call(node: FuncCall) -> str:
         if _is_dt_cell_value(node.args[0]):
             # セルは Object: 暗黙の CStr は DBNull で InvalidCastException、0 は "0"(空でない)。.ToString を通せば正しい
             raise NotImplementedError("String.IsNullOrEmpty of a DataRow cell without ToString")
+        if not _is_known_string(node.args[0]):
+            raise NotImplementedError("String.IsNullOrEmpty of a value not known to be String")
         return f"(not ({args[0]}))"
     if key == "string.concat":
         # 知見146: `String.Concat(a, b, c, ...)`(`johnowino/
@@ -1675,6 +1708,8 @@ def _render_func_call(node: FuncCall) -> str:
             raise NotImplementedError("String.IsNullOrWhiteSpace expects exactly 1 argument")
         if _is_dt_cell_value(node.args[0]):
             raise NotImplementedError("String.IsNullOrWhiteSpace of a DataRow cell without ToString")
+        if not _is_known_string(node.args[0]):
+            raise NotImplementedError("String.IsNullOrWhiteSpace of a value not known to be String")
         return f"(not ({args[0]} or '').strip())"
     if key == "file.readallbytes":
         # 知見130: `System.IO.File.ReadAllBytes(path)`(`Dits21/
