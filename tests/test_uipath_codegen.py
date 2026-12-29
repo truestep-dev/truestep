@@ -24207,7 +24207,9 @@ def _read_in_if_then_dedupe():
 
 
 def test_read_range_nested_below_an_inner_scope_is_not_a_scope_read():
-    """#159 のレビュー: 入れ子のスコープの直下でない Read Range は TODO なので、表の形も決めない(_excel_scope_reads を生成にそろえる)。"""
+    """#159 のレビュー: 入れ子のスコープの直下でない Read Range は TODO なので、表の形も決めない(_excel_scope_reads を生成にそろえる)。
+
+    _walk_scope_sources が親のスコープを子より先に渡すこと(_excel_scope_reads の前提)も固定する(後順にすると落ちる)。"""
     inner = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Inner", body=_read_in_if_then_dedupe())
     code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[inner])]))
     assert "# TODO: RemoveDuplicateRows" in code
