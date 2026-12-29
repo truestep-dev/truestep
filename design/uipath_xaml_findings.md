@@ -18560,4 +18560,6 @@ CoreWF（UiPath/CoreWF）の `Switch<T>`・`FlowSwitch<T>` は、式（`InArgume
 
 パーサーは case のキーを `_attr(…) or …` で読んでいたので、`x:Key=""`（空文字列の case）を既定の分岐と取り違えていた（UiPath-Services__OrchestratorManager の Queues/UploadQueueItemsRequest.xaml の Throw、Users/EditUserRequest.xaml の空の case）。空文字列のキーとして読むようにした。
 
+flow（uipath2flow.py）は arms を順に if の連鎖にしていたので、パーサーが先頭に置く Default で連鎖が終わり、Default のある Switch・FlowSwitch の case を全部黙って捨てていた。Default を最後の else に回した。
+
 残り：XAML の TypeConverter（Int32Converter など）でのキーの読み方は確かめていない（整数の数字の並びだけを受ける）。Double の NaN の case（Dictionary では NaN 同士が等しい）は読まない。974 / 345 / 58 / 571（変わらず）。
