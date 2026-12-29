@@ -1183,3 +1183,8 @@ StartNode が無いのに Nodes がある Flowchart・存在しない名前へ�
 
 Classic の `ui:SetValue` を Modern の NSetText と同じ `set_edit_text`（UIA ValuePattern）に変換した。既定でない設定（AlterIfDisabled・ContinueOnError・DelayBefore・DelayAfter・Target の Element・ClippingRegion・TimeoutMS・WaitForReady・未知の属性）は TODO（flow は unsupported）。
 Uipathtutorials__Usecases の PDF_SplitText.xaml が done になった。974 / 359 / 58 / 557（done +1）。
+
+## 知見484 デスクトップのコンテナの中の部分セレクタ
+
+Attach Window・Window Scope・Open Application の中の部分セレクタを、最上位の窓としてでなくコンテナの窓の子孫として探すようにした（生成コードの誤りの修正）。子の部分の段に写せないもの（ctrlid・role だけの段など）がある活動は、コンテナの窓そのものを操作しないよう TODO にした。
+upenbendre__UiPath-projects の Desktop Recorder.xaml（`<wnd cls='Edit'/><ctrl role='editable text'/>` を最上位の窓として探していた）が todo になった。974 / 358 / 58 / 558（done −1）。

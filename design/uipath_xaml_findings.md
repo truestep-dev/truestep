@@ -18721,3 +18721,14 @@ Flowchart の解析は、次の 3 つを None（フローの終わり）にし�
 コーパスの `ui:SetValue`（DisplayName は「Set Text …」）は 8 本、すべて Notepad の編集領域（`<wnd app='notepad.exe' cls='Notepad' title='…' /><wnd … cls='Edit' /><ctrl name='Text Editor' role='editable text' />`）に `Text="[変数]"` を書く形で、AlterIfDisabled・ContinueOnError・DelayAfter・DelayBefore・Target の Element・ClippingRegion は `{x:Null}`、Target.TimeoutMS・WaitForReady は空の InArgument だった。知見291 で NSetText の Classic の相当は SetValue と確かめてある（[Classic Set Value](https://docs.uipath.com/activities/other/latest/ui-automation/set-value)）。
 
 NSetText と同じく、wnd・ctrl だけの全階層を写せるセレクタに `set_edit_text(_vb_cstr(Text))` を生成する（`SetValueNode`、codegen は `_generate_modern_target_action` を共用し、Modern の注記は付けない）。Text の属性形と `SetValue.Text` の InArgument 形を読む。上の設定のどれかが既定でない（`{x:Null}`・空の InArgument でない）とき、または SetValue・Target に未知の属性があるときは、意味論を確かめていないので名前を並べた TODO（flow は unsupported）にする。Web セレクタ・写せない階層・Text の無いものも TODO。
+
+## 知見484: デスクトップのコンテナの中の部分セレクタ（2026-12-29）
+
+UiPath のドキュメント「Full versus partial selectors」（Studio 2024.10 の user guide）によると、部分セレクタはトップレベルの窓を持たず、コンテナ（Open Application・Attach Window・Open Browser・Attach Browser）が窓の完全なセレクタを持つ。要素は窓のセレクタと部分セレクタをつなげたもので決まる。
+これまでは知見153 の「子は完全なセレクタを持つ」という前提で、Attach Window・Window Scope・Open Application の中の `<wnd cls='Edit'/>` を `Desktop().window(class_name='Edit')`（最上位の窓）として探していた。
+コーパスでは、デスクトップのコンテナの中の子のセレクタ 94 件のうち 91 件が部分セレクタだった（最初のタグに app= が無い。wnd 75・ctrl 10・uia 4・sap 2 など）。完全なセレクタ（app= がある）は 3 件。
+
+- パーサ（xaml_tree.py `_with_scope_selector`・`partial_window_selector_nodes`）で、コンテナのセレクタを部分セレクタの前につなげる。Web のスコープ・Modern のカード・Open Browser の中は見ない。入れ子のコンテナは内側から順につながる
+- 部分か完全かは最初のタグの app= の有無で見分ける（selector `is_partial_window_selector`）。app の無いトップレベルの窓のセレクタをコンテナの中に書いた例はコーパスに無い
+- コンテナのセレクタが式・無しで、子に部分セレクタがあれば TODO「… with partial child selectors but no literal window selector to prefix them」
+- 部分でないセレクタ（完全・式・無し）の入れ子のコンテナの中にはつながない。子の部分の段に写せないもの（ctrlid だけなど）があれば、コンテナの窓そのものを操作しないよう、これまでどおり写せないセレクタの TODO にする（codegen `_scoped_pywinauto`、`_desktop_scope_selector`）
