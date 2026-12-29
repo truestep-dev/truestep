@@ -2436,14 +2436,14 @@ def _parse_lookup_data_table(elem: etree._Element) -> LookupDataTableNode:
     )
     return LookupDataTableNode(
         display_name=_attr(elem, "DisplayName"),
-        data_table=_attr_expr(elem, "DataTable"),
-        lookup_column_name=_attr_expr(elem, "LookupColumnName"),
-        lookup_column_index=_attr_expr(elem, "LookupColumnIndex"),
-        lookup_data_column=_attr_expr(elem, "LookupDataColumn"),
-        lookup_value=_attr_expr(elem, "LookupValue"),
-        target_column_name=_attr_expr(elem, "TargetColumnName"),
-        target_column_index=_attr_expr(elem, "TargetColumnIndex"),
-        target_data_column=_attr_expr(elem, "TargetDataColumn"),
+        data_table=_attr_expr(elem, "DataTable") or _in_argument_property_expr(elem, "DataTable"),
+        lookup_column_name=_attr_expr(elem, "LookupColumnName") or _in_argument_property_expr(elem, "LookupColumnName"),
+        lookup_column_index=_attr_expr(elem, "LookupColumnIndex") or _in_argument_property_expr(elem, "LookupColumnIndex"),
+        lookup_data_column=_attr_expr(elem, "LookupDataColumn") or _in_argument_property_expr(elem, "LookupDataColumn"),
+        lookup_value=_attr_expr(elem, "LookupValue") or _in_argument_property_expr(elem, "LookupValue"),
+        target_column_name=_attr_expr(elem, "TargetColumnName") or _in_argument_property_expr(elem, "TargetColumnName"),
+        target_column_index=_attr_expr(elem, "TargetColumnIndex") or _in_argument_property_expr(elem, "TargetColumnIndex"),
+        target_data_column=_attr_expr(elem, "TargetDataColumn") or _in_argument_property_expr(elem, "TargetDataColumn"),
         cell_value=cell_value,
         row_index=row_index,
     )

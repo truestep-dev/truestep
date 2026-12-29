@@ -5586,9 +5586,10 @@ def _generate_lookup_data_table_body(node: LookupDataTableNode, indent: int) -> 
     lines = [
         f"{prefix}_lookup_value = {VB_CSTR_HELPER_NAME}({lookup_value}, nothing=None)",
         f"{prefix}if _lookup_value is None:",
-        f"{prefix}{INDENT}raise ValueError('LookupDataTable: LookupValue is Nothing')",
+        f"{prefix}{INDENT}raise ArgumentException('LookupDataTable: LookupValue is Nothing')",
         f"{prefix}_lookup_row_index = -1",
         f"{prefix}_lookup_cell_value = None",
+        # shortcut: 無い列は .NET では行を探す前に ArgumentException、ここでは一致する行が無ければ -1。実例で要れば列を先に確かめる
         f"{prefix}for _lookup_i, _lookup_row in enumerate({data_table}):",
         f"{prefix}{INDENT}if {VB_CSTR_HELPER_NAME}(_vb_dt_cell(_lookup_row, {lookup_column_name}), g=True) == _lookup_value:",
         f"{prefix}{INDENT * 2}_lookup_row_index = _lookup_i",

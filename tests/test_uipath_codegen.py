@@ -4513,8 +4513,9 @@ def test_lookup_data_table_with_nothing_lookup_value_raises():
     assert "# TODO" not in code
     ns = {"__name__": "generated", "dt": []}
     exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
-    with pytest.raises(ValueError, match="LookupValue is Nothing"):
+    with pytest.raises(Exception, match="LookupValue is Nothing") as e:
         ns["Test"]()
+    assert type(e.value).__name__ == "ArgumentException"
 
 
 def test_load_image_opens_file_via_pillow():
