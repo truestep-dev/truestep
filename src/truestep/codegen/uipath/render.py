@@ -103,6 +103,8 @@ class ScopeInfo:
     exception_vars: frozenset[str] = frozenset()
     # Extract Structured Data の出力先(既定値 New DataTable を空の辞書行リストにしてよい変数)。
     extract_data_tables: frozenset[str] = frozenset()
+    # 列を変えない欄・Merge Data Table のほかに現れる名前(知見487: 既定値 New DataTable を列の無い [] にしない)
+    table_column_uses: frozenset[str] = frozenset()
     # Read CSV の出力先(小文字)。列は分からないが dict 行で値は文字列(知見418)。
     csv_data_tables: frozenset[str] = frozenset()
     # そのうち DataTable.Select(filter) を変換してよい表(知見474: 読んだ後に索引を作りうる使い方の無い表)。

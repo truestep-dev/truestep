@@ -18749,3 +18749,13 @@ codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_sco
 - 途中の段・段の中の一部の属性（idx・role・app・aaname・ctrlid）を省くのは、検索の条件が広がるだけ。pywinauto は複数の要素が当てはまると ElementAmbiguousError で止まる（exists・wait も捕まえない）。ただし、目当ての要素が無いとき、または画面外にある（find_elements の既定は visible_only=True で、外すのは exists だけ）ときに、条件の広がった別の要素だけが当てはまると、その要素を操作する（Element Exists なら True になる）。この限界は残す（role の写し方は知見38 のとおり確かめていない）
 - wnd・ctrl 以外のタグ（uia・java・sap など）は、これまで ctrl の表で name を title、automationid を auto_id に写していた。それぞれの属性が UIA の同じ名前の性質か確かめていないので、段ごと写さない（途中の段なら省き、最初か最後なら TODO）
 - 式のセレクタ（`["<uia …automationid='num" + CType(num, String) + "Button' />"]`、allenlooplee の ClickNums.xaml）は、式の中の `<uia …/>` がそのまま XML として読めてしまい、連結の式を文字どおりの automationid にしていた。`selector_text_to_pywinauto` は `[` で始まる式のセレクタを写さない（定数の式はパーサの `_target_selector` が文字列にしてある）
+
+## 知見487: 既定値 New DataTable の列の無い空の表（2026-12-29）
+
+変数の既定値 `New [System.Data.]DataTable[()]` は、これまで Extract Structured Data の出力先のときだけ `[]` にし、ほかは「failed to parse」の TODO にしていた（括弧の無い `New X` は式の文法で読めない）。`[]`（辞書行のリスト）は列を持てないが、`New DataTable` で作った表も列が 0 個なので、列を足す活動に渡さなければ同じものとして扱える。
+
+- ワークフローの中で、その表の名前が列を変えない活動の欄（`_TABLE_READ_ONLY_FIELDS` から AddDataRow と Assign の値を除いたもの）と Merge Data Table の Destination・Source にしか現れないとき、既定値を `[]` にする（ScopeInfo.table_column_uses、codegen `_blank_table_var`）
+- Merge Data Table は MissingSchemaAction=Add のときだけ `.extend()` に変換していて（知見236）、列の無い表に足すと元の表の列が入るので、.NET と同じになる
+- AddDataColumn・AddDataRow（列の無い `[]` では列を保てない、Build Data Table の列を前提にする）・Assign の別名・Invoke の引数・Invoke Method などに現れる表は、今までどおり TODO
+- 空の表を見出しつきで書く Write Range などは、実行時に止める（知見478）
+- 宣言した Sequence の最初の活動がその表への Build Data Table なら既定値は読まれないが、その判定は入れていない（cameronmcnz の AddDataTableRow は AddDataRow があるので TODO のまま）

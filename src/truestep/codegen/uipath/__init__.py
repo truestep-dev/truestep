@@ -633,6 +633,12 @@ _TABLE_READ_ONLY_FIELDS = {
 }
 
 
+# 列の無い空の表 [] のままでよい欄(知見487)。AddDataRow・AddDataColumn・Assign の別名・Invoke の引数などは含めない
+_BLANK_TABLE_FIELDS = (_TABLE_READ_ONLY_FIELDS - {("AddDataRowNode", "data_table"), ("AssignNode", "value")}) | {
+    ("MergeDataTableNode", "destination"), ("MergeDataTableNode", "source"),
+}
+
+
 def _table_read_only_use(obj: object, field_name: str) -> bool:
     if (type(obj).__name__, field_name) in _TABLE_READ_ONLY_FIELDS:
         return True
@@ -676,6 +682,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     data_table_column_types: dict[str, dict[str, str | None]] = {}
     data_table_cell_columns: dict[str, tuple[list[str], list[bool], list[int | None]] | None] = {}
     table_other_uses: set[str] = set()
+    table_column_uses: set[str] = set()
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -738,6 +745,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             for item in [value] if isinstance(value, VbExpr) else value.values() if isinstance(value, dict) else ():
                 if isinstance(item, VbExpr) and not _table_read_only_use(obj, f.name):
                     table_other_uses.add(item.text.strip().lower())
+                if isinstance(item, VbExpr) and (type(obj).__name__, f.name) not in _BLANK_TABLE_FIELDS:
+                    table_column_uses.add(item.text.strip().lower())
         nonlocal has_log_fields
         for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
             if hasattr(obj, attr):
@@ -860,6 +869,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         indexable_vars=frozenset(indexable_vars),
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
+        table_column_uses=frozenset(table_column_uses),
         csv_data_tables=frozenset(csv_data_tables),
         select_tables=frozenset(
             name for name in csv_data_tables
@@ -3280,11 +3290,12 @@ def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: b
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
 
 
-def _extract_data_table_var(name: str) -> bool:
-    # 空の [] は辞書行を書き込む Extract Structured Data の出力先だけに使う。AddDataColumn・
-    # AddDataRow は空のリストでは列を保てないので、ほかの変数は従来どおり失敗させる。
+def _blank_table_var(name: str) -> bool:
+    # 空の [] は辞書行を書き込む Extract Structured Data の出力先と、列を変えない活動・Merge Data Table
+    # だけに渡す表(知見487)に使う。AddDataColumn・AddDataRow は空のリストでは列を保てないので失敗させる。
     scope = get_active_scope()
-    return scope is not None and name.lower() in scope.extract_data_tables
+    key = name.lower()
+    return scope is not None and (key in scope.extract_data_tables or key not in scope.table_column_uses)
 
 
 _INT_RANGES = {"x:byte": (0, 255), "x:int16": (-2**15, 2**15 - 1), "x:int32": (-2**31, 2**31 - 1),
@@ -3317,7 +3328,7 @@ def _render_default_value(type_arguments: str, default, name: str, prefix: str, 
         return _default_value_literal(type_arguments)
     type_tag = type_arguments.lower()
     if isinstance(default, VbExpr):
-        if type_tag.endswith(":datatable") and _extract_data_table_var(name) and re.fullmatch(
+        if type_tag.endswith(":datatable") and _blank_table_var(name) and re.fullmatch(
             r"\s*new\s+(system\.data\.)?datatable\s*(\(\s*\))?\s*", default.text, re.IGNORECASE
         ):
             return "[]"  # 空の DataTable(このコード生成では DataTable は辞書行のリスト)

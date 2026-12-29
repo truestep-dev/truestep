@@ -2597,14 +2597,14 @@ def test_extract_data_desktop_stays_todo(tmp_path):
     assert "# TODO: Extract Structured Data outside a Web page is unmeasured" in code
 
 
-def test_new_data_table_default_is_an_empty_list_only_for_extract_data(tmp_path):
+def test_new_data_table_default_is_an_empty_list_for_extract_data_and_unused_tables(tmp_path):
     body = ('<Sequence><Sequence.Variables>'
             '<Variable xmlns:sd="clr-namespace:System.Data;assembly=System.Data" x:TypeArguments="sd:DataTable" Default="[New DataTable()]" Name="dt" />'
             '<Variable xmlns:sd="clr-namespace:System.Data;assembly=System.Data" x:TypeArguments="sd:DataTable" Default="[New System.Data.DataTable]" Name="b" />'
             '</Sequence.Variables>' + _open("https://example.test", _extract("<webctrl id='t' tag='TABLE' />")) + '</Sequence>')
     code = _workflow(tmp_path, body)
-    # 知見350: Extract Data の出力先でない DataTable の式は変換できず TODO(前は式を文字列にしていた)
-    assert "dt = []" in code and "b = None" in code and "New System.Data.DataTable" in code
+    # 知見487: どの活動にも渡さない表は列の無い空の表 [] でよい(前は知見350 のとおり TODO だった)
+    assert "dt = []" in code and "b = []" in code and "TODO" not in code
 
 
 def test_extract_data_run22_inplace_paging_idx_with_class_and_missing_href(tmp_path, monkeypatch):
