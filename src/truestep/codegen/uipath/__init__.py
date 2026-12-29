@@ -344,6 +344,7 @@ from truestep.uipath.selector import (
 )
 from truestep.uipath.selector.dynamic import web_selector_template
 from .render import (
+    FOR_EACH_ROW_TABLES,
     _var_annotations,
     FILE_INFO_TARGET,
     VB_ADD_HELPER_NAME,
@@ -2715,10 +2716,29 @@ def _generate_for_each(
             return [f"{prefix}# TODO: For Each of KeyValuePair whose item name is missing or also declared with another type"]
         # Dictionary を回すと項目は KeyValuePair(キーと値の組)。生成コードの Dictionary は dict(知見452)
         values = f"({values}).items()"
+    tables = dict(FOR_EACH_ROW_TABLES.get())
+    item = (node.item_var or "").lower()
+    tables.pop(item, None)
+    # 知見475: 表の変数を回す For Each Row の項目(本体で同じ名前の変数・ループの項目・代入先が無いもの)
+    if (
+        item and isinstance(node.values, VbExpr) and re.fullmatch(r"\w+", node.values.text.strip())
+        and _contains_node(node.body, lambda o: isinstance(o, VbExpr) and re.search(r"\.\s*rows\s*\.\s*indexof", o.text, re.I))
+        and re.fullmatch(r"(?:sd\d*:)?datarow", _normalized_type(node.type_arguments or "", xaml=True))
+        and not _contains_node(node.body, lambda o: any(
+            isinstance(getattr(o, a, None), str) and getattr(o, a).lower() == item for a in ("item_var", "index_var", "name")
+        ) or (isinstance(o, AssignNode) and isinstance(o.target, VbExpr) and o.target.text.strip().lower() == item))
+    ):
+        # 今回している表と行を覚え、`dt.Rows.IndexOf(row)` の `dt` が同じ表かを実行時に確かめる(本体で dt が別の表になりうる)
+        values = f"_vb_dt_for_each({values}, {item!r})"
+        tables[item] = node.values.text.strip().lower()
     lines.append(f"{prefix}for {_canonical_name(node.item_var) if node.item_var else '_item'} in {values}:")
-    body = _ensure_nonempty_suite(
-        _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
-    )
+    token = FOR_EACH_ROW_TABLES.set(tables)
+    try:
+        body = _ensure_nonempty_suite(
+            _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
+        )
+    finally:
+        FOR_EACH_ROW_TABLES.reset(token)
     lines.extend(body)
     return lines
 
@@ -6826,7 +6846,8 @@ def _generate_remove_data_row_body(node: RemoveDataRowNode, indent: int) -> list
         row = _render_value_or_todo(node.row, prefix, todo)
         if todo:
             return todo
-        return [f"{prefix}{data_table}.remove({row})"]
+        # 同じ行(参照)を消す。list.remove は == で最初の等しい行を消す(知見475 のレビュー)
+        return [f"{prefix}_vb_dt_remove_row({data_table}, {row})"]
     return [f"{prefix}# TODO: RemoveDataRow with no Row/RowIndex captured"]
 
 
