@@ -1919,6 +1919,14 @@ def test_sum_of_doubles_adds_from_the_left():
     rows = [{"v": v} for v in [0.1] * 10 + [1e16, 1.0, -1e16]]
     assert ns["T"](in_dt=rows) == 0.0  # .NET の Sum も 0(sum() なら 2.0)
     assert ns["T"](in_dt=[]) == 0.0
+    # CDbl・String() の変数・Where の後(要素ごとに条件と選ぶ関数を交互に評価する。pwsh で確認、レビュー)
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_a": "InArgument(s:String[])"},
+                                        root=SequenceNode(body=[AssignNode(target=VbExpr(text="out_a"), value=VbExpr(
+                                            text='in_a.Where(Function(x) x <> "").Sum(Function(x) CDbl(x))'))])))
+    assert "_vb_sum_double(_vb_cdbl(x) for x in (x for x in in_a if " in code
+    ns = {"__name__": "generated"}
+    exec(code + "\n    return out_a", ns)  # noqa: S102
+    assert ns["T"](in_a=["0.5", "", "1,000"]) == 1000.5
 
 
 def test_timespan_totals_read_a_timedelta():

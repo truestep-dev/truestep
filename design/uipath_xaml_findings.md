@@ -18671,4 +18671,6 @@ runtime の `_vb_sum_double`（0.0 から左から順に足す）に変換する
 交互に評価する順）、引数の無い Sum は TODO のまま。
 残る制限（前からの問題）：Sum の結果の `.ToString` は `_vb_cstr` の `%.15g`（.NET Framework の G15）で、.NET 6 以降の Windows の
 プロジェクトでは往復できる最短の桁（`0.30000000000000004`）になる（知見365 の残り）。コーパスの例は targetFramework の無い Legacy のプロジェクト。
+`CDbl` の `_vb_cdbl` は Python の float が読む `1_0`・`inf` も通す（.NET の CDbl は例外。前からの問題、`Convert.ToDouble` の `_net_to_double` は厳しい）。
+足す順を測ったのは .NET 11 の x64 だけ（.NET Framework の Sum もソースでは同じ単純なループ）。
 コーパスの Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml（`ReadCBSCashDT.AsEnumerable.Sum(Function(x) Convert.ToDouble(x("…").ToString.Trim)).ToString`）が done になった。
