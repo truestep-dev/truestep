@@ -118,12 +118,12 @@ def map_type(type_args: str, rep: Report | None = None, path: str = "") -> tuple
         return "record", "record"
     m = re.match(r"^(?:scg|sco):(?:List|Collection)\((.+)\)$", t)
     if m:
-        inner = map_type(m.group(1))[0]
+        inner = map_type(m.group(1), rep, path)[0]
         return (f"list<{inner}>" if inner in ("string", "int", "decimal", "bool", "datetime", "bytes", "record", "table", "any") else "list<any>"), "list"
     # 一次元の配列は Split・配列リテラルの結果と同じ list(知見490)。多次元・ジャグと Byte[](flow の bytes と食い違う)は any
     m = re.match(r"^([^\[\],]+)\[\]$", t)
     if m and re.split(r"[:.]", m.group(1))[-1].lower() != "byte":
-        return map_type(f"scg:List({m.group(1)})")
+        return map_type(f"scg:List({m.group(1)})", rep, path)
     return "any", "any"
 
 
@@ -574,12 +574,18 @@ class UiPathConverter:
                     e, ty = self.member(e, ty, m, n.args if i == len(segs) - 1 else None)
                 return e, ty
             raise Unsupported(f"call of {name}()")
+        loc = self.lookup(name)
+        if loc is not None:
+            return self.indexer(loc, name, n.args)
         args = [self.E(x) for x in n.args]
         def A(i: int) -> Any:
             return args[i][0]
         k = len(args)
         if nl == "cstr" and k == 1:
             return self.to_str(args[0][0], args[0][1]), "string"
+        if nl in ("cint", "clng", "cdbl", "cdec", "csng") and k == 1 and args[0][1] not in ("string", "int", "decimal"):
+            # 型の分からない値(DataRow のセルなど)・Boolean などは VB の変換と toInt・素通しが食い違う
+            raise Unsupported(f"{name} of a value of type {args[0][1]}")
         if nl in ("cint", "clng") and k == 1:
             t = args[0][1]
             if t == "string":
@@ -610,6 +616,21 @@ class UiPathConverter:
         if nl == "trim" and k == 1:
             return op("text.trim", A(0)), "string"
         raise Unsupported(f"function or indexer {name}()")
+
+    def indexer(self, loc: Local, name: str, args: Any) -> tuple[Any, str]:
+        """``arr(i)``・``list(i)``・``row("列")``(知見492)。"""
+        if len(args) == 1 and loc.ty == "list":
+            el = loc.type[5:-1] if loc.type.startswith("list<") else "any"
+            return (op("list.item", var(loc.name), self.integer_index(args[0])),
+                    el if el in ("string", "int", "decimal", "bool", "record", "table") else "any")
+        if len(args) == 1 and loc.ty == "record":
+            col, ty = self.E(args[0])
+            if ty == "string":
+                self.approx("DataRow column names are matched exactly; .NET also finds a column whose name differs only in case")
+                self.approx("an empty cell is null; .NET gives DBNull, which is not Nothing (Is Nothing is False) and "
+                            "does not convert to String or a number implicitly (InvalidCastException)")
+                return op("record.get", var(loc.name), col), "any"
+        raise Unsupported(f"indexer {name}() on a value of type {loc.ty}")
 
     def interpolated(self, raw: str) -> tuple[Any, str]:
         body = raw[2:-1]
