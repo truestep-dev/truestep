@@ -1364,8 +1364,8 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
     ("InArgument(x:Object)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),  # 呼ぶ側の型で読む
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:String" x:Key="p">10</InArgument>', False),
     ("InArgument(x:String)", '<InArgument x:TypeArguments="x:String" x:Key="p" />', False),  # 束ねていない(呼ばれる側の既定値)
-    ("InArgument(x:String)", '<InArgument x:TypeArguments="x:String" x:Key="p"><VisualBasicValue '
-     'x:TypeArguments="x:String" ExpressionText="s.Trim" /></InArgument>', False),  # 読まない子要素(空白なし)
+    ("InArgument(x:String)", ('<InArgument x:TypeArguments="x:String" x:Key="p"><VisualBasicValue '
+                              'x:TypeArguments="x:String" ExpressionText="s.Trim" /></InArgument>'), False),  # 読まない子要素(空白なし)
 ])
 def test_uipath_invoke_arguments_do_not_convert_implicitly(tmp_path, ptype, arg, ok):
     """Invoke Workflow File の引数も Assign と同じく VB の暗黙の変換を止める。リテラルは引数の型で読む。"""
