@@ -18321,6 +18321,10 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 型の解析（Read Range の表を辞書の行として扱うか）も、生成と同じ条件の子孫の ExcelReadRange をスコープで読むものとして数える（`_excel_scope_reads`。入れ子のスコープ・カードの中には入らない）。
   知見423 のテストの「If の中の Read Range はスコープで読まないので RemoveDuplicateRows は TODO」は前提が変わり、TODO でなくなった。
 - 既知の差（前から）：ExcelWriteCell などは UiPath では `SetSheet(sheetName, CreateNew)` でシートが無ければ作るが、生成コードの `wb[sheet]` は KeyError。
+- 追記（#159 の Minor、2026-12-29）：Body の DelegateInArgument に Name が無いとき、パーサーは既定の `ExcelWorkbookScope` を入れ、`scope_var_named=False` を記録する。
+  名前の無い引数が DataContext の名前で見つかるかは確かめていないので、直下の子も含めて変換しない（unsupported の TODO）。名前を変えたスコープの直下の子も同じ理由で変換しない（前は変換していた）。
+  同じ変数のスコープ・カード（カードの handle もブックの変数）の入れ子は、内側のブックを外と同じ Python の変数に入れて外のパスに保存してしまうので、内側を丸ごと TODO にする。
+  `_excel_scope_reads` も同じ条件（Name の有無・入れ子のスコープは直下の子だけ・カードの中のスコープは入れ子）にそろえた。
 
 指標は done 320 → 321（todo 596 → 595）。
 

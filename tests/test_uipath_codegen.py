@@ -6166,7 +6166,7 @@ def _excel_read_then_dedupe(read_options=None, extra=()):
     options = {"sheet_name": "S", "range": Literal(value=""), "add_headers": "True", "data_table": VbExpr(text="Input"),
                **(read_options or {})}
     read = ExcelReadRangeNode(**options)
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[
         read, *extra,
         RemoveDuplicateRowsNode(data_table=VbExpr(text="input"), output_data_table=VbExpr(text="out")),
     ])])
@@ -6252,12 +6252,15 @@ def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo()
     other = ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True",
                                data_table=VbExpr(text="input"), preserve_format="True")
     assert "# TODO: RemoveDuplicateRows" in generate_python(_excel_read_then_dedupe(extra=[other]))
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[
         IfNode(condition=VbExpr(text="True"), then_body=[
             ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True", data_table=VbExpr(text="t"))]),
         RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t")),
     ])])
     assert "# TODO" not in generate_python(wf)
+    # Name の無いスコープ(#159)の If の中の Read Range は変換しないので、表の形も決めない
+    unnamed = dataclasses.replace(wf.root.body[0], scope_var_named=False)
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([unnamed]))
 
 
 def test_remove_duplicate_rows_with_missing_properties_is_todo():
@@ -13094,7 +13097,7 @@ def test_excel_application_scope_uses_custom_scope_var_as_real_variable_name():
     (`DelegateInArgument.Name`)は、知見94の時点ではTODOコメント内の文字列
     でしかなかったが、知見97の実コード生成では実際にPython変数名として
     使われることを確認する。"""
-    node = ExcelApplicationScopeNode(workbook_path="book.xlsx", scope_var="myWorkbook")
+    node = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="book.xlsx", scope_var="myWorkbook")
     wf = _wrap([node])
     code = generate_python(wf)
     assert "myWorkbook = openpyxl.load_workbook('book.xlsx')" in code
@@ -13105,7 +13108,7 @@ def test_excel_application_scope_uses_custom_scope_var_as_real_variable_name():
 
 def test_office_scope_path_expression_is_evaluated_once():
     """知見444: スコープのパスの `[式]` は角括弧ごとの固定の文字列ではなく、開く前に 1 回だけ評価した値で開いて保存する。"""
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path='[folder & "a.xlsx"]', scope_var="wb")]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path='[folder & "a.xlsx"]', scope_var="wb")]))
     assert "_path_wb = _vb_cstr(folder) + _vb_cstr('a.xlsx')" in code
     assert "wb = openpyxl.load_workbook(_path_wb)" in code
     assert "wb.save(_path_wb)" in code
@@ -13116,14 +13119,14 @@ def test_office_scope_path_expression_is_evaluated_once():
     assert "ppt = pptx.Presentation(_path_ppt) if os.path.exists(_path_ppt) else pptx.Presentation()" in code
     _compiles(code)
     # 式を読めなければ TODO(開くパスを決めない)
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="[Foo.Bar(1)]", scope_var="wb")]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="[Foo.Bar(1)]", scope_var="wb")]))
     lines = [line.strip() for line in code.splitlines()]
     at = lines.index("_path_wb = None")
     assert lines[at - 1].startswith("# TODO") and "Foo.Bar(1)" in lines[at - 1], code
     _compiles(code)
     # 未設定のパス(ExistingWorkbook で開く)は固定のファイル名 '{x:Null}' にしない(レビュー)
     for raw in ("{x:Null}", ""):
-        code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path=raw)]))
+        code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path=raw)]))
         assert "# TODO: scope with no file path" in code and "load_workbook(_unresolved_vb_expr(" in code, code
         _compiles(code)
     code = generate_python(_wrap([WordApplicationScopeNode(file_name="{x:Null}", scope_var="doc")]))
@@ -14513,6 +14516,7 @@ def test_excel_application_scope_still_generates_its_child_activities():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[MessageBoxNode(text=Literal(value="status"))],
             )
@@ -14534,6 +14538,7 @@ def test_excel_application_scope_with_write_cell_generates_real_code_together():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="Sheet1", text=Literal(value="hi"))],
             )
@@ -15476,6 +15481,7 @@ def test_excel_application_scope_with_genuinely_unsupported_child_shows_its_todo
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[InvokeCodeNode(code="content=content.ToUpper()")],
             )
@@ -15493,6 +15499,7 @@ def test_excel_read_range_with_empty_range_generates_real_code():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadRangeNode(
@@ -15516,6 +15523,7 @@ def test_excel_read_range_without_headers_generates_list_of_lists():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadRangeNode(
@@ -15537,6 +15545,7 @@ def test_excel_read_range_with_no_output_data_table_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelReadRangeNode(sheet_name="Sheet1", data_table=None)],
             )
@@ -15551,6 +15560,7 @@ def test_excel_read_range_with_populated_range_is_todo_not_guessed():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadRangeNode(
@@ -15571,6 +15581,7 @@ def test_excel_read_range_with_no_sheet_name_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelReadRangeNode(sheet_name="", data_table=VbExpr(text="dt"))],
             )
@@ -15586,6 +15597,7 @@ def test_excel_write_range_with_default_starting_cell_generates_real_code():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteRangeNode(
@@ -15609,6 +15621,7 @@ def test_excel_write_range_without_headers_skips_header_row():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteRangeNode(
@@ -15630,6 +15643,7 @@ def test_excel_write_range_with_no_input_data_table_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelWriteRangeNode(sheet_name="Sheet2", data_table=None)],
             )
@@ -15648,6 +15662,7 @@ def test_excel_write_range_with_non_default_starting_cell_generates_direct_cell_
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteRangeNode(
@@ -15676,6 +15691,7 @@ def test_excel_write_range_overwrites_in_place_rather_than_appending_to_sheet_en
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteRangeNode(
@@ -15718,6 +15734,7 @@ def test_excel_write_range_with_unparseable_starting_cell_is_todo_not_guessed():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteRangeNode(
@@ -15740,6 +15757,7 @@ def test_excel_write_range_with_a_range_as_starting_cell_writes_from_its_top_lef
         wf = _wrap(
             [
                 ExcelApplicationScopeNode(
+                    scope_var_named=True,
                     workbook_path="wb.xlsx",
                     body=[
                         ExcelWriteRangeNode(
@@ -15755,6 +15773,7 @@ def test_excel_write_range_with_a_range_as_starting_cell_writes_from_its_top_lef
         wf = _wrap(
             [
                 ExcelApplicationScopeNode(
+                    scope_var_named=True,
                     workbook_path="wb.xlsx",
                     body=[ExcelWriteRangeNode(sheet_name="S", starting_cell=bad, data_table=VbExpr(text="dt"))],
                 )
@@ -15771,6 +15790,7 @@ def test_excel_read_range_display_name_becomes_a_comment():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadRangeNode(
@@ -15792,6 +15812,7 @@ def test_excel_append_range_generates_append_calls():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelAppendRangeNode(
@@ -15816,6 +15837,7 @@ def test_excel_append_range_with_no_input_data_table_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelAppendRangeNode(sheet_name="Sheet1", data_table=None)],
             )
@@ -15830,6 +15852,7 @@ def test_excel_append_range_with_no_sheet_name_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelAppendRangeNode(sheet_name="", data_table=VbExpr(text="dt"))],
             )
@@ -16566,6 +16589,7 @@ def test_excel_write_cell_with_dynamic_cell_expression_generates_real_code():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteCellNode(
@@ -16587,6 +16611,7 @@ def test_excel_write_cell_with_no_cell_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelWriteCellNode(cell=None, sheet_name="Sheet1", text=Literal(value="hi"))],
             )
@@ -16605,6 +16630,7 @@ def test_excel_write_cell_display_name_becomes_a_comment():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteCellNode(
@@ -16627,6 +16653,7 @@ def test_excel_read_cell_with_dynamic_cell_expression_generates_real_code():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadCellNode(
@@ -16650,6 +16677,7 @@ def test_excel_read_cell_with_no_output_result_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelReadCellNode(
@@ -16680,6 +16708,7 @@ def test_excel_get_workbook_sheets_generates_real_code_exec(tmp_path):
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path=wb_path,
                 body=[
                     ExcelGetWorkbookSheetsNode(
@@ -16704,6 +16733,7 @@ def test_excel_get_workbook_sheets_with_no_output_sheets_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelGetWorkbookSheetsNode(sheets=None)],
             )
@@ -16742,6 +16772,7 @@ def test_excel_copy_sheet_same_workbook_generates_real_code_exec(tmp_path):
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path=wb_path,
                 body=[
                     ExcelCopySheetNode(
@@ -16770,6 +16801,7 @@ def test_excel_copy_sheet_with_no_sheet_name_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelCopySheetNode(sheet_name=None)],
             )
@@ -16788,6 +16820,7 @@ def test_excel_copy_sheet_cross_workbook_is_todo_not_guessed():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelCopySheetNode(
@@ -23535,7 +23568,7 @@ def test_filter_data_table_on_extract_data_table_declines_unconfirmed_forms():
 @pytest.mark.parametrize("options", [{"preserve_format": "True"}, {"use_filter": "True"}])
 def test_excel_read_range_with_preserve_format_or_use_filter_is_todo(options):
     """知見424: PreserveFormat は表示の文字列、UseFilter はシートのフィルターで行を選ぶ。生成コードは値を全行読むだけ。"""
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[
         ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"), **options)])])
     code = generate_python(wf)
     assert "# TODO: Excel Read Range with " in code
@@ -23562,7 +23595,7 @@ def test_excel_read_range_with_duplicate_headers_stops(tmp_path, monkeypatch):
     for row in (["A", 1, "1"], [1, 2, 3]):  # UiPath の列名は 1 も "1" も "1"
         ws.append(row)
     wb.save("wb.xlsx")
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[
         ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"))])])
     ns: dict[str, object] = {"__name__": "generated"}
     exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
@@ -23599,7 +23632,7 @@ def test_excel_read_range_with_an_empty_header_stops(tmp_path, monkeypatch):
     ws.append(["A", None])
     ws.append([1, 2])
     wb.save("wb.xlsx")
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[
         ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), data_table=VbExpr(text="dt"))])])
     ns: dict[str, object] = {"__name__": "generated"}
     exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
@@ -23622,7 +23655,7 @@ def test_excel_read_cell_column_row_with_preserve_format_is_todo(tag):
     assert node.preserve_format == "True"
     if tag == "ExcelReadCell":
         node.result = VbExpr(text="r")
-        wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[node])])
+        wf = _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[node])])
     else:
         wf = _wrap([node])
     wf.root.variables += [VariableDecl(name="r", type_arguments="x:Object")]
@@ -24047,6 +24080,7 @@ def test_excel_scope_children_render_sheet_name_expression():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name=sheet, text=Literal(value="hi")),
@@ -24068,6 +24102,7 @@ def test_excel_scope_child_with_null_sheet_name_is_todo():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="{x:Null}", text=Literal(value="hi"))],
             )
@@ -24083,6 +24118,7 @@ def test_excel_scope_child_escaped_sheet_name_is_literal():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="%[Data]", text=Literal(value="hi"))],
             )
@@ -24096,6 +24132,7 @@ def test_excel_activity_nested_below_scope_uses_scope_workbook():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
+                scope_var_named=True,
                 workbook_path="wb.xlsx",
                 body=[
                     IfNode(condition=VbExpr(text="True"), then_body=[
@@ -24113,11 +24150,12 @@ def test_excel_activity_nested_below_scope_uses_scope_workbook():
 
 def test_excel_activity_nested_in_two_scopes_is_todo():
     inner = ExcelApplicationScopeNode(
+        scope_var_named=True,
         workbook_path="b.xlsx", scope_var="Inner",
         body=[IfNode(condition=VbExpr(text="True"), then_body=[
             ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])],
     )
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[inner])]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[inner])]))
     assert "# TODO: Excel activity nested in more than one Excel scope/card" in code
     assert "['A1'] =" not in code
     _compiles(code)
@@ -24133,14 +24171,80 @@ def _write_cell_in_if():
         ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi"))])
 
 
+def test_excel_scope_nested_with_same_variable_is_todo():
+    """#159 のレビュー: 内側のスコープが同じ変数に別のブックを入れると、外のブックを内側のブックで保存してしまう。"""
+    inner = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[_write_cell_in_if()])
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[inner])]))
+    assert "# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable 'ExcelWorkbookScope'" in code
+    assert "b.xlsx" not in code
+    assert "ExcelWorkbookScope.save('a.xlsx')" in code
+    _compiles(code)
+    # 後ろの兄弟のスコープは入れ子でない
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[]),
+                                  ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[])]))
+    assert "ExcelWorkbookScope.save('b.xlsx')" in code and "# TODO" not in code
+
+
+def test_excel_card_and_scope_with_the_same_variable_is_todo():
+    """#159 の再レビュー: カードの handle もブックの変数。スコープとカードが同じ変数で入れ子なら内側を TODO にする。"""
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="ExcelWorkbookScope", auto_save="True",
+                                    read_only="False", body=[])
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[card])]))
+    assert "# TODO: ExcelApplicationCard nested in another Excel scope/card with the same workbook variable" in code
+    assert "load_workbook(_path_ExcelWorkbookScope)" not in code
+    _compiles(code)
+    scope = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Excel", body=[])
+    code = generate_python(_wrap([ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="Excel", auto_save="True",
+                                                           read_only="False", body=[scope])]))
+    assert "# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable 'Excel'" in code
+    assert "b.xlsx" not in code
+
+
+def _read_in_if_then_dedupe():
+    return [IfNode(condition=VbExpr(text="True"), then_body=[
+        ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True", data_table=VbExpr(text="t"))]),
+        RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t"))]
+
+
+def test_read_range_nested_below_an_inner_scope_is_not_a_scope_read():
+    """#159 のレビュー: 入れ子のスコープの直下でない Read Range は TODO なので、表の形も決めない(_excel_scope_reads を生成にそろえる)。"""
+    inner = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Inner", body=_read_in_if_then_dedupe())
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[inner])]))
+    assert "# TODO: RemoveDuplicateRows" in code
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
+                                    body=[ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=_read_in_if_then_dedupe())])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([card]))
+    # 名前を変えたスコープ・同じ変数の入れ子(丸ごと TODO)の直下の Read Range、スコープの中のカードの中の旧来の Read Range も数えない
+    direct = _read_in_if_then_dedupe()
+    direct[0] = direct[0].then_body[0]
+    renamed = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Book", body=list(direct))
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([renamed]))
+    same = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(
+        _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[same, direct[1]])]))
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
+                                    body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(
+        _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[card, direct[1]])]))
+    # カードの handle と同じ変数のスコープ(丸ごと TODO)の直下の Read Range も数えない
+    excel = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([
+        ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="ExcelWorkbookScope", auto_save="True", read_only="False",
+                                 body=[excel, direct[1]])]))
+    # 入れ子でなければ前と同じく変換する
+    assert "# TODO" not in generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=list(direct))]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=_read_in_if_then_dedupe())]))
+    assert "# TODO" not in code
+
+
 def test_excel_activity_nested_in_card_inside_scope_is_todo():
     """知見446 のレビュー: カードのブックも DataContext に入る。どちらが先に見つかるかは確かめていない。"""
     card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
                                     body=[_write_cell_in_if()])
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="outer.xlsx", body=[card])]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="outer.xlsx", body=[card])]))
     assert "ExcelWorkbookScope['S']" not in code
     _compiles(code)
-    scope = ExcelApplicationScopeNode(workbook_path="outer.xlsx", body=[_write_cell_in_if()])
+    scope = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="outer.xlsx", body=[_write_cell_in_if()])
     code = generate_python(_wrap([ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), auto_save="True", read_only="False",
                                                            scope_var="Excel", body=[scope])]))
     assert "# TODO: Excel activity nested in more than one Excel scope/card" in code
@@ -24149,15 +24253,48 @@ def test_excel_activity_nested_in_card_inside_scope_is_todo():
 
 def test_excel_activity_nested_in_renamed_scope_is_not_converted():
     """知見446: 旧来のスコープのブックは名前 ExcelWorkbookScope で探される(2.11.4・2.24.3 の逆コンパイル)。"""
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", scope_var="Book",
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", scope_var="Book",
                                                             body=[_write_cell_in_if()])]))
     assert "Book['S']" not in code
     assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
 
 
+def test_excel_activity_nested_in_scope_without_name_is_not_converted():
+    """#159: Body の引数に Name が無いとき、パーサーは既定の ExcelWorkbookScope を入れる。名前の無い引数が DataContext で見つかるかは未確認。"""
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=False, workbook_path="a.xlsx", body=[_write_cell_in_if()])]))
+    assert "['A1'] =" not in code
+    assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
+    _compiles(code)
+
+
+@pytest.mark.parametrize("name", ["", ' Name=""', ' Name="ExcelWorkbookScope"'])
+def test_excel_scope_from_xaml_converts_children_only_with_name(tmp_path, name):
+    """#159: 直下の子も DataContext の名前でブックを探す(知見446)。"""
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:ExcelApplicationScope WorkbookPath="a.xlsx"><ui:ExcelApplicationScope.Body>'
+        '<ActivityAction x:TypeArguments="ui:WorkbookApplication"><ActivityAction.Argument>'
+        f'<DelegateInArgument x:TypeArguments="ui:WorkbookApplication"{name} /></ActivityAction.Argument><Sequence>'
+        '<ui:ExcelWriteCell Cell="A1" SheetName="S" Text="top" />'
+        '<If Condition="True"><If.Then><ui:ExcelWriteCell Cell="A2" SheetName="S" Text="nested" /></If.Then></If>'
+        '</Sequence></ActivityAction></ui:ExcelApplicationScope.Body></ui:ExcelApplicationScope>'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    named = "ExcelWorkbookScope" in name
+    assert ("['A1'] = _vb_cstr('top')" in code) == named
+    assert ("['A2'] = _vb_cstr('nested')" in code) == named
+    assert code.count("# TODO: unsupported in v1 codegen: ExcelWriteCellNode") == (0 if named else 2)
+    _compiles(code)
+
+
 def test_excel_activity_after_scope_is_unsupported_again():
     code = generate_python(_wrap([
-        ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[_write_cell_in_if()]),
+        ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[_write_cell_in_if()]),
         _write_cell_in_if(),
     ]))
     assert code.count("(ExcelWorkbookScope, 'S', True)['A1']") == 1
@@ -24170,7 +24307,7 @@ def test_excel_activity_nested_in_loops_and_try_compiles():
             TryCatchNode(try_body=[_write_cell_in_if()], catches=[]),
         ]),
     ]
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=body)]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=body)]))
     assert "_scope_worksheet(ExcelWorkbookScope, 'S', True)['A1'] = _vb_cstr('hi')" in code
     _compiles(code)
 

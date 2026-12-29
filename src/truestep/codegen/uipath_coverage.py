@@ -152,12 +152,8 @@ def _strip_children(node: Node) -> Node:
         return DoWhileNode(condition=node.condition, body=[])
     if isinstance(node, ParallelNode):
         return ParallelNode(branches=[])
-    if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode)):
+    if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode, ExcelApplicationScopeNode)):
         return replace(node, body=[])
-    if isinstance(node, ExcelApplicationScopeNode):
-        return ExcelApplicationScopeNode(
-            workbook_path=node.workbook_path, scope_var=node.scope_var, body=[]
-        )
     return node
 
 
