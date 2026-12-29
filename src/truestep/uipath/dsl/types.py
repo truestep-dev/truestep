@@ -228,8 +228,9 @@ class ForEachNode:
     values: Expr
     body: list["Node"] = field(default_factory=list)
     type_arguments: str = "x:Object"
-    # ui:ForEachRow なら True(values は DataTable)。ui:ForEach・ForEach<T> の values は IEnumerable で、DataTable は回せない
-    for_each_row: bool = False
+    # どの活動か(知見499)。"ui": ui:ForEach(Values は IEnumerable、要素ごとに (T) でキャスト)、"wf": System.Activities の
+    # ForEach<T>(Values は IEnumerable<T>)、"row": ui:ForEachRow(values は DataTable)
+    kind: str = "ui"
 
 
 @dataclass

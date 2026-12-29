@@ -1146,6 +1146,7 @@ def _parse_for_each(elem: etree._Element) -> ForEachNode:
         values=_attr_expr(elem, "Values"),
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "x:Object",
+        kind="wf" if _split_tag(elem.tag)[0] == WF_NS else "ui",
     )
 
 
@@ -1226,7 +1227,7 @@ def _parse_for_each_row(elem: etree._Element) -> ForEachNode:
         values=_attr_expr(elem, "DataTable"),
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "sd:DataRow",
-        for_each_row=True,
+        kind="row",
     )
 
 
