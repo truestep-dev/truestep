@@ -58,7 +58,7 @@ _PRES_CLASSES = {"FindAndReplaceTextInPresentationNode", "InsertTextInPresentati
                  "InsertSlideNode", "DeleteSlideNode"}
 # Office scope fields that are not arguments of its open (source_catalog.py builds the open from the same list).
 _SCOPE_NOT_OPEN_ARGS = ("scope_var", "scope_var_named", "body", "display_name")
-_SCOPES = {  # class -> (resource kind, resource arg name used by the activities inside, path field, open args)
+_SCOPES = {  # class -> (resource kind, resource arg name used by the activities inside, path field)
     "ExcelApplicationCardNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
     "ExcelApplicationScopeNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
     "WordApplicationScopeNode": ("uipath.word_document", "document", "file_name"),
