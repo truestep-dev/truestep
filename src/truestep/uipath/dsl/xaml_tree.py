@@ -4141,16 +4141,20 @@ def _xaml_attribute_text(value: str) -> str | None:
 
 def _parse_invoke_workflow_file(elem: etree._Element) -> InvokeWorkflowFileNode:
     args: dict[str, Expr] = {}
+    types: dict[str, str] = {}
     args_elem = _find_property_element(elem, "Arguments")
     if args_elem is not None:
         for arg in _direct_children(args_elem):
             key = _attr(arg, "Key", X_NS) or _attr(arg, "Key")
             if key:
                 args[key] = _invoke_argument_value(arg)
+                if t := _arg_type(arg):
+                    types[key] = t
     return InvokeWorkflowFileNode(
         workflow_file=_attr(elem, "WorkflowFileName") or "",
         arguments=args,
         continue_on_error=_attr_expr(elem, "ContinueOnError"),
+        argument_types=types,
     )
 
 

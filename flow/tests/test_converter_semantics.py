@@ -1479,4 +1479,26 @@ def test_uipath_wf_for_each_needs_an_enumerable_of_the_item_type(tmp_path, vtype
         '<WriteLine Text="A" /></ActivityAction></ForEach></Sequence></Activity>', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "ForEach")
+
+
+@pytest.mark.parametrize("vtype, caller, direction, ptype, value, ok", [
+    ("x:Int64", "x:Int64", "In", "x:Int64", "n", True),
+    ("x:Int64", "x:Int32", "In", "x:Int64", "n", False),  # 値は Int32 で、Int64 の引数には InputParametersTypeMismatch
+    ("x:Int64", "x:Int32", "In", "x:Int32", "n", False),  # Int64 → Int32 は縮める変換(OverflowException)
+    ("x:Int32", "x:Int32", "In", "x:Int32", "n + 1", True),
+    ("x:String", "x:String", "In", "x:Object", "n", True),  # Object の引数はどの値も受ける
+    ("x:Int64", "x:Int64", "Out", "x:Int64", "n", True),
+    ("x:Int64", "x:Int32", "Out", "x:Int32", "n", False),  # Int32 の結果を Int64 の変数に書く(確かめていない)
+])
+def test_uipath_invoke_argument_types(tmp_path, vtype, caller, direction, ptype, value, ok):
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables><Variable x:TypeArguments="{vtype}" Name="n" />'
+        '</Sequence.Variables><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml">'
+        f'<ui:InvokeWorkflowFile.Arguments><{direction}Argument x:TypeArguments="{caller}" x:Key="p">[{value}]</{direction}Argument>'
+        '</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile></Sequence></Activity>', encoding="utf-8")
+    (tmp_path / "Sub.xaml").write_text(
+        f'<Activity x:Class="Sub" {_UI_NS}><x:Members><x:Property Name="p" Type="{direction}Argument({ptype})" /></x:Members>'
+        '<Sequence /></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
     assert (it["status"] != "unsupported") == ok, it
