@@ -1894,6 +1894,9 @@ def test_clone_of_a_data_table_variable(tmp_path):
     with pytest.raises(ns["UnresolvedVbExpression"]):
         ns["T"](in_p=str(path), in_dt=[])
     assert not path.exists()
+    with pytest.raises(ns["UnresolvedVbExpression"]):  # Clone した表に ArrayRow で足したリストの行(レビュー)
+        ns["T"](in_p=str(path), in_dt=[["a"]])
+    assert not path.exists()
     ns["T"](in_p=str(path), in_dt=[{"x": 1}])
     assert path.read_text().splitlines() == ["x", "1"]
 
@@ -15152,6 +15155,8 @@ def test_word_insert_data_table_after_position_inserts_table_exec(tmp_path):
     code2 = code.replace("def Test():", "def Test(rows):")
     ns: dict[str, object] = {}
     exec(code2, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(ns["UnresolvedVbExpression"]):  # 空の表は列が分からない(知見478)
+        ns["Test"]([])
     ns["Test"]([{"item": "Widget", "qty": 3}, {"item": "Gadget", "qty": 1}])
 
     doc2 = docx.Document(tmpl_path)

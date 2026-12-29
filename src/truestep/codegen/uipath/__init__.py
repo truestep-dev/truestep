@@ -7566,9 +7566,10 @@ def _generate_write_csv_file_body(node: WriteCsvFileNode, indent: int) -> list[s
         return todo
     inner = INDENT * (indent + 1)
     lines = [
-        # 知見478: UiPath は列の名前の行を書くが、辞書行の空の表は列が分からない(ファイルを開く前に止める)
-        f"{prefix}if not {data_table}:",
-        f"{inner}{_UNRESOLVED_EXPR_HELPER_NAME}('Write CSV: empty DataTable with AddHeaders (columns unknown)')",
+        # 知見478: UiPath は列の名前の行を書くが、辞書行の空の表は列が分からない(ファイルを開く前に止める)。
+        # 列の名前の無いリストの行(Clone した表に足した ArrayRow など)も UiPath は列の名前を書く(レビュー)
+        f"{prefix}if not ({data_table} and isinstance({data_table}[0], dict)):",
+        f"{inner}{_UNRESOLVED_EXPR_HELPER_NAME}('Write CSV: AddHeaders with an empty DataTable or rows without column names')",
     ] if add_headers == "True" else []
     lines += [
         f"{prefix}# WARNING: AddHeaders is only honored for dict-shaped "
@@ -12470,6 +12471,9 @@ def _generate_word_insert_data_table_in_scope(
         return todo
     lines = [
         f"{prefix}_rows = {rows}",
+        # 知見478: UiPath は列の名前の行を入れるはずだが、辞書行の空の表は列が分からない
+        f"{prefix}if not _rows:",
+        f"{INDENT * (indent + 1)}{_UNRESOLVED_EXPR_HELPER_NAME}('Word Insert DataTable: empty DataTable (columns unknown)')",
         f"{prefix}_target_p = next((_p for _p in {scope_var}.paragraphs "
         f"if {VB_CSTR_HELPER_NAME}({text}) in _p.text), None)",
         f"{prefix}_tbl = {scope_var}.add_table(rows=0, cols=len(_rows[0]) if _rows else 0)",
