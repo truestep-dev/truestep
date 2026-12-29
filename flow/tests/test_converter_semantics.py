@@ -1190,17 +1190,22 @@ def test_uipath_csharp_generic_call_says_which_arguments_are_left_out(tmp_path):
 
 
 @pytest.mark.parametrize("activity, reason", [
+    # パーサーは読めない path を "" にする
+    (('<ui:ExcelApplicationScope><ui:ExcelApplicationScope.WorkbookPath><InArgument x:TypeArguments="x:String">'
+      '<CSharpValue x:TypeArguments="x:String">srv + ".xlsx"</CSharpValue></InArgument></ui:ExcelApplicationScope.WorkbookPath>'
+      '<ui:ExcelApplicationScope.Body><ActivityAction><Sequence /></ActivityAction></ui:ExcelApplicationScope.Body>'
+      '</ui:ExcelApplicationScope>'), "workbookPath not captured"),
     # 出力の欄が C# なら結果を捨てない
     (('<ui:ReadTextFile FileName="a.txt"><ui:ReadTextFile.Content><OutArgument x:TypeArguments="x:String">'
       '<CSharpReference x:TypeArguments="x:String">srv</CSharpReference></OutArgument></ui:ReadTextFile.Content>'
-      '</ui:ReadTextFile>'), "result content missing or written in C#"),
+      '</ui:ReadTextFile>'), "argument content (taken as a result) missing or written in C#"),
     # 要素が C# の list の引数は要素が落ちている
     (('<ui:FilterDataTable DataTable="[srv]" OutputDataTable="[pw]" SelectColumnsMode="Keep"><ui:FilterDataTable.SelectColumns>'
       '<scg:List xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" x:TypeArguments="InArgument">'
       '<InArgument x:TypeArguments="x:String"><CSharpValue x:TypeArguments="x:String">"Status"</CSharpValue></InArgument>'
       '</scg:List></ui:FilterDataTable.SelectColumns></ui:FilterDataTable>'), "argument "),
 ])
-def test_uipath_csharp_options_results_and_lists_are_unsupported(tmp_path, activity, reason):
+def test_uipath_csharp_results_and_lists_are_unsupported(tmp_path, activity, reason):
     _, r = _ui(tmp_path, activity)
     assert [i["reason"][:len(reason)] for i in r["items"] if i["path"] == "Main/root/body/0"] == [reason]
 

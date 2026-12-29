@@ -1219,7 +1219,8 @@ class UiPathConverter:
         act = self.action_name(n)
         self.precheck_credentials(n)
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
-        self.given(getattr(n, pathfield))
+        if getattr(n, pathfield) in (None, ""):  # パーサーは読めない path(要素の形・C#)を "" にする
+            raise Unsupported(f"{snake_to_camel(pathfield)} not captured" + (CSHARP_NOTE if self.csharp else ""))
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         left_out: list[str] = []
         for f in dataclasses.fields(n):
@@ -1427,7 +1428,8 @@ class UiPathConverter:
                 v = parsed if parsed is None or isinstance(parsed, T.VbExpr) else parsed.value
             if v is None:
                 if self.csharp and (f.name in _NODE_OUT_NAMES or (reader and f.name in _READER_OUT_NAMES)):
-                    raise Unsupported(f"result {snake_to_camel(f.name)} missing or written in C#" + CSHARP_NOTE)
+                    raise Unsupported(f"argument {snake_to_camel(f.name)} (taken as a result) missing or written in C#"
+                                      + CSHARP_NOTE)
                 left_out.append(snake_to_camel(f.name))
                 continue
             if self.csharp and not isinstance(v, (str, bool, int, T.VbExpr, T.Literal)):
