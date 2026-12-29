@@ -5242,6 +5242,13 @@ def test_add_data_row_still_converts_when_the_table_is_only_read():
     assert "_vb_dt_add_row(" in generate_python(wf)
 
 
+def test_add_data_row_does_not_convert_foreach_object_items():
+    """知見471: UiPath の ForEach の Values は IEnumerable なので、String を回すと Object の項目は Char。"""
+    wf = _add_data_row_wf('{"a", item, True}')
+    wf.root.body[1] = ForEachNode(item_var="item", values=VbExpr(text='"5"'), body=[wf.root.body[1]])
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
 def test_add_data_row_does_not_convert_when_read_csv_writes_the_same_table():
     """知見471: Read CSV が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
     wf = _add_data_row_wf('{"a", "007", True}')

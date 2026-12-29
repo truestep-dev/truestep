@@ -6652,6 +6652,8 @@ def _add_data_row_items_are_not_char(array_row: Expr, scope: ScopeInfo) -> bool:
                 name.rsplit(".", 1)[-1].lower() in _CHAR_MEMBERS
                 or head in scope.char_vars
                 or (declared is None and head in scope.variable_names | scope.argument_names)
+                # ForEach の項目(既定は Object。String を回すと Char)など。DataRow の変数は Char でない
+                or (head in scope.other_declared_names and head not in scope.data_row_vars)
                 or "char" in (declared or "").lower()
             ):
                 return False

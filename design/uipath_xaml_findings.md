@@ -18535,7 +18535,7 @@ AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activi
 - 同じ変数が、読むだけと分かる欄（AddDataRow・RemoveDataRow・For Each・Assign の右辺・Lookup・Write Range・Append Range・Write CSV・Output Data Table、入力と同じ変数へ出す Filter・Sort・Remove Duplicate Rows など、`_TABLE_READ_ONLY_FIELDS`）のほかに現れる表。Read CSV・Read Range・Assign の左辺・Invoke の引数などが書いて列の型が変わりうる。
 - `xs:attribute` の列（ReadXml が先頭に置く）、2 つ以上の表のある TableInfo（MainDataTable の表だけを読む）。
 - ArrayRow が素の `{…}` でないもの。`New String() {…}` は要素が先に String になる（2.5 は "2.5" で Int の列で例外）が、式の変換は要素の型を落とす。
-- Char になりうる項目（`"5"c`、宣言の型に Char を含む変数・引数（Char()・List(Of Char) も）、宣言の型が 1 つに決まらない変数、String の変数への添字、`.Chars`・`.First` など、2 段目の添字）。Object の変数に入れた Char は見分けられない（残り）。Int32 の列の Char '5' は 53、Double の列は例外で、生成コードの 1 文字の str と区別できない。
+- Char になりうる項目（`"5"c`、宣言の型に Char を含む変数・引数（Char()・List(Of Char) も）、宣言の型が 1 つに決まらない変数、ForEach の項目など（DataRow の変数は除く）、String の変数への添字、`.Chars`・`.First` など、2 段目の添字）。Object の変数に入れた Char は見分けられない（残り）。Int32 の列の Char '5' は 53、Double の列は例外で、生成コードの 1 文字の str と区別できない。
 
 同じ変数に BuildDataTable の後で別の表を Assign した場合は追っていない（列名の辞書行の変換と同じ前提）。
 残り：`_net_to_boolean` は Python の strip() で U+001C〜U+001F も除く（.NET の Boolean.Parse は例外）。Double の変数に Assign した大きい整数は int のまま届くので、String の列で `1E+17` の書式にならない。例外のメッセージは .NET の ArgumentException（"Couldn't store …"）と違う。
