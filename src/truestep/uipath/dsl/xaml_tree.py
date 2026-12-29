@@ -41,6 +41,7 @@ from .types import (
     ResumeTimerNode,
     BeepNode,
     IfElseIfBlockNode,
+    IfElseIfNode,
     IfElseIfV2Node,
     AddLogFieldsNode,
     RemoveLogFieldsNode,
@@ -983,6 +984,47 @@ def _parse_if_else_if_block(elem: etree._Element) -> IfElseIfBlockNode:
         condition=_condition_expr(elem, "Condition"),
         then_body=_unwrap_body_sequence(then_elem),
     )
+
+
+def _parse_if_else_if(elem: etree._Element) -> IfElseIfNode:
+    """知見464: 旧版の `ui:IfElseIf`。`ConditionBlocks` が無ければ既定の空の BindingList(何もしない)。
+    確かめていない形は `shape_error` に入れて生成コードで止める。"""
+    node = IfElseIfNode(display_name=_attr(elem, "DisplayName"))
+    if _attr(elem, "ConditionBlocks") is not None:
+        node.shape_error = "with ConditionBlocks given as an attribute"
+        return node
+    blocks_elem = _find_property_element(elem, "ConditionBlocks")
+    if blocks_elem is None:
+        return node
+    lists = _direct_children(blocks_elem)
+    if len(lists) != 1 or _split_tag(lists[0].tag)[1] != "BindingList":
+        node.shape_error = "with ConditionBlocks that is not a single BindingList"
+        return node
+    for block_elem in _direct_children(lists[0]):
+        if _split_tag(block_elem.tag)[1] != "IfElseIfBlock":
+            node.shape_error = "with a ConditionBlocks item that is not an IfElseIfBlock"
+            return node
+        block_type = _attr(block_elem, "BlockType")
+        if block_type is None and _find_property_element(block_elem, "BlockType") is not None:
+            node.shape_error = "with BlockType given as an element"
+            return node
+        block_type = "If" if block_type is None else block_type  # 列挙の既定値は If
+        if block_type not in ("If", "ElseIf", "Else"):
+            node.shape_error = f"with BlockType {block_type!r}"
+            return node
+        then_elem = _find_property_element(block_elem, "Then")
+        # Then が null なら真のブロックも飛ばして次へ進む(逆コンパイル)。実例が無いので止める。
+        then_null = _attr(block_elem, "Then") is not None or (
+            then_elem is not None
+            and any(_split_tag(c.tag)[1] == "Null" for c in _direct_children(then_elem))
+        )
+        if then_null:
+            node.shape_error = "with a block whose Then is null or an attribute"
+            return node
+        block = _parse_if_else_if_block(block_elem)
+        block.block_type = block_type
+        node.blocks.append(block)
+    return node
 
 
 def _parse_if_else_if_v2(elem: etree._Element) -> IfElseIfV2Node:
@@ -5515,6 +5557,7 @@ _DISPATCH = {
         timer=_attr_expr(elem, "Timer"), display_name=_attr(elem, "DisplayName")
     ),
     (UI_NS, "Beep"): lambda elem: BeepNode(display_name=_attr(elem, "DisplayName")),
+    (UI_NS, "IfElseIf"): _parse_if_else_if,
     (UI_NS, "IfElseIfV2"): _parse_if_else_if_v2,
     (UI_NS, "AddLogFields"): _parse_add_log_fields,
     (UI_NS, "RemoveLogFields"): _parse_remove_log_fields,

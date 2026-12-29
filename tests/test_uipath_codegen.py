@@ -23653,3 +23653,123 @@ def test_for_each_key_value_pair_name_shared_with_another_loop_is_todo(tmp_path)
              '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Object" Name="kvp" /></ActivityAction.Argument>'
              '<Sequence /></ActivityAction></ParallelForEach>')
     assert "# TODO: For Each of KeyValuePair" in _kvp_code(tmp_path, "kvp.Key", extra)
+
+
+def _if_else_if_xaml(blocks: str, x: int) -> str:
+    return (
+        f'<Activity {_OUT_PROBE_NS} xmlns:sc="clr-namespace:System.ComponentModel;assembly=System" x:Class="Test">'
+        '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Int32" Name="x" Default="'
+        f'{x}" /><Variable x:TypeArguments="x:String" Name="s" /></Sequence.Variables>'
+        '<ui:IfElseIf DisplayName="Else If"><ui:IfElseIf.ConditionBlocks>'
+        '<sc:BindingList x:TypeArguments="ui:IfElseIfBlock">' + blocks
+        + "</sc:BindingList></ui:IfElseIf.ConditionBlocks></ui:IfElseIf></Sequence></Activity>"
+    )
+
+
+def _if_else_if_block(block_type: str | None, condition: str | None, text: str) -> str:
+    attrs = (f' BlockType="{block_type}"' if block_type else "") + (f' Condition="[{condition}]"' if condition else "")
+    return (
+        f'<ui:IfElseIfBlock{attrs}><ui:IfElseIfBlock.Then><Sequence DisplayName="Body">'
+        f'<WriteLine Text="{text}" /></Sequence></ui:IfElseIfBlock.Then></ui:IfElseIfBlock>'
+    )
+
+
+def _run_if_else_if(tmp_path, blocks: str, x: int) -> tuple[str, str]:
+    path = tmp_path / "Test.xaml"
+    path.write_text(_if_else_if_xaml(blocks, x), encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        ns["Test"]()
+    return code, stdout.getvalue().strip()
+
+
+@pytest.mark.parametrize(("x", "expected"), [(1, "one"), (2, "two"), (3, "other")])
+def test_if_else_if_runs_first_true_block_or_else(tmp_path, x, expected):
+    """知見464: 旧版の `ui:IfElseIf`。BlockType を省いたブロックは If(列挙の既定値)。"""
+    blocks = (
+        _if_else_if_block(None, "x = 1", "one")
+        + _if_else_if_block("ElseIf", "x = 2", "two")
+        + _if_else_if_block("Else", None, "other")
+    )
+    code, out = _run_if_else_if(tmp_path, blocks, x)
+    assert "# TODO" not in code
+    assert out == expected
+
+
+def test_if_else_if_evaluates_every_condition_before_running_a_block(tmp_path):
+    """知見464: Else 以外の Condition は引数なので、真のブロックより後ろ(Else より後ろも)の条件も先に評価される。"""
+    blocks = (
+        _if_else_if_block("If", "x = 1", "one")
+        + _if_else_if_block("Else", None, "other")
+        + _if_else_if_block("ElseIf", "s.Length = 0", "never")  # s は Nothing なので評価すると例外
+    )
+    path = tmp_path / "Test.xaml"
+    path.write_text(_if_else_if_xaml(blocks, 1), encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "never" not in code  # Else より後ろの本体は実行されない
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(TypeError):  # len(None)。本体を実行する前に止まる
+        ns["Test"]()
+
+
+def test_if_else_if_leading_else_runs_unconditionally(tmp_path):
+    """知見464: Execute は先頭から見るので、先頭の Else は後ろの条件によらず実行される。"""
+    blocks = _if_else_if_block("Else", None, "else") + _if_else_if_block("ElseIf", "x = 1", "one")
+    _, out = _run_if_else_if(tmp_path, blocks, 1)
+    assert out == "else"
+
+
+@pytest.mark.parametrize("then", ['Then="{x:Null}"', "<ui:IfElseIfBlock.Then><x:Null /></ui:IfElseIfBlock.Then>"])
+def test_if_else_if_with_null_then_stops(tmp_path, then):
+    """知見464: Then が null のブロックは、条件が真でも次のブロックへ進む。実例が無いので止める。"""
+    if then.startswith("<"):
+        blocks = f'<ui:IfElseIfBlock Condition="[x = 1]">{then}</ui:IfElseIfBlock>'
+    else:
+        blocks = f'<ui:IfElseIfBlock Condition="[x = 1]" {then} />'
+    path = tmp_path / "Test.xaml"
+    path.write_text(_if_else_if_xaml(blocks, 1), encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "# TODO: IfElseIf with a block whose Then is null" in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(BaseException, match="IfElseIf"):
+        ns["Test"]()
+
+
+@pytest.mark.parametrize(("blocks", "reason"), [
+    (('<ui:IfElseIfBlock Condition="[x = 1]"><ui:IfElseIfBlock.BlockType>Else</ui:IfElseIfBlock.BlockType>'
+      "</ui:IfElseIfBlock>"), "BlockType given as an element"),
+    ('<ui:IfElseIfBlock BlockType="" Condition="[x = 1]" />', "BlockType ''"),
+    ('<ui:IfElseIfBlock BlockType="else" Condition="[x = 1]" />', "BlockType 'else'"),
+    ('<Sequence />', "not an IfElseIfBlock"),
+])
+def test_if_else_if_unconfirmed_shapes_stop(tmp_path, blocks, reason):
+    """知見464: 確かめていない形は生成コードで止める(レビュー)。"""
+    path = tmp_path / "Test.xaml"
+    path.write_text(_if_else_if_xaml(blocks, 1), encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "# TODO: IfElseIf with" in code
+    assert reason in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(BaseException, match="IfElseIf"):
+        ns["Test"]()
+
+
+def test_if_else_if_without_condition_blocks_does_nothing(tmp_path):
+    """知見464: ConditionBlocks を省くと既定の空の BindingList で、何もしない。"""
+    path = tmp_path / "Test.xaml"
+    xaml = _if_else_if_xaml("", 1).replace(
+        '<ui:IfElseIf.ConditionBlocks><sc:BindingList x:TypeArguments="ui:IfElseIfBlock"></sc:BindingList>'
+        "</ui:IfElseIf.ConditionBlocks>", "")
+    assert "ConditionBlocks" not in xaml
+    path.write_text(xaml, encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "TODO" not in code.split("def Test():", 1)[1]
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    ns["Test"]()

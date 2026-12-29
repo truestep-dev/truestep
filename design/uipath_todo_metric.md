@@ -1091,3 +1091,7 @@ File の無い GetLastDownloadedFile を変換し、待ち方を逆コンパイ�
 ## 知見463 New ExcelException(String)
 
 Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__PerformerProjet1LRE の Process/Rapports/SupprimerRapport.xaml が done になった。974 / 334 / 58 / 582（done +1）。
+
+## 知見464 旧版の IfElseIf
+
+`ui:IfElseIf`（ConditionBlocks に If・ElseIf・Else のブロックを並べる旧版）を変換した。Else 以外の条件を先にすべて評価してから分ける。rpapub__PurposefulPromethium の Process/DetermineEmailFormat.xaml が done になった。974 / 335 / 58 / 581（done +1）。

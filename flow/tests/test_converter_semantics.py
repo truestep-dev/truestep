@@ -949,3 +949,9 @@ def test_uipath_excel_scope_child_sheet_name_expression(tmp_path):
     (tmp_path / "Main.xaml").write_text((tmp_path / "Main.xaml").read_text().replace('"[s]"', '"%[s]"'))
     p, _ = uipath2flow.convert_path(tmp_path)
     assert p["flows"]["Main"]["body"][0]["body"][0]["args"]["sheetName"] == "[s]"
+
+
+def test_uipath_legacy_if_else_if_is_unsupported(tmp_path):
+    """知見464: 旧版の IfElseIf は条件を先に全部評価するので、flow の if の連鎖にしない(レビュー)。"""
+    _, r = _ui(tmp_path, '<ui:IfElseIf />')
+    assert [i["status"] for i in r["items"] if "IfElseIf" in json.dumps(i)] == ["unsupported"]
