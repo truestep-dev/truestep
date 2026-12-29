@@ -18919,3 +18919,8 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 書き戻し：`EndExecute` は実行器が返した値の型が呼ぶ側の引数の型に代入できなければ、同じく JSON を経て `ToObject` で変換して書く（`ArgumentsVariable` の辞書のときは辞書の既存の値の型へ）。Int64 → Int32 のあふれ・String → Int32 の変換の失敗は Newtonsoft の例外、Double → Int32 は JSON の数値の扱いに従う（確かめていない）
 - 判断：flow の `n_InvokeWorkflowFileNode`（知見500）は、呼ぶ側と宣言の型が違うものを広げる変換でも止めたままにする。入力は確かめられず、書き戻しの JSON の変換は flow の代入（narrowing、知見494）と意味論が違う。コーパスで該当するのは 2 項目だけ（知見500）
 - 逆コンパイルした所：/home/cuzic/tmp/claude-1002/s/186020263975/scratchpad/sa242/decw/UiPath.Core.Activities/ExecutorInvokeActivity.cs、24.10.6 は /home/cuzic/tmp/claude-1002/s/105716301944/scratchpad/sa/（コミットしない）
+
+## 知見502: flow の String の比較の Nothing（2026-12-29）
+- VB の String どうしの `=`・`<>`・`<`・`>`・`<=`・`>=` は `Operators.CompareString` で、Nothing を "" とみなす（pwsh：`CompareString($null, "", $false)` は 0、`CompareString($null, "a", $false)` は -1）。flow の `eq` は null と "" を区別し、`lt` などは null で NullValue を投げる（flow/spec/expressions.md）。前は両方 string の比較をそのまま converted にしていた（未初期化の String の変数と "" の比較が逆になる、黙った誤り。#172 の残り）
+- uipath2flow の `binop` は、両方の型が string の比較で、リテラルでない側を `coalesce(x, "")` で包む。Nothing のリテラルとの比較（`s = Nothing`）は前と同じく isNull
+- 効果：項目の状態は変わらない（converted 5533・unsupported 8705・approximated 1939・ignored 346）。golden の control の 1 か所が変わる
