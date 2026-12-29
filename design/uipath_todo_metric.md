@@ -1131,3 +1131,9 @@ BuildDataTable の表（確かめた形のもの、コーパスの 58 のうち 
 ## 知見473 Switch・FlowSwitch の比較
 
 Switch・FlowSwitch の case の比較を、VB の `=` の類推から CoreWF の辞書の検索（式を T にした値の等価比較）に直し、`x:Key=""` を既定の分岐と取り違えないようにした。974 / 345 / 58 / 571（変わらず）。
+
+## 知見474 Read CSV の表の DataTable.Select
+
+Read CSV の表への `dt.Select("…")` を、DataTable の式の一部（列と文字列の比較・AND・OR・NOT・括弧）と索引の順を
+写したランタイムに変換した（表ごとに Select は 1 か所、式の形は毎回同じときだけ）（pwsh で確かめた）。HarshadRanganathan__uipath-learning の CSV_Data_Table_Filtering.xaml、
+upenbendre__UiPath-projects の DataTableSelect.xaml・Data Table Filtering.xaml が done になった。974 / 348 / 58 / 568（done +3）。

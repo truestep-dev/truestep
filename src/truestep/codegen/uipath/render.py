@@ -105,6 +105,8 @@ class ScopeInfo:
     extract_data_tables: frozenset[str] = frozenset()
     # Read CSV の出力先(小文字)。列は分からないが dict 行で値は文字列(知見418)。
     csv_data_tables: frozenset[str] = frozenset()
+    # そのうち DataTable.Select(filter) を変換してよい表(知見474: 読んだ後に索引を作りうる使い方の無い表)。
+    select_tables: frozenset[str] = frozenset()
     # Classic の Excel Read Range(AddHeaders、Range が空)の出力先(小文字)。dict 行で値は openpyxl の値(知見423)。
     excel_read_tables: frozenset[str] = frozenset()
     # 宣言型が DataTable の変数・引数(小文字)。確かめた変換の無いメンバーを TODO にする。
@@ -981,6 +983,8 @@ def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
             raise NotImplementedError("Char.Equals")
         # Today は date(.NET では 0 時の DateTime)。datetime と date の == は常に False なので揃える(レビュー fd3c481)
         return f"_vb_equals({base}, {args[0]})"
+    if last_lower == "select" and len(args) == 1 and base.lower() in (_ACTIVE_SCOPE.get() or ScopeInfo()).select_tables:
+        return f"_vb_dt_select({base}, {args[0]}, {f'{base}.Select({args[0]})'!r})"
     if last_lower == "contains" and len(args) == 1:
         # 知見133: `String.Contains(value)`(`sarvesh0718/
         # RCM-Bot-using-uipath-studio`・`harsranjan/RPA`の実機XAMLで発見、
@@ -2254,6 +2258,8 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_str_search_char_safe": runtime_block("vb", "_vb_str_search_char_safe"),
     "_vb_dt_cell": runtime_block("vb", "_vb_dt_cell"),
     "_vb_dt_column": runtime_block("vb", "_vb_dt_column"),
+    "_vb_dt_select": runtime_block("vb", "_vb_dt_select"),
+    "_vb_dt_filter": runtime_block("vb", "_vb_dt_filter"),
     "_vb_fmt_item": runtime_block("vb", "_vb_fmt_item"),
     "_vb_parse_exact": runtime_block("vb", "_vb_parse_exact"),
     # 実機 run 57(知見368)で .NET 10 の Path.GetFileName などと 40 のパスを比べて同じだったもの。
