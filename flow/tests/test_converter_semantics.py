@@ -1369,7 +1369,7 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
 
 
 @pytest.mark.parametrize("ty, cond, expected, status", [
-    ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, 0]}, "converted"),  # Integer の Nothing は 0
+    ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [{"var": "v"}, False]}, "converted"),
     ("x:Object", "v = Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "approximated"),  # "" や 0 とも等しい
     ("x:Object", "v Is Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "converted"),

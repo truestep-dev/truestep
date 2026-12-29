@@ -585,7 +585,7 @@ class UiPathConverter:
                 x, other = (a, ta) if tb == "null" else (b, tb)
                 # VB の `= Nothing` は Nothing を型の既定値にして比べる(Int32 は 0・Boolean は False、Object は
                 # ConditionalCompareObjectEqual で "" や 0 とも等しい。VB で確認)。Is Nothing と違う
-                zero = {"int": 0, "decimal": 0, "bool": False}.get(other)
+                zero = type_default(other)
                 if zero is not None:
                     return op("eq" if o == "=" else "ne", x, zero), "bool"
                 if other in ("any", "datetime"):
