@@ -578,7 +578,8 @@ class UiPathConverter:
         if "string" in (ta, tb) and {ta, tb} <= {"string", "null"} and o in ("=", "<>", "<", ">", "<=", ">="):
             # VB の String の比較(Operators.CompareString)は Nothing を "" とみなす(`s = Nothing` も。pwsh・VB で確認)。
             # flow は null を区別するので、Nothing のリテラルは "" に、リテラルでない側は coalesce で包む
-            a, b = ("" if t == "null" else x if isinstance(x, str) else op("coalesce", x, "") for x, t in ((a, ta), (b, tb)))
+            # 型が null でも式(両方の枝が Nothing の If など)は評価するので、"" にするのは Nothing のリテラル(None)だけ
+            a, b = ("" if x is None else x if isinstance(x, str) else op("coalesce", x, "") for x in (a, b))
             ta = tb = "string"
         if o in ("=", "<>"):
             if tb == "null" or ta == "null":
@@ -653,7 +654,8 @@ class UiPathConverter:
                     and not any(self.has_char(x) for x in n.args[1:])):
                 t1 = t2 = ({t1, t2} - {"null"} or {"null"}).pop()
                 if t1 == "string":
-                    self.approx("a Nothing String equals \"\" in VB comparisons; flow compares null")
+                    self.approx("a Nothing String stays null in flow; VB treats it as \"\" in comparisons and '&' (the "
+                                "converter models only those), other uses are not checked")
             return op("cond", A(0), A(1), A(2)), t1 if t1 == t2 else "any"
         if nl == "string.isnullorempty" and k == 1:
             return op("or", op("isNull", A(0)), op("eq", A(0), "")), "bool"
