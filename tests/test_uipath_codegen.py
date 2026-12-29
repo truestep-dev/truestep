@@ -1692,6 +1692,12 @@ def test_assign_of_datarow_cell_to_typed_variable_rejects_dbnull():
     assert "Assign of a DataRow cell to a variable of type 'unknown'" in generate(None)
     assert "CStr of If with a DataRow cell" in generate("x:String", 'If(n = 0, row("c"), Nothing)')
     assert "cell=True" not in generate("x:String", 'row("c").ToString')  # セルでない値は前と同じ
+    def generate_argument(direction_type):
+        return generate_python(WorkflowFile(class_name="Test", arguments={"out_v": direction_type}, root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+            body=[AssignNode(target=VbExpr(text="out_v"), value=VbExpr(text='row("c")'))])))
+    assert "out_v = _vb_cstr(_vb_dt_cell(row, 'c'), cell=True)" in generate_argument("OutArgument(x:String)")
+    assert "Assign of a DataRow cell to a variable of type 'x:int32'" in generate_argument("InOutArgument(x:Int32)")
     ns = {"__name__": "generated"}
     exec(generate("x:String"), ns)  # noqa: S102
     with pytest.raises(TypeError):
