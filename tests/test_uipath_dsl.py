@@ -6974,3 +6974,20 @@ def test_python_activities_namespace():
     method, = scope.body
     assert isinstance(method, PythonInvokeMethodNode)
     assert method.parameters is None and method.instance == VbExpr("obj")
+
+def test_log_message_reads_vb_property_element_message_and_level():
+    """知見488: 子要素の Level を黙って Info にしていた。読めない形(Literal など)は TODO。"""
+    def log(level):
+        return parse_activity(etree.fromstring(
+            '<ui:LogMessage xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+            'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+            'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">'
+            f'<ui:LogMessage.Level><InArgument x:TypeArguments="ui:LogLevel">{level}</InArgument></ui:LogMessage.Level>'
+            '<ui:LogMessage.Message><InArgument x:TypeArguments="x:Object">[s]</InArgument></ui:LogMessage.Message>'
+            "</ui:LogMessage>"
+        ))
+    assert log("[LogLevel.Warn]").level == "Warn"
+    assert log("[LogLevel.Warn]").message == VbExpr("s")
+    assert log('<VisualBasicValue x:TypeArguments="ui:LogLevel" '
+               'ExpressionText="UiPath.Core.Activities.LogLevel.Error" />').level == "Error"
+    assert log('<Literal x:TypeArguments="ui:LogLevel" Value="Warn" />').level == "(property element)"

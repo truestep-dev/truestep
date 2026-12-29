@@ -18768,8 +18768,9 @@ codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_sco
 
 C# の式のプロジェクト（知見129）の Log Message は、Message・Level を子要素の `<InArgument><CSharpValue>…</CSharpValue></InArgument>` に書く。生成器は C# を読まないので「Log Message with no Message captured」の TODO だった（only 7）。実例の Message はほとんど `"Closing applications"` のような引用符だけの文字列で、Level は `LogLevel.Trace` か `UiPath.Core.Activities.LogLevel.Info`。
 
-- 逃がし（`\`）・内側の引用符・改行・全角の引用符の無い文字列は、C# と VB で同じ値になる（C# の `{` は `$"…"` のときだけ式なので、普通の文字列ではそのまま）。LogLevel の列挙の参照も同じ。xaml_tree.py `_excel_argument` の C# の形（前は Excel の単純な参照だけ）にこの 2 つを足した
-- Log Message の Message は `_excel_argument`（属性か子要素）で読む。前は属性しか読まず、VB の子要素の Message も「no Message captured」だった
+- 逃がし（`\`）・内側の引用符・改行・全角の引用符の無い文字列は、C# と VB で同じ値になる（C# の `{` は `$"…"` のときだけ式なので、普通の文字列ではそのまま）。LogLevel の列挙の参照も同じ。xaml_tree.py `_excel_argument` の C# の形（前は Excel の単純な参照だけ）にこの 2 つ（`_CSHARP_AS_VB_LOG`）を足した。Log Message は `_log_argument` で、C# ならこの 2 つの形だけを読む（`\w+` の識別子は大文字小文字の区別や `null`・`this` で VB と意味が違いうるので読まない。レビューの指摘）
+- `<CSharpValue><CSharpValue.Result>…</CSharpValue.Result>LogLevel.Trace</CSharpValue>` のように、Result の子要素の後ろに式を書く形もある（Aledev21）。Result のほかの子要素が無いときだけ、本文と子要素の後ろの文字列をつないで読む
+- Log Message の Message は `_log_argument`（属性か子要素）で読む。前は属性しか読まず、VB の子要素の Message も「no Message captured」だった
 - 子要素の Level は前は読まず、既定の Info にしていた（VB でも、子要素に書いた Level を黙って捨てていた）。`(UiPath.Core.Activities.)?LogLevel.<名前>` の形だけ名前を取り出し、ほかは「(property element)」として「unconfirmed Level」の TODO にする
 - 全体の「C# を読まない」の TODO（`_unhandled_csharp`）は、Log Message の Message・Level が読めたときは出さない
 - 残る限界：`"kill process" + exception`（Aledev21 の KillAllProcesses.xaml）のような連結は C# と VB で意味が違いうる（VB の `+` の型の規則）ので読まない

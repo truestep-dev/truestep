@@ -20062,9 +20062,24 @@ def test_csharp_log_message_reads_plain_strings_and_log_level(tmp_path):
     (tmp_path / "Cs.xaml").write_text(xaml.replace("LogLevel.Trace", "LogLevel.Verbose"), encoding="utf-8")
     assert "Log Message with unconfirmed Level ('Verbose')" in generate_project_python(tmp_path / "Cs.xaml")
     (tmp_path / "Cs.xaml").write_text(xaml.replace("LogLevel.Trace", "lvl"), encoding="utf-8")
-    assert "Log Message with unconfirmed Level ('(property element)')" in generate_project_python(
-        tmp_path / "Cs.xaml"
-    )
+    code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "Log Message with unconfirmed Level ('(property element)')" in code
+    assert "# TODO: this workflow writes expressions in C#" in code
+    # 識別子・キーワードは C# と VB で意味が違いうる(大文字小文字、null)。$・@ の文字列も読まない
+    for message in ("null", "msg", '$"a{b}"', '@"a"'):
+        (tmp_path / "Cs.xaml").write_text(xaml.replace('"c"', message), encoding="utf-8")
+        code = generate_project_python(tmp_path / "Cs.xaml")
+        assert "Log Message with no Message captured" in code, message
+        assert "# TODO: this workflow writes expressions in C#" in code, message
+    # `<CSharpValue.Result>` の子の後ろに式を書く形
+    (tmp_path / "Cs.xaml").write_text(xaml.replace(
+        ">LogLevel.Trace<", '><CSharpValue.Result><OutArgument x:TypeArguments="ui:LogLevel" /></CSharpValue.Result>'
+        "LogLevel.Error<"
+    ), encoding="utf-8")
+    code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "TODO" not in code
+    assert "logging.error(_vb_cstr('a {b}'" in code
+
 
 
 def test_generate_project_python_missing_reference_falls_back_to_todo(tmp_path):

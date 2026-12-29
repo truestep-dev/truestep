@@ -4483,6 +4483,9 @@ def _parse_terminate_workflow(elem: etree._Element) -> TerminateWorkflowNode:
 
 
 _LOG_LEVEL_ENUM_PREFIX = "UiPath.Core.Activities.LogLevel."
+# VB と同じ意味の C# の形: 逃がし・内側の引用符・改行の無い文字列、LogLevel の列挙
+_CSHARP_AS_VB_LOG = r'"[^"\\\u201c\u201d\uff02\r\n\u0085\u2028\u2029]*"|(?:UiPath\.Core\.Activities\.)?LogLevel\.\w+'
+
 
 
 def _parse_log_level(elem: etree._Element) -> str | None:
@@ -4499,7 +4502,7 @@ def _parse_log_level(elem: etree._Element) -> str | None:
         if _find_property_element(elem, "Level") is None:
             return None
         # 子要素の Level(C# プロジェクトの実例は `LogLevel.Trace`・完全修飾名)。読めない形は TODO に回す
-        level = _excel_argument(elem, "Level")
+        level = _log_argument(elem, "Level")
         text = level.text if isinstance(level, VbExpr) else ""
         found = re.fullmatch(r"(?:UiPath\.Core\.Activities\.)?LogLevel\.(\w+)", text)
         return found.group(1) if found else "(property element)"
@@ -4511,9 +4514,22 @@ def _parse_log_level(elem: etree._Element) -> str | None:
     return raw
 
 
+def _log_argument(elem: etree._Element, name: str) -> Expr:
+    """Log Message の Message・Level。C# の式は VB と同じ意味の文字列・LogLevel の列挙だけ読む(知見488)。
+    `\\w+` は C# と VB で意味が違いうる(大文字小文字、`null`・`this`)ので読まない。"""
+    value = _excel_argument(elem, name)
+    prop = _find_property_element(elem, name)
+    csharp = prop is not None and any(
+        _split_tag(e.tag)[1] in ("CSharpValue", "CSharpReference") for e in prop.iter()
+    )
+    if csharp and not (isinstance(value, VbExpr) and re.fullmatch(_CSHARP_AS_VB_LOG, value.text)):
+        return None
+    return value
+
+
 def _parse_log_message(elem: etree._Element) -> LogMessageNode:
     return LogMessageNode(
-        message=_excel_argument(elem, "Message"),
+        message=_log_argument(elem, "Message"),
         level=_parse_log_level(elem),
         display_name=_attr(elem, "DisplayName"),
     )
@@ -4912,15 +4928,19 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
         return None
     kind = _split_tag(nested[0].tag)[1]
     value = (nested[0].text or "").strip()
+    if kind in ("CSharpValue", "CSharpReference"):
+        # `<CSharpValue.Result>` の子の後ろに式を書く形(Aledev21)。ほかの子要素があれば読まない
+        results = _direct_children(nested[0])
+        if any(not _split_tag(r.tag)[1].endswith(".Result") for r in results):
+            return None
+        value = "".join([nested[0].text or "", *(r.tail or "" for r in results)]).strip()
     if kind == "Literal":
         return _in_argument_property_expr(elem, name)
     if kind in ("VisualBasicValue", "VisualBasicReference"):
         value = nested[0].get("ExpressionText", value).strip()
         return VbExpr(value) if value else None
     if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
-        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d\uff02]*"|\w+)\))?'  # 全角の引用符は VbExpr が書き換える
-        # VB と同じ意味の C# の形: 逃がし・内側の引用符・改行の無い文字列、LogLevel の列挙
-        r'|"[^"\\\u201c\u201d\uff02\r\n]*"|(?:UiPath\.Core\.Activities\.)?LogLevel\.\w+', value
+        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d\uff02]*"|\w+)\))?|' + _CSHARP_AS_VB_LOG, value  # 全角の引用符は VbExpr が書き換える
     ):
         return VbExpr(value)
     return None
@@ -4938,7 +4958,7 @@ def _unhandled_csharp(elem: etree._Element) -> bool:
         return True
     ns, local = _split_tag(prop.tag)
     if ns == UI_NS and local in ("LogMessage.Message", "LogMessage.Level"):
-        return _excel_argument(owner, local.split(".")[1]) is None
+        return _log_argument(owner, local.split(".")[1]) is None
     if ns != EXCEL_BUSINESS_NS or local not in (
         "ExcelApplicationCard.WorkbookPath", "ReadRangeX.Range", "ReadRangeX.SaveTo"
     ):
