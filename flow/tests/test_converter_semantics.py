@@ -1412,12 +1412,11 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
         {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}]}, "converted"),
     ("x:Int32", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     # Boolean の大小は VB では True=-1 で True < False。flow の lt は bool を受けないので論理式に
-    ("x:Boolean", "v &lt; Nothing", {"op": "and", "args": [{"op": "ne", "args": [{"var": "v"}, False]}, {"var": "v"}]}, "converted"),
-    ("x:Boolean", "v &lt;= True", {"op": "or", "args": [{"op": "eq", "args": [{"var": "v"}, True]}, {"var": "v"}]}, "converted"),
-    ("x:Boolean", "Nothing &gt;= v", {"op": "or", "args": [{"op": "eq", "args": [False, {"var": "v"}]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "v &lt; Nothing", {"op": "cond", "args": [{"var": "v"}, {"op": "not", "args": [False]}, {"op": "and", "args": [False, False]}]}, "converted"),
+    ("x:Boolean", "v &lt;= True", {"op": "cond", "args": [{"var": "v"}, {"op": "or", "args": [True, True]}, {"op": "not", "args": [True]}]}, "converted"),
+    ("x:Boolean", "Nothing &gt;= v", {"op": "cond", "args": [False, {"op": "and", "args": [{"var": "v"}, True]}, {"op": "or", "args": [{"var": "v"}, True]}]}, "converted"),
     # 型が null の式は False として比べる(dotnet の VB で確認)
-    ("x:Boolean", "If(v, Nothing, Nothing) &gt; v", {"op": "and", "args": [{"op": "ne", "args": [{"op": "coalesce", "args": [
-        {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}, {"var": "v"}]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "If(v, Nothing, Nothing) &gt; v", {"op": "cond", "args": [{"op": "coalesce", "args": [{"op": "cond", "args": [{"var": "v"}, None, None]}, False]}, {"op": "and", "args": [{"var": "v"}, False]}, {"op": "and", "args": [{"var": "v"}, True]}]}, "converted"),
     ("x:Int32", "(Not v) &lt; (Not v)", {"op": "not", "args": [{"var": "v"}]}, "approximated"),  # Integer の Not はビットごと
     ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [False, {"var": "v"}]}, "converted"),
@@ -1609,3 +1608,41 @@ def test_uipath_invoke_argument_types(tmp_path, vtype, caller, direction, ptype,
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
     assert (it["status"] != "unsupported") == ok, it
+
+
+@pytest.mark.parametrize("o, table", [("And", "TFFF"), ("Or", "TTTF"), ("AndAlso", "TFFF"), ("OrElse", "TTTF")])
+def test_uipath_and_or_evaluate_like_vb(tmp_path, o, table):
+    """VB の And・Or は短絡せず両辺を評価する(右辺の失敗を隠さない)。AndAlso・OrElse は短絡する。"""
+    from truestep_pywinauto.runner import expr
+    from truestep_pywinauto.runner.errors import FlowError
+    p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Boolean" Name="a" />'
+                         '<Variable x:TypeArguments="x:Boolean" Name="b" /></Sequence.Variables>'
+                         f'<If Condition="[a {o} b]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    cond = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "if")["cond"]
+    got = "".join("T" if expr.ev(cond, {"a": a, "b": b}) else "F" for a in (True, False) for b in (True, False))
+    assert got == table
+    short = {"AndAlso": False, "OrElse": True}.get(o)
+    if short is None:  # 右辺の null・非 Boolean も黙って通さない
+        for a in (True, False):
+            for b, code in ((None, "NullValue"), ("x", "TypeMismatch")):
+                with pytest.raises(FlowError) as ei:
+                    expr.ev(cond, {"a": a, "b": b})
+                assert ei.value.code == code
+    for a in (True, False):
+        if a is short:  # 短絡するので右辺は評価しない
+            assert expr.ev(cond, {"a": a}) is a
+        else:
+            with pytest.raises(FlowError):
+                expr.ev(cond, {"a": a})
+
+
+def test_uipath_chained_and_stays_linear(tmp_path):
+    """And・Or・大小比較を左に連ねても式は線形に増える(左辺を二度書かない)。"""
+    names = [f"v{i}" for i in range(16)]
+    decl = "".join(f'<Variable x:TypeArguments="x:Boolean" Name="{n}" />' for n in names)
+    p, r = _ui(tmp_path, f'<Sequence><Sequence.Variables>{decl}</Sequence.Variables>'
+                         f'<If Condition="[{" And ".join(names[:6])} Or {" Or ".join(names[6:12])} Or (((v12 &lt;= v13) &gt;= v14) &lt; v15)]">'
+                         '<If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    assert len(json.dumps(p)) < 20000
