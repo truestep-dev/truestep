@@ -199,6 +199,38 @@ jobs:
           PY
           echo "::endgroup::"
           done
+          # truestep-actions は mcp に依存しない。上の smoke-low では mcp が pywin32 を押し上げるので、actions だけを下限で入れて宣言を確かめる
+          echo "::group::smoke-actions-low"
+          smoke/Scripts/python - > requirements-actions-low.txt <<'PY'
+          from importlib.metadata import requires
+
+          for dist in ("truestep", "truestep-actions"):
+              for req in requires(dist) or []:
+                  if "extra ==" not in req and not req.startswith("truestep"):
+                      print(req)
+          PY
+          uv venv smoke-actions-low --python ${{ matrix.python-version }}
+          uv pip install --no-build --python smoke-actions-low --resolution lowest-direct -r requirements-actions-low.txt dist/truestep-*.whl dist/truestep_actions-*.whl
+          uv pip freeze --python smoke-actions-low
+          smoke-actions-low/Scripts/python - <<'PY'
+          import importlib
+          import pkgutil
+          import re
+          from importlib.metadata import version
+
+          import truestep_actions
+
+          # 宣言した直接の依存がすべて下限の版で入っていること（押し上げられたら宣言が確かめられていない）
+          lows = [re.match(r"([\w.-]+)>=([\w.]+)", r).groups() for r in open("requirements-actions-low.txt").read().splitlines()]
+          assert any(name == "pywin32" for name, _ in lows), lows
+          raised = [(name, low, version(name)) for name, low in lows if version(name) != low]
+          assert not raised, raised
+          for module in pkgutil.walk_packages(truestep_actions.__path__, "truestep_actions."):
+              if not module.name.endswith(".__main__"):
+                  importlib.import_module(module.name)
+          import win32api
+          PY
+          echo "::endgroup::"
 
   publish:
     needs: [build, smoke-windows]
