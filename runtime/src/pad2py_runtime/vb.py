@@ -157,6 +157,13 @@ def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> Any:
         return _vb_cstr_timespan(x)
     if isinstance(x, float):
         return _vb_cstr_double(x)
+    if isinstance(x, (list, tuple, dict, set, bytes, bytearray)):
+        if isinstance(x, (list, tuple)) and all(isinstance(c, str) and len(c) == 1 for c in x):
+            # Char() の CStr・& はその文字列、String() は InvalidCastException(pwsh で確認)。実行時には見分けられない
+            _unresolved_vb_expr("CStr/& of a list of 1-character strings (Char() or String() in VB)")
+        if not g:  # CStr/& は String()・Byte()・List・DataTable・DataRow で InvalidCastException(pwsh で確認、知見458)
+            raise TypeError("CStr/& of a collection (InvalidCastException in VB)")
+        _unresolved_vb_expr("ToString of a collection (.NET gives the type name, or the TableName of a DataTable)")
     return str(x)
 
 
@@ -1007,7 +1014,7 @@ def _vb_char_array(s: Any) -> list[str]:
 
 
 def _vb_scalar(x: "_T") -> "_T":
-    if isinstance(x, (list, tuple, dict)):  # 配列・DataRow の ToString は型名(System.String[] など)。再現しない
+    if isinstance(x, (list, tuple, dict, set, bytes, bytearray)):  # 配列・DataRow の ToString は型名(System.String[] など)。再現しない
         _unresolved_vb_expr("String.Format/String.Join of an array, list or DataRow")
     return x
 

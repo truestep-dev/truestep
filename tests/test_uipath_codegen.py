@@ -2246,7 +2246,7 @@ def test_for_each_row_parses_and_iterates_list_of_dict_data_table():
         '<DelegateInArgument x:TypeArguments="sd:DataRow" Name="row" />'
         "</ActivityAction.Argument>"
         '<Sequence DisplayName="Body">'
-        '<ui:MessageBox Text="[row]" />'
+        '<ui:MessageBox Text="[row(&quot;a&quot;).ToString]" />'
         "</Sequence>"
         "</ActivityAction>"
         "</ui:ForEachRow.Body>"
@@ -2270,7 +2270,7 @@ def test_for_each_row_parses_and_iterates_list_of_dict_data_table():
     stdout = io.StringIO()
     with contextlib.redirect_stdout(stdout):
         namespace["Test"]()
-    assert stdout.getvalue().splitlines() == ["{'a': 1}", "{'a': 2}"]
+    assert stdout.getvalue().splitlines() == ["1", "2"]
 
 
 def test_while_loop():
@@ -21555,8 +21555,18 @@ def test_wf_invoke_method_unsupported(method, target_type, count, namespace):
     exec(code + "\nTest()", {})
 
 
+def _dt_out(xml):
+    """VB の CStr/& は DataTable で InvalidCastException なので、WriteLine でなく OutArgument で読む。"""
+    xml = xml.replace(
+        "<e:SequenceX>",
+        '<x:Members><x:Property Name="out_dt" Type="OutArgument(sd:DataTable)" /></x:Members><e:SequenceX>', 1)
+    return xml.replace('<WriteLine Text="[dt]" />', (
+        '<Assign><Assign.To><OutArgument x:TypeArguments="sd:DataTable">[out_dt]</OutArgument></Assign.To>'
+        '<Assign.Value><InArgument x:TypeArguments="sd:DataTable">[dt]</InArgument></Assign.Value></Assign>'))
+
+
 @pytest.mark.parametrize("option", ["", 'ReadOnly="True"', 'AutoSave="False"'])
-def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
+def test_modern_excel_read(tmp_path, monkeypatch, option):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -21576,14 +21586,13 @@ def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
                   '</InArgument></e:ReadRangeX.Range><e:ReadRangeX.SaveTo><OutArgument>'
                   '<CSharpReference>dt</CSharpReference></OutArgument></e:ReadRangeX.SaveTo></e:ReadRangeX>')
     path = tmp_path / "Main.xaml"
-    path.write_text(xml)
+    path.write_text(_dt_out(xml))
     code = generate_python(parse_workflow_file(path))
     assert "TODO" not in code and "ExcelProcessScopeX" in code
     assert "Book.save(" not in code
     namespace = {}
     exec(compile(code, "<modern>", "exec"), namespace)
-    namespace["ModernRead"]()
-    assert capsys.readouterr().out.strip() == ("[['item'], [42]]" if option else "[{'item': 42}]")
+    assert namespace["ModernRead"]()["out_dt"] == ([["item"], [42]] if option else [{"item": 42}])
 
 
 _APPEND_X = '<e:WriteRangeX Append="True" {} Source="[dt]" Destination="[Book.Sheet(&quot;{}&quot;)]" />'
@@ -21788,7 +21797,7 @@ def test_modern_excel_write_needs_auto_save(tmp_path, monkeypatch, card):
 
 @pytest.mark.parametrize("exists", [True, False])
 @pytest.mark.parametrize("option", ["", 'CreateNewFile="False"', 'CreateNewFile="True"', 'AutoSave="False"', 'ReadOnly="True"'])
-def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, option):
+def test_modern_excel_existing_only(tmp_path, monkeypatch, exists, option):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -21802,7 +21811,7 @@ def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, optio
     xml = (_MODERN_FIXTURE_DIR / "modern_excel_read.xaml").read_text()
     xml = xml.replace('CreateNewFile="False"', f'ResizeWindow="Maximize" {option}').replace("Input", "Sheet1")
     path = tmp_path / "Main.xaml"
-    path.write_text(xml)
+    path.write_text(_dt_out(xml))
     code = generate_python(parse_workflow_file(path))
     assert "# NOTE: ResizeWindow" in code
     namespace = {}
@@ -21819,14 +21828,13 @@ def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, optio
         assert not file.exists()
         return
     before = file.stat().st_mtime_ns, file.read_bytes()
-    namespace["ModernRead"]()
-    assert capsys.readouterr().out.strip() == "[{'item': 42}]"
+    assert namespace["ModernRead"]()["out_dt"] == [{"item": 42}]
     assert (file.stat().st_mtime_ns, file.read_bytes()) == before
 
 
 @pytest.mark.parametrize("visible", ["", 'VisibleOnly="True"', 'VisibleOnly="False"'])
 @pytest.mark.parametrize("hidden_header", [True, False])
-def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, capsys, visible, hidden_header):
+def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, visible, hidden_header):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -21847,7 +21855,7 @@ def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, caps
         '</e:ExcelApplicationCard.WorkbookPath><e:ExcelApplicationCard.Body>')
     xml = xml.replace("<e:ReadRangeX ", f'<e:ReadRangeX DisplayName="Read input" {visible} ')
     path = tmp_path / "Main.xaml"
-    path.write_text(xml)
+    path.write_text(_dt_out(xml))
     code = generate_python(parse_workflow_file(path))
     assert "# Open input" in code and "# Read input" in code
     namespace = {}
@@ -21856,9 +21864,8 @@ def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, caps
         with pytest.raises(namespace["UnresolvedVbExpression"], match="hidden header"):
             namespace["ModernRead"]()
         return
-    namespace["ModernRead"]()
     expected = [{"item": 42, "other": 7}, {"item": 99, "other": 8}]
-    assert capsys.readouterr().out.strip() == str(expected if "False" in visible else expected[1:])
+    assert namespace["ModernRead"]()["out_dt"] == (expected if "False" in visible else expected[1:])
 
 
 @pytest.mark.parametrize("process", [True, False])
@@ -23400,6 +23407,41 @@ def test_for_each_key_value_pair_reads_key_and_value(tmp_path):
 ])
 def test_for_each_key_value_pair_other_uses_are_todo(tmp_path, value, extra):
     assert "# TODO" in _kvp_code(tmp_path, value, extra)
+
+
+@pytest.mark.parametrize(("value", "error"), [
+    # .NET の ToString は型の名前(System.Collections.Generic.List`1[System.String])。CStr・& は、静的な型が
+    # List(Of String) なら VB ではコンパイルエラー(BC30311・BC30452)、Object を経由した値なら InvalidCastException
+    ("(kvp.Value).ToString", "UnresolvedVbExpression"),
+    ("If(True, kvp.Value, Nothing).ToString", "UnresolvedVbExpression"),
+    ("CStr(kvp.Value)", "TypeError"),
+    ("&quot;v=&quot; &amp; kvp.Value", "TypeError"),
+])
+def test_string_of_a_collection_stops(tmp_path, value, error):
+    """括弧・If・CStr を通した値は変数の型の検査を通らないので、実行時の _vb_cstr で止める。"""
+    ns = {"__name__": "generated"}
+    exec(_kvp_code(tmp_path, value), ns)  # noqa: S102
+    with pytest.raises(BaseException) as raised:  # UnresolvedVbExpression は Catch に捕まらない
+        ns["T"](in_d={"a": ["xy"]})
+    assert type(raised.value).__name__ == error
+
+
+@pytest.mark.parametrize(("value", "cstr"), [
+    ({"a": 1}, "TypeError"), (("k", ["v"]), "TypeError"), ({"a"}, "TypeError"), (b"ab", "TypeError"),
+    (bytearray(b"ab"), "TypeError"), (["a", "b"], "UnresolvedVbExpression"), ([], "UnresolvedVbExpression"),
+])
+def test_vb_cstr_of_a_collection(value, cstr):
+    """DataRow(dict)・KeyValuePair(tuple)・HashSet・Byte() の CStr は InvalidCastException、ToString は型名。
+    1 文字の str の list は Char()(CStr は文字列)か String()(InvalidCastException)か分からない(知見458)。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    ns = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    for g, error in [(False, cstr), (True, "UnresolvedVbExpression")]:
+        with pytest.raises(BaseException) as raised:
+            ns["_vb_cstr"](value, g=g)
+        assert type(raised.value).__name__ == error
+    with pytest.raises(BaseException) as raised:
+        ns["_vb_scalar"](value)
+    assert type(raised.value).__name__ == "UnresolvedVbExpression"
 
 
 def test_parallel_for_each_key_value_pair_is_todo():
