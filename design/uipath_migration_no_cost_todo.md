@@ -55,6 +55,10 @@ Add Queue Item 11 / 6、Get Queue Item 11 / 7、Set Transaction Status 11 / 6。
 - [x] GetRobotAsset は環境変数 `TRUESTEP_ASSETS_FILE` が指すファイルを読む。未設定なら実行時の
       カレントディレクトリの `assets.json` を読む。UTF-8 の JSON オブジェクトで、キーはアセット名。
       例 `{"Site": "example.com", "Retries": 3, "Enabled": true}`。ファイルやキーがなければ例外になる。
+      アセット名の大文字と小文字は区別する。
+- [x] SetAsset は同じファイルの値を書き換える（知見472）。アセットの型は JSON の値の型（文字列は Text、真偽値は Bool、
+      整数は Integer。ほかは書けない）で、値の型が合わなければ例外。ファイルは indent=2 で書き直す（ほかのアセットの
+      値は保つが、書き方は変わる）。ロックはしないので、同時に書くと片方の更新が失われうる。
 - [x] GetRobotCredential はアセット名をターゲット名にして Windows の汎用資格情報を読む。
       見つからなければ例外になる。どちらもフォルダーを区別せず、FolderPath があれば生成コードに警告を残す。
 - [x] AddQueueItem・GetQueueItem・GetQueueItems・SetTransactionProgress・SetTransactionStatus は SQLite を使う。環境変数 `TRUESTEP_QUEUE_DB` で

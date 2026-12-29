@@ -102,6 +102,7 @@ from truestep.uipath.dsl.types import (
     SetTransactionProgressNode,
     GetQueueItemsNode,
     GetRobotAssetNode,
+    SetAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
     AddCredentialNode,
@@ -314,7 +315,17 @@ from truestep.uipath.dsl.types import (
     WriteLineNode,
 )
 from truestep.uipath.dsl.object_repository import ObjectRepository
-from truestep.uipath.expr import ArrayLiteral, ChainedAccess, FuncCall, Ident, Invoke, StringLiteral, parse_vb_expr
+from truestep.uipath.expr import (
+    ArrayLiteral,
+    BoolLiteral,
+    ChainedAccess,
+    FuncCall,
+    Ident,
+    Invoke,
+    NumberLiteral,
+    StringLiteral,
+    parse_vb_expr,
+)
 from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention, parse_workflow_file
 import lxml.etree
 from lxml.etree import XMLSyntaxError
@@ -382,6 +393,7 @@ from .render import (
     VB_XOR_HELPER_SOURCE,
     ScopeInfo,
     get_active_scope,
+    _normalized_type,
     render_expr,
     _canonical_name,
     use_scope,
@@ -1501,6 +1513,7 @@ def _collect_imports(body: list[str]) -> list[str]:
                         "_get_queue_item", "_get_queue_items", "_set_transaction_progress",
                         "_set_transaction_status").rstrip("\n"),)),
         (("_read_robot_asset(",), (runtime_block("assets", "_read_robot_asset").rstrip("\n"),)),
+        (("_set_robot_asset(",), (runtime_block("assets", "_set_robot_asset").rstrip("\n"),)),
         # `_win32_cred_read`(`GetSecureCredential`→`win32cred.
         # CredRead(...)`の「見つからない」例外を`None`へ変換する先、
         # 知見248)。
@@ -2004,6 +2017,12 @@ def _generate_node(
     if isinstance(node, (GetRobotAssetNode, GetRobotCredentialNode)):
         prefix = INDENT * indent
         lines = _generate_robot_read(node, indent)
+        if node.folder_path is not None:
+            lines.insert(0, f"{prefix}# WARNING: FolderPath is ignored. Folders are not distinguished.")
+        return _with_scope_child_display_name(node, lines, prefix)
+    if isinstance(node, SetAssetNode):
+        prefix = INDENT * indent
+        lines = _generate_set_asset(node, prefix)
         if node.folder_path is not None:
             lines.insert(0, f"{prefix}# WARNING: FolderPath is ignored. Folders are not distinguished.")
         return _with_scope_child_display_name(node, lines, prefix)
@@ -5365,6 +5384,54 @@ def _generate_robot_read(node: GetRobotAssetNode | GetRobotCredentialNode, inden
     if node.value is not None:
         assignment = _render_target_or_todo(node.value, prefix, todo) + " = "
     return todo or [f"{prefix}{assignment}_read_robot_asset({VB_CSTR_HELPER_NAME}({name}))"]
+
+
+_SET_ASSET_KINDS = {
+    "string": "Text", "system.string": "Text", "int32": "Integer", "system.int32": "Integer",
+    "boolean": "Bool", "system.boolean": "Bool",
+}
+
+
+def _set_asset_value_kind(value: Expr) -> str | None:
+    """知見472: Value の静的な型が String・Int32・Boolean と分かれば、その型のアセット(Text・Integer・Bool)。
+    SetAsset は値の実行時の型が厳密に合わないと InvalidCastException(Int64 や Char は不可)なので、分からなければ None。"""
+    if isinstance(value, Literal):
+        # 角括弧の無い値は String(LogMessage の Message と同じ)。前後・連続の空白と改行(要素の中のテキストは XAML が
+        # まとめうる)、`[[` の読み方は確かめていない
+        text = value.value
+        plain = isinstance(text, str) and text == text.strip() and not re.search(r"\s\s|[^\S ]", text)
+        return "Text" if plain and not text.startswith("[") else None
+    if not isinstance(value, VbExpr):
+        return None
+    tree, _ = parse_vb_expr(value.text)
+    if isinstance(tree, StringLiteral):
+        return None if tree.char else "Text"
+    if isinstance(tree, BoolLiteral):
+        return "Bool"
+    if isinstance(tree, NumberLiteral):
+        is_int32 = type(tree.value) is int and not tree.type_char and -(2**31) <= tree.value < 2**31
+        return "Integer" if is_int32 else None
+    scope = get_active_scope()
+    if isinstance(tree, Ident) and scope is not None:
+        declared = scope.single_declared_types.get(tree.name.lower())
+        return _SET_ASSET_KINDS.get(_normalized_type(declared, xaml=True)) if declared else None
+    return None
+
+
+def _generate_set_asset(node: SetAssetNode, prefix: str) -> list[str]:
+    if node.asset_name is None:
+        return [f"{prefix}# TODO: SetAsset with no AssetName captured"]
+    if node.value is None:
+        return [f"{prefix}# TODO: SetAsset with no Value captured"]
+    if node.continue_on_error is not None:
+        return [_unconfirmed_attr_todo(prefix, "SetAsset", "ContinueOnError", node.continue_on_error)]
+    kind = _set_asset_value_kind(node.value)
+    if kind is None:
+        return [f"{prefix}# TODO: SetAsset with a Value whose type is not known to be String, Int32 or Boolean"]
+    todo: list[str] = []
+    name = _render_value_or_todo(node.asset_name, prefix, todo)
+    value = _render_value_or_todo(node.value, prefix, todo)
+    return todo or [f"{prefix}_set_robot_asset({VB_CSTR_HELPER_NAME}({name}), {value}, {kind!r})"]
 
 
 def _generate_get_secure_credential(node: GetSecureCredentialNode, indent: int) -> list[str]:

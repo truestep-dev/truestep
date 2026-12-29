@@ -1239,6 +1239,17 @@ class GetRobotAssetNode:
 
 
 @dataclass
+class SetAssetNode:
+    """`<ui:SetAsset>`(知見472)。Orchestrator のアセットに値を書く。ローカルでは assets.json の値を書き換える。"""
+
+    asset_name: Expr = None
+    value: Expr = None
+    folder_path: Expr = None
+    continue_on_error: Expr = None
+    display_name: str | None = None
+
+
+@dataclass
 class GetRobotCredentialNode:
     asset_name: Expr = None
     username: Expr = None
@@ -6505,6 +6516,7 @@ Node = (
     | SetTransactionProgressNode
     | GetQueueItemsNode
     | GetRobotAssetNode
+    | SetAssetNode
     | GetRobotCredentialNode
     | GetSecureCredentialNode
     | AddCredentialNode

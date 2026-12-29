@@ -59,6 +59,7 @@ from .types import (
     SetTransactionProgressNode,
     GetQueueItemsNode,
     GetRobotAssetNode,
+    SetAssetNode,
     GetRobotCredentialNode,
     GetSecureCredentialNode,
     AddCredentialNode,
@@ -901,6 +902,16 @@ def _parse_get_robot_asset(elem: etree._Element) -> GetRobotAssetNode:
         asset_name=_robot_argument(elem, "AssetName"),
         folder_path=_robot_argument(elem, "FolderPath"),
         value=_robot_argument(elem, "Value"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_set_asset(elem: etree._Element) -> SetAssetNode:
+    return SetAssetNode(
+        asset_name=_robot_argument(elem, "AssetName"),
+        folder_path=_robot_argument(elem, "FolderPath"),
+        value=_attr_expr(elem, "Value") or _in_argument_property_expr(elem, "Value"),
+        continue_on_error=_attr_expr(elem, "ContinueOnError"),
         display_name=_attr(elem, "DisplayName"),
     )
 
@@ -5791,6 +5802,7 @@ _DISPATCH = {
     (UI_NS, "GetQueueItem"): _parse_queue_activity,
     (UI_NS, "SetTransactionStatus"): _parse_queue_activity,
     (UI_NS, "GetRobotAsset"): _parse_get_robot_asset,
+    (UI_NS, "SetAsset"): _parse_set_asset,
     (UI_NS, "GetRobotCredential"): _parse_get_robot_credential,
     (UI_NS, "GetSecureCredential"): _parse_get_secure_credential,
     (UI_NS, "AddCredential"): _parse_add_credential,
