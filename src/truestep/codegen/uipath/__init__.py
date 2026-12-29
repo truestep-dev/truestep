@@ -83,6 +83,7 @@ from truestep.uipath.dsl.types import (
     ResumeTimerNode,
     BeepNode,
     IfElseIfBlockNode,
+    IfElseIfNode,
     IfElseIfV2Node,
     AddLogFieldsNode,
     RemoveLogFieldsNode,
@@ -1760,6 +1761,8 @@ def _generate_node(
         return _generate_modern_target_action(node, indent)
     if isinstance(node, IfElseIfV2Node):
         return _generate_if_else_if_v2(node, indent, invoke_resolver, out_arg_resolver)
+    if isinstance(node, IfElseIfNode):
+        return _generate_if_else_if(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, AddLogFieldsNode):
         return _generate_add_log_fields(node, indent)
     if isinstance(node, RemoveLogFieldsNode):
@@ -2377,6 +2380,39 @@ def _generate_if(
             _generate_body(node.else_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
         )
         lines.extend(else_body)
+    return lines
+
+
+def _generate_if_else_if(
+    node: IfElseIfNode, indent: int, invoke_resolver: dict[str, str] | None = None,
+    out_arg_resolver: dict[str, dict[str, str]] | None = None,
+) -> list[str]:
+    """知見464: 旧版の `ui:IfElseIf`。Else 以外の Condition は引数なので、Execute の前に
+    (Else より後ろのブロックの分も)すべて評価する。Execute はブロックを先頭から見て、Else か
+    条件が真のブロックの Then を実行して抜ける(BlockType の If と ElseIf は区別しない)。"""
+    prefix = INDENT * indent
+    if node.shape_error:
+        message = f"IfElseIf {node.shape_error} — refusing to guess"
+        return [f"{prefix}# TODO: {message}", f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}({message!r})"]
+    lines: list[str] = []
+    names: dict[int, str] = {}
+    for i, block in enumerate(node.blocks):
+        if block.block_type != "Else":
+            cond = _render_control_or_todo(block.condition, prefix, lines)
+            names[i] = f"_if_else_if_{indent}_{i}"
+            lines.append(f"{prefix}{names[i]} = {VB_BOOL_HELPER_NAME}({cond})")
+    keyword = "if"
+    for i, block in enumerate(node.blocks):
+        if block.block_type == "Else" and keyword == "if":  # 先頭の Else は無条件に実行する
+            lines.extend(_generate_body(block.then_body, indent, invoke_resolver, out_arg_resolver))
+            break
+        lines.append(f"{prefix}else:" if block.block_type == "Else" else f"{prefix}{keyword} {names[i]}:")
+        lines.extend(_ensure_nonempty_suite(
+            _generate_body(block.then_body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
+        ))
+        if block.block_type == "Else":
+            break
+        keyword = "elif"
     return lines
 
 

@@ -510,6 +510,20 @@ class IfElseIfBlockNode:
     condition: Expr = None
     then_body: list["Node"] = field(default_factory=list)
     display_name: str | None = None
+    # 知見464: 旧版の `ui:IfElseIf.ConditionBlocks` でだけ使う(V2 の `.ElseIfs` では読まない)。
+    block_type: str | None = None
+
+
+@dataclass
+class IfElseIfNode:
+    """`<ui:IfElseIf><ui:IfElseIf.ConditionBlocks><sc:BindingList x:TypeArguments="ui:IfElseIfBlock">`
+    (知見464)。`BlockType` が If・ElseIf・Else のブロックを並べた旧版。V2 と違い、Else 以外の
+    すべての `Condition` は NativeActivity の引数なので、どのブロックを実行するか決める前に全部評価される。
+    `shape_error` は確かめていない形(Then が `{x:Null}` など)で、生成コードはそこで止める。"""
+
+    blocks: list[IfElseIfBlockNode] = field(default_factory=list)
+    display_name: str | None = None
+    shape_error: str | None = None
 
 
 @dataclass
@@ -6469,6 +6483,7 @@ Node = (
     | ResetTimerNode
     | ResumeTimerNode
     | BeepNode
+    | IfElseIfNode
     | IfElseIfV2Node
     | AddLogFieldsNode
     | RemoveLogFieldsNode

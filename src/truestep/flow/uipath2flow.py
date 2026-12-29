@@ -816,6 +816,10 @@ class UiPathConverter:
         self.done(n, path, "if")
         return [st]
 
+    def n_IfElseIfNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        # 知見464: 旧版は条件をすべて先に評価する。flow の if の連鎖では表せないので変換しない。
+        raise Unsupported("IfElseIf (legacy) is not converted to flow")
+
     def n_IfElseIfV2Node(self, n: Any, path: str) -> list[dict[str, Any]]:
         def build(k: int) -> list[dict[str, Any]]:
             if k >= len(n.else_ifs):
