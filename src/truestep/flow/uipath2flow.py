@@ -240,7 +240,7 @@ class UiPathConverter:
         for argname, t in wf.arguments.items():
             direction, ftype = self.sigs[name][argname]
             inner = re.sub(r"^\w+Argument\((.*)\)$", r"\1", t)
-            fname = self.declare(argname, ftype, map_type(inner)[1], flow_level=False, net=inner)
+            fname = self.declare(argname, ftype, map_type(inner, self.report, root)[1], flow_level=False, net=inner)
             decl = {"type": ftype}
             if type_default(ftype) is not None and argname not in wf.argument_defaults:
                 # 知見342(実機 run 37): Out は型の既定値で始まり、代入しなくても書き戻す。知見350(run 41・42): 入口の In と
@@ -1076,7 +1076,7 @@ class UiPathConverter:
 
     def n_ForEachNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         coll, cty = self.expr(n.values, path)
-        ftype, ty = map_type(n.type_arguments)
+        ftype, ty = map_type(n.type_arguments, self.report, path)
         if cty not in ("list", "table", "table-rows", "any") or (cty != "list" and cty != "any" and ftype not in ("record", "any")):
             # flow の forEach はリストと表(行は record)だけを回す。String の Char などは実行時の TypeMismatch になる
             raise Unsupported(f"For Each of {n.type_arguments} over a {cty}: flow iterates lists and tables of rows only")
@@ -1164,7 +1164,7 @@ class UiPathConverter:
         return subject
 
     def n_SwitchNode(self, n: Any, path: str) -> list[dict[str, Any]]:
-        ftype, ty = map_type(n.type_arguments)
+        ftype, ty = map_type(n.type_arguments, self.report, path)
         subject = self.switch_subject(n.expression, n.arms, ty, path)
         # パーサーは Default を先頭に置く。Default は case がどれも一致しないときの最後の else(知見473)
         order = sorted(range(len(n.arms)), key=lambda i: n.arms[i].key is None)
@@ -1441,7 +1441,7 @@ class UiPathConverter:
                     out.append(st)
                     return out
                 elif c == "FlowSwitchNode":
-                    ftype, ty = map_type(f.type_arguments)
+                    ftype, ty = map_type(f.type_arguments, self.report, p)
                     subject = self.switch_subject(f.expression, f.arms, ty, p)
 
                     order = sorted(range(len(f.arms)), key=lambda i: f.arms[i].key is None)  # Default は最後(知見473)
