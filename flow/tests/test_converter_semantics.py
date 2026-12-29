@@ -979,6 +979,20 @@ def test_uipath_switch_default_is_the_last_else(tmp_path, activity):
     assert text.index('"message": "A"') < text.index('"message": "d"')
 
 
+def test_uipath_flowchart_nodes_without_x_name_are_converted(tmp_path):
+    """x:Name の無い入れ子のフローノードも変換し、空の本体を converted と報告しない。"""
+    activity = (
+        '<Flowchart><Flowchart.StartNode><FlowStep><WriteLine Text="a" /><FlowStep.Next>'
+        '<FlowSwitch x:TypeArguments="x:String" Expression="[srv]">'
+        '<FlowSwitch.Default><FlowStep><WriteLine Text="d" /></FlowStep></FlowSwitch.Default>'
+        '<FlowStep x:Key="k"><WriteLine Text="k" /></FlowStep></FlowSwitch>'
+        '</FlowStep.Next></FlowStep></Flowchart.StartNode></Flowchart>'
+    )
+    p, _ = _ui(tmp_path, activity)
+    text = json.dumps(p["flows"]["Main"]["body"])
+    assert text.index('"message": "a"') < text.index('"message": "k"') < text.index('"message": "d"')
+
+
 @pytest.mark.parametrize("activity", [
     # Int32 の変数: .NET は CType(…, String) で "5" にするが、if の連鎖の eq は型を変換しない
     ('<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Int32" Name="n" /></Sequence.Variables>'

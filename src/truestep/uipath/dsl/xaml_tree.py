@@ -5609,10 +5609,7 @@ def _resolve_flow_target(
     `FlowNode`を解決する——知見100で確認した3つの直列化形(属性値形
     `{x:Reference Name}`、プロパティ要素+`<x:Reference>Name</x:Reference>`
     子要素形、プロパティ要素+ネストした本体定義形)のいずれにも対応する。
-    本体定義形の場合、中身は(`_flow_prescan_names`で登録済みの)
-    プレースホルダを返すだけで、実際の内容埋めは`_parse_flowchart`の
-    2パス目(`_flow_prescan_names`が返した要素の列)がその要素を独立に処理する時に行う
-    ——ここで再帰的にパースすると同じノードを2回処理してしまう。"""
+    本体定義形の場合の扱いは`_flow_node_from_element`と同じ。"""
     ref_name = _flow_attr_reference(elem, prop_name)
     if ref_name is not None:
         return name_to_node.get(ref_name)
@@ -5622,12 +5619,7 @@ def _resolve_flow_target(
     children = _direct_children(prop_elem)
     if not children:
         return None
-    child = children[0]
-    c_ns, c_local = _split_tag(child.tag)
-    if (c_ns, c_local) == (X_NS, "Reference"):
-        return name_to_node.get((child.text or "").strip())
-    name = _attr(child, "Name", X_NS) or _attr(child, "Name")
-    return name_to_node.get(name) if name else None
+    return _flow_node_from_element(children[0], name_to_node)
 
 
 def _parse_flow_switch_arms(
@@ -5657,13 +5649,21 @@ def _parse_flow_switch_arms(
 def _flow_node_from_element(elem: etree._Element, name_to_node: dict[str, FlowNode]) -> FlowNode:
     """直接の子要素から`FlowNode`を得る——`<x:Reference>Name</x:Reference>`
     (既に他所で本体定義済みのノードを指す)か、本体定義そのもの
-    (`x:Name`で登録済みのプレースホルダを返す、中身の埋め込みは
-    `_parse_flowchart`のブランケット2パス目が行う)かのいずれか。"""
+    (`x:Name`があれば登録済みのプレースホルダを返し、中身の埋め込みは
+    `_parse_flowchart`の2パス目が行う。`x:Name`が無ければどこからも
+    参照されないので、ここで1度だけ組み立てる、知見481)かのいずれか。"""
     ns, local = _split_tag(elem.tag)
     if (ns, local) == (X_NS, "Reference"):
         return name_to_node.get((elem.text or "").strip())
     name = _attr(elem, "Name", X_NS) or _attr(elem, "Name")
-    return name_to_node.get(name) if name else None
+    if name:
+        return name_to_node.get(name)
+    if local in _FLOW_NODE_LOCAL_NAMES:  # _flow_prescan_names と同じく名前空間は見ない
+        # x:Name の無いノードはどこからも参照されないので、ここで一度だけ組み立てる。
+        node = _flow_make_placeholder(local)
+        _fill_flow_node(elem, node, name_to_node)
+        return node
+    return None
 
 
 def _parse_flowchart(elem: etree._Element) -> FlowchartNode:
@@ -5674,33 +5674,37 @@ def _parse_flowchart(elem: etree._Element) -> FlowchartNode:
     どこに出現してもよい(`Flowchart.StartNode`の中、他ノードの`Next`/
     `True`/`False`/ケースの中、または`Flowchart`自身の直接の子として)
     ——2パス構成(`_flow_prescan_names`→本体埋め込み)でこれを扱う。
-    2パス目では1パス目で集めた要素を文書順に処理する。
+    2パス目では1パス目で集めた要素を文書順に処理する。`x:Name`の無い
+    入れ子のノードは親を埋めるときにその場で組み立てる(知見481)。
     """
     name_to_node: dict[str, FlowNode] = {}
     for node_elem in _flow_prescan_names(elem, name_to_node):
-        _, local = _split_tag(node_elem.tag)
         name = _attr(node_elem, "Name", X_NS) or _attr(node_elem, "Name")
         assert name
-        target = name_to_node[name]
-        if local == "FlowStep":
-            assert isinstance(target, FlowStepNode)
-            target.body = _parse_body(node_elem)
-            target.next = _resolve_flow_target(node_elem, "Next", name_to_node)
-        elif local == "FlowDecision":
-            assert isinstance(target, FlowDecisionNode)
-            target.condition = _condition_expr(node_elem, "Condition")
-            target.true_branch = _resolve_flow_target(node_elem, "True", name_to_node)
-            target.false_branch = _resolve_flow_target(node_elem, "False", name_to_node)
-        else:  # FlowSwitch
-            assert isinstance(target, FlowSwitchNode)
-            target.expression = _condition_expr(node_elem, "Expression")
-            target.type_arguments = (
-                _attr(node_elem, "TypeArguments", X_NS) or _attr(node_elem, "TypeArguments") or ""
-            )
-            target.arms = _parse_flow_switch_arms(node_elem, name_to_node)
+        _fill_flow_node(node_elem, name_to_node[name], name_to_node)
 
     start = _flow_start_node(elem, name_to_node)
     return FlowchartNode(variables=_parse_variables(elem), start=start)
+
+
+def _fill_flow_node(node_elem: etree._Element, target: FlowNode, name_to_node: dict[str, FlowNode]) -> None:
+    _, local = _split_tag(node_elem.tag)
+    if local == "FlowStep":
+        assert isinstance(target, FlowStepNode)
+        target.body = _parse_body(node_elem)
+        target.next = _resolve_flow_target(node_elem, "Next", name_to_node)
+    elif local == "FlowDecision":
+        assert isinstance(target, FlowDecisionNode)
+        target.condition = _condition_expr(node_elem, "Condition")
+        target.true_branch = _resolve_flow_target(node_elem, "True", name_to_node)
+        target.false_branch = _resolve_flow_target(node_elem, "False", name_to_node)
+    else:  # FlowSwitch
+        assert isinstance(target, FlowSwitchNode)
+        target.expression = _condition_expr(node_elem, "Expression")
+        target.type_arguments = (
+            _attr(node_elem, "TypeArguments", X_NS) or _attr(node_elem, "TypeArguments") or ""
+        )
+        target.arms = _parse_flow_switch_arms(node_elem, name_to_node)
 
 
 def _flow_start_node(elem: etree._Element, name_to_node: dict[str, FlowNode]) -> FlowNode:
