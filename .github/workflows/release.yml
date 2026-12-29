@@ -153,16 +153,28 @@ jobs:
           name: dist
           path: dist/
 
-      - name: Smoke test installed wheels on Windows
+      - name: Smoke test installed wheels on Windows (latest and lowest declared versions)
         run: |
           uv venv smoke --python ${{ matrix.python-version }}
           # --no-build：Windows の wheel が無い依存をランナーのコンパイラーで作って黙って通さない
           uv pip install --no-build dist/*.whl --python smoke
-          smoke/Scripts/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('smoke').resolve()), truestep.__file__"
-          smoke/Scripts/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
-          smoke/Scripts/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
-          smoke/Scripts/truestep-ui-server --journal-dir journal --catalog > /dev/null
-          smoke/Scripts/python - <<'PY'
+          # 宣言した下限の版でも入って動くこと。Linux の段と同じく宣言した依存を直接にする（win32 だけの pywin32 なども入る）
+          smoke/Scripts/python - > requirements-low.txt <<'PY'
+          from importlib.metadata import requires
+
+          for dist in ("truestep", "truestep-actions", "truestep-pywinauto"):
+              for req in requires(dist) or []:
+                  if "extra ==" not in req and not req.startswith("truestep"):
+                      print(req)
+          PY
+          uv venv smoke-low --python ${{ matrix.python-version }}
+          uv pip install --no-build --python smoke-low --resolution lowest-direct -r requirements-low.txt dist/*.whl
+          for venv in smoke smoke-low; do
+          $venv/Scripts/python -c "from pathlib import Path; import truestep; assert Path(truestep.__file__).resolve().is_relative_to(Path('$venv').resolve()), truestep.__file__"
+          $venv/Scripts/truestep codegen --check experiments/gauntlet/flow-from-designer.txt
+          $venv/Scripts/python -m truestep.codegen.uipath design/evidence/uipath_invoke_probe/proj36 > /dev/null
+          $venv/Scripts/truestep-ui-server --journal-dir journal --catalog > /dev/null
+          $venv/Scripts/python - <<'PY'
           import importlib
           import pkgutil
 
@@ -182,6 +194,9 @@ jobs:
           from mcp.server.lowlevel.server import Server
           from mcp.server.stdio import stdio_server
           PY
+          done
+          # 推移的な依存に押し上げられて宣言した下限が入らないものは、ここで分かるように残す
+          uv pip freeze --python smoke-low
 
   publish:
     needs: [build, smoke-windows]
