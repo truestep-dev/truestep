@@ -2519,6 +2519,25 @@ def test_lookup_data_table_properties():
     assert node.target_data_column is None
 
 
+def test_lookup_data_table_reads_column_properties_as_child_elements():
+    """知見460(レビュー): TargetColumnName などの子要素の形を読み落とすと、TargetColumn の無い形として黙って CellValue を捨てる。"""
+    xml = (
+        f"<ui:LookupDataTable {_UI_XMLNS} RowIndex=\"[rowIndex]\">"
+        '<ui:LookupDataTable.DataTable><InArgument x:TypeArguments="sd:DataTable">[dt]</InArgument></ui:LookupDataTable.DataTable>'
+        '<ui:LookupDataTable.LookupColumnName><InArgument x:TypeArguments="x:String">["Id"]</InArgument></ui:LookupDataTable.LookupColumnName>'
+        '<ui:LookupDataTable.LookupValue><InArgument x:TypeArguments="x:String">[v]</InArgument></ui:LookupDataTable.LookupValue>'
+        '<ui:LookupDataTable.TargetColumnName><InArgument x:TypeArguments="x:String">["Name"]</InArgument></ui:LookupDataTable.TargetColumnName>'
+        "</ui:LookupDataTable>"
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert node.data_table == VbExpr(text="dt")
+    assert node.lookup_column_name == VbExpr(text='"Id"')
+    assert node.lookup_value == VbExpr(text="v")
+    assert node.target_column_name == VbExpr(text='"Name"')
+    unreadable = xml.replace('["Name"]', '<VisualBasicValue x:TypeArguments="x:String" ExpressionText="&quot;Name&quot;" />')
+    assert parse_activity(etree.fromstring(unreadable)).target_column_name == VbExpr(text="<unreadable property element>")
+
+
 def test_sort_data_table_properties_with_order_alias_and_decending_typo():
     """知見195/206: 実機`PacktPublishing/Robotic-Process-Automation-
     RPA-for-Developers`で確認した構成——属性名`Order`(ground-truthの

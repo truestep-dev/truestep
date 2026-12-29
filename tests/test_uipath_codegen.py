@@ -4366,7 +4366,7 @@ def test_lookup_data_table_finds_matching_row():
         ]
     )
     code = generate_python(wf)
-    assert "_lookup_row['Name'] == 'John Gates'" in code
+    assert "_vb_cstr(_vb_dt_cell(_lookup_row, 'Name'), g=True) == _lookup_value" in code
     assert "rowIndex = _lookup_row_index" in code
     assert "cellValue = _lookup_cell_value" in code
     assert "# TODO" not in code
@@ -4463,19 +4463,71 @@ def test_lookup_data_table_with_column_index_is_todo_not_guessed():
     _compiles(code)
 
 
-def test_lookup_data_table_with_missing_column_names_is_todo():
+def test_lookup_data_table_with_missing_lookup_column_name_is_todo():
     wf = _wrap(
         [
             LookupDataTableNode(
                 data_table=VbExpr(text="dt"),
                 lookup_value=Literal(value="x"),
+                target_column_name=Literal(value="Name"),
                 row_index=VbExpr(text="rowIndex"),
             )
         ]
     )
     code = generate_python(wf)
-    assert "# TODO: LookupDataTable with missing LookupColumnName/TargetColumnName" in code
+    assert "# TODO: LookupDataTable with missing LookupColumnName" in code
     _compiles(code)
+
+
+@pytest.mark.parametrize(
+    ("value", "target", "expected"),
+    [("5", None, (1, None)), ("5", "Name", (1, "five")), ("", "Name", (0, "blank")), ("6", "Name", (-1, None))],
+)
+def test_lookup_data_table_compares_cell_text_and_allows_no_target_column(value, target, expected):
+    """知見460: 比較は Row(列)?.ToString() = LookupValue(文字列)。TargetColumn が
+    無いときも RowIndex は求まり、CellValue は Nothing(System.Activities の逆コンパイル)。"""
+    node = LookupDataTableNode(
+        data_table=VbExpr(text="dt"),
+        lookup_column_name=Literal(value="Id"),
+        lookup_value=Literal(value=value),
+        target_column_name=None if target is None else Literal(value=target),
+        row_index=VbExpr(text="rowIndex"),
+        cell_value=VbExpr(text="cellValue"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    code = code.replace("    cellValue = _lookup_cell_value", "    cellValue = _lookup_cell_value\n    return rowIndex, cellValue")
+    ns = {"__name__": "generated", "dt": [{"Id": None, "Name": "blank"}, {"Id": 5, "Name": "five"}, {"Id": "5", "Name": "x"}]}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    assert ns["Test"]() == expected
+
+
+def test_lookup_data_table_with_unreadable_output_is_todo():
+    node = LookupDataTableNode(
+        data_table=VbExpr(text="dt"),
+        lookup_column_name=Literal(value="Id"),
+        lookup_value=Literal(value="x"),
+        row_index=Literal(value="<unreadable property element>"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" in code
+    _compiles(code)
+
+
+def test_lookup_data_table_with_nothing_lookup_value_raises():
+    node = LookupDataTableNode(
+        data_table=VbExpr(text="dt"),
+        lookup_column_name=Literal(value="Id"),
+        lookup_value=VbExpr(text="Nothing"),
+        row_index=VbExpr(text="rowIndex"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    ns = {"__name__": "generated", "dt": []}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(Exception, match="LookupValue is Nothing") as e:
+        ns["Test"]()
+    assert type(e.value).__name__ == "ArgumentException"
 
 
 def test_load_image_opens_file_via_pillow():
