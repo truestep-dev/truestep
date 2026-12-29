@@ -1635,6 +1635,21 @@ def test_isnothing_and_isnullorempty_of_datarow_cell_are_todo():
     assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True) is None" in code
 
 
+def test_convert_to_int_of_datarow_cell_rejects_dbnull():
+    """知見465: Convert.ToInt64(DBNull.Value) は InvalidCastException(pwsh で確認)。Nothing は 0 なので、
+    セルを渡す形だけ cell=True で None を止める。"""
+    def generate(text):
+        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow"),
+                       VariableDecl(name="n", type_arguments="x:Int64")],
+            body=[AssignNode(target=VbExpr(text="n"), value=VbExpr(text=text))])))
+    assert "_net_to_int32(_vb_dt_cell(row, 'c'), 64, cell=True)" in generate('Convert.ToInt64(row("c"))')
+    assert "_net_to_int32((_vb_dt_cell(row, 'c')), 32, cell=True)" in generate('Convert.ToInt32((row("c")))')
+    assert "_net_to_int32(_vb_cstr(_vb_dt_cell(row, 'c'), g=True), 16)" in generate('Convert.ToInt16(row("c").ToString)')
+    for text in ('Convert.ToInt64(If(row Is Nothing, Nothing, row("c")))', 'Convert.ToInt64((If(n = 0, row("c"), Nothing)))'):
+        assert "of If with a DataRow cell" in generate(text), text
+
+
 def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
     """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True(pwsh で確認)。
     String と式の木で分かる値だけ変換し、ほかは TODO(知見457)。"""

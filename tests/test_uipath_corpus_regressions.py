@@ -288,3 +288,29 @@ def test_convert_to_int32_rejects_non_ascii_digits_and_overflow(tmp_path):
             ns["_net_to_int32"](bad)
     with pytest.raises(OverflowError):
         ns["_net_to_int32"]("2147483648")
+
+
+def test_convert_to_int64_and_int16(tmp_path):
+    """知見465: Convert.ToInt64・ToInt16 は Int32 と同じ規則で範囲だけが違う(pwsh で確認)。"""
+    code, out = _run(
+        tmp_path,
+        '<WriteLine Text="[Convert.ToInt64(&quot; 9223372036854775807 &quot;).ToString]" />'
+        '<WriteLine Text="[System.Convert.ToInt64(2.5).ToString]" />'
+        '<WriteLine Text="[Convert.ToInt16(-3.5).ToString]" />',
+    )
+    assert out == ["9223372036854775807", "2", "-4"]
+    ns: dict = {}
+    exec(code, ns)  # noqa: S102
+    to_int = ns["_net_to_int32"]
+    assert to_int(None, 64) == 0
+    assert to_int(True, 16) == 1
+    assert to_int(32767.4, 16) == 32767
+    assert to_int(-(2.0**63), 64) == -(2**63)
+    assert to_int(-32768.5, 16) == -32768
+    for bad, bits in ((32767.5, 16), (-32768.6, 16), ("32768", 16), (9.3e18, 64), (2.0**63, 64)):
+        with pytest.raises(OverflowError):
+            to_int(bad, bits)
+    with pytest.raises(TypeError):  # DBNull のセル(InvalidCastException)
+        to_int(None, 64, cell=True)
+    with pytest.raises(ValueError):
+        to_int("1.5", 64)

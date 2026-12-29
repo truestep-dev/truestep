@@ -1584,8 +1584,16 @@ def _render_func_call(node: FuncCall) -> str:
         code = node.args[0].value
         if isinstance(code, int) and 0 <= code <= 0xFFFF:
             return repr(chr(code))
-    if key == "convert.toint32" and len(args) == 1:
-        return f"{NET_TO_INT32_HELPER_NAME}({args[0]})"
+    if key in ("convert.toint16", "convert.toint32", "convert.toint64") and len(args) == 1:
+        extra = (", " + key[-2:]) if key != "convert.toint32" else ""
+        if _is_dt_cell_value(node.args[0]):  # DBNull のセルは InvalidCastException(Nothing の 0 と分ける、知見465)
+            inner = node.args[0]
+            while isinstance(inner, Paren):
+                inner = inner.inner
+            if isinstance(inner, FuncCall) and inner.name.lower() in ("if", "iif"):  # Nothing の分岐は 0
+                raise NotImplementedError(f"{node.name} of If with a DataRow cell (DBNull is None in the generated code)")
+            extra = (extra or ", 32") + ", cell=True"
+        return f"{NET_TO_INT32_HELPER_NAME}({args[0]}{extra})"
     if key in _INT_PARSE_BITS and len(args) == 1:
         bits = _INT_PARSE_BITS[key]
         return f"{NET_INT_PARSE_HELPER_NAME}({args[0]})" if bits == 32 else f"{NET_INT_PARSE_HELPER_NAME}({args[0]}, {bits})"
