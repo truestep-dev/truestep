@@ -890,11 +890,8 @@ class UiPathConverter:
 
     def n_AssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         loc = self.want_var(n.target, "assignment target")
-        v, ty = self.expr(n.value, path, loc.ty if loc.ty in ("int", "decimal", "bool", "string") else None)
-        # VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる。int → decimal は仕様の広げる変換
-        if (loc.ty in ("int", "decimal", "bool", "string") and ty != loc.ty
-                and (ty, loc.ty) not in (("null", "string"), ("int", "decimal"))):
-            raise Unsupported(f"assigning a value of type {ty} to a variable of type {loc.ty} (VB converts it implicitly)")
+        v, ty = self.expr(n.value, path, loc.ty if loc.ty in self._SCALAR else None)
+        self.no_implicit_conversion(ty, loc.ty, "assigning")
         narrow = self.narrowing(loc.name, v)
         if narrow:
             raise Unsupported(f"assigning {narrow} to a variable of .NET type {self.net[loc.name]} "
@@ -902,6 +899,13 @@ class UiPathConverter:
         st = self.stmt("assign", path, "Assign", var=loc.name, value=v)
         self.done(n, path, "assign")
         return [st]
+
+    _SCALAR = ("int", "decimal", "bool", "string")
+
+    def no_implicit_conversion(self, ty: str, to: str, what: str) -> None:
+        """VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる。int → decimal は仕様の広げる変換(知見494)。"""
+        if to in self._SCALAR and ty != to and (ty, to) not in (("null", "string"), ("int", "decimal")):
+            raise Unsupported(f"{what} a value of type {ty} to a variable of type {to} (VB converts it implicitly)")
 
     _INT_RANK = {"byte": 1, "int16": 2, "int32": 3, "int": 3, "integer": 3, "int64": 4, "long": 4}
 
@@ -1229,13 +1233,18 @@ class UiPathConverter:
         for k, v in n.arguments.items():
             if k not in sig:
                 raise Unsupported(f"argument {k} is not declared by {n.workflow_file}")
-            direction, _ = sig[k]
+            direction, ptype = sig[k]
             fname = safe_name(k)
+            if isinstance(v, vb_types().Literal) and not v.value.strip():
+                # 空白だけの本文は読まなかった子要素の式(C# の CSharpValue など)の残り
+                raise Unsupported(f"argument {k}: value not read (an expression element such as C#)")
             if direction in ("In", "InOut"):
-                e, _ = self.expr(v, path)
+                e, ty = self.expr(v, path, ptype if ptype in self._SCALAR else None)
+                self.no_implicit_conversion(ty, ptype, f"argument {k}: passing")
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
+                self.no_implicit_conversion(ptype, loc.ty, f"argument {k}: binding")
                 bind[loc.name] = fname
         st = self.stmt("callFlow", path, "InvokeWorkflowFile", flow=callee, args=args)
         if bind:

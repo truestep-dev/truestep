@@ -18863,3 +18863,10 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - IIf は広げない（any のまま）。IIf は両方の枝を評価するので、`IIf(s Is Nothing, Nothing, s.Trim)` は VB で NullReferenceException、flow の cond は null を返す（dotnet で確認）。Nothing の枝の無い IIf の同じ食い違いは前から
 - `dt.Rows(i).Item("列")`・`dt.Rows(i).Item(番号)` は `dt.Rows(i)("列")` と同じ table.cell にする（知見493 の注記つき、approximated）。前は「member '.Rows' on a value of type table」で unsupported
 - 効果（flow の項目、知見494 の後と比べて）：unsupported 8680→8679、approximated 1878→1879（MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS_EXCEL_1_Lecture_9010）。manoj-vkumar__Draw_An_Image_In_MSPaint の 2 件は理由が「CInt of a value of type any」に変わった（セルの型が分からない）。If の Nothing の枝はコーパスで変わる項目なし（予防）
+
+## 知見496: Invoke Workflow File の引数の型（2026-12-29）
+- In・InOut の引数の値を、呼ばれる側の宣言の型で読む（`self.expr(v, path, 型)`）。前は角かっこの無いリテラルを常に文字列で読み、Int32 の引数への `10` を文字列 "10" として渡していた（コーパスで 18 件、どれも converted のまま出力が int に正される）
+- Assign と同じ型の確認（`no_implicit_conversion`、知見494）を In の値と Out・InOut の結び付け（呼ばれる側の型 → 呼ぶ側の変数の型）にかける。VB は型の違う値を暗黙に変換し、Integer の引数への Nothing は 0
+- 本文が空白だけのリテラル（`<InArgument>` の子要素の `<CSharpValue>` などをパーサーが読まずに残った改行と空白）は unsupported。前は空白の文字列として渡していた
+- 効果（flow の項目、知見495 の後と比べて）：converted 5619→5601、unsupported 8679→8697。内訳は読まなかった子要素の式 29、Integer の引数への Nothing 7、String の引数への Int32 1
+- 残り：`narrowing`（.NET の型の縮める変換）は引数にかけていない（呼ばれる側の .NET の型を sigs に持たない）。For Each の変数は確かめていない（ForEach(Of T) は値の列の要素の型と合わないと VB のコンパイルで失敗するはず、未確認）
