@@ -196,6 +196,7 @@ from .types import (
     ModernCheckStateNode,
     ModernMouseScrollNode,
     ModernSetTextNode,
+    SetValueNode,
     ModernTargetInfo,
     MoveFileNode,
     MultipleAssignNode,
@@ -2294,6 +2295,43 @@ def _parse_modern_set_text(elem: etree._Element) -> ModernSetTextNode:
     return ModernSetTextNode(
         selector=selector, display_name=_attr(elem, "DisplayName"), text=_modern_string_argument(elem, "Text", modern, web=is_web_selector(selector)),
         modern_target=modern,
+    )
+
+
+_SET_VALUE_GUARDED = ("AlterIfDisabled", "ContinueOnError", "DelayAfter", "DelayBefore")
+_SET_VALUE_TARGET_GUARDED = ("ClippingRegion", "Element", "TimeoutMS", "WaitForReady")
+_SET_VALUE_TARGET_KNOWN = {*_SET_VALUE_TARGET_GUARDED, "Id", "InformativeScreenshot", "Selector"}
+
+
+def _unknown_property_elements(elem: etree._Element, owner: str, known: set[str]) -> list[str]:
+    """`<owner.Name>` の形の子要素のうち、known に無いものの `owner.Name`。"""
+    names = (_split_tag(child.tag)[1] for child in _direct_children(elem))
+    return [name for name in names if name.startswith(f"{owner}.") and name.split(".", 1)[1] not in known]
+
+
+def _parse_set_value(elem: etree._Element) -> SetValueNode:
+    """知見483: Classic の Set Text。既定でない設定・未知の属性は名前を残して止める。"""
+    unsupported = [name for name in _SET_VALUE_GUARDED if _modern_argument_is_bound(elem, name)]
+    unsupported += [
+        name for name in elem.attrib
+        if not name.startswith("{") and name not in {"DisplayName", "Text", *_SET_VALUE_GUARDED}
+    ]
+    unsupported += _unknown_property_elements(elem, "SetValue", {"Target", "Text", *_SET_VALUE_GUARDED})
+    target_prop = _find_property_element(elem, "Target")
+    for target in _direct_children(target_prop) if target_prop is not None else []:
+        unsupported += [
+            f"Target.{name}" for name in _SET_VALUE_TARGET_GUARDED if _modern_argument_is_bound(target, name)
+        ]
+        unsupported += [
+            f"Target.{name}" for name in target.attrib
+            if not name.startswith("{") and name not in _SET_VALUE_TARGET_KNOWN
+        ]
+        unsupported += _unknown_property_elements(target, "Target", _SET_VALUE_TARGET_KNOWN)
+    return SetValueNode(
+        selector=_target_selector(elem),
+        display_name=_attr(elem, "DisplayName"),
+        text=_attr_expr(elem, "Text") or _in_argument_property_expr(elem, "Text"),
+        unsupported_options=sorted(unsupported),
     )
 
 
@@ -5973,6 +6011,7 @@ _DISPATCH = {
     (UIX_NS, "NGoToUrl"): _parse_modern_go_to_url,
     (UIX_NS, "NMouseScroll"): _parse_modern_mouse_scroll,
     (UIX_NS, "NSetText"): _parse_modern_set_text,
+    (UI_NS, "SetValue"): _parse_set_value,
     (UI_NS, "OpenApplication"): _parse_open_application,
     (UI_NS, "StartProcess"): _parse_start_process,
     (UI_NS, "OpenBrowser"): _parse_open_browser,

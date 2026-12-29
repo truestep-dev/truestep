@@ -3402,6 +3402,19 @@ class ModernSetTextNode:
 
 
 @dataclass
+class SetValueNode:
+    """Classic `ui:SetValue`(Set Text、知見483)。`NSetText` の Classic の
+    相当で、同じく編集コントロールの値を UIA ValuePattern で置き換える。
+    `unsupported_options` は既定でない(意味論を確かめていない)設定の名前。
+    """
+
+    selector: str | None = None
+    display_name: str | None = None
+    text: Expr = None
+    unsupported_options: list[str] = field(default_factory=list)
+
+
+@dataclass
 class ModernCheckStateNode:
     """`uix:NCheckState` (知見289)。Classic の UiElementExists は真偽値
     の代入のみ。Modern はイベント待機と分岐を1活動で表現するため専用ノード
@@ -6638,6 +6651,7 @@ Node = (
     | ModernCheckStateNode
     | ModernMouseScrollNode
     | ModernSetTextNode
+    | SetValueNode
     | WaitUiElementAppearNode
     | DatabaseConnectNode
     | DatabaseDisconnectNode
