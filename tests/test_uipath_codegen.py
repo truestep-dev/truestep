@@ -5472,29 +5472,61 @@ def test_filter_data_table_gte_stops_on_value_not_of_column_type(row: str, colum
     assert "# TODO" not in code
     ns: dict[str, object] = {}
     exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
-    with pytest.raises(TypeError, match="GTE on a value not of the column type"):
+    with pytest.raises(TypeError, match="GTE or EQ on a value not of the column type"):
         ns["Test"]()
 
 
 @pytest.mark.parametrize(
-    ("operand", "rows", "expected"),
+    ("column_type", "operand", "operand_type", "rows", "expected"),
     [
-        ("1", ('{"A", True}', '{"B", 1}'), [{"Name": "B", "Age": 1}]),  # Boolean は IsNumeric でない
-        ("True", ('{"A", True}', '{"B", 1}'), [{"Name": "A", "Age": True}]),
-        ("Nothing", ('{"A", Nothing}',), []),  # DBNull は Operand が Nothing でも偽
-        ("5.0", ('{"A", 5}',), [{"Name": "A", "Age": 5}]),  # 数値どうしは型を揃えて比べる
-        ('"5"', ('{"A", 5}',), []),
+        ("xs:int", "5.0", None, ('{"A", 5}', '{"B", 6}'), ["A"]),  # 数値どうしは型を揃えて比べる
+        ("xs:double", "5", "x:Int32", ('{"A", 5.0}', '{"B", 5}'), ["A", "B"]),
+        ("xs:int", '"5"', None, ('{"A", 5}',), []),  # 型が違えば偽
+        ("xs:int", "True", None, ('{"A", 1}',), []),  # Boolean は IsNumeric でない
+        ("xs:boolean", "True", "x:Boolean", ('{"A", True}', '{"B", False}'), ["A"]),
+        ("xs:boolean", "1", None, ('{"A", True}',), []),
+        ("xs:string", '"x"', "x:String", ('{"A", "x"}', '{"B", "y"}'), ["A"]),
+        ("xs:int", "Nothing", "x:Int32", ('{"A", Nothing}',), None),  # Operand の型が分からない
+        ("xs:string", '"x"', None, ('{"A", Nothing}',), []),  # DBNull は偽
     ],
 )
-def test_filter_data_table_eq_on_build_data_table_follows_equals_operation(operand, rows, expected) -> None:
-    """EqualsOperation.Validate(逆コンパイル): 型が違えば偽、ただし数値(Boolean は含まない)どうしは比べる。"""
-    wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", None], VbExpr(text=operand), None, rows)
+def test_filter_data_table_eq_on_build_data_table_follows_equals_operation(
+    column_type, operand, operand_type, rows, expected
+) -> None:
+    """知見470: EqualsOperation.Validate(逆コンパイル)。.NET のセルは列の型なので、列の型と Operand の型で決まる。"""
+    wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", column_type], VbExpr(text=operand), operand_type, rows)
     wf.root.body[-1].filters[0].operator = "EQ"
     code = generate_python(wf)
+    if expected is None:
+        assert "# TODO: FilterDataTable with Operator 'EQ'" in code
+        return
     assert "# TODO" not in code
     ns: dict[str, object] = {}
     exec(code + "\n    return dt2", ns)  # noqa: S102 - テスト対象は自作のコード
-    assert ns["Test"]() == expected
+    assert [r["Name"] for r in ns["Test"]()] == expected
+
+
+@pytest.mark.parametrize(
+    ("column_type", "row", "operand", "operand_type", "message"),
+    [
+        ("xs:int", '{"A", "20"}', "20", None, "on a value not of the column type"),  # .NET は Int32 の 20
+        ("xs:int", '{"A", True}', "1", None, "on a value not of the column type"),  # .NET は 1
+        ("xs:string", '{"A", 20}', '"20"', None, "on a value not of the column type"),  # .NET は "20"
+        ("xs:string", '{"A", "x"}', "n", "x:String", "EQ Operand not of its type"),  # n は Int32 の変数
+        ("xs:int", '{"A", 5}', "5", "x:String", "EQ Operand not of its type"),  # VB は "5" にするが生成コードは 5
+    ],
+)
+def test_filter_data_table_eq_stops_on_value_not_of_its_type(column_type, row, operand, operand_type, message) -> None:
+    """生成コードの AddDataRow は値を列の型に変換しないので、型の違う値で止める。"""
+    wf = _filter_gte_wf(VbExpr(text='"Age"'), "x:String", ["xs:string", column_type], VbExpr(text=operand), operand_type, (row,))
+    wf.root.body[-1].filters[0].operator = "EQ"
+    wf.root.variables.append(VariableDecl(name="n", type_arguments="x:Int32", default="1"))
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    ns: dict[str, object] = {}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(TypeError, match=message):
+        ns["Test"]()
 
 
 def test_filter_data_table_gte_declines_table_also_written_by_another_build_data_table() -> None:

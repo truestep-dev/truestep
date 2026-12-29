@@ -1118,4 +1118,4 @@ TableInfo にデータ行のある Build Data Table を、列の型（String・I
 
 ## 知見470 Filter Data Table の EQ の DBNull と Boolean
 
-BuildDataTable の表への EQ で、DBNull のセルと Boolean と数値の比較を UiPath の EqualsOperation に合わせた。974 / 344 / 58 / 572（変わらず）。
+BuildDataTable の表への EQ を、列の型と Operand の型で UiPath の EqualsOperation に合わせ、型の違う値は実行時に止めるようにした。974 / 344 / 58 / 572（変わらず）。
