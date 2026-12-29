@@ -996,6 +996,16 @@ def _vb_dt_row(table: Any, index: Any) -> dict[str, Any]:
     return table[index]
 
 
+def _vb_dt_element_at(table: Any, index: Any) -> "dict[str, Any] | None":
+    """VB の `dt(i)`: DataTable はクエリできる型なので `dt.AsEnumerable().ElementAtOrDefault(i)`(知見468)。
+    範囲の外(負も)は例外でなく Nothing。"""
+    if not (isinstance(table, list) and all(isinstance(row, dict) for row in table)):
+        _unresolved_vb_expr("dt(i) of a DataTable that is not a list of dict rows")
+    if isinstance(index, bool) or not isinstance(index, int) or not -2**31 <= index < 2**31:
+        _unresolved_vb_expr("dt(i) with an index that is not an Integer")
+    return table[index] if 0 <= index < len(table) else None
+
+
 def _vb_dt_rows(table: Any) -> list[dict[str, Any]]:
     if not (isinstance(table, list) and all(isinstance(row, dict) for row in table)):
         _unresolved_vb_expr("DataTable.AsEnumerable() of a DataTable that is not a list of dict rows")
@@ -1595,6 +1605,7 @@ to_datetime = _vb_to_datetime
 add_days = _vb_add_days
 array_index = _vb_array_index
 dt_row = _vb_dt_row
+dt_element_at = _vb_dt_element_at
 dt_rows = _vb_dt_rows
 split = _vb_split
 char_array = _vb_char_array

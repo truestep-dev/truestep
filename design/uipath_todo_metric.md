@@ -1107,3 +1107,7 @@ Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__P
 ## 知見467 セルを型つきの変数へ入れる Assign
 
 セルをそのまま String 以外の型（と型の分からない変数）へ入れる Assign を TODO に、String へは DBNull で止まる形にした。コーパスに該当が無く 974 / 337 / 58 / 579（変わらず）。
+
+## 知見468 DataTable の dt(i)
+
+`dt(i)` を ElementAtOrDefault として変換した（VB でコンパイルして確認）。REFramework の GetTransactionData.xaml など 5 単位が done になった。974 / 342 / 58 / 574（done +5）。

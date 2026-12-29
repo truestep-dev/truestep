@@ -1055,6 +1055,8 @@ def _apply_chained_property(base: str, member: str) -> str:
     length]`という小文字表記で発見)。"""
     member_lower = member.lower()
     if member_lower == "tostring":
+        if base.lstrip("(").startswith("_vb_dt_element_at("):  # 範囲の外の Nothing は NullReferenceException だが、None は "" になる
+            raise NotImplementedError("ToString of dt(i) (Nothing out of range is None in the generated code)")
         return f"{VB_CSTR_HELPER_NAME}({base}, g=True)"  # DateTime.ToString() は 0 時でも時刻を付ける("G")
     if member_lower == "fullname":
         # 知見190: `ForEachFileX`/`ForEachFolderX`の`CurrentFile`/
@@ -1957,6 +1959,9 @@ def _render_func_call(node: FuncCall) -> str:
         if node.name.lower() in scope.data_row_vars:
             return f"_vb_dt_cell({_canonical_name(node.name)}, {args[0]})"
         return f"{_canonical_name(node.name)}[{args[0]}]"
+    if scope is not None and len(args) == 1 and node.name.lower() in scope.confirmed_data_tables:
+        # DataTable に既定のプロパティは無いが、クエリできる型なので VB は ElementAtOrDefault にする(知見468)
+        return f"_vb_dt_element_at({_canonical_name(node.name)}, {args[0]})"
     if scope is not None and len(args) == 1 and node.name.lower() in scope.string_vars:
         # String の既定のプロパティ Chars(VB の言語仕様)。実機 run 56 の Chars と同じ
         return f"_vb_str_chars({_canonical_name(node.name)}, {args[0]})"
@@ -2212,6 +2217,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
     "_vb_array_index": runtime_block("vb", "_vb_array_index"),
     "_vb_dt_row": runtime_block("vb", "_vb_dt_row"),
+    "_vb_dt_element_at": runtime_block("vb", "_vb_dt_element_at"),
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
     "_vb_split": runtime_block("vb", "_vb_split"),
     "_vb_char_array": runtime_block("vb", "_vb_char_array"),
