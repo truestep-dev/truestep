@@ -134,6 +134,10 @@ from truestep.uipath.dsl.types import (
     DeleteNode,
     DoWhileNode,
     Expr,
+    PythonScopeNode,
+    PythonLoadScriptNode,
+    PythonInvokeMethodNode,
+    PythonGetObjectNode,
     ExcelApplicationScopeNode,
     ExcelProcessScopeXNode,
     ExcelApplicationCardNode,
@@ -355,6 +359,11 @@ from .render import (
     VB_BOOL_HELPER_SOURCE,
     VB_CDBL_HELPER_NAME,
     VB_CDBL_HELPER_SOURCE,
+    VB_PYTHON_STRING_HELPER_SOURCE,
+    VB_PYTHON_INVOKE_HELPER_SOURCE,
+    VB_PYTHON_LOAD_HELPER_SOURCE,
+    VB_PYTHON_CALL_HELPER_SOURCE,
+    VB_PYTHON_SCOPE_HELPER_SOURCE,
     BUSINESS_RULE_EXCEPTION_NAME,
     BUSINESS_RULE_EXCEPTION_SOURCE,
     NET_INT_PARSE_HELPER_NAME,
@@ -1499,6 +1508,11 @@ def _collect_imports(body: list[str]) -> list[str]:
         ((f"{VB_NUM_HELPER_NAME}(",), (VB_NUM_HELPER_SOURCE.rstrip("\n"),)),
         # `_vb_div`(`/`のゼロ除算処理先、知見50)。
         ((f"{VB_DIV_HELPER_NAME}(",), (VB_DIV_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_scope(",), (VB_PYTHON_SCOPE_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_load(",), (VB_PYTHON_LOAD_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_call(",), (VB_PYTHON_CALL_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_invoke(",), (VB_PYTHON_INVOKE_HELPER_SOURCE.rstrip("\n"),)),
+        (("_vb_python_string(",), (VB_PYTHON_STRING_HELPER_SOURCE.rstrip("\n"),)),
         # `_vb_cdbl`(`CDbl`のNothing/桁区切り文字列強制先、知見52)。
         ((f"{VB_CDBL_HELPER_NAME}(",), (VB_CDBL_HELPER_SOURCE.rstrip("\n"),)),
         (("ApplicationException(", "SystemException(", "ArgumentException(", "ExcelException("), (NET_EXCEPTION_CLASSES_SOURCE.rstrip("\n"),)),
@@ -2202,6 +2216,10 @@ def _generate_node(
         return _with_scope_child_display_name(node, lines, prefix)
     if isinstance(node, (WriteRangeXNode, ClearRangeXNode)):
         return _with_scope_child_display_name(node, _modern_excel_write_lines(node, prefix), prefix)
+    if isinstance(node, PythonScopeNode):
+        return _generate_python_scope(node, indent, invoke_resolver, out_arg_resolver)
+    if isinstance(node, (PythonLoadScriptNode, PythonInvokeMethodNode, PythonGetObjectNode)):
+        return _generate_python_activity(node, prefix)
     if isinstance(node, ExcelApplicationScopeNode):
         return _generate_excel_application_scope(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, ReadRangeNode):
@@ -2309,6 +2327,94 @@ def _generate_node(
     if isinstance(node, UnknownActivityNode):
         return _generate_unknown(node, indent)
     raise TypeError(f"Unsupported node type for codegen: {type(node)!r}")
+
+
+_python_cache: ContextVar[str | None] = ContextVar("_python_cache", default=None)
+
+
+def _python_todo(prefix: str, message: str) -> list[str]:
+    return [f"{prefix}# TODO: {message}", f"{prefix}_unresolved_vb_expr({message!r})"]
+
+
+def _generate_python_scope(node: PythonScopeNode, indent: int, invoke_resolver, out_arg_resolver) -> list[str]:
+    prefix = INDENT * indent
+    if node.version not in ("Python_33", "Python_34", "Python_35", "Python_36"):
+        return _python_todo(prefix, f"PythonScope unsupported Version {node.version or 'Auto'!r}")
+    # Isolated=False はエンジンとモジュールをプロセスで共有する。入れ子のスコープは外の PythonObject を別のプロセスで
+    # 使うことになる(UiPath は失敗する)。どちらも確かめていない
+    if (node.isolated or "").lower() == "false" or _python_cache.get() is not None:
+        return _python_todo(prefix, "PythonScope with Isolated False or nested in another PythonScope")
+    lines = []
+    path = _render_control_or_todo(node.path, prefix, lines) if node.path is not None else "None"
+    cache = f"_python_modules_{indent}"
+    token = _python_cache.set(cache)
+    try:
+        body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
+    finally:
+        _python_cache.reset(token)
+    return [
+        *lines,
+        (f"{prefix}# WARNING: UiPath runs {node.version} from Path in a separate process. "
+         "This runs in the current Python process. Packages, sys.path and version may differ."),
+        f"{prefix}with _vb_python_scope({path}) as {cache}:",
+        *_ensure_nonempty_suite(body, indent + 1),
+    ]
+
+
+def _python_argument_kind(item: object) -> str | None:
+    """InvokeMethod の引数の静的な型(string・int32・boolean・double)。分からなければ None。"""
+    if isinstance(item, StringLiteral):
+        return None if item.char else "string"
+    if isinstance(item, NumberLiteral):
+        if item.type_char:
+            return None
+        if type(item.value) is float:
+            return "double"
+        return "int32" if -(2**31) <= item.value < 2**31 else None
+    scope = get_active_scope()
+    if isinstance(item, Ident) and scope:
+        declared = scope.single_declared_types.get(item.name.lower(), "")
+        kind = _normalized_type(declared, xaml=True).removeprefix("system.")
+        return kind if kind in {"string", "int32", "boolean", "double"} else None
+    return None
+
+
+def _generate_python_activity(
+    node: PythonLoadScriptNode | PythonInvokeMethodNode | PythonGetObjectNode, prefix: str,
+) -> list[str]:
+    cache = _python_cache.get()
+    if cache is None:
+        return _python_todo(prefix, "Python activity outside PythonScope")
+    lines = []
+
+    def value(expr: Expr) -> str:
+        return _render_control_or_todo(expr, prefix, lines) if expr is not None else "None"
+
+    if isinstance(node, PythonLoadScriptNode):
+        call = f"_vb_python_load({cache}, {value(node.script_file)}, {value(node.code)})"
+    elif isinstance(node, PythonInvokeMethodNode):
+        args = "[]"
+        if node.parameters is not None:
+            tree = parse_vb_expr(node.parameters.text)[0] if isinstance(node.parameters, VbExpr) else None
+            kinds = {_python_argument_kind(i) for i in tree.items} if isinstance(tree, ArrayLiteral) else {None}
+            # 型の混ざった配列の要素の型は確かめていない(Int32 と Double は VB の配列が Double() になる)
+            if None in kinds or len(kinds) > 1 and kinds != {"int32", "double"}:
+                return _python_todo(prefix, "Python InvokeMethod unsupported Parameters")
+            args = value(node.parameters)
+            if "double" in kinds:  # pythonnet は実行時の型で選ぶ: Double は float(生成コードの Double は int のことがある)
+                args = f"[float(_a) for _a in {args}]"
+        call = f"_vb_python_invoke({value(node.instance)}, {value(node.name)}, {args})"
+    else:
+        if node.type_argument != "x:String":
+            return _python_todo(prefix, f"Python GetObject unsupported type {node.type_argument!r}")
+        source = _render_control_or_todo(node.python_object, prefix, lines)
+        call = f"_vb_python_string({source})"
+    if node.result is not None:
+        target = _render_target_or_todo(node.result, prefix, lines)
+        if lines:
+            return [*lines, *_python_todo(prefix, "Python activity expression not converted")]
+        call = f"{target} = {call}"
+    return [*lines, f"{prefix}{call}"]
 
 
 def _generate_assign(node: AssignNode, indent: int) -> list[str]:

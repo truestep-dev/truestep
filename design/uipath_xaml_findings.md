@@ -18674,3 +18674,28 @@ runtime の `_vb_sum_double`（0.0 から左から順に足す）に変換する
 `CDbl` の `_vb_cdbl` は Python の float が読む `1_0`・`inf` も通す（.NET の CDbl は例外。前からの問題、`Convert.ToDouble` の `_net_to_double` は厳しい）。
 足す順を測ったのは .NET 11 の x64 だけ（.NET Framework の Sum もソースでは同じ単純なループ）。
 コーパスの Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml（`ReadCBSCashDT.AsEnumerable.Sum(Function(x) Convert.ToDouble(x("…").ToString.Trim)).ToString`）が done になった。
+
+## 知見480: UiPath.Python.Activities の Python Scope・Load Python Script・Invoke Python Method・Get Python Object（2026-12-29）
+
+UiPath.Python.Activities 1.1.6863.33404 で確認。CLR 名前空間と、実例の
+`http://schemas.uipath.com/workflow/activities/python` を扱う。InvokeMethod は WF の同名活動と区別する。
+
+- Python Scope は空でない Path のディレクトリの存在を確認し、Path と Version に対応する Python で本体を実行する。
+  既定の Isolated=True ではスコープごとに別プロセスになる。生成コードは Python_33～Python_36 に限定し、
+  現在の CPython 内で実行する。読み込んだスクリプトのモジュールはスコープごとに分けるが、依存パッケージや
+  sys.path、インタープリターの版とプロセス状態は実行環境に依存する。
+- Load Python Script は ScriptFile と Code がともに空なら失敗する。ScriptFile があれば Code があっても
+  ファイルの存在を確認する。Code が空なら BOM で UTF-8・UTF-16・UTF-32 を判別して読み、BOM なしでは
+  UTF-8 として不正なバイトを U+FFFD に置き換える。同じエンジン内では同じコードに同じモジュール名を割り当て、
+  読み込むたびにそのモジュールで再実行する。Result はモジュール。
+- Invoke Python Method は空の Name を拒否し、Instance の指定した属性を位置引数で呼ぶ。結果は Python オブジェクト。
+  null は None、String・Int32・Boolean・Double は str・int・bool・float に対応する。
+- Get Python Object の String 変換では、入力ハンドルの null はエラー。Python の None は Nothing になり、
+  厳密に str の値だけが文字列として通る。派生型も失敗する。生成コードでは Python の None をそのまま使うため、
+  未設定のハンドルとの区別はできない。
+- Auto（Version 省略を含む）・Python 2.7・String 以外の取得型・CLR オブジェクトの引数は未確認のため TODO。
+  読み込みや呼び出し、変換での失敗を包む例外の型と文言の一致は保証しない。
+
+レビューで：pythonnet の ToPython は実行時の .NET の型で Python の型を選ぶので、Double の引数は常に float になる（生成コードの Double の変数は int のことがある）。Double の要素がある配列は `float()` にして渡し、Int32 と Double のほかの型の混ざった配列は TODO にした（`{1, 2.5}` は VB で Double() になる）。スクリプトの `sys.exit()` などの BaseException も pythonnet は PythonException にし、活動が InvalidOperationException に包むので、生成コードでは RuntimeError にした（前は Catch をすり抜け、Catch が無ければ成功として終わった）。逆コンパイルの Runtime の `Py_CompileString(string code, …)` は MarshalAs の無い DllImport で、文字列は ANSI のコードページで渡ると読めるので、ASCII 以外のソースは実行時に止める（実測はしていない）。同じく文字列の引数は UCS-2 で作られるので、BMP の外の文字を含む引数は止める。Isolated="False"（エンジンとモジュールをプロセスで共有）と入れ子の PythonScope（外の PythonObject は別のプロセスのもので UiPath は失敗する）は TODO にした。
+
+残り：確かめた版は 1.1.6863.33404 だけで、パッケージの版は見ていない（コーパスには 1.6.0 に依存するプロジェクトもある。その XAML はこれらの活動を使っていない）。値を代入していない PythonObject の GetObject は UiPath では ArgumentNullException だが、生成コードは Python の None と区別できず Nothing を返す。スコープを抜けた後の PythonObject を使っても生成コードは動く（UiPath はホストのプロセスが終わっていて失敗するはず、未確認）。974 / 358 / 58 / 558（done +2：Rotomator__email-automation/FaceAuthentication.xaml・FaceAuthenticationSetup.xaml）。

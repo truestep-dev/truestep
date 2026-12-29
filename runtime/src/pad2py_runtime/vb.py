@@ -1792,6 +1792,84 @@ def _vb_not(x: Any) -> Any:
     return (not x) if isinstance(x, bool) else ~round(_vb_num(x))
 
 
+def _vb_python_scope(path):
+    import os
+    import sys
+    from contextlib import contextmanager
+
+    @contextmanager
+    def session():
+        if path and not os.path.isdir(path):
+            raise FileNotFoundError(path)
+        names = {}
+        try:
+            yield names
+        finally:
+            for name in names.values():
+                sys.modules.pop(name, None)
+
+    return session()
+
+
+def _vb_python_call(function, *args):
+    try:
+        return function(*args)
+    except Exception:
+        raise
+    except BaseException as e:  # pythonnet は SystemExit なども PythonException にし、活動が InvalidOperationException に包む
+        if type(e).__name__ == "UnresolvedVbExpression" or isinstance(e, KeyboardInterrupt):
+            raise
+        raise RuntimeError(f"Python raised {type(e).__name__}") from e
+
+
+def _vb_python_load(names, script_file, code):
+    import codecs
+    import ctypes
+    import os
+    import uuid
+    from pathlib import Path
+
+    if not script_file and not code:
+        raise ValueError("LoadScript requires ScriptFile or Code")
+    if script_file and not os.path.isfile(script_file):
+        raise FileNotFoundError(script_file)
+    if not code:
+        data = Path(script_file).read_bytes()
+        encoding = "utf-8-sig"
+        if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+            encoding = "utf-32"
+        elif data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            encoding = "utf-16"
+        code = data.decode(encoding, errors="replace")
+    if not code.isascii():  # Py_CompileString の引数は ANSI のコードページで渡る(知見480)
+        _unresolved_vb_expr("Python LoadScript with non-ASCII source (passed in the ANSI code page)")
+    compiled = compile(code, "none", "exec", dont_inherit=True)
+    if code not in names:
+        names[code] = str(uuid.uuid4())
+    execute = ctypes.pythonapi.PyImport_ExecCodeModule
+    execute.restype = ctypes.py_object
+    execute.argtypes = [ctypes.c_char_p, ctypes.py_object]
+    return _vb_python_call(execute, names[code].encode("ascii"), compiled)
+
+
+def _vb_python_invoke(instance, name, args):
+    if instance is None:
+        _unresolved_vb_expr("Python InvokeMethod requires Instance")
+    if not name:
+        raise ValueError("Python InvokeMethod requires Name")
+    if any(arg is not None and type(arg) not in (str, bool, int, float) for arg in args):
+        _unresolved_vb_expr("Unsupported Python InvokeMethod argument")
+    if any(isinstance(arg, str) and any(ord(c) > 0xFFFF for c in arg) for arg in args):  # pythonnet は UCS-2 で渡す
+        _unresolved_vb_expr("Python InvokeMethod with a string outside the BMP")
+    return _vb_python_call(getattr(instance, name), *args)
+
+
+def _vb_python_string(value):
+    if value is not None and type(value) is not str:
+        raise ValueError("Python GetObject requires a string or None")
+    return value
+
+
 # 公開の名前(生成コードは `from pad2py_runtime import vb` で `vb.<名前>` と使う)
 nothing = _vb_nothing
 is_nothing = _vb_is_nothing
@@ -1914,3 +1992,8 @@ le = _vb_le
 gt = _vb_gt
 ge = _vb_ge
 not_ = _vb_not
+python_scope = _vb_python_scope
+python_call = _vb_python_call
+python_load = _vb_python_load
+python_invoke = _vb_python_invoke
+python_string = _vb_python_string

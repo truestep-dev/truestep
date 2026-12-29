@@ -1165,3 +1165,8 @@ REFrameworkWithDataTable/Framework/InitTransactionData.xaml が done になっ�
 
 `.Sum(Function(x) CDbl(…))`・`.Sum(Function(x) Convert.ToDouble(…))` を、左から順に足す `_vb_sum_double` に変換した（pwsh で確かめた）。
 Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml が done になった。974 / 356 / 58 / 560（done +1、知見478 と合わせた値）。
+
+## 知見480 Python Scope・Load Python Script・Invoke Python Method・Get Python Object
+
+UiPath.Python.Activities 1.1.6863.33404 の逆コンパイルで確かめた意味論で、Python Scope の中の 3 つの活動を直接の Python に変換した（Version が Python_33〜36 のスコープだけ）。
+Rotomator__email-automation の FaceAuthentication.xaml・FaceAuthenticationSetup.xaml が done になった。974 / 358 / 58 / 558（done +2）。
