@@ -5800,6 +5800,8 @@ def test_build_data_table_cell_columns_for_add_data_row():
         ('<xs:element name="A" type="xs:int" />', ' msdata:Locale="de-DE"'),
         ('<xs:element name="A" type="xs:dateTime" />', ' msdata:UseCurrentLocale="true"'),
         ('<xs:element name="A" type="xs:int" msdata:AutoIncrement="true" />', ' msdata:UseCurrentLocale="true"'),
+        ('<xs:element name="A" type="xs:int" /></xs:sequence><xs:attribute name="B" type="xs:int" /><xs:sequence>',
+         ' msdata:UseCurrentLocale="true"'),
         (
             (
                 '<xs:element name="A"><xs:simpleType><xs:restriction base="xs:string"><xs:minLength value="1" />'

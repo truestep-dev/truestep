@@ -314,6 +314,7 @@ from truestep.uipath.dsl.types import (
     WriteLineNode,
 )
 from truestep.uipath.dsl.object_repository import ObjectRepository
+from truestep.uipath.expr import ArrayLiteral, ChainedAccess, FuncCall, Ident, Invoke, StringLiteral, parse_vb_expr
 from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention, parse_workflow_file
 import lxml.etree
 from lxml.etree import XMLSyntaxError
@@ -756,7 +757,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
         data_table_column_types=data_table_column_types,
-        data_table_cell_columns=data_table_cell_columns,
+        # Read CSV・Read Range・Extract Data も同じ名前に書くなら列の型は String など別のもの(レビュー)
+        data_table_cell_columns={
+            k: v for k, v in data_table_cell_columns.items()
+            if k not in csv_data_tables | excel_read_tables | other_excel_reads | extract_data_tables
+        },
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -6577,7 +6582,7 @@ def _generate_add_data_row_body(node: AddDataRowNode, indent: int) -> list[str]:
     if scope is not None and isinstance(node.data_table, VbExpr):
         columns = scope.data_table_columns.get(node.data_table.text.lower())
     cell_columns = scope.data_table_cell_columns.get(node.data_table.text.lower()) if columns and scope else None
-    if cell_columns:
+    if cell_columns and _add_data_row_items_are_not_char(node.array_row, scope):
         # 知見471: Rows.Add は値を列の型に変換し、足りない値は DBNull にする
         types, nullable, max_lengths = cell_columns
         return [
@@ -6590,6 +6595,38 @@ def _generate_add_data_row_body(node: AddDataRowNode, indent: int) -> list[str]:
         # 値の数が列と違う行の扱いは確かめていない(zip で切り詰めると列が減る)ので ValueError にする。
         return [f"{prefix}{data_table}.append(dict(zip({columns!r}, {array_row}, strict=True)))"]
     return [f"{prefix}{data_table}.append({array_row})"]
+
+
+# Char になりうる項目。Int の列の Char は文字コード、Double の列は例外で、生成コードの 1 文字の str と区別できない(レビュー)
+_CHAR_MEMBERS = {"chars", "first", "last", "firstordefault", "lastordefault", "elementat", "elementatordefault",
+                 "single", "singleordefault", "max", "min", "tochar", "chr", "chrw", "cchar", "parse"}
+
+
+def _add_data_row_items_are_not_char(array_row: Expr, scope: ScopeInfo) -> bool:
+    """知見471: ArrayRow が素の `{…}`(Object の配列。`New String() {…}` は要素が先に String になる)で、Char になりうる
+    項目(Char のリテラル・変数、`.Chars`・`.First` など、String の変数への添字、2 段目の添字)が無い。"""
+    if not isinstance(array_row, VbExpr) or not array_row.text.strip().startswith("{"):
+        return False
+    tree, _ = parse_vb_expr(array_row.text)
+    if not isinstance(tree, ArrayLiteral):
+        return False
+
+    def char_free(n: object) -> bool:
+        if isinstance(n, StringLiteral) and n.char or isinstance(n, Invoke):
+            return False
+        names = [n.name] if isinstance(n, (Ident, FuncCall)) else list(n.members) if isinstance(n, ChainedAccess) else []
+        for name in names:
+            if name.rsplit(".", 1)[-1].lower() in _CHAR_MEMBERS or name.lower() in scope.char_vars:
+                return False
+        if isinstance(n, FuncCall) and n.args and n.name.lower() in scope.string_vars:
+            return False
+        if dataclasses.is_dataclass(n):
+            return all(char_free(getattr(n, f.name)) for f in dataclasses.fields(n))
+        if isinstance(n, tuple):
+            return all(char_free(x) for x in n)
+        return True
+
+    return char_free(tree)
 
 
 # 知見182: `ui:RemoveDataRow`(`AddDataRow`知見181の正反対)。`RowIndex`

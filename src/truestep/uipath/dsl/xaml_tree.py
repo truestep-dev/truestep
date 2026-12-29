@@ -3892,7 +3892,8 @@ _MSDATA = "{urn:schemas-microsoft-com:xml-msdata}"
 
 def _build_data_table_cell_columns(table_info: str | None) -> tuple[list[str], list[bool], list[int | None]] | None:
     """知見471: AddDataRow(Rows.Add)が値を変換する列の型・null を許すか(minOccurs="0")・String の列の maxLength。
-    pwsh で確かめた形だけ。default(null の代わりに入る)・一意の制約・Locale の指定・ほかの型や制約の列があれば None。"""
+    pwsh で確かめた形だけ。default(null の代わりに入る)・一意の制約・Locale の指定・xs:attribute の列・2 つ以上の表・
+    ほかの型や制約の列があれば None。"""
     try:
         root = etree.fromstring(table_info.encode()) if table_info else None
     except etree.XMLSyntaxError:
@@ -3904,8 +3905,10 @@ def _build_data_table_cell_columns(table_info: str | None) -> tuple[list[str], l
         return None
     if any(a.startswith(_MSDATA + "Locale") for el in root.iter() for a in el.attrib):
         return None
-    if root.find(".//xs:unique", _XS_NS) is not None or root.find(".//xs:key", _XS_NS) is not None:
-        return None
+    if any(root.find(f".//xs:{tag}", _XS_NS) is not None for tag in ("unique", "key", "attribute")):
+        return None  # xs:attribute の列は ReadXml が先頭に置く(レビューが pwsh で確認)
+    if len(data_sets[0].findall("xs:complexType/xs:choice/xs:element", _XS_NS)) != 1:
+        return None  # 表が 2 つ以上なら ReadXml は MainDataTable の表だけを読む
     types: list[str] = []
     nullable: list[bool] = []
     max_lengths: list[int | None] = []

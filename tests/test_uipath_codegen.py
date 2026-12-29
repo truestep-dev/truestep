@@ -5200,6 +5200,25 @@ def test_add_data_row_raises_where_rows_add_throws(row):
         ns["Test"]()
 
 
+@pytest.mark.parametrize(
+    "row",
+    ['{"a", "5"c, True}', 'New String() {"a", 2.5, True}', '{"a", s.Chars(0), True}', '{"a", s(0), True}'],
+)
+def test_add_data_row_does_not_convert_char_or_typed_arrays(row):
+    """知見471: Int の列の Char は文字コード(53)、`New String() {…}` は要素が先に String になる。生成コードでは区別できない。"""
+    wf = _add_data_row_wf(row)
+    wf.root.variables.append(VariableDecl(name="s", type_arguments="x:String"))
+    code = generate_python(wf)
+    assert "_vb_dt_add_row(" not in code
+
+
+def test_add_data_row_does_not_convert_when_read_csv_writes_the_same_table():
+    """知見471: Read CSV が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.insert(1, ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")))
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
 def test_add_data_row_double_into_string_column_is_unresolved():
     """知見471: String の列の Double は ToString の書式を確かめていないので止める。"""
     ns: dict[str, object] = {"__name__": "generated"}

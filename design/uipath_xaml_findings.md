@@ -18531,4 +18531,11 @@ AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activi
 - Nothing・DBNull は DBNull。値が列より少なければ残りは DBNull、多ければ例外。null を許さない列（XSD で `minOccurs` が無い列は ReadXml で AllowDBNull が False）への DBNull は例外。`default` のある列は null の代わりに既定値が入る。maxLength は変換した後の UTF-16 の長さで比べ、超えれば例外（True は 4 文字）。
 
 生成コードは前は ArrayRow をそのまま辞書行にしていて、Int32 の列の `"20"` が文字列のまま残った（marcelocruzrpa__uipath-ai-skills の simple-sequence/Main.xaml は後の Filter Data Table の EQ の型の確認で TypeError になっていた）。BuildDataTable の TableInfo が確かめた形のとき（`msdata:UseCurrentLocale="true"`、`msdata:Locale` が無い、`xs:unique`・`xs:key` が無い、列の型が String・Int32・Int64・Int16・Boolean・Double、列の属性は name・type・minOccurs・msdata:Caption だけ、制約は String の maxLength だけ）は、部品 `_vb_dt_add_row` で変換する。ほかの表は前のまま。コーパスの Build Data Table 58 のうち 48 がこの形。Python の値が bool・int・float・str・None 以外（Decimal など）なら止める。
+変換しない形（レビューが pwsh で確認）：
+- Read CSV・Read Range・Extract Data も同じ変数に書く表（列の型が違う）。
+- `xs:attribute` の列（ReadXml が先頭に置く）、2 つ以上の表のある TableInfo（MainDataTable の表だけを読む）。
+- ArrayRow が素の `{…}` でないもの。`New String() {…}` は要素が先に String になる（2.5 は "2.5" で Int の列で例外）が、式の変換は要素の型を落とす。
+- Char になりうる項目（`"5"c`、Char の変数、String の変数への添字、`.Chars`・`.First` など、2 段目の添字）。Int32 の列の Char '5' は 53、Double の列は例外で、生成コードの 1 文字の str と区別できない。
+
 同じ変数に BuildDataTable の後で別の表を Assign した場合は追っていない（列名の辞書行の変換と同じ前提）。
+残り：`_net_to_boolean` は Python の strip() で U+001C〜U+001F も除く（.NET の Boolean.Parse は例外）。Double の変数に Assign した大きい整数は int のまま届くので、String の列で `1E+17` の書式にならない。例外のメッセージは .NET の ArgumentException（"Couldn't store …"）と違う。
