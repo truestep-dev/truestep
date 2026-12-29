@@ -230,7 +230,7 @@ def uipath_collector(paths: list[Path]) -> Collector:
             opener = col.cap(base + ".open", f"{act} (open)")
             opener.acquires = kind
             for f in dataclasses.fields(cls):
-                if f.name not in ("scope_var", "body", "display_name"):
+                if f.name not in ("scope_var", "scope_var_named", "body", "display_name"):
                     opener.arg(uipath2flow.snake_to_camel(f.name), None)
             closer = col.cap(base + ".close", f"{act} (close)")
             closer.releases = kind
