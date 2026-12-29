@@ -1860,6 +1860,47 @@ def test_is_numeric_of_a_string_variable():
             is_numeric(s)
 
 
+def test_clone_of_a_data_table_variable(tmp_path):
+    """知見478: DataTable.Clone(括弧の有無とも)は行の無い表。辞書行のリストでは列が消えるので、空の表を
+    見出しつきで書くところ(Write Range・Write CSV)は止める。DataTable と分からない変数は TODO のまま。"""
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_dt": "InArgument(sd:DataTable)"},
+                                        root=SequenceNode(variables=[VariableDecl(name="s", type_arguments="x:String")],
+                                                          body=[AssignNode(target=VbExpr(text="a"),
+                                                                           value=VbExpr(text="in_dt.Clone")),
+                                                                AssignNode(target=VbExpr(text="b"),
+                                                                           value=VbExpr(text="in_dt.Clone()")),
+                                                                AssignNode(target=VbExpr(text="c"),
+                                                                           value=VbExpr(text="s.Clone()"))])))
+    lines = [line.strip() for line in code.splitlines()]
+    assert "a = _vb_dt_clone(in_dt)" in lines and "b = _vb_dt_clone(in_dt)" in lines and "c = None" in lines
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    table = [{"x": 1}]
+    assert ns["_vb_dt_clone"](table) == [] and table == [{"x": 1}]
+    for bad in (None, [[1]]):
+        with pytest.raises(ns["UnresolvedVbExpression"]):
+            ns["_vb_dt_clone"](bad)
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    excel = runpy.run_path(str(RUNTIME_DIR / "excel.py"))
+    with pytest.raises(excel["_WorkbookUnconverted"]):
+        excel["_write_rows"](None, [], 1, 1, True)
+    excel["_write_rows"](None, [], 1, 1, False)
+    csv_code = generate_python(WorkflowFile(
+        class_name="T", arguments={"in_p": "InArgument(x:String)", "in_dt": "InArgument(sd:DataTable)"},
+        root=SequenceNode(body=[WriteCsvFileNode(file_path=VbExpr(text="in_p"), data_table=VbExpr(text="in_dt"))])))
+    ns = {"__name__": "generated"}
+    exec(csv_code, ns)  # noqa: S102
+    path = tmp_path / "out.csv"
+    with pytest.raises(ns["UnresolvedVbExpression"]):
+        ns["T"](in_p=str(path), in_dt=[])
+    assert not path.exists()
+    with pytest.raises(ns["UnresolvedVbExpression"]):  # Clone した表に ArrayRow で足したリストの行(レビュー)
+        ns["T"](in_p=str(path), in_dt=[["a"]])
+    assert not path.exists()
+    ns["T"](in_p=str(path), in_dt=[{"x": 1}])
+    assert path.read_text().splitlines() == ["x", "1"]
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""
@@ -15114,6 +15155,8 @@ def test_word_insert_data_table_after_position_inserts_table_exec(tmp_path):
     code2 = code.replace("def Test():", "def Test(rows):")
     ns: dict[str, object] = {}
     exec(code2, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(ns["UnresolvedVbExpression"]):  # 空の表は列が分からない(知見478)
+        ns["Test"]([])
     ns["Test"]([{"item": "Widget", "qty": 3}, {"item": "Gadget", "qty": 1}])
 
     doc2 = docx.Document(tmpl_path)
@@ -15636,7 +15679,7 @@ def test_write_rows_writes_from_the_starting_cell_over_what_is_there():
     for r in range(1, 9):
         ws.cell(row=r, column=1, value="old")
     write_rows(ws, [{"a": 1, "b": "x"}, {"a": 2, "b": "y"}], 5, 2, True)
-    write_rows(ws, [], 1, 1, True)  # 空の表は何も書かない
+    write_rows(ws, [], 1, 1, False)  # 空の表は何も書かない(見出しつきは止める、知見478)
     assert [[c.value for c in row] for row in ws.iter_rows(min_row=4, max_row=8)] == [
         ["old", None, None], ["old", "a", "b"], ["old", 1, "x"], ["old", 2, "y"], ["old", None, None]
     ]

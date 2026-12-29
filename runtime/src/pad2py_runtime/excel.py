@@ -65,6 +65,8 @@ def _scope_worksheet(wb: Any, sheet: str, create: bool) -> Any:
 def _write_rows(ws: Any, rows: "list[Any]", row: int, column: int, headers: bool) -> None:
     """Write Range: 辞書行を (row, column) のセルから書く。headers なら最初に列の名前の行を書く。"""
     if not rows:
+        if headers:  # 知見478: UiPath は列の名前の行を書くが、辞書行の空の表は列が分からない
+            raise _WorkbookUnconverted("Write Range: empty DataTable with AddHeaders (columns unknown)")
         return
     if headers:
         for j, name in enumerate(list(rows[0].keys())):

@@ -606,6 +606,10 @@ def _render_node_uncached(node: ExprNode) -> str:
                     and parts[1].lower() == "isnumeric" and not FILE_INFO_TARGET.get()):
                 # 知見477: UiPath.Core.Activities の拡張メソッド String.IsNumeric(UiPath.System.Activities 24.10.6 の逆コンパイル)
                 return f"_ui_string_is_numeric({_canonical_name(parts[0])})"
+            if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.confirmed_data_tables
+                    and parts[1].lower() == "clone" and not FILE_INFO_TARGET.get()):
+                # 知見478: DataTable.Clone は行の無い表(列は辞書行と共に失う)
+                return f"_vb_dt_clone({_canonical_name(parts[0])})"
             # UiPath の DataTable 拡張（知見392）。型の確認は下の Rows.Count と共通。
             if len(parts) == 2 and parts[1].lower() == "rowcount":
                 parts = [parts[0], "Rows", "Count"]
@@ -776,7 +780,7 @@ def _render_node_uncached(node: ExprNode) -> str:
             return f"{node.op}{VB_NUM_HELPER_NAME}({operand})"
         raise NotImplementedError(f"unsupported unary operator: {node.op!r}")
     if isinstance(node, FuncCall):
-        if not node.args and node.name.lower().endswith(".rowcount") and node.name.count(".") == 1:
+        if not node.args and node.name.lower().endswith((".rowcount", ".clone")) and node.name.count(".") == 1:
             return _render_node(Ident(name=node.name))
         return _render_func_call(node)
     if isinstance(node, ChainedAccess):
@@ -2235,6 +2239,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_row": runtime_block("vb", "_vb_dt_row"),
     "_vb_dt_element_at": runtime_block("vb", "_vb_dt_element_at"),
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
+    "_vb_dt_clone": runtime_block("vb", "_vb_dt_clone"),
     "_vb_split": runtime_block("vb", "_vb_split"),
     "_vb_char_array": runtime_block("vb", "_vb_char_array"),
     "_vb_string_format": runtime_block("vb", "_vb_string_format"),

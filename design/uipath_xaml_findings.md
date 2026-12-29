@@ -18646,3 +18646,18 @@ Infinity で True、.NET Framework の Double.TryParse は失敗のはず）と�
 .NET Framework（NLS）の書式は測っていない。宣言型が String だけの変数（ScopeInfo.string_vars）の `.IsNumeric` だけを変換し、
 `s.IsNumeric()`・ほかの型は TODO のまま。
 コーパスの Silamir-RPA__PerformerProjet1LRE の Process/Extraction/VerifierPerimetre.xaml が done になった。
+
+## 知見478: DataTable.Clone と空の表の書き出し（2026-12-29）
+
+`dt.Clone`（括弧の有無とも）は列の構造だけを写した行の無い新しい表を返す（Microsoft Learn。pwsh（.NET 11）で 1 行 1 列の表の Clone が
+行 0・列 1 で、元の表は変わらないことを確かめた。Nothing の Clone は NullReferenceException）。生成コードの DataTable は辞書行のリストで、
+列は行の辞書のキーにしか無いので、Clone は空のリストになり列は分からなくなる。すべての宣言が DataTable の変数（confirmed_data_tables）だけを
+runtime の `_vb_dt_clone` に変換する（辞書行のリストでなければ止める）。String・配列などの Clone は TODO のまま。
+空の表を使うところのうち、列を要するもの（Columns.Count・Output Data Table・WriteRangeX）は既に止めていたが、Classic の Write Range
+（`_write_rows`）と Write CSV は AddHeaders でも空の表では何も書かなかった（UiPath は列の名前の行を書く）。どちらも見出しつきなら止めるようにした
+（Write CSV はファイルを開く前）。Write CSV は列の名前の無いリストの行（Clone した表に Add Data Row の ArrayRow で足した行など）でも
+見出しを書けないので、AddHeaders なら止める（レビュー。Classic の Write Range はリストの行の `keys()` で止まる）。Word Insert DataTable も
+空の表は止める（UiPath は列の名前の行を入れるはず、未確認）。
+残る制限：見出しなしの空の表の書き出しは測っていない（今までどおり、Write Range は何も書かず、Write CSV は空のファイル）。
+Merge Data Table（`_vb_dt_merge`）は、元の表に無い列を書き込み先に足す .NET の動きを写していない（前からの問題）。
+コーパスの emanueldogaruUiPath__REFramework の REFrameworkWithDataTable/Framework/InitTransactionData.xaml が done になった。
