@@ -1533,6 +1533,18 @@ def _cell_flag(node: ExprNode) -> str:
     return ", cell=True"
 
 
+def _assign_cell(node: ExprNode, target_type: str) -> ExprNode:
+    """Assign でセル(Object)を型つきの変数へ入れる値。VB は暗黙に Conversions.ToXxx し、DBNull で
+    InvalidCastException(pwsh で ToString・ToLong・ToInteger・ToDouble・ToBoolean・ToDecimal・ToDate を確認)。
+    String は CStr と同じ。Object はそのまま。ほか(型が分からないときも)は TODO(知見467)。"""
+    declared = _normalized_type(target_type, xaml=True)
+    if declared == "object":
+        return node
+    if declared == "string":
+        return FuncCall(name="CStr", args=[node])
+    raise NotImplementedError(f"Assign of a DataRow cell to a variable of type {target_type or 'unknown'!r}")
+
+
 # String を返すと分かるメンバー・関数(最後の名前で見る)
 _STRING_RESULT_MEMBERS = {"tostring", "trim", "trimstart", "trimend", "toupper", "tolower", "substring", "replace"}
 _STRING_RESULT_FUNCS = {"cstr", "string.format", "string.join", "string.concat"}
@@ -2763,7 +2775,7 @@ def _render_string_format(template: ExprNode, args: tuple[ExprNode, ...]) -> str
 VB_SOURCE_MARK = "— in VB: "
 
 
-def render_expr(expr: Expr) -> str:
+def render_expr(expr: Expr, target_type: str | None = None) -> str:
     """`Expr`(`VbExpr`/`Literal`/`None`)をPython式のソース文字列に変換する。
 
     `VbExpr`は`uipath_expr.parse_vb_expr()`でその場で構文解析する
@@ -2787,6 +2799,8 @@ def render_expr(expr: Expr) -> str:
             raise NotImplementedError(f"VB expression failed to parse: {expr.text}")
         token = _RENDER_CACHE.set({})
         try:
+            if target_type is not None and _is_dt_cell_value(tree):
+                tree = _assign_cell(tree, target_type)
             return _render_node(tree)
         except NotImplementedError as e:  # 部分式だけの理由では、どの式か人に分からない
             raise NotImplementedError(f"{e} {VB_SOURCE_MARK}{expr.text}") from None

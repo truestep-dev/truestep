@@ -1677,6 +1677,33 @@ def test_cstr_of_datarow_cell_rejects_dbnull():
     assert vb_cstr(None) == "" and vb_cstr(None, nothing=None) is None and vb_cstr(5, cell=True) == "5"
 
 
+def test_assign_of_datarow_cell_to_typed_variable_rejects_dbnull():
+    """Assign は値を変数の型へ暗黙に Conversions.ToXxx し、DBNull で InvalidCastException(pwsh で確認)。
+    String は CStr と同じ cell=True、Object はそのまま、ほかの型・型の分からない変数は TODO(知見467)。"""
+    def generate(type_arguments, text='row("c")'):
+        variables = [VariableDecl(name="row", type_arguments="sd:DataRow"), VariableDecl(name="n", type_arguments="x:Int32")]
+        if type_arguments:
+            variables.append(VariableDecl(name="v", type_arguments=type_arguments))
+        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=variables, body=[AssignNode(target=VbExpr(text="v"), value=VbExpr(text=text))])))
+    assert "v = _vb_cstr(_vb_dt_cell(row, 'c'), cell=True)" in generate("x:String")
+    assert "v = _vb_dt_cell(row, 'c')" in generate("x:Object")
+    assert "Assign of a DataRow cell to a variable of type 'x:int64'" in generate("x:Int64")
+    assert "Assign of a DataRow cell to a variable of type 'unknown'" in generate(None)
+    assert "CStr of If with a DataRow cell" in generate("x:String", 'If(n = 0, row("c"), Nothing)')
+    assert "cell=True" not in generate("x:String", 'row("c").ToString')  # セルでない値は前と同じ
+    def generate_argument(direction_type):
+        return generate_python(WorkflowFile(class_name="Test", arguments={"out_v": direction_type}, root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+            body=[AssignNode(target=VbExpr(text="out_v"), value=VbExpr(text='row("c")'))])))
+    assert "out_v = _vb_cstr(_vb_dt_cell(row, 'c'), cell=True)" in generate_argument("OutArgument(x:String)")
+    assert "Assign of a DataRow cell to a variable of type 'x:int32'" in generate_argument("InOutArgument(x:Int32)")
+    ns = {"__name__": "generated"}
+    exec(generate("x:String"), ns)  # noqa: S102
+    with pytest.raises(TypeError):
+        ns["_vb_cstr"](None, cell=True)
+
+
 def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
     """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True(pwsh で確認)。
     String と式の木で分かる値だけ変換し、ほかは TODO(知見457)。"""
