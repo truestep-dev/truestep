@@ -6153,12 +6153,12 @@ def test_remove_data_row_with_row_index_deletes_by_position():
     _compiles(code)
 
 
-def test_remove_data_row_with_row_removes_by_value():
+def test_remove_data_row_with_row_removes_the_same_row():
     wf = _wrap(
         [RemoveDataRowNode(data_table=VbExpr(text="t"), row=VbExpr(text="existingRow"))]
     )
     code = generate_python(wf)
-    assert "t.remove(existingRow)" in code
+    assert "_vb_dt_remove_row(t, existingRow)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -24340,3 +24340,80 @@ def test_dt_select_matches_dotnet_examples():
     assert ks("[Name] <> 'Sales'") == ["3", "8", "7", "5", "6"]
     assert ks("NOT Name > 'b' AND 'b' <= Name") == ["5", "6"]
     assert ks("Name = 'b' OR K = '8'") == ["8", "5", "6"]
+
+
+def _row_index_wf(*body, table="dt", expr="dt.Rows.IndexOf(row)") -> WorkflowFile:
+    return WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="dt", type_arguments="sd:DataTable"), VariableDecl(name="dt2", type_arguments="sd:DataTable"),
+                   VariableDecl(name="s", type_arguments="x:String", default='[""]')],
+        body=[
+            ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")),
+            ForEachNode(item_var="row", type_arguments="sd:DataRow", values=VbExpr(text=table), body=[
+                *body, AssignNode(target=VbExpr(text="s"), value=VbExpr(text=f"s + ({expr} + 1).ToString")),
+            ]),
+        ],
+    ))
+
+
+def test_dt_rows_index_of_the_for_each_row_item(tmp_path, monkeypatch):
+    """知見475: For Each Row の項目の DataRowCollection.IndexOf は表の中の位置。"""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.csv").write_text("Id\na\nb\nc\n", encoding="utf-8")
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(_row_index_wf()) + "\n    return s", ns)  # noqa: S102
+    assert ns["Test"]() == "123"
+
+
+@pytest.mark.parametrize(
+    ("body", "table", "expr"),
+    [
+        ((), "dt2", "dt.Rows.IndexOf(row)"),  # 別の表の行(生成コードでは同じ辞書かもしれない)
+        ((), "dt", "dt2.Rows.IndexOf(row)"),
+        ((AssignNode(target=VbExpr(text="row"), value=VbExpr(text="dt2.Rows(0)")),), "dt", "dt.Rows.IndexOf(row)"),
+        ((ForEachNode(item_var="row", type_arguments="sd:DataRow", values=VbExpr(text="dt2"), body=[]),), "dt",
+         "dt.Rows.IndexOf(row)"),
+        ((SequenceNode(variables=[VariableDecl(name="row", type_arguments="sd:DataRow")]),), "dt", "dt.Rows.IndexOf(row)"),
+        ((), "dt", "If(dt2.AsEnumerable().Any(Function(row) dt.Rows.IndexOf(row) = 0), 1, 0)"),  # ラムダの引数が隠す
+    ],
+)
+def test_dt_rows_index_of_other_rows_is_not_converted(body, table, expr):
+    assert "_vb_dt_for_each.index_of(" not in generate_python(_row_index_wf(*body, table=table, expr=expr))
+
+
+def test_dt_rows_index_of_only_the_current_row_of_the_same_table():
+    vb = runpy.run_path(str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"))
+    row = {"Id": "a"}
+    table = [{"Id": "a"}, row]
+    copy = list(table)  # 生成コードの Sort などの出力は同じ辞書の行を持つ別の表
+    seen = []
+    for r in vb["_vb_dt_for_each"](table, "row"):
+        seen.append(vb["_vb_dt_for_each"].index_of(table, r, "row"))
+        with pytest.raises(BaseException, match="not the current row"):
+            vb["_vb_dt_for_each"].index_of(copy, r, "row")
+        for r2 in vb["_vb_dt_for_each"](copy, "row2"):  # 内側のループの項目は内側の表の行だけ(外側の組で通さない)
+            with pytest.raises(BaseException, match="not the current row"):
+                vb["_vb_dt_for_each"].index_of(table, r2, "row2")
+    assert seen == [0, 1] and vb["_vb_dt_for_each"].current == []
+    for r in vb["_vb_dt_for_each"](table, "row"):
+        vb["_vb_dt_remove_row"](table, r)
+        assert vb["_vb_dt_for_each"].index_of(table, r, "row") == -1  # 消した今の行(.NET は Detached で -1)
+        table.insert(0, r)
+        break
+    assert vb["_vb_dt_for_each"].current == []
+    vb["_vb_dt_remove_row"](table, row)  # == で等しい前の行でなく、同じ行を消す
+    assert table == [{"Id": "a"}] and table[0] is not row
+    with pytest.raises(ValueError, match="not in the DataTable"):
+        vb["_vb_dt_remove_row"](table, row)
+
+
+def test_dt_rows_index_of_stops_when_the_table_variable_changes_in_the_loop(tmp_path, monkeypatch):
+    """知見475: 本体で dt が別の表(Sort の出力など、生成コードでは同じ辞書の行)になると .NET は -1。止める。"""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "in.csv").write_text("Id\na\nb\n", encoding="utf-8")
+    wf = _row_index_wf(AssignNode(target=VbExpr(text="dt"), value=VbExpr(text="dt2")),
+                       AssignNode(target=VbExpr(text="dt2"), value=VbExpr(text="dt")))
+    wf.root.body.insert(1, AssignNode(target=VbExpr(text="dt2"), value=VbExpr(text="dt.Copy")))
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(wf), ns)  # noqa: S102
+    with pytest.raises(BaseException, match="not the current row of a For Each Row over the same table"):
+        ns["Test"]()

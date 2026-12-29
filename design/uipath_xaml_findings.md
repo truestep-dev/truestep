@@ -18602,3 +18602,20 @@ flow（uipath2flow.py）は arms を順に if の連鎖にしていたので、�
   Select を違う形で使うと止まる（誤った結果にはならない）。TODO になった書き込み（`dt.Rows(0).Delete` など）は前から `= None` で続く。空の表（見出しだけの CSV）は列が分からないので止める（UiPath は 0 行か、無い列なら例外）。結果の行の `row(0)` は
   辞書行の番号の読みが確かめていないので実行時に止まる（`_vb_dt_cell`、前から）。生成コードの部品は ruff の C901 を受けるので
   クラスに分けた。
+
+## 知見475: For Each Row の項目の DataTable.Rows.IndexOf（2026-12-29）
+
+`dt.Rows.IndexOf(row)`（DataRowCollection.IndexOf(DataRow)）は、行が null・別の表の行・表から外した行なら -1、ほかは表の行の
+並びの中の位置（dotnet/runtime の DataRowCollection.cs。pwsh で確かめた：For Each の各行は 0,1,2、`Copy()` した表の行・Nothing・
+Remove した行は -1、InsertAt した行は入れた位置）。生成コードの表は行のリスト（多くは辞書）なので、同じもの（`is`）の位置を
+返す `_vb_dt_for_each.index_of` にする。ただし生成コードは別の表の行を同じ辞書で持つことがありうる（.NET では別の行）ので、`row` が
+同じ表の変数（`dt`）を回す For Each Row（ForEachNode、項目の型が DataRow、Values が変数名だけ）の項目で、本体に同じ名前の
+変数・ループの項目・その名前への代入が無いときだけ変換する（codegen の `FOR_EACH_ROW_TABLES`、本体を生成している間だけ）。
+本体で `dt` が別の表になりうる（Sort Data Table の出力・Remove Duplicate Rows の出力を代入する、同じ名前の内側の変数など。
+生成コードではそれらの表の行が元の辞書のまま）ので、そのループを `for row in _vb_dt_for_each(dt, 'row'):`（今回している項目の名前・
+表・行の組を積む反復子）で回し、`_vb_dt_for_each.index_of(dt, row, 'row')` は項目 `row` の一番内側のループが同じリストを回していて
+今の行が `row` のときだけ位置を返し、ほかは止める（レビューで見つけた。名前を付けないと、入れ子のループで外側の組に一致しうる）。一時の変数にしないのは、--layout package が for の本体も節の関数に分けるため。Remove Data Row で消した今の行は -1。
+レビューで：Remove Data Row（Row）の生成コードが `dt.remove(row)`（== で最初の等しい辞書を消す）で、同じ値の別の行を消していた
+（前から）。同じ行（`is`）を消す `_vb_dt_remove_row` にした（無ければ前と同じ ValueError）。ラムダの引数がループの項目の名前を
+隠す形（VB は BC36641 で拒むはず、確かめていない）は、ラムダの本体では変換しない。
+コーパスの 3 単位（Excel の Write Cell の行番号・Excel の表の行番号）が done になった（同じプロジェクトのディレクトリの単位も）。

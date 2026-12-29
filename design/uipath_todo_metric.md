@@ -1137,3 +1137,9 @@ Switch・FlowSwitch の case の比較を、VB の `=` の類推から CoreWF �
 Read CSV の表への `dt.Select("…")` を、DataTable の式の一部（列と文字列の比較・AND・OR・NOT・括弧）と索引の順を
 写したランタイムに変換した（表ごとに Select は 1 か所、式の形は毎回同じときだけ）（pwsh で確かめた）。HarshadRanganathan__uipath-learning の CSV_Data_Table_Filtering.xaml、
 upenbendre__UiPath-projects の DataTableSelect.xaml・Data Table Filtering.xaml が done になった。974 / 348 / 58 / 568（done +3）。
+
+## 知見475 For Each Row の項目の Rows.IndexOf
+
+For Each Row の項目を同じ表の `dt.Rows.IndexOf(row)` で引く形を、表の中の同じ行の位置に変換した（pwsh で確かめた）。
+HarshadRanganathan__uipath-learning の Excel_Sum_For_Each.xaml（とそのディレクトリ）、upenbendre__UiPath-projects の
+Catch Exceptions.xaml・Sum A.xaml が done になった。974 / 352 / 58 / 564（done +4）。

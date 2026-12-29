@@ -1337,6 +1337,43 @@ class _vb_dt_column:
         self.row[self.column] = x
 
 
+class _vb_dt_for_each:
+    # 知見475: For Each Row の反復。今回している (項目の名前, 表, 行) の組を current に積む(index_of が見る)
+    current: "list[list[Any]]" = []  # noqa: RUF012
+
+    def __init__(self, table: Any, item: str):
+        self.table, self.item = table, item
+
+    @staticmethod
+    def index_of(table: Any, row: Any, item: str) -> int:
+        # 知見475: DataRowCollection.IndexOf(row)。表の行と同じもの(参照)の位置。生成コードは別の表(Sort Data Table の出力など)の
+        # 行を同じ辞書で持ちうるので、項目 row を持つ一番内側の For Each Row がこの表(同じリスト)を回していて今の行が row のときだけ
+        entry = next((e for e in reversed(_vb_dt_for_each.current) if e[0] == item), None)
+        if entry is None or entry[1] is not table or entry[2] is not row:
+            _unresolved_vb_expr("DataTable.Rows.IndexOf of a row that is not the current row of a For Each Row over the same table")
+        return next((i for i, r in enumerate(table) if r is row), -1)  # Remove Data Row で消した今の行は -1
+
+    def __iter__(self) -> Any:
+        entry = [self.item, self.table, None]
+        _vb_dt_for_each.current.append(entry)
+        try:
+            for row in self.table:
+                entry[2] = row
+                yield row
+        finally:
+            stack = _vb_dt_for_each.current
+            del stack[next(i for i, e in enumerate(stack) if e is entry)]
+
+
+def _vb_dt_remove_row(table: Any, row: Any) -> None:
+    # Remove Data Row(Row): 同じ行(参照)を消す。list.remove は == で最初の等しい行を消すので使わない(知見475 のレビュー)
+    for i, r in enumerate(table):
+        if r is row:
+            del table[i]
+            return
+    raise ValueError("Remove Data Row: the row is not in the DataTable")
+
+
 def _vb_dt_select(table: Any, expression: Any, site: str) -> "list[dict[str, Any]]":
     # 知見474: DataTable.Select(filter) を Read CSV の表(列はすべて String)に。行の順は Select が使う索引の順で、表に前の
     # Select の索引があると変わる(セルを書くと .NET はその索引を捨てる)。codegen は表ごとに Select の呼び出しを 1 か所に限り、
@@ -1798,6 +1835,8 @@ str_search = _vb_str_search
 str_search_char_safe = _vb_str_search_char_safe
 dt_cell = _vb_dt_cell
 dt_column = _vb_dt_column
+dt_for_each = _vb_dt_for_each
+dt_remove_row = _vb_dt_remove_row
 dt_select = _vb_dt_select
 dt_filter = _vb_dt_filter
 string_format = _vb_string_format

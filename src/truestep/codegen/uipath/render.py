@@ -157,6 +157,8 @@ def use_scope(scope: ScopeInfo | None):
 _VARS_IN_SCOPE: ContextVar[frozenset[str]] = ContextVar("uipath_codegen_vars_in_scope", default=frozenset())
 # 代入先を描いている間だけ真。FileInfo の変数をそのまま(メンバー無しで)描いてよいのはここだけ(知見368 のレビュー)
 FILE_INFO_TARGET: ContextVar[bool] = ContextVar("uipath_codegen_file_info_target", default=False)
+# For Each Row の項目の小文字の名前 → 回している表の小文字の名前(本体を生成している間。`dt.Rows.IndexOf(row)` に使う)
+FOR_EACH_ROW_TABLES: ContextVar[dict[str, str]] = ContextVar("uipath_codegen_for_each_row_tables", default={})  # noqa: B039
 # `--layout package` の型の注釈: 変数の小文字の名前 → 型(ワークフローで宣言の型が 1 つに決まるもの)。注釈しないときは None
 _var_annotations: ContextVar[dict[str, str] | None] = ContextVar("_var_annotations", default=None)
 
@@ -2258,6 +2260,8 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_str_search_char_safe": runtime_block("vb", "_vb_str_search_char_safe"),
     "_vb_dt_cell": runtime_block("vb", "_vb_dt_cell"),
     "_vb_dt_column": runtime_block("vb", "_vb_dt_column"),
+    "_vb_dt_remove_row": runtime_block("vb", "_vb_dt_remove_row"),
+    "_vb_dt_for_each": runtime_block("vb", "_vb_dt_for_each"),
     "_vb_dt_select": runtime_block("vb", "_vb_dt_select"),
     "_vb_dt_filter": runtime_block("vb", "_vb_dt_filter"),
     "_vb_fmt_item": runtime_block("vb", "_vb_fmt_item"),
@@ -2389,6 +2393,16 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                 code, kind, special = _file_info_member(code, member, args, kind == "fileinfo_new"), "other", True
             elif kind == "table" and m == "rows" and args is not None and len(args) == 1:
                 kind, code, special = "row", f"_vb_dt_row({code}, {_render_node(args[0])})", True
+            elif (kind == "table" and m == "rows" and args is None and step + 1 < len(steps)
+                  and steps[step + 1][0].lower() == "indexof" and steps[step + 1][1] is not None
+                  and len(steps[step + 1][1]) == 1 and isinstance(steps[step + 1][1][0], Ident)
+                  and FOR_EACH_ROW_TABLES.get().get(steps[step + 1][1][0].name.lower()) == head.name.lower()):
+                # 知見475: DataRowCollection.IndexOf(row) は表の行と同じもの(参照)の位置、無ければ -1。生成コードの行は辞書で、
+                # 別の表の行が同じ辞書かもしれないので、その表を回している For Each Row の項目だけ
+                kind = "rows"
+            elif kind == "rows" and m == "indexof":
+                item = args[0].name.lower()
+                kind, code, special = "other", f"_vb_dt_for_each.index_of({code}, {_render_node(args[0])}, {item!r})", True
             elif kind == "table" and m == "asenumerable" and not args:
                 kind, code, lazy, special = "rowseq", f"_vb_dt_rows({code})", True, True
             elif kind == "row" and m == "item" and args is not None and len(args) == 1:
@@ -2642,8 +2656,13 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         single_declared_types={k: v for k, v in scope.single_declared_types.items() if k != lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )
-    with use_scope(inner):
-        return _render_node(lam.body)
+    # ラムダの引数は For Each Row の項目を隠す(知見475 のレビュー)
+    token = FOR_EACH_ROW_TABLES.set({k: v for k, v in FOR_EACH_ROW_TABLES.get().items() if k != lower})
+    try:
+        with use_scope(inner):
+            return _render_node(lam.body)
+    finally:
+        FOR_EACH_ROW_TABLES.reset(token)
 
 
 def _normalized_type(text: str, xaml: bool) -> str:
