@@ -102,6 +102,11 @@ def net_short(type_args: str) -> str:
     return re.split(r"[:.]", type_args.strip())[-1].lower()
 
 
+def _net_type(type_args: str) -> str:
+    """接頭辞を外した .NET の型の名前(小文字)。``scg:List(x:String)`` → ``list(string)``。ジェネリックの外側も比べる。"""
+    return re.sub(r"[\w.]+:", "", type_args.replace(" ", "")).lower()
+
+
 def map_type(type_args: str, rep: Report | None = None, path: str = "") -> tuple[str, str]:
     """(flow type, static type family) of a .NET type name as written in the XAML."""
     t = type_args.strip()
@@ -897,7 +902,7 @@ class UiPathConverter:
         loc = self.want_var(n.target, "assignment target")
         v, ty = self.expr(n.value, path, loc.ty if loc.ty in self._SCALAR else None)
         self.no_implicit_conversion(ty, loc.ty, "assigning")
-        narrow = self.narrowing(loc.name, v)
+        narrow = self.narrowing(self.net.get(loc.name), v)
         if narrow:
             raise Unsupported(f"assigning {narrow} to a variable of .NET type {self.net[loc.name]} "
                               "(VB narrows it: overflow or lost precision)")
@@ -914,12 +919,12 @@ class UiPathConverter:
 
     _INT_RANK = {"byte": 1, "int16": 2, "int32": 3, "int": 3, "integer": 3, "int64": 4, "long": 4}
 
-    def narrowing(self, target: str, value: Any) -> str:
-        """flow の int・decimal はいくつもの .NET の型をまとめる。値が読む変数の .NET の型から縮める変換になるなら、その説明。
+    def narrowing(self, t: str | None, value: Any) -> str:
+        """flow の int・decimal はいくつもの .NET の型をまとめる。値が読む変数の .NET の型から .NET の型 t(net_short の形)へ
+        縮める変換になるなら、その説明。
 
         shortcut: 値の中の変数だけを見る(CLng(…) などの関数の結果の .NET の型は見ない)。
         """
-        t = self.net.get(target)
         if t not in self._INT_RANK and t not in ("single", "double", "decimal"):
             return ""
         names: set[str] = set()
@@ -1267,20 +1272,23 @@ class UiPathConverter:
                 raise Unsupported(f"argument {k} is not declared by {n.workflow_file}")
             direction, ptype = sig[k]
             fname = safe_name(k)
+            declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
+            caller = n.argument_types.get(k) or (v.type_arguments if isinstance(v, vb_types().Literal) else None)
+            if caller and _net_type(caller) != _net_type(declared):
+                # 式は呼ぶ側の x:TypeArguments で評価される(CInt の丸めなど)。CoreWF の AreTypesCompatible は広げる変換・参照の
+                # 代入を通すが、UiPath の Invoke Workflow File が引数をどう渡すかは確かめていないので型の違うものは止める。
+                # flow は Int64・Double などを畳むので .NET の名前で比べる。以下の変換の判定は呼ぶ側 = 宣言の型を前提にする
+                raise Unsupported(f"argument {k}: the caller passes {caller}, the callee declares {declared}")
             if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
                 # 空の要素(束ねていない。UiPath は呼ばれる側の既定値・値型は 0、知見350)と、
                 # パーサーが読まない子要素の式(CSharpValue・空白だけのリテラルなど)はどちらもここに来て見分けられない
                 raise Unsupported(f"argument {k}: no value read (empty, or an expression element the reader skips)")
             if direction in ("In", "InOut"):
-                want = ptype
-                if isinstance(v, vb_types().Literal) and v.type_arguments:
-                    # XAML はリテラルを呼ぶ側の x:TypeArguments で読む。flow の型は Double・Decimal などを畳むので .NET の名前で比べる
-                    declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
-                    if net_short(v.type_arguments) != net_short(declared):
-                        raise Unsupported(f"argument {k}: the caller passes {v.type_arguments}, the callee declares {declared}")
-                    want = map_type(v.type_arguments)[0]
-                e, ty = self.expr(v, path, want if want in self._SCALAR else None)
+                e, ty = self.expr(v, path, ptype if ptype in self._SCALAR else None)
                 self.no_implicit_conversion(ty, ptype, f"argument {k}: passing")
+                narrow = self.narrowing(net_short(declared), e)
+                if narrow:
+                    raise Unsupported(f"argument {k}: passing {narrow} as .NET type {declared} (VB narrows it: overflow or lost precision)")
                 if direction == "In" and k in self.parsed[target].argument_defaults and ty not in ("int", "decimal", "bool"):
                     # 知見350: In に Nothing を渡すと UiPath は呼ばれる側の既定値を使う(値型は 0)。flow は既定値を読まない
                     if ty == "null":
@@ -1290,8 +1298,10 @@ class UiPathConverter:
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
-                if loc.ty in self._SCALAR and ptype != loc.ty:  # 広げる変換も Out の場所の式で通るか確かめていない
-                    raise Unsupported(f"argument {k}: binding a value of type {ptype} to a variable of type {loc.ty}")
+                if loc.ty in self._SCALAR and (ptype != loc.ty or self.net.get(loc.name, net_short(declared)) != net_short(declared)):
+                    # 広げる変換も Out の場所の式で通るか確かめていない。flow の int・decimal は .NET の型を畳むので名前でも比べる
+                    raise Unsupported(f"argument {k}: binding a value of type {ptype} ({declared}) to a variable of type {loc.ty} "
+                                      f"({self.net.get(loc.name, '?')})")
                 bind[loc.name] = fname
         st = self.stmt("callFlow", path, "InvokeWorkflowFile", flow=callee, args=args)
         if bind:

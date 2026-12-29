@@ -4094,6 +4094,8 @@ class InvokeWorkflowFileNode:
     workflow_file: str
     arguments: dict[str, Expr] = field(default_factory=dict)
     continue_on_error: Expr = None
+    # 引数ごとの呼ぶ側の x:TypeArguments(`<InArgument x:TypeArguments="x:Int32">`)。式はこの型で評価される
+    argument_types: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
