@@ -1060,6 +1060,14 @@ def _vb_first(xs: Any, message: Any = "Sequence contains no elements"):
     raise ValueError(message)  # .NET は InvalidOperationException
 
 
+def _vb_sum_double(values: Any) -> float:
+    """Enumerable.Sum(Func(Of T, Double)): 左から順に足す(pwsh で確認。Python 3.12 の sum は補正つきの加算で違う)。空は 0。"""
+    total = 0.0
+    for value in values:
+        total += value
+    return total
+
+
 def _vb_element_at(xs: Any, index: Any):
     """String() と List(Of String) の Enumerable.ElementAt(i)(知見476)。範囲の外(負も)は例外。"""
     if xs is None:
@@ -1860,6 +1868,7 @@ char_array = _vb_char_array
 scalar = _vb_scalar
 distinct = _vb_distinct
 first = _vb_first
+sum_double = _vb_sum_double
 element_at = _vb_element_at
 last = _vb_last
 substring = _vb_substring

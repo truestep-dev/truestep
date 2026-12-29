@@ -1901,6 +1901,34 @@ def test_clone_of_a_data_table_variable(tmp_path):
     assert path.read_text().splitlines() == ["x", "1"]
 
 
+def test_sum_of_doubles_adds_from_the_left():
+    """知見479: Enumerable.Sum(Function(x) CDbl(…)・Convert.ToDouble(…)) は左から順に足す(pwsh で確認。
+    Python 3.12 の sum は補正つきで違う)。Double と分からない選び方・Select の後の Sum は TODO のまま。"""
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_dt": "InArgument(sd:DataTable)"},
+                                        root=SequenceNode(body=[
+                                            AssignNode(target=VbExpr(text="out_a"), value=VbExpr(
+                                                text='in_dt.AsEnumerable.Sum(Function(r) Convert.ToDouble(r("v")))')),
+                                            AssignNode(target=VbExpr(text="b"), value=VbExpr(
+                                                text='in_dt.AsEnumerable.Sum(Function(r) CInt(r("v")))')),
+                                            AssignNode(target=VbExpr(text="c"), value=VbExpr(
+                                                text='in_dt.AsEnumerable.Select(Function(r) r("v")).Sum(Function(x) CDbl(x))'))])))
+    lines = [line.strip() for line in code.splitlines()]
+    assert "b = None" in lines and "c = None" in lines
+    ns = {"__name__": "generated"}
+    exec(code + "\n    return out_a", ns)  # noqa: S102
+    rows = [{"v": v} for v in [0.1] * 10 + [1e16, 1.0, -1e16]]
+    assert ns["T"](in_dt=rows) == 0.0  # .NET の Sum も 0(sum() なら 2.0)
+    assert ns["T"](in_dt=[]) == 0.0
+    # CDbl・String() の変数・Where の後(要素ごとに条件と選ぶ関数を交互に評価する。pwsh で確認、レビュー)
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_a": "InArgument(s:String[])"},
+                                        root=SequenceNode(body=[AssignNode(target=VbExpr(text="out_a"), value=VbExpr(
+                                            text='in_a.Where(Function(x) x <> "").Sum(Function(x) CDbl(x))'))])))
+    assert "_vb_sum_double(_vb_cdbl(x) for x in (x for x in in_a if " in code
+    ns = {"__name__": "generated"}
+    exec(code + "\n    return out_a", ns)  # noqa: S102
+    assert ns["T"](in_a=["0.5", "", "1,000"]) == 1000.5
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""
