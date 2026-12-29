@@ -1197,3 +1197,8 @@ Attach Browser・Open Browser・html セレクタの Attach Window の中のデ�
 
 写せない最後の段を省いて親の要素を操作していたもの、式のセレクタの連結を文字どおりの値にしていたものを TODO にした（生成コードの誤りの修正）。
 upenbendre__UiPath-projects の Lesson 4 Notepad.xaml・Lesson 6 Basic Recorder.xaml、spritlesoftware__Uipath-RPA-AutomationProjects の ApplicationAutomation/Main.xaml、allenlooplee__RPABook の Demo1/ClickNums.xaml が todo になった。974 / 354 / 58 / 562（done −4）。
+
+## 知見487 既定値 New DataTable の列の無い空の表
+
+For Each Row・Merge Data Table・Output Data Table・見出しを書く書き出しにしか渡さない表の既定値 `New DataTable` を、列の無い空の表 `[]` にした。Merge Data Table は、列の違う辞書行を足すときに止めるようにした。
+HarshadRanganathan__uipath-learning の Excel & Data Tables/Excel_Merge_Sheets_Approach_2.xaml が done になった。974 / 355 / 58 / 561（done +1）。

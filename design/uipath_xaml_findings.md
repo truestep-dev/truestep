@@ -18749,3 +18749,17 @@ codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_sco
 - 途中の段・段の中の一部の属性（idx・role・app・aaname・ctrlid）を省くのは、検索の条件が広がるだけ。pywinauto は複数の要素が当てはまると ElementAmbiguousError で止まる（exists・wait も捕まえない）。ただし、目当ての要素が無いとき、または画面外にある（find_elements の既定は visible_only=True で、外すのは exists だけ）ときに、条件の広がった別の要素だけが当てはまると、その要素を操作する（Element Exists なら True になる）。この限界は残す（role の写し方は知見38 のとおり確かめていない）
 - wnd・ctrl 以外のタグ（uia・java・sap など）は、これまで ctrl の表で name を title、automationid を auto_id に写していた。それぞれの属性が UIA の同じ名前の性質か確かめていないので、段ごと写さない（途中の段なら省き、最初か最後なら TODO）
 - 式のセレクタ（`["<uia …automationid='num" + CType(num, String) + "Button' />"]`、allenlooplee の ClickNums.xaml）は、式の中の `<uia …/>` がそのまま XML として読めてしまい、連結の式を文字どおりの automationid にしていた。`selector_text_to_pywinauto` は `[` で始まる式のセレクタを写さない（定数の式はパーサの `_target_selector` が文字列にしてある）
+
+## 知見487: 既定値 New DataTable の列の無い空の表（2026-12-29）
+
+変数の既定値 `New [System.Data.]DataTable[()]` は、これまで Extract Structured Data の出力先のときだけ `[]` にし、ほかは「failed to parse」の TODO にしていた（括弧の無い `New X` は式の文法で読めない）。`New DataTable` で作った表は列が 0 個で、`[]`（辞書行のリスト）も列を持たない。ただし `[]` では「列の無い表」と「列はあるが行の無い表」を区別できないので、列が 0 個でも .NET と同じに振る舞う欄にしか渡さない表だけを `[]` にする（codegen `_blank_table_uses`・`_blank_table_field`、ScopeInfo.blank_tables）。
+
+- 表の名前は、`_select_table_uses`（知見474）と同じく木のすべての文字列から字句で探す。宣言の名前と、次の欄に名前だけで書かれたもののほかに現れたら（式の中・Assign の別名・Invoke の引数・子を読まない未知の活動など）、TODO のまま
+  - For Each Row（ForEachNode.values）：行が無いので回らない
+  - Merge Data Table の Destination・Source：下のとおり、部品が列を確かめる
+  - Output Data Table：空の表で止まる（runtime `_vb_output_data_table`）
+  - 見出しを書く Write Range（AddHeaders="True"）・Write CSV（AddHeaders が既定か True）：空の表で止まる（知見478）。見出しの無い空の表の書き出しは測っていないので含めない
+- Lookup Data Table は含めない。知見460 の逆コンパイルのとおり、列が無いと ArgumentException を投げるが、`[]` では -1 になる（レビューの指摘）。Filter・Sort・Remove Duplicate Rows・AddDataRow・AddDataColumn も含めない
+- Merge Data Table（MissingSchemaAction=Add、知見236）：.NET は列を合わせ、無い値を DBNull で埋める（pwsh で (A,B) に (B,C) を足すと A,B,C になる）。辞書行は行ごとの列のままなので、書き込み先と元の表の最初の行の列（並びも）が違えば、runtime `_vb_dt_merge` で止める。生成コードは常にこの部品を呼ぶ（前は `.extend` をその場に書いていて、列の違う表を足すと Write Range・Write CSV の列がずれた）
+- 残る限界：主キーのある表の Merge は、.NET では同じキーの行を上書きするが、部品は足す（前から）。宣言した Sequence の最初の活動がその表への Build Data Table なら既定値は読まれないが、その判定は入れていない（cameronmcnz の AddDataTableRow は TODO のまま）
+- 辞書行の表とリストの行の表（見出しなしで読んだ表）を混ぜる Merge も止める。In・InOut 引数の既定値が `New DataTable` のとき、呼ぶ側が Nothing を渡しても既定値の `[]` になる（`if n is None` で区別できない。前からの設計で、コーパスに該当は無い）

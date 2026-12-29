@@ -633,6 +633,36 @@ _TABLE_READ_ONLY_FIELDS = {
 }
 
 
+def _blank_table_field(obj: object, field: str) -> bool:
+    """知見487: 列が 0 個の .NET の表と列の無い空の表 [] が同じに振る舞う欄。For Each Row は行が無い。
+    Merge は部品が列を確かめる。Output Data Table・見出しを書く書き出しは空の表で止まる(知見478)。"""
+    kind = type(obj).__name__
+    if (kind, field) in {("ForEachNode", "values"), ("MergeDataTableNode", "destination"),
+                         ("MergeDataTableNode", "source"), ("OutputDataTableNode", "data_table")}:
+        return True
+    headers = getattr(obj, "add_headers", None)
+    return field == "data_table" and (
+        (kind in ("WriteRangeNode", "ExcelWriteRangeNode") and headers == "True")
+        or (kind == "WriteCsvFileNode" and headers in (None, "True"))
+    )
+
+
+def _blank_table_uses(name: str, texts: list[tuple[object, str, str]]) -> bool:
+    """知見487: 表 `name` が宣言と `_blank_table_field` の欄の名前だけにしか現れないか。式の中・ほかの欄
+    (AddDataColumn・AddDataRow・Lookup・Filter・Assign の別名・Invoke の引数など)・子を読まない未知の活動があれば False。"""
+    for obj, field, text in texts:
+        if isinstance(obj, UnknownActivityNode):
+            return False
+        if isinstance(obj, (VbExpr, Literal)) or field in ("display_name", "type_arguments"):  # 式は持ち主の欄で見る
+            continue
+        for _ in re.finditer(rf"(?<![\w.]){re.escape(name)}(?!\w)", text, re.IGNORECASE):
+            if isinstance(obj, VariableDecl) and field == "name":
+                continue
+            if text.strip().lower() != name or not _blank_table_field(obj, field):
+                return False
+    return True
+
+
 def _table_read_only_use(obj: object, field_name: str) -> bool:
     if (type(obj).__name__, field_name) in _TABLE_READ_ONLY_FIELDS:
         return True
@@ -860,6 +890,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         indexable_vars=frozenset(indexable_vars),
         exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
+        blank_tables=frozenset(n for n in data_table_vars if _blank_table_uses(n, table_texts)),
         csv_data_tables=frozenset(csv_data_tables),
         select_tables=frozenset(
             name for name in csv_data_tables
@@ -3280,11 +3311,12 @@ def _read_rows_lines(prefix: str, target: str, add_headers: str, visible_only: b
     return [*lines, f"{prefix}{target} = [list(_r) for _r in _rows]{_list_rows_ignore()}"]
 
 
-def _extract_data_table_var(name: str) -> bool:
-    # 空の [] は辞書行を書き込む Extract Structured Data の出力先だけに使う。AddDataColumn・
-    # AddDataRow は空のリストでは列を保てないので、ほかの変数は従来どおり失敗させる。
+def _blank_table_var(name: str) -> bool:
+    # 空の [] は辞書行を書き込む Extract Structured Data の出力先と、列が 0 個でも同じに振る舞う欄
+    # だけに渡す表(知見487)に使う。AddDataColumn・AddDataRow は空のリストでは列を保てないので失敗させる。
     scope = get_active_scope()
-    return scope is not None and name.lower() in scope.extract_data_tables
+    key = name.lower()
+    return scope is not None and (key in scope.extract_data_tables or key in scope.blank_tables)
 
 
 _INT_RANGES = {"x:byte": (0, 255), "x:int16": (-2**15, 2**15 - 1), "x:int32": (-2**31, 2**31 - 1),
@@ -3317,7 +3349,7 @@ def _render_default_value(type_arguments: str, default, name: str, prefix: str, 
         return _default_value_literal(type_arguments)
     type_tag = type_arguments.lower()
     if isinstance(default, VbExpr):
-        if type_tag.endswith(":datatable") and _extract_data_table_var(name) and re.fullmatch(
+        if type_tag.endswith(":datatable") and _blank_table_var(name) and re.fullmatch(
             r"\s*new\s+(system\.data\.)?datatable\s*(\(\s*\))?\s*", default.text, re.IGNORECASE
         ):
             return "[]"  # 空の DataTable(このコード生成では DataTable は辞書行のリスト)
@@ -10430,16 +10462,8 @@ def _generate_merge_data_table_body(
     source = _render_value_or_todo(node.source, prefix, todo)
     if todo:
         return todo
-    if _var_annotations.get() is not None:  # 行がリストの DataTable は `_vb_DataTable` の型の外。部品の中で分ける
-        return [f"{prefix}_vb_dt_merge({destination}, {source})"]
-    inner = INDENT * (indent + 1)
-    return [
-        f"{prefix}if {source} and isinstance({source}[0], dict):",
-        f"{inner}{destination}.extend(dict(_r) for _r in {source})",
-        f"{prefix}else:",
-        # 行がリストの DataTable は `_vb_DataTable`(辞書行)の型の外(`--layout package` の型の注釈)
-        f"{inner}{destination}.extend(list(_r) for _r in {source})",
-    ]
+    # 列の違う辞書行を足すと書き出しの列がずれるので、部品が止める(知見487)
+    return [f"{prefix}_vb_dt_merge({destination}, {source})"]
 
 
 # 知見237: .NETカスタム日付書式トークン→Python`strftime()`書式

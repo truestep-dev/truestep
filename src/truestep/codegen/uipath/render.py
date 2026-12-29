@@ -103,6 +103,8 @@ class ScopeInfo:
     exception_vars: frozenset[str] = frozenset()
     # Extract Structured Data の出力先(既定値 New DataTable を空の辞書行リストにしてよい変数)。
     extract_data_tables: frozenset[str] = frozenset()
+    # 既定値 New DataTable を列の無い空の表 [] にしてよい表(知見487、`_blank_table_uses`)
+    blank_tables: frozenset[str] = frozenset()
     # Read CSV の出力先(小文字)。列は分からないが dict 行で値は文字列(知見418)。
     csv_data_tables: frozenset[str] = frozenset()
     # そのうち DataTable.Select(filter) を変換してよい表(知見474: 読んだ後に索引を作りうる使い方の無い表)。
@@ -2284,6 +2286,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_cell": runtime_block("vb", "_vb_dt_cell"),
     "_vb_dt_column": runtime_block("vb", "_vb_dt_column"),
     "_vb_dt_remove_row": runtime_block("vb", "_vb_dt_remove_row"),
+    "_vb_dt_merge": runtime_block("vb", "_vb_dt_merge"),
     "_vb_dt_for_each": runtime_block("vb", "_vb_dt_for_each"),
     "_vb_dt_select": runtime_block("vb", "_vb_dt_select"),
     "_vb_dt_filter": runtime_block("vb", "_vb_dt_filter"),
