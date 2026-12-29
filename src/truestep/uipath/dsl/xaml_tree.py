@@ -92,6 +92,10 @@ from .types import (
     DeleteNode,
     DoWhileNode,
     Expr,
+    PythonScopeNode,
+    PythonLoadScriptNode,
+    PythonInvokeMethodNode,
+    PythonGetObjectNode,
     ExcelApplicationScopeNode,
     ExcelProcessScopeXNode,
     ExcelApplicationCardNode,
@@ -277,6 +281,8 @@ from .types import (
 )
 
 # 知見1〜36で確認済みの主要XML名前空間URI。
+PYTHON_NS = "clr-namespace:UiPath.Python.Activities;assembly=UiPath.Python.Activities"
+PYTHON_URI = "http://schemas.uipath.com/workflow/activities/python"
 WF_NS = "http://schemas.microsoft.com/netfx/2009/xaml/activities"
 WF_2012_NS = "http://schemas.microsoft.com/workflow/2012/07/xaml/activities"
 SAP2010_NS = "http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
@@ -4985,6 +4991,46 @@ def _excel_sheet(elem: etree._Element, ref: Expr | None, *, write: bool = False)
     return None
 
 
+def _parse_python_scope(elem: etree._Element) -> PythonScopeNode:
+    prop = _find_property_element(elem, "Body")
+    action = _find_activity_action(prop) if prop is not None else None
+    return PythonScopeNode(
+        version=_attr(elem, "Version"),
+        path=_attr_expr(elem, "Path") or _in_argument_property_expr(elem, "Path"),
+        target_platform=_attr(elem, "TargetPlatform"),
+        body=_unwrap_body_sequence(action),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_python_load_script(elem: etree._Element) -> PythonLoadScriptNode:
+    return PythonLoadScriptNode(
+        script_file=_attr_expr(elem, "ScriptFile") or _in_argument_property_expr(elem, "ScriptFile"),
+        code=_attr_expr(elem, "Code") or _in_argument_property_expr(elem, "Code"),
+        result=_out_target(elem, "Result"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_python_invoke_method(elem: etree._Element) -> PythonInvokeMethodNode:
+    return PythonInvokeMethodNode(
+        instance=_attr_expr(elem, "Instance") or _in_argument_property_expr(elem, "Instance"),
+        name=_attr_expr(elem, "Name") or _in_argument_property_expr(elem, "Name"),
+        parameters=_attr_expr(elem, "Parameters") or _in_argument_property_expr(elem, "Parameters"),
+        result=_out_target(elem, "Result"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
+def _parse_python_get_object(elem: etree._Element) -> PythonGetObjectNode:
+    return PythonGetObjectNode(
+        type_argument=_attr(elem, "TypeArguments", X_NS),
+        python_object=_attr_expr(elem, "PythonObject") or _in_argument_property_expr(elem, "PythonObject"),
+        result=_out_target(elem, "Result"),
+        display_name=_attr(elem, "DisplayName"),
+    )
+
+
 def _parse_excel_application_scope(elem: etree._Element) -> ExcelApplicationScopeNode:
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
@@ -5911,6 +5957,14 @@ _DISPATCH = {
     (UI_NS, "OpenApplication"): _parse_open_application,
     (UI_NS, "StartProcess"): _parse_start_process,
     (UI_NS, "OpenBrowser"): _parse_open_browser,
+    (PYTHON_NS, "PythonScope"): _parse_python_scope,
+    (PYTHON_URI, "PythonScope"): _parse_python_scope,
+    (PYTHON_NS, "LoadScript"): _parse_python_load_script,
+    (PYTHON_URI, "LoadScript"): _parse_python_load_script,
+    (PYTHON_NS, "InvokeMethod"): _parse_python_invoke_method,
+    (PYTHON_URI, "InvokeMethod"): _parse_python_invoke_method,
+    (PYTHON_NS, "GetObject"): _parse_python_get_object,
+    (PYTHON_URI, "GetObject"): _parse_python_get_object,
     (UI_NS, "ExcelApplicationScope"): _parse_excel_application_scope,
     (UI_NS, "WordApplicationScope"): _parse_word_application_scope,
     (UI_NS, "PowerPointApplicationScope"): _parse_power_point_application_scope,

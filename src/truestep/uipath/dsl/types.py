@@ -5192,6 +5192,40 @@ class ClearRangeXNode:
 
 
 @dataclass
+class PythonScopeNode:
+    version: str | None
+    path: Expr
+    target_platform: str | None
+    body: list[Node]
+    display_name: str | None = None
+
+
+@dataclass
+class PythonLoadScriptNode:
+    script_file: Expr
+    code: Expr
+    result: Expr
+    display_name: str | None = None
+
+
+@dataclass
+class PythonInvokeMethodNode:
+    instance: Expr
+    name: Expr
+    parameters: Expr
+    result: Expr
+    display_name: str | None = None
+
+
+@dataclass
+class PythonGetObjectNode:
+    type_argument: str | None
+    python_object: Expr
+    result: Expr
+    display_name: str | None = None
+
+
+@dataclass
 class ExcelApplicationScopeNode:
     """`<ui:ExcelApplicationScope WorkbookPath="...">...</ui:ExcelApplicationScope>`
     (知見22、`ActivityAction`+`DelegateInArgument`で`ForEach`と同じ構造)。"""
@@ -6659,6 +6693,10 @@ Node = (
     | ModernApplicationCardNode
     | OpenApplicationNode
     | OpenBrowserNode
+    | PythonScopeNode
+    | PythonLoadScriptNode
+    | PythonInvokeMethodNode
+    | PythonGetObjectNode
     | ExcelApplicationScopeNode
     | ExcelProcessScopeXNode
     | ExcelApplicationCardNode

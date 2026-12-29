@@ -8020,6 +8020,196 @@
       ]
     },
     {
+      "id": "uipath.pythonGetObject",
+      "description": "UiPath activity PythonGetObject: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "PythonGetObject"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pythonObject": {},
+          "result": {},
+          "typeArgument": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {},
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
+      "id": "uipath.pythonInvokeMethod",
+      "description": "UiPath activity PythonInvokeMethod: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "PythonInvokeMethod"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "instance": {},
+          "name": {},
+          "parameters": {},
+          "result": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {},
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
+      "id": "uipath.pythonLoadScript",
+      "description": "UiPath activity PythonLoadScript: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "PythonLoadScript"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "code": {},
+          "result": {},
+          "scriptFile": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {},
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
       "id": "uipath.readCell",
       "description": "UiPath activity ReadCell: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [

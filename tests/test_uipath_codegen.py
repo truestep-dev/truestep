@@ -24548,3 +24548,44 @@ def test_dt_rows_index_of_stops_when_the_table_variable_changes_in_the_loop(tmp_
     exec(generate_python(wf), ns)  # noqa: S102
     with pytest.raises(BaseException, match="not the current row of a For Each Row over the same table"):
         ns["Test"]()
+
+
+def _python_workflow(tmp_path, version="Python_36", arg_type="String"):
+    path = tmp_path / "Test.xaml"
+    path.write_text(f'''<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:p="http://schemas.uipath.com/workflow/activities/python">
+        <x:Members>
+          <x:Property Name="arg" Type="InArgument(x:{arg_type})"/>
+          <x:Property Name="answer" Type="OutArgument(x:String)"/>
+        </x:Members>
+        <Sequence><p:PythonScope Version="{version}"><p:PythonScope.Body><ActivityAction><Sequence>
+          <Sequence.Variables>
+            <Variable x:TypeArguments="p:PythonObject" Name="obj"/>
+            <Variable x:TypeArguments="p:PythonObject" Name="ret"/>
+          </Sequence.Variables>
+          <p:LoadScript ScriptFile="{tmp_path}/script.py" Result="[obj]"/>
+          <p:LoadScript ScriptFile="{tmp_path}/script.py" Result="[ret]"/>
+          <p:InvokeMethod Instance="[obj]" Name="run" Parameters="[{{arg}}]" Result="[ret]"/>
+          <p:GetObject x:TypeArguments="x:String" PythonObject="[ret]" Result="[answer]"/>
+        </Sequence></ActivityAction></p:PythonScope.Body></p:PythonScope></Sequence></Activity>''', encoding="utf-8")
+    return generate_python(parse_workflow_file(path))
+
+
+def test_python_scope_reexecutes_module(tmp_path):
+    script = tmp_path / "script.py"
+    script.write_text('n = globals().get("n", 0) + 1\ndef run(s): return s + str(n)', encoding="utf-16")
+    ns = {}
+    exec(_python_workflow(tmp_path), ns)  # noqa: S102
+    assert ns["Test"]("a") == {"answer": "a2"}
+    assert ns["Test"]("b") == {"answer": "b2"}
+    script.write_text("def run(s): return 42", encoding="utf-8")
+    with pytest.raises(ValueError, match="GetObject"):
+        ns["Test"]("c")
+
+
+def test_python_activity_unsupported(tmp_path):
+    for version in ("Auto", "Python_27"):
+        code = _python_workflow(tmp_path, version)
+        assert "# TODO: PythonScope" in code and "_vb_python_load(" not in code
+    assert "# TODO: Python InvokeMethod" in _python_workflow(tmp_path, arg_type="Object")

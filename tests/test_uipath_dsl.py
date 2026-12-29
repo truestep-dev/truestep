@@ -6958,3 +6958,19 @@ def test_switch_case_without_an_x_key_attribute_is_not_the_default():
     )
     node = parse_activity(etree.fromstring(xml))
     assert [arm.key for arm in node.arms] == ["{x:Key not given as an attribute}"]
+
+
+def test_python_activities_namespace():
+    from truestep.uipath.dsl import PythonInvokeMethodNode, PythonScopeNode
+
+    xml = f'''<p:PythonScope {_UI_XMLNS} Version="Python_35" TargetPlatform="x64"
+        xmlns:p="clr-namespace:UiPath.Python.Activities;assembly=UiPath.Python.Activities">
+        <p:PythonScope.Body><ActivityAction><Sequence>
+          <p:InvokeMethod Name="run" Parameters="{{x:Null}}" Instance="[obj]" />
+        </Sequence></ActivityAction></p:PythonScope.Body></p:PythonScope>'''
+    scope = parse_activity(etree.fromstring(xml))
+    assert isinstance(scope, PythonScopeNode)
+    assert scope.version == "Python_35" and scope.target_platform == "x64"
+    method, = scope.body
+    assert isinstance(method, PythonInvokeMethodNode)
+    assert method.parameters is None and method.instance == VbExpr("obj")
