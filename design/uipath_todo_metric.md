@@ -1200,5 +1200,5 @@ upenbendre__UiPath-projects の Lesson 4 Notepad.xaml・Lesson 6 Basic Recorder.
 
 ## 知見487 既定値 New DataTable の列の無い空の表
 
-列を変えない活動と Merge Data Table にしか渡さない表の既定値 `New DataTable` を、列の無い空の表 `[]` にした。
+For Each Row・Merge Data Table・Output Data Table・見出しを書く書き出しにしか渡さない表の既定値 `New DataTable` を、列の無い空の表 `[]` にした。Merge Data Table は、列の違う辞書行を足すときに止めるようにした。
 HarshadRanganathan__uipath-learning の Excel & Data Tables/Excel_Merge_Sheets_Approach_2.xaml が done になった。974 / 355 / 58 / 561（done +1）。

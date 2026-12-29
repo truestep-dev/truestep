@@ -1744,7 +1744,12 @@ def _vb_dt_from_rows(rows: Any) -> "list[dict[str, Any]]":
 
 
 def _vb_dt_merge(destination: Any, source: Any) -> None:
-    """知見236: DataTable.Merge。行は値のコピー(辞書行は浅いコピー、リストの行はリストのコピー)。"""
+    """知見236: DataTable.Merge。行は値のコピー(辞書行は浅いコピー、リストの行はリストのコピー)。
+    .NET は列を合わせて無い値を DBNull で埋める。辞書行は行ごとの列のままなので、列(並びも)が違えば止める(知見487)。"""
+    if destination and source and isinstance(source[0], dict) and (
+        not isinstance(destination[0], dict) or list(destination[0]) != list(source[0])
+    ):
+        raise NotImplementedError("Merge Data Table of tables with different columns")
     if source and isinstance(source[0], dict):
         destination.extend(dict(r) for r in source)
     else:

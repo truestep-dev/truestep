@@ -12239,7 +12239,7 @@ def test_merge_data_table_appends_source_rows_into_destination_in_place():
         ]
     )
     code = generate_python(wf)
-    assert "dt2.extend(" in code
+    assert "_vb_dt_merge(dt2, dt1)" in code
     assert "# TODO" not in code
     _compiles(code)
     code2 = code.replace("def Test():", "def Test(dt1, dt2):")
@@ -24970,6 +24970,13 @@ def test_new_data_table_default_is_a_blank_table_for_merge(tmp_path):
     [
         '<ui:AddDataColumn x:TypeArguments="x:String" ColumnName="c" DataTable="[whole]" />',
         '<ui:AddDataRow ArrayRow="[{&quot;x&quot;}]" DataTable="[whole]" />',
+        '<ui:LookupDataTable ColumnName="A" DataTable="[whole]" LookupValue="[&quot;x&quot;]" />',
+        '<ui:WriteCsvFile AddHeaders="False" DataTable="[whole]" FilePath="out.csv" />',
+        (
+            '<Assign><Assign.To><OutArgument x:TypeArguments="sd:DataTable">[part]</OutArgument></Assign.To>'
+            '<Assign.Value><InArgument x:TypeArguments="sd:DataTable">[If(True, whole, part)]</InArgument>'
+            '</Assign.Value></Assign>'
+        ),
         (
             '<Assign><Assign.To><OutArgument x:TypeArguments="sd:DataTable">[part]</OutArgument></Assign.To>'
             '<Assign.Value><InArgument x:TypeArguments="sd:DataTable">[whole]</InArgument></Assign.Value></Assign>'
@@ -24977,5 +24984,19 @@ def test_new_data_table_default_is_a_blank_table_for_merge(tmp_path):
     ],
 )
 def test_new_data_table_default_is_refused_where_columns_matter(tmp_path, extra):
-    """AddDataColumn・AddDataRow は列の無い [] では列を保てない。別名の先も追えないので止める。"""
+    """AddDataColumn・AddDataRow は列の無い [] では列を保てない。Lookup は .NET では列が無いと例外。
+    見出しの無い空の表の書き出しは測っていない。別名の先も追えないので止める。"""
     assert "failed to parse: new System.Data.DataTable" in _blank_table_code(tmp_path, extra)
+
+
+def test_merge_data_table_refuses_rows_with_different_columns():
+    """知見487: .NET の Merge は列を合わせて DBNull で埋める。辞書行は列(並びも)が違えば止める。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    merge = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_dt_merge"]
+    dest = []
+    merge(dest, [{"A": 1, "B": 2}])
+    merge(dest, [{"A": 3, "B": 4}])
+    assert dest == [{"A": 1, "B": 2}, {"A": 3, "B": 4}]
+    for other in ([{"B": 5, "A": 6}], [{"A": 1, "C": 2}]):
+        with pytest.raises(NotImplementedError, match="different columns"):
+            merge(dest, other)
