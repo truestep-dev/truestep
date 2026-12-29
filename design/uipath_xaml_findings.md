@@ -18838,12 +18838,19 @@ flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に 
 - 効果（flow の項目、知見492 の後と比べて）：unsupported 8680→8679、approximated 1877→1878（PacktPublishing の `row.Item(…)` の 1 項目）。コーパスの table.cell は converted の項目に当たらず、数は変わらない。理由の文言が変わったのは 33 項目
 - 残り：`dt.Rows(0).Item("列")` は「member '.Rows' on a value of type table」で unsupported のまま。Assign は値の型を確かめないので、Int32 の変数への `n = row.Item("A")` はセルの文字列を変換せずに入れる（.NET は Integer への変換、"abc" なら InvalidCastException）。次の PR で扱う
 
-## 知見494: flow の Assign は型の違う値を止める（2026-12-29）
+## 知見494: flow の Assign は型の違う値・縮める変換を止める（2026-12-29）
 
-VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換する：Object・DataRow のセルの文字列は Integer への変換で解析して丸め（"abc" なら InvalidCastException）、Decimal → Integer は偶数への丸め、Integer の変数への Nothing は 0。flow の assign は値をそのまま入れる（program.md の assign）ので、変換器（uipath2flow.py の `n_AssignNode`）が値の静的な型を確かめずに converted にしていたのは黙った誤りだった（知見492 の残り）。
+VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換する：Object・DataRow のセルの文字列は Integer への変換で解析して丸め（"abc" なら InvalidCastException）、Decimal → Integer は偶数への丸め、Integer の変数への Nothing は 0、Int32 → Byte の 300 は OverflowException（dotnet の VB で確かめた）。flow の assign は値をそのまま入れる（program.md の assign）ので、変換器（uipath2flow.py の `n_AssignNode`）が値の型を確かめずに converted にしていたのは黙った誤りだった（知見492 の残り）。
 
-- 変数の型が int・decimal・bool・string で、値の静的な型がそれと違えば unsupported「assigning a value of type X to a variable of type Y (VB converts it implicitly)」。int → decimal（VB では広げる変換で正確）も、flow の int を decimal の変数に入れてよいかを確かめていないので止める
-- 例外は String の変数への Nothing（VB でも String は Nothing を持てる。flow は null）
-- 変数の型が any・list・record・table などのときは前と同じ（Object の変数は値の型をそのまま持つ）
-- 効果（flow の項目、main と比べて）：converted 5620→5619、unsupported 8680→8681（spritlesoftware の String ← Object の `otp` の 1 項目）。コーパスでは食い違う組がほかに無い（Object ← String・Integer、String ← Nothing など、型の違う組は計 30 で、ほかはどれも許す組）
-- 残り：Multiple Assign も同じ関数を通るので同じく止まる。Invoke Workflow File の引数・For Each の変数など、Assign 以外で値を変数に入れる経路の型は確かめていない
+- 変数の型が int・decimal・bool・string で、値の静的な型がそれと違えば unsupported「assigning a value of type X to a variable of type Y (VB converts it implicitly)」
+- 例外は String の変数への Nothing（VB でも String は Nothing を持てる。flow は null）と int → decimal（expressions.md の唯一の暗黙の変換で、正確。VB でも Integer → Decimal・Double は広げる変換）
+- flow の int は Byte・Int16・Int32・Int64、decimal は Single・Double・Decimal をまとめる（`map_type`）ので、宣言の .NET の型を `self.net` に覚え（変数と引数。For Each の変数などは覚えない）、値の中で読む変数の .NET の型から縮める変換になるもの（Int64 → Int32、Int32 → Byte、Double → Decimal（15 桁に丸める）、Decimal → Double・Single、Int32 → Single、Int64 → Double）を unsupported「… (VB narrows it: overflow or lost precision)」にする（`narrowing`）
+- VB の `/` は Double を返す。flow の div は decimal で計算するので、double-as-decimal の前提を記録する（フローごとに 1 回）
+- 変数の型が any・list・record・table などのときは前と同じ（Object の変数は値の型をそのまま持つ）。Multiple Assign も同じ関数を通る
+- 効果（flow の項目、知見493 の後と比べて）：converted 5620→5619、unsupported 8679→8680（SuneetPatil__IRCTC-tatkal-booking の GmailLogin の `out_otp = otp`、GenericValue → String。GenericValue の暗黙の変換は確かめていない）。コーパスで型の違う組は計 30 で、ほかはどれも許す組
+- 残り：
+  - `narrowing` は値の中の変数だけを見る。`CLng(…)` などの関数の結果の .NET の型は見ない
+  - String の変数への `If(c, "a", Nothing)` は any になって止まる（止めすぎ）。If・IIf の片方の枝が null なら他方の型を採れば戻せる
+  - 値の静的な型そのものの誤り（前から）：Boolean の変数への `Not n`（n は Int32、VB はビットごとの Not）、Decimal の変数への `d \ 2`（VB は CLng を経る。flow の idiv は decimal で TypeMismatch）が converted
+  - String の変数への Int32 は止まる（toString で変換できる候補）
+  - Invoke Workflow File の引数・For Each の変数など、Assign 以外で値を変数に入れる経路の型は確かめていない

@@ -1291,7 +1291,13 @@ def test_uipath_numeric_conversion_of_a_datarow_cell_is_unsupported(tmp_path, co
     ("x:Int32", "r(&quot;A&quot;)", False),       # セル(any): VB は文字列を解析・丸める
     ("x:String", "o", False),                      # Object: VB は CStr と同じ変換
     ("x:Int32", "d", False),                       # Decimal → Integer は VB で丸める
-    ("x:Decimal", "n", False),                     # Integer → Decimal(flow の int を decimal の変数に入れない)
+    ("x:Decimal", "n", True),                      # Integer → Decimal は広げる変換(expressions.md の int → decimal)
+    ("x:Double", "n * 2", True),
+    ("x:Byte", "n", False),                        # Int32 → Byte: VB は OverflowException
+    ("x:Int32", "l + 1", False),                   # Int64 → Int32
+    ("x:Single", "d", False),                      # Decimal → Single は精度を落とす
+    ("x:Decimal", "db", False),                    # Double → Decimal は 15 桁に丸める
+    ("x:Int64", "n", True),
     ("x:Int32", "Nothing", False),                 # VB の Integer の Nothing は 0
     ("x:String", "Nothing", True),
     ("x:Int32", "n + 1", True),
@@ -1303,6 +1309,7 @@ def test_uipath_assign_does_not_convert_implicitly(tmp_path, target, value, ok):
         f'<Activity x:Class="Main" {_UI_NS} xmlns:sd="clr-namespace:System.Data;assembly=System.Data">'
         '<Sequence><Sequence.Variables><Variable x:TypeArguments="sd:DataRow" Name="r" />'
         '<Variable x:TypeArguments="x:Object" Name="o" /><Variable x:TypeArguments="x:Decimal" Name="d" />'
+        '<Variable x:TypeArguments="x:Int64" Name="l" /><Variable x:TypeArguments="x:Double" Name="db" />'
         f'<Variable x:TypeArguments="x:Int32" Name="n" /><Variable x:TypeArguments="{target}" Name="v" />'
         '</Sequence.Variables>'
         f'<Assign><Assign.To><OutArgument x:TypeArguments="{target}">[v]</OutArgument></Assign.To>'
@@ -1312,4 +1319,10 @@ def test_uipath_assign_does_not_convert_implicitly(tmp_path, target, value, ok):
     it = next(i for i in r["items"] if i["action"] == "Assign")
     assert (it["status"] != "unsupported") == ok, it
     if not ok:
-        assert "converts it implicitly" in it["reason"]
+        assert "converts it implicitly" in it["reason"] or "narrows it" in it["reason"]
+
+
+def test_uipath_division_records_double_as_decimal(tmp_path):
+    """VB の / は Double。flow の div は decimal で計算するので、その前提を記録する(1 回だけ)。"""
+    _, r = _ui(tmp_path, _index_if("x:Int32", "a / 3 &gt; 1 AndAlso a / 2 &gt; 1"))
+    assert [a["code"] for a in r["assumptions"]].count("double-as-decimal") == 1
