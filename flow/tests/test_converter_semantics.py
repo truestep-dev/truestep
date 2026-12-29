@@ -839,6 +839,10 @@ def test_powerpoint_presentation_names_the_scope_that_declares_it(tmp_path, oute
     _pptx_scope("ExcelWorkbookScope", _pptx_scope("ExcelWorkbookScope",
                                                   '<ui:DeleteSlide Presentation="[ExcelWorkbookScope]" DeletePosition="1" />',
                                                   "ExcelApplicationScope", 'WorkbookPath="a.xlsx"')),
+    # ... and a Word handle named with the parser's default name
+    _pptx_scope("WordDocumentScope", _pptx_scope("WordDocumentScope",
+                                                 '<ui:DeleteSlide Presentation="[WordDocumentScope]" DeletePosition="1" />',
+                                                 "WordApplicationScope", 'FilePath="a.docx"')),
 ])
 def test_powerpoint_presentation_not_a_scope_handle_is_unsupported(tmp_path, activity):
     _, report = _ui(tmp_path, activity)
