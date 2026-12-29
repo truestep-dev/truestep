@@ -19785,6 +19785,46 @@ def test_parse_workflow_file_accepts_real_shaped_flowchart_xaml_with_loop(tmp_pa
     assert stdout.getvalue().strip() == "done"
 
 
+def test_flow_decision_and_switch_read_condition_in_element_form(tmp_path):
+    """FlowDecision.Condition・FlowSwitch.Expression の子要素の VisualBasicValue(spritlesoftware の
+    FlowchartExample.xaml ほか)も属性の形と同じに読む。"""
+    mva = 'xmlns:mva="clr-namespace:Microsoft.VisualBasic.Activities;assembly=System.Activities"'
+    xaml = _FLOWCHART_LOOP_XAML.replace('x:Class=', f'{mva}\n          x:Class=', 1).replace(
+        '<FlowDecision x:Name="__ReferenceID1" Condition="[count &lt; 3]">',
+        '<FlowDecision x:Name="__ReferenceID1"><FlowDecision.Condition>'
+        '<mva:VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="count &lt; 3" />'
+        '</FlowDecision.Condition>',
+        1,
+    )
+    path = tmp_path / "FlowchartTest.xaml"
+    path.write_text(xaml, encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "no Condition set" not in code
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["FlowchartTest"]()
+    assert stdout.getvalue().strip() == "done"
+
+    switch_xaml = xaml.replace(
+        '<FlowStep x:Name="__ReferenceID2">',
+        '<FlowSwitch x:TypeArguments="x:Int32" x:Name="__ReferenceID3"><FlowSwitch.Expression>'
+        '<mva:VisualBasicValue x:TypeArguments="x:Int32" ExpressionText="count * 2" />'
+        '</FlowSwitch.Expression><FlowStep x:Key="6" x:Name="__ReferenceID2">',
+        1,
+    ).replace("</FlowStep>\n            </FlowDecision.False>", "</FlowStep></FlowSwitch>\n            </FlowDecision.False>", 1)
+    path.write_text(switch_xaml, encoding="utf-8")
+    code = generate_python(parse_workflow_file(path))
+    assert "no Expression set" not in code
+    namespace = {}
+    exec(code, namespace)  # noqa: S102
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["FlowchartTest"]()
+    assert stdout.getvalue().strip() == "done"
+
+
 @pytest.mark.parametrize("outer", ["Sequence", "FlowStep"])
 def test_nested_flowchart_executes_and_resumes_outer_activity(tmp_path, outer):
     inner = _FLOWCHART_LOOP_XAML.split("<Flowchart>", 1)[1].split("</Flowchart>", 1)[0]

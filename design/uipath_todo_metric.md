@@ -1083,3 +1083,7 @@ LookupDataTable の比較をセルの ToString と LookupValue の文字列の�
 ## 知見461 GetLastDownloadedFile の File の無い形と DownloadMonitor の版
 
 File の無い GetLastDownloadedFile を変換し、待ち方を逆コンパイルの DownloadMonitor に合わせた。DownloadFolder の既定値 `Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)` も変換した。jeandrad1__Bill_Dispatcher の Download_Excel.xaml が done になった。974 / 332 / 58 / 584（done +1）。
+
+## 知見462 FlowDecision.Condition・FlowSwitch.Expression の要素の形
+
+子要素の VisualBasicValue で書いた FlowDecision.Condition・FlowSwitch.Expression を読むようにした。spritlesoftware__Uipath-RPA-AutomationProjects の FirstProcess/FlowchartExample.xaml が done になった。974 / 333 / 58 / 583（done +1）。
