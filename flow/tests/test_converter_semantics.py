@@ -1386,19 +1386,28 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
                                        {"op": "coalesce", "args": [{"var": "w"}, ""]}]}),
     ("v &lt;&gt; Nothing", {"op": "ne", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, ""]}),  # "" &lt;&gt; Nothing は False
     ("Nothing &gt;= v", {"op": "ge", "args": ["", {"op": "coalesce", "args": [{"var": "v"}, ""]}]}),
+    # 両方の枝が Nothing の If は型が null でも "" に置き換えず、評価して coalesce で包む(VB では Object なので approximated)
+    ("If(v = w, Nothing, Nothing) = v", {"op": "eq", "args": [{"op": "coalesce", "args": [{"op": "cond", "args": [
+        {"op": "eq", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, {"op": "coalesce", "args": [{"var": "w"}, ""]}]},
+        None, None]}, ""]}, {"op": "coalesce", "args": [{"var": "v"}, ""]}]}),
 ])
 def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expected):
     """VB の String の比較(Operators.CompareString)は Nothing を "" とみなす。変数は coalesce で包み、リテラルは包まない。"""
     p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="v" />'
                          '<Variable x:TypeArguments="x:String" Name="w" /></Sequence.Variables>'
                          f'<If Condition="[{cond}]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
-    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["approximated" if "Nothing, Nothing" in cond else "converted"]
     assert json.dumps(expected) in json.dumps(p)
 
 
 @pytest.mark.parametrize("ty, cond, expected, status", [
+    # 全部 Nothing の If は捨てずに評価する(VB では Object の比較で、確かめていないので approximated)
+    ("x:Int32", "If(v = 1, Nothing, Nothing) = v", {"op": "eq", "args": [{"op": "cond", "args": [
+        {"op": "eq", "args": [{"var": "v"}, {"$int": "1"}]}, None, None]}, {"var": "v"}]}, "approximated"),
     ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [{"var": "v"}, False]}, "converted"),
+    ("x:Decimal", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),
+    ("x:Double", "v &lt;&gt; Nothing", {"op": "ne", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),
     ("x:Object", "v = Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "approximated"),  # "" や 0 とも等しい
     ("x:Object", "v Is Nothing", {"op": "isNull", "args": [{"var": "v"}]}, "converted"),
 ])
