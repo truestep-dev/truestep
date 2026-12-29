@@ -1601,9 +1601,17 @@ def test_is_with_neither_side_nothing_is_todo():
         code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
             body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
         assert "neither side Nothing" in code and " is (" not in code
-    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
-        body=[IfNode(condition=VbExpr(text="a IsNot Nothing"), then_body=[])])))
-    assert "if _vb_bool((a) is not (None)):" in [line.strip() for line in code.splitlines()]
+    for text, want in [("a IsNot Nothing", "(a) is not (None)"), ("Nothing Is a", "(a) is (None)"),
+                       ("a Is (Nothing)", "(a) is (None)"), ("Nothing Is Nothing", "(None) is (None)")]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert f"if _vb_bool({want}):" in [line.strip() for line in code.splitlines()], text
+    # VB の識別子 None は Nothing ではない。DataRow のセルは空でも DBNull で Nothing ではない(生成コードでは None)。
+    for text in ["a Is None", 'row("c") Is Nothing', "Nothing IsNot row(0)"]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert " is (None)" not in code and "# TODO: unresolved VB expression" in code, text
 
 
 def test_timespan_totals_read_a_timedelta():
