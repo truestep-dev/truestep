@@ -4347,6 +4347,29 @@ def test_do_while_condition_as_visual_basic_value_property_element():
     assert node.condition == VbExpr(text="guess <> secretNumber")
 
 
+@pytest.mark.parametrize(("value", "expected"), [("True", "True"), (" false ", "false"), ("1", None)])
+def test_do_while_condition_as_boolean_literal_property_element(value, expected):
+    """知見489: cameronmcnz/uipath-tutorials の `<ui:InterruptibleDoWhile.Condition><Literal
+    x:TypeArguments="x:Boolean" Value="True" /></…>`。Boolean.Parse が受けない値は読まない。"""
+    xml = (
+        '<ui:InterruptibleDoWhile '
+        'xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'DisplayName="Do While">'
+        "<ui:InterruptibleDoWhile.Body>"
+        '<Sequence DisplayName="Body" />'
+        "</ui:InterruptibleDoWhile.Body>"
+        "<ui:InterruptibleDoWhile.Condition>"
+        f'<Literal x:TypeArguments="x:Boolean" Value="{value}" />'
+        "</ui:InterruptibleDoWhile.Condition>"
+        "</ui:InterruptibleDoWhile>"
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, DoWhileNode)
+    assert node.condition == (None if expected is None else VbExpr(text=expected))
+
+
 def test_if_condition_as_visual_basic_value_property_element():
     """知見123: While/DoWhile(知見122)と同じ`<X.Condition><mva:
     VisualBasicValue ExpressionText="..." /></X.Condition>`形は`If`

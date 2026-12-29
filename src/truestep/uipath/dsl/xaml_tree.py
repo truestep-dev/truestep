@@ -1327,6 +1327,13 @@ def _condition_expr(elem: etree._Element, attr_name: str) -> Expr:
             text = _attr(child, "ExpressionText")
             if text is not None:
                 return VbExpr(text=text)
+        # 知見489: `<Literal x:TypeArguments="x:Boolean" Value="True" />`。Boolean.Parse の True/False は VB のキーワードと同じ値
+        if (
+            local == "Literal"
+            and _attr(child, "TypeArguments", X_NS) == "x:Boolean"
+            and (_attr(child, "Value") or "").strip().lower() in ("true", "false")
+        ):
+            return VbExpr(text=_attr(child, "Value").strip())
     return None
 
 
