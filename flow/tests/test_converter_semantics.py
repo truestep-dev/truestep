@@ -1094,6 +1094,16 @@ def test_uipath_switch_default_is_the_last_else(tmp_path, activity):
     assert text.index('"message": "A"') < text.index('"message": "d"')
 
 
+@pytest.mark.parametrize("activity", [_SWITCH_WITH_DEFAULT, _FLOW_SWITCH_WITH_DEFAULT])
+def test_uipath_switch_on_a_string_keeps_nothing_apart_from_empty(tmp_path, activity):
+    """知見502: Switch・FlowSwitch は CoreWF の NullKeyDictionary を引くので Nothing と "" を区別する
+    (`=` の CompareString と違う)。case の条件は coalesce で包まない。"""
+    p, _ = _ui(tmp_path, activity)
+    text = json.dumps(p["flows"]["Main"]["body"])
+    assert '"op": "eq", "args": [{"var": "srv"}, "a"]' in text
+    assert "coalesce" not in text
+
+
 def test_uipath_flowchart_nodes_without_x_name_are_converted(tmp_path):
     """x:Name の無い入れ子のフローノードも変換し、空の本体を converted と報告しない。"""
     activity = (
