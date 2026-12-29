@@ -2561,7 +2561,9 @@ def _parse_filter_data_table(elem: etree._Element) -> FilterDataTableNode:
         or _in_argument_property_expr(elem, "DataTable"),
         output_data_table=_attr_expr(elem, "OutputDataTable")
         or _in_argument_property_expr(elem, "OutputDataTable"),
-        filter_rows_mode=_attr(elem, "FilterRowsMode"),
+        # 要素の形(C# の式など)は読まないが、無いもの(既定の Keep、知見466)と取り違えない
+        filter_rows_mode=_attr(elem, "FilterRowsMode") if _attr(elem, "FilterRowsMode") is not None
+        else ("<element>" if _find_property_element(elem, "FilterRowsMode") is not None else None),
         select_columns_mode=_attr(elem, "SelectColumnsMode"),
         filters=filters,
         select_columns=_parse_filter_data_table_select_columns(elem),

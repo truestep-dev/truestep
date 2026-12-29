@@ -1099,3 +1099,7 @@ Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__P
 ## 知見465 Convert.ToInt64・Convert.ToInt16
 
 `Convert.ToInt64`・`Convert.ToInt16` を Int32 と同じ規則（範囲だけ違う）で変換した。UiPath-Services__OrchestratorManager の Entities/Users/ConfirmUserData.xaml が done になった。974 / 336 / 58 / 580（done +1）。
+
+## 知見466 FilterRowsMode の無い Filter Data Table
+
+`FilterRowsMode` の無い Filter Data Table を Keep として変換した（逆コンパイルで確認）。mehmetbesli__UiPathExamples の DataScraping/Main.xaml が done になった。974 / 337 / 58 / 579（done +1）。

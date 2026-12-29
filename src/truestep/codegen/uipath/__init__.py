@@ -5770,7 +5770,11 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             f"{prefix}# TODO: FilterDataTable with missing DataTable/"
             "OutputDataTable"
         ]
-    if node.filter_rows_mode not in ("Keep", "Remove"):
+    # 無いのは Keep: 20.3・22.4 は ApplyPropertySettings が活動設定か ArgumentSetting の既定 Keep を入れ、19.4 は列挙型の既定(知見466)
+    if node.filter_rows_mode is None and _filter_data_table_settings.get():
+        return [(f"{prefix}# TODO: FilterDataTable with FilterRowsMode omitted, which the project's activity settings "
+                 "(.settings) may override")]
+    if node.filter_rows_mode not in ("Keep", "Remove", None):
         return [
             f"{prefix}# TODO: FilterDataTable with unrecognized "
             f"FilterRowsMode ({node.filter_rows_mode!r}) — refusing to guess"
@@ -7644,6 +7648,8 @@ _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 _excel_scope_vars: ContextVar[tuple[str, ...]] = ContextVar("_excel_scope_vars", default=())
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
+# 知見466: 同じく FilterDataTable の FilterRowsMode の既定値
+_filter_data_table_settings: ContextVar[bool] = ContextVar("_filter_data_table_settings", default=False)
 # 知見405: UiPath.Mail.Activities 1.9.3 以前は Accounts(名前) で照合し、大文字小文字の扱いが未確認
 # プロジェクトの UiPath.Mail.Activities の版(major, minor, patch)。分からなければ None。
 _mail_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar("_mail_activities_version", default=None)
@@ -14319,6 +14325,7 @@ def _render_project(
     resolvers = {p: _build_invoke_resolver(cache[p], func_names, root) for p in order}
 
     retry_settings = activity_settings_mention(root, "RetryScope")
+    filter_settings = activity_settings_mention(root, "FilterDataTable")
     mail_version = _package_version_of(root)
     mail_exact_version = _package_version_of(root, exact=True)
     testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
@@ -14327,6 +14334,7 @@ def _render_project(
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
+        filter_token = _filter_data_table_settings.set(filter_settings)
         mail_token = _mail_activities_version.set(mail_version)
         mail_exact_token = _mail_activities_exact_version.set(mail_exact_version)
         testing_token = _testing_activities_version.set(testing_version)
@@ -14347,6 +14355,7 @@ def _render_project(
             _testing_activities_version.reset(testing_token)
             _mail_activities_exact_version.reset(mail_exact_token)
             _mail_activities_version.reset(mail_token)
+            _filter_data_table_settings.reset(filter_token)
             _retry_settings.reset(token)
 
     rendered = {p: render_file(p, frozenset()) for p in order}
