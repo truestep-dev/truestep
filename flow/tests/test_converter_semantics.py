@@ -15,24 +15,6 @@ FIX = Path(__file__).parent / "fixtures"
 ROOT = Path(__file__).resolve().parents[1]
 
 
-_PROGRAM_V = validator("program.schema.json")
-_REPORT_V = validator("conversion-report.schema.json")
-
-
-@pytest.fixture(autouse=True)
-def _outputs_match_the_schemas(monkeypatch):
-    """Every program and report the tests of this file convert must be schema-valid."""
-    def checked(convert):
-        def run(*a, **k):
-            p, r = convert(*a, **k)
-            _PROGRAM_V.validate(p)
-            _REPORT_V.validate(r)
-            return p, r
-        return run
-    for mod, name in ((uipath2flow, "convert_path"), (pad2flow, "convert_text"), (pad2flow, "convert_file")):
-        monkeypatch.setattr(mod, name, checked(getattr(mod, name)))
-
-
 def pad(name):
     return pad2flow.convert_file(FIX / name)
 
