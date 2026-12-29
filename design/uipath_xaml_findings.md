@@ -18661,3 +18661,14 @@ runtime の `_vb_dt_clone` に変換する（辞書行のリストでなけれ�
 残る制限：見出しなしの空の表の書き出しは測っていない（今までどおり、Write Range は何も書かず、Write CSV は空のファイル）。
 Merge Data Table（`_vb_dt_merge`）は、元の表に無い列を書き込み先に足す .NET の動きを写していない（前からの問題）。
 コーパスの emanueldogaruUiPath__REFramework の REFrameworkWithDataTable/Framework/InitTransactionData.xaml が done になった。
+
+## 知見479: Double の Enumerable.Sum（2026-12-29）
+
+`seq.Sum(Function(x) 式)` は選ぶ関数の型で多重定義が分かれる。式が `CDbl(…)`・`Convert.ToDouble(…)`（Double と分かる式）のときだけ、
+runtime の `_vb_sum_double`（0.0 から左から順に足す）に変換する。.NET の Sum(Func(Of T, Double)) は要素の順に足す：pwsh（.NET 11）で
+`[0.1]*10 + [1e16, 1, -1e16]` の Sum は 0 で、Python の左からのループ（0.0）と同じ。Python 3.12 以降の組み込みの `sum()` は補正つきの加算で
+2.0 になるので使わない。空の列は 0。Int32・Decimal などの選び方（桁あふれの checked や Decimal の丸めが違う）、Select の後の Sum（要素ごとに
+交互に評価する順）、引数の無い Sum は TODO のまま。
+残る制限（前からの問題）：Sum の結果の `.ToString` は `_vb_cstr` の `%.15g`（.NET Framework の G15）で、.NET 6 以降の Windows の
+プロジェクトでは往復できる最短の桁（`0.30000000000000004`）になる（知見365 の残り）。コーパスの例は targetFramework の無い Legacy のプロジェクト。
+コーパスの Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml（`ReadCBSCashDT.AsEnumerable.Sum(Function(x) Convert.ToDouble(x("…").ToString.Trim)).ToString`）が done になった。

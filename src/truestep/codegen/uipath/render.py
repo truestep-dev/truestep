@@ -2247,6 +2247,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_distinct": runtime_block("vb", "_vb_distinct"),
     "_vb_first": runtime_block("vb", "_vb_first"),
     "_vb_last": runtime_block("vb", "_vb_last"),
+    "_vb_sum_double": runtime_block("vb", "_vb_sum_double"),
     "_vb_element_at": runtime_block("vb", "_vb_element_at"),
     # 知見360: String の位置を使うメソッド(Microsoft Learn の String.Substring・Remove・Insert)。
     "_vb_substring": runtime_block("vb", "_vb_substring"),
@@ -2439,6 +2440,12 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                 body = _render_lambda_body(args[0], row=kind == "rowseq")
                 code = f"({param} for {param} in {code} if {VB_BOOL_HELPER_NAME}({body}))"
                 lazy, special, fresh, filtered = True, True, False, True
+            elif kind in ("seq", "rowseq") and m == "sum" and not eager and args is not None and len(args) == 1 \
+                    and isinstance(args[0], Lambda) and _is_double_conversion(args[0].body):
+                # 知見479: Enumerable.Sum(Func(Of T, Double)) は左から順に足す(pwsh で確認。Python 3.12 の sum は補正つき)
+                param = args[0].param
+                body = _render_lambda_body(args[0], row=kind == "rowseq")
+                kind, code, lazy, special = "other", f"_vb_sum_double({body} for {param} in {code})", False, True
             elif kind in ("seq", "rowseq") and m in _LINQ_CONSUMERS and not eager and (m != "count" or lazy or args) \
                     and not (m == "last" and filtered) \
                     and (not args or (len(args) == 1 and isinstance(args[0], Lambda) and m != "last")):
@@ -2615,6 +2622,12 @@ def _file_info_member(code: str, member: str, args, new: bool) -> str:
 _LINQ_CONSUMERS = {"any": "any({})", "all": "all({})", "count": "sum(1 for _ in {})",
                    "first": "_vb_first({})", "last": "_vb_last({})"}
 _LINQ_NO_MATCH = "'Sequence contains no matching element'"  # 条件つきの First が見つけられないときの .NET の文
+
+
+def _is_double_conversion(node: ExprNode) -> bool:
+    """`CDbl(x)`・`Convert.ToDouble(x)`(値が Double と分かる式)。"""
+    return isinstance(node, FuncCall) and len(node.args) == 1 \
+        and node.name.lower() in ("cdbl", "convert.todouble", "system.convert.todouble")
 
 
 def _to_char_array_source(node: ExprNode) -> ExprNode | None:

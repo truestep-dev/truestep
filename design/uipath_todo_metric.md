@@ -1160,3 +1160,8 @@ VerifierPerimetre.xaml が done になった。974 / 354 / 58 / 562（done +1）
 DataTable と宣言された変数の `.Clone`・`.Clone()` を、行の無い表を返す `_vb_dt_clone` に変換した（pwsh で確かめた）。辞書行の空の表は列が分からないので、
 空の表を見出しつきで書く Write Range・Write CSV は止めるようにした（これまでは何も書かなかった）。emanueldogaruUiPath__REFramework の
 REFrameworkWithDataTable/Framework/InitTransactionData.xaml が done になった。974 / 355 / 58 / 561（done +1）。
+
+## 知見479 Double の Enumerable.Sum
+
+`.Sum(Function(x) CDbl(…))`・`.Sum(Function(x) Convert.ToDouble(…))` を、左から順に足す `_vb_sum_double` に変換した（pwsh で確かめた）。
+Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml が done になった。974 / 356 / 58 / 560（done +1、知見478 と合わせた値）。
