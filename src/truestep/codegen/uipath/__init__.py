@@ -5396,9 +5396,11 @@ def _set_asset_value_kind(value: Expr) -> str | None:
     """知見472: Value の静的な型が String・Int32・Boolean と分かれば、その型のアセット(Text・Integer・Bool)。
     SetAsset は値の実行時の型が厳密に合わないと InvalidCastException(Int64 や Char は不可)なので、分からなければ None。"""
     if isinstance(value, Literal):
-        # 角括弧の無い値は String(LogMessage の Message と同じ)。前後の空白・`[[` の読み方は確かめていない
+        # 角括弧の無い値は String(LogMessage の Message と同じ)。前後・連続の空白と改行(要素の中のテキストは XAML が
+        # まとめうる)、`[[` の読み方は確かめていない
         text = value.value
-        return "Text" if isinstance(text, str) and text == text.strip() and not text.startswith("[") else None
+        plain = isinstance(text, str) and text == text.strip() and not re.search(r"\s\s|[^\S ]", text)
+        return "Text" if plain and not text.startswith("[") else None
     if not isinstance(value, VbExpr):
         return None
     tree, _ = parse_vb_expr(value.text)

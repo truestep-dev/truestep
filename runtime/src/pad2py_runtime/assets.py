@@ -62,13 +62,14 @@ def _set_robot_asset(name: "Any", value: "Any", kind: str) -> None:
     text = json.dumps(assets, ensure_ascii=False, indent=2, allow_nan=False)
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp") as stream:
         temporary = stream.name
-        try:
+    try:
+        with open(temporary, "w", encoding="utf-8") as stream:
             stream.write(text)
-        except BaseException:
-            os.unlink(temporary)
-            raise
-    shutil.copymode(path, temporary)
-    os.replace(temporary, path)
+        shutil.copymode(path, temporary)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 # 公開の名前(生成コードは `from pad2py_runtime import assets` で `assets.<名前>` と使う)

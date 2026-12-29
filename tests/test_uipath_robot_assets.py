@@ -165,5 +165,6 @@ def test_set_asset_refuses_out_of_range_int_and_keeps_the_file_mode(tmp_path, mo
     assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
 
 
-def test_set_asset_literal_with_surrounding_spaces_is_todo(tmp_path):
-    assert "# TODO: SetAsset with a Value" in _set_asset_workflow(tmp_path, " a ")
+@pytest.mark.parametrize("value", [" a ", "a  b", "a&#xA;b"])
+def test_set_asset_literal_with_unconfirmed_spaces_is_todo(tmp_path, value):
+    assert "# TODO: SetAsset with a Value" in _set_asset_workflow(tmp_path, value)
