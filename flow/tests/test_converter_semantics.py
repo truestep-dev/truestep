@@ -1383,6 +1383,7 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
 @pytest.mark.parametrize("value, status", [
     ("IIf(n = 1, v, &quot;a&quot;)", "converted"),
     ("IIf(n = 1, v.Trim(), &quot;a&quot;)", "approximated"),  # VB は v が Nothing なら n = 1 でなくても例外
+    ("IIf(n = 1, v.ToString, &quot;a&quot;)", "approximated"),  # ドット付きの名前もメンバーの参照
     ("If(n = 1, v.Trim(), &quot;a&quot;)", "converted"),      # If は選んだ枝だけ評価する
 ])
 def test_uipath_iif_evaluates_both_branches(tmp_path, value, status):
