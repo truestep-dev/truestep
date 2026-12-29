@@ -1142,6 +1142,8 @@ class PadConverter:
             raise Unsupported("WAIT with a non-literal duration")
         elif name in ("LABEL", "GOTO"):
             raise Unsupported(f"{name}: labels and goto are not in flow v0 (program.md section 3)")
+        elif name == "END" and not args:
+            raise Unsupported("END without an open block at this level (stray block end)")
         elif name == "END" and args == ["FUNCTION"]:
             raise Unsupported("END FUNCTION without a FUNCTION header at this level (stray subflow end)")
         elif name == "REPEAT":

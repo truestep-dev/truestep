@@ -358,6 +358,15 @@ def test_pad_fi32_stray_end_function_is_unsupported():
     assert "stray subflow end" in body[1]["reason"]
 
 
+def test_pad_stray_end_at_the_top_level_keeps_the_lines_after_it():
+    # A top-level END used to end the block tree, dropping everything after it without a report item.
+    program, _ = pad_raw("SET A TO 1\nEND\nSET B TO 2\nFUNCTION F GLOBAL\n    SET C TO 3\nEND FUNCTION\n")
+    body = program["flows"]["main"]["body"]
+    assert [b["kind"] for b in body] == ["assign", "unsupported", "assign"]
+    assert "stray block end" in body[1]["reason"]
+    assert program["flows"]["F"]["body"][0]["var"] == "C"
+
+
 def test_pad_fi32_dedented_handler_guards_last_function_statement():
     program, report = pad_raw("FUNCTION A GLOBAL\n    SET X TO 1\nON ERROR\n    SET Y TO 2\nEND\nEND FUNCTION\n")
     assert program["entry"] == "A"

@@ -68,7 +68,7 @@ def build_block_tree(records: list[Record]) -> list[Node]:
             and rec.indent == level
         )
 
-    def parse_level(level: int, stop_at_error_sibling: bool = False) -> list[Node]:
+    def parse_level(level: int, stop_at_error_sibling: bool = False, top: bool = False) -> list[Node]:
         nonlocal pos
         body: list[Node] = []
         while pos < len(records):
@@ -84,7 +84,7 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                 # ため、indentの大小だけでは区別できない。`SwitchNode`のCASE/DEFAULTと
                 # 同じ「次のアーム見出しに出会ったら(消費せずに)打ち切る」先読みが必要。
                 break
-            if is_end(rec, level):
+            if not top and is_end(rec, level):
                 pos += 1
                 return body
             pos += 1
@@ -251,4 +251,6 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                 body.append(rec)
         return body
 
-    return parse_level(0)
+    # The top level has no END: a stray one stays as a record (the converters report it) instead of
+    # ending the tree and dropping every line after it without a trace.
+    return parse_level(0, top=True)
