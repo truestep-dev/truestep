@@ -540,7 +540,8 @@ def _excel_scope_reads(
 
 def _excel_scope_walk(obj, books: frozenset[str] | None, nested: dict[int, frozenset[str] | None],
                       found: list[ExcelReadRangeNode] | None, visited: set[int] | None = None) -> None:
-    """`_excel_scope_reads` の走査。Excel のスコープは `nested` に積んで止まり、カードの中は読みを数えずに入る。"""
+    """`_excel_scope_reads` の走査。Excel のスコープは `nested` に積んで止まり、カードの中は handle をブックの変数に足し、
+    読みを数えずに入る。"""
     visited = set() if visited is None else visited
     if isinstance(obj, ExcelApplicationScopeNode):
         nested.setdefault(id(obj), books)
@@ -552,9 +553,10 @@ def _excel_scope_walk(obj, books: frozenset[str] | None, nested: dict[int, froze
         if id(obj) in visited:
             return
         visited.add(id(obj))
-        inner = None if isinstance(obj, ExcelApplicationCardNode) else found
+        if isinstance(obj, ExcelApplicationCardNode):  # カードの handle もブックの変数
+            books, found = (None if books is None else books | {obj.scope_var}), None
         for f in dataclasses.fields(obj):
-            _excel_scope_walk(getattr(obj, f.name), books, nested, inner, visited)
+            _excel_scope_walk(getattr(obj, f.name), books, nested, found, visited)
     elif isinstance(obj, (list, tuple)):
         for item in obj:
             _excel_scope_walk(item, books, nested, found, visited)
@@ -849,7 +851,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             direct_excel_reads.update(id(c) for c in _excel_scope_reads(obj, nested_excel_scopes))
         elif isinstance(obj, ExcelApplicationCardNode):
             # カードの中の旧来のスコープは入れ子(生成は _excel_scope_vars に印を積む)
-            _excel_scope_walk(obj.body, nested_excel_scopes.get(id(obj), frozenset()), nested_excel_scopes, None)
+            _excel_scope_walk(obj, frozenset(), nested_excel_scopes, None)
         elif isinstance(obj, ExcelReadRangeNode):
             if isinstance(obj.data_table, VbExpr):
                 # _generate_excel_read_range_in_scope が dict 行にする形だけ。ほかの Read Range も同じ名前に書くなら除く
@@ -1849,6 +1851,9 @@ def _generate_modern_excel_scope(
     label = "ExcelApplicationCard" if card else "ExcelProcessScopeX"
     if issue:
         todo.append(f"{prefix}# TODO: {issue} — {label} unsupported")
+    elif card and node.scope_var in _excel_scope_books.get():
+        todo.append(f"{prefix}# TODO: {label} nested in another Excel scope/card with the same workbook variable "
+                    f"{node.scope_var!r} — refusing to guess")
     elif isinstance(node, ExcelApplicationCardNode):
         path = _render_value_or_todo(node.workbook_path, prefix, todo)
     if todo:
@@ -1883,7 +1888,11 @@ def _generate_modern_excel_scope(
     else:
         # CreateNewFile=False: UiPath raises a catchable error for a missing file, like FileNotFoundError here.
         lines.append(f"{prefix}{node.scope_var} = openpyxl.load_workbook({file})")
-    lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+    books = _excel_scope_books.set(_excel_scope_books.get() | {node.scope_var})
+    try:
+        lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
+    finally:
+        _excel_scope_books.reset(books)
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -8120,7 +8129,7 @@ _retry_depth: ContextVar[int] = ContextVar("_retry_depth", default=0)
 # 囲む ExcelApplicationScope の Workbook の変数(外から順)。直下でない子の Excel の活動も、UiPath は DataContext から
 # スコープの WorkbookApplication を探して使う(知見446)
 _excel_scope_vars: ContextVar[tuple[str, ...]] = ContextVar("_excel_scope_vars", default=())
-# 囲む旧来の Excel のスコープがブックを入れた Python の変数。同じ変数のスコープを入れ子にすると外のブックを上書きする
+# 囲む旧来の Excel のスコープ・カードがブックを入れた Python の変数。同じ変数で入れ子にすると外のブックを上書きする
 _excel_scope_books: ContextVar[frozenset[str]] = ContextVar("_excel_scope_books", default=frozenset())
 # 知見403: プロジェクトの活動設定が RetryScope の既定値を上書きしうる(_render_project が設定する)
 _retry_settings: ContextVar[bool] = ContextVar("_retry_settings", default=False)
@@ -12134,7 +12143,8 @@ def _generate_excel_application_scope(
     prefix = INDENT * indent
     var = node.scope_var
     if var in _excel_scope_books.get():
-        return [f"{prefix}# TODO: ExcelApplicationScope nested in another scope with the same workbook variable {var!r} — refusing to guess"]
+        return [f"{prefix}# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable "
+                f"{var!r} — refusing to guess"]
     variables, children = _unwrap_scope_body(node.body)
     lines, path = _scope_path(node.workbook_path, prefix, var)
     lines += [f"{prefix}{var} = openpyxl.load_workbook({path})", *_generate_variable_inits(variables, indent)]

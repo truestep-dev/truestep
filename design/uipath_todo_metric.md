@@ -1214,5 +1214,5 @@ ShonHarsh__UiPath-REFramework-TabularData の Framework/CloseAllApplications.xam
 
 ## 知見446 の続き：Name の無い・入れ子の旧来の Excel のスコープ（#159 の Minor）
 
-Body の引数に Name の無いスコープ（パーサーが既定の名前を入れたもの）の子は、直下でも変換しない。同じ変数のスコープの入れ子は丸ごと TODO にした（外のブックを内側のブックで保存していた）。
+Body の引数に Name の無いスコープ（パーサーが既定の名前を入れたもの）の子は、直下でも変換しない。同じ変数のスコープ・カードの入れ子は内側を丸ごと TODO にした（外のブックを内側のブックで保存していた）。
 型の解析（_excel_scope_reads）を生成と同じ条件にそろえた（入れ子のスコープは直下の Read Range だけ数える）。コーパスのスコープ 197 個はどれも Name="ExcelWorkbookScope" で、974 / 361 / 58 / 555（変化なし）。

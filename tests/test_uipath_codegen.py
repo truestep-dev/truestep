@@ -24175,7 +24175,7 @@ def test_excel_scope_nested_with_same_variable_is_todo():
     """#159 のレビュー: 内側のスコープが同じ変数に別のブックを入れると、外のブックを内側のブックで保存してしまう。"""
     inner = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[_write_cell_in_if()])
     code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[inner])]))
-    assert "# TODO: ExcelApplicationScope nested in another scope with the same workbook variable 'ExcelWorkbookScope'" in code
+    assert "# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable 'ExcelWorkbookScope'" in code
     assert "b.xlsx" not in code
     assert "ExcelWorkbookScope.save('a.xlsx')" in code
     _compiles(code)
@@ -24183,6 +24183,21 @@ def test_excel_scope_nested_with_same_variable_is_todo():
     code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[]),
                                   ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[])]))
     assert "ExcelWorkbookScope.save('b.xlsx')" in code and "# TODO" not in code
+
+
+def test_excel_card_and_scope_with_the_same_variable_is_todo():
+    """#159 の再レビュー: カードの handle もブックの変数。スコープとカードが同じ変数で入れ子なら内側を TODO にする。"""
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="ExcelWorkbookScope", auto_save="True",
+                                    read_only="False", body=[])
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[card])]))
+    assert "# TODO: ExcelApplicationCard nested in another Excel scope/card with the same workbook variable" in code
+    assert "load_workbook(_path_ExcelWorkbookScope)" not in code
+    _compiles(code)
+    scope = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Excel", body=[])
+    code = generate_python(_wrap([ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="Excel", auto_save="True",
+                                                           read_only="False", body=[scope])]))
+    assert "# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable 'Excel'" in code
+    assert "b.xlsx" not in code
 
 
 def _read_in_if_then_dedupe():
@@ -24199,7 +24214,20 @@ def test_read_range_nested_below_an_inner_scope_is_not_a_scope_read():
     card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
                                     body=[ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=_read_in_if_then_dedupe())])
     assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([card]))
+    # 名前を変えたスコープ・同じ変数の入れ子(丸ごと TODO)の直下の Read Range、スコープの中のカードの中の旧来の Read Range も数えない
+    direct = _read_in_if_then_dedupe()
+    direct[0] = direct[0].then_body[0]
+    renamed = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", scope_var="Book", body=list(direct))
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([renamed]))
+    same = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(
+        _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[same, direct[1]])]))
+    card = ExcelApplicationCardNode(workbook_path=Literal(value="card.xlsx"), scope_var="Excel", auto_save="True", read_only="False",
+                                    body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(
+        _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[card, direct[1]])]))
     # 入れ子でなければ前と同じく変換する
+    assert "# TODO" not in generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=list(direct))]))
     code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=_read_in_if_then_dedupe())]))
     assert "# TODO" not in code
 
