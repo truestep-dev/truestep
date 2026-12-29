@@ -12143,8 +12143,8 @@ def _generate_excel_application_scope(
     prefix = INDENT * indent
     var = node.scope_var
     if var in _excel_scope_books.get():
-        return [f"{prefix}# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable "
-                f"{var!r} — refusing to guess"]
+        return [(f"{prefix}# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable "
+                 f"{var!r} — refusing to guess")]
     variables, children = _unwrap_scope_body(node.body)
     lines, path = _scope_path(node.workbook_path, prefix, var)
     lines += [f"{prefix}{var} = openpyxl.load_workbook({path})", *_generate_variable_inits(variables, indent)]

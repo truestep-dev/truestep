@@ -56,6 +56,8 @@ _VB_STRING_LITERAL = re.compile(r'^"(?:[^"]|"")*"$')
 _RESOURCE_ARG = (("Excel", "workbook"), ("Word", "document"))
 _PRES_CLASSES = {"FindAndReplaceTextInPresentationNode", "InsertTextInPresentationNode", "SavePresentationFileAsNode",
                  "InsertSlideNode", "DeleteSlideNode"}
+# Office scope fields that are not arguments of its open (source_catalog.py builds the open from the same list).
+_SCOPE_NOT_OPEN_ARGS = ("scope_var", "scope_var_named", "body", "display_name")
 _SCOPES = {  # class -> (resource kind, resource arg name used by the activities inside, path field, open args)
     "ExcelApplicationCardNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
     "ExcelApplicationScopeNode": ("uipath.excel_workbook", "workbook", "workbook_path"),
@@ -1196,7 +1198,7 @@ class UiPathConverter:
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         for f in dataclasses.fields(n):
-            if c == "ExcelApplicationCardNode" or f.name in (pathfield, "scope_var", "scope_var_named", "body", "display_name"):
+            if c == "ExcelApplicationCardNode" or f.name == pathfield or f.name in _SCOPE_NOT_OPEN_ARGS:
                 continue
             v = getattr(n, f.name)
             if v is None:
