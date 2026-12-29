@@ -1252,10 +1252,12 @@ class UiPathConverter:
                     if net_short(v.type_arguments) != net_short(declared):
                         raise Unsupported(f"argument {k}: the caller passes {v.type_arguments}, the callee declares {declared}")
                     want = map_type(v.type_arguments)[0]
-                if (isinstance(v, vb_types().VbExpr) and v.text.strip().lower() == "nothing"
-                        and self.parsed[target].argument_defaults.get(k) is not None):
-                    raise Unsupported(f"argument {k}: Nothing makes UiPath use the callee's default value (not read)")  # 知見350
                 e, ty = self.expr(v, path, want if want in self._SCALAR else None)
+                if k in self.parsed[target].argument_defaults and ty not in ("int", "decimal", "bool"):
+                    # 知見350: Nothing を渡すと UiPath は呼ばれる側の既定値を使う(値型は 0)。flow は既定値を読まない
+                    if ty == "null":
+                        raise Unsupported(f"argument {k}: Nothing makes UiPath use the callee's default value (not read)")
+                    self.approx(f"argument {k}: if the value is Nothing at run time, UiPath uses the callee's default value instead")
                 self.no_implicit_conversion(ty, ptype, f"argument {k}: passing")
                 args[fname] = e
             if direction in ("Out", "InOut"):

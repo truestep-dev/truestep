@@ -1387,15 +1387,17 @@ def test_uipath_invoke_arguments_do_not_convert_implicitly(tmp_path, ptype, arg,
         assert call["args"] == {"p": uipath2flow.lit_int(10)}
 
 
-def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path):
-    """知見350: Nothing を渡すと UiPath は呼ばれる側の既定値を使う。flow は既定値を読まないので止める。"""
+@pytest.mark.parametrize("value, status", [("Nothing", "unsupported"), ("(Nothing)", "unsupported"), ("s", "approximated")])
+def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
+    """知見350: Nothing を渡すと UiPath は呼ばれる側の既定値を使う。flow は既定値を読まないので止める(変数は注記)。"""
     (tmp_path / "Main.xaml").write_text(
-        f'<Activity x:Class="Main" {_UI_NS}><Sequence><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml">'
-        '<ui:InvokeWorkflowFile.Arguments><InArgument x:TypeArguments="x:String" x:Key="p">[Nothing]</InArgument>'
+        f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="s" />'
+        '</Sequence.Variables><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml">'
+        f'<ui:InvokeWorkflowFile.Arguments><InArgument x:TypeArguments="x:String" x:Key="p">[{value}]</InArgument>'
         '</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile></Sequence></Activity>', encoding="utf-8")
     (tmp_path / "Sub.xaml").write_text(
         f'<Activity x:Class="Sub" this:Sub.p="abc" xmlns:this="clr-namespace:" {_UI_NS}>'
         '<x:Members><x:Property Name="p" Type="InArgument(x:String)" /></x:Members><Sequence /></Activity>', encoding="utf-8")
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
-    assert it["status"] == "unsupported" and "default" in it["reason"], it
+    assert it["status"] == status, it
