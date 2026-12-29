@@ -606,6 +606,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     data_row_sequence_vars: set[str] = set()
     file_info_vars: set[str] = set()
     loop_names: set[str] = set()
+    other_loop_names: set[str] = set()  # KeyValuePair の ForEach 以外のループの変数
     declared_types: dict[str, set[str]] = {}  # 小文字の名前 → 宣言型(小文字、In/OutArgument を外したもの)
 
     mail_message_type = re.compile(r"(?:snm\d*:|system\.net\.mail\.)?mailmessage")
@@ -642,6 +643,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
             if hasattr(obj, attr):
                 loop_names.add((getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower())
+                if not (isinstance(obj, ForEachNode) and attr == "item_var" and _is_key_value_pair_type(obj.type_arguments)):
+                    other_loop_names.add((getattr(obj, attr) or ("CurrentIndex" if attr == "index_var" else "")).lower())
         if isinstance(obj, VariableDecl):
             register_name(obj.name)
             variable_names.add(obj.name.lower())
@@ -650,6 +653,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
             if obj.item_var and (
                 obj.type_arguments.lower() in ("ui:queueitem", "queueitem")
                 or mail_message_type.fullmatch(obj.type_arguments.lower())
+                or _is_key_value_pair_type(obj.type_arguments)
             ):
                 register_name(obj.item_var)
                 register_declared_type(obj.item_var, obj.type_arguments)
@@ -756,6 +760,15 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         queue_item_vars=frozenset(
             name for name, types in declared_types.items()
             if types <= {"ui:queueitem", "queueitem"} and name not in other_declared_names
+        ),
+        key_value_pair_vars=frozenset(
+            name for name, types in declared_types.items()
+            if all(_is_key_value_pair_type(t) for t in types) and name not in other_declared_names | other_loop_names
+        ),
+        key_value_pair_string_members=frozenset(
+            f"{name}.{member}" for name, types in declared_types.items() if len(types) == 1
+            for member, t in zip(("key", "value"), _key_value_pair_arguments(next(iter(types))))
+            if re.fullmatch(r"(?:x:|system\.)?string", t)
         ),
         mail_message_vars=frozenset(
             name for name, types in declared_types.items()
@@ -2506,6 +2519,23 @@ def _generate_deserialize_json_array_body(
     return [f"{prefix}{target} = json.loads({json_string})"]
 
 
+def _is_key_value_pair_type(type_text: str) -> bool:
+    return re.match(r"(?:scg\d*:|system\.collections\.generic\.)?keyvaluepair\(", type_text.strip().lower()) is not None
+
+
+def _key_value_pair_arguments(type_text: str) -> list[str]:
+    """`scg:keyvaluepair(x:string, scg:list(x:string))` の型引数(括弧の外のカンマで分ける)。"""
+    if not _is_key_value_pair_type(type_text):
+        return []
+    inner, depth, parts, start = type_text[type_text.index("(") + 1:type_text.rindex(")")], 0, [], 0
+    for i, c in enumerate(inner):
+        depth += (c == "(") - (c == ")")
+        if c == "," and depth == 0:
+            parts.append(inner[start:i].strip())
+            start = i + 1
+    return [*parts, inner[start:].strip()]
+
+
 def _generate_for_each(
     node: ForEachNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -2515,6 +2545,12 @@ def _generate_for_each(
     # 反復対象をでっち上げず、変換できなければ `# TODO` を残して実行時にその場で止める。
     lines: list[str] = []
     values = _render_control_or_todo(node.values, prefix, lines)
+    if _is_key_value_pair_type(node.type_arguments):
+        scope = get_active_scope()
+        if not node.item_var or scope is None or node.item_var.lower() not in scope.key_value_pair_vars:
+            return [f"{prefix}# TODO: For Each of KeyValuePair whose item name is missing or also declared with another type"]
+        # Dictionary を回すと項目は KeyValuePair(キーと値の組)。生成コードの Dictionary は dict(知見452)
+        values = f"({values}).items()"
     lines.append(f"{prefix}for {_canonical_name(node.item_var) if node.item_var else '_item'} in {values}:")
     body = _ensure_nonempty_suite(
         _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
@@ -2535,6 +2571,8 @@ def _generate_parallel_for_each(
     values:`ループへ変換するが、先頭に`ParallelNode`と同じ形式の
     `# NOTE`コメントを追加する。"""
     prefix = INDENT * indent
+    if _is_key_value_pair_type(node.type_arguments):  # dict を回すとキーになる(知見452)
+        return [f"{prefix}# TODO: ParallelForEach of KeyValuePair"]
     if _contains_node(node.body, lambda obj: isinstance(obj, DelayNode)):  # Parallel と同じ(知見335)
         return [f"{prefix}# TODO: ParallelForEach with a Delay in the body — iterations run sequentially here, order would change"]
     lines: list[str] = []

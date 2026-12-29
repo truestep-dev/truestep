@@ -119,6 +119,10 @@ class ScopeInfo:
     file_info_vars: frozenset[str] = frozenset()
     # 宣言型が QueueItem だけの変数・引数。
     queue_item_vars: frozenset[str] = frozenset()
+    # 宣言型が KeyValuePair だけの ForEach の項目。生成コードではキーと値の tuple(知見452)。
+    key_value_pair_vars: frozenset[str] = frozenset()
+    # そのうち型引数が String の `.Key`・`.Value`(`kvp.value` の形、小文字)。その先のメンバーは String のときだけ描く。
+    key_value_pair_string_members: frozenset[str] = frozenset()
     # 宣言型が MailMessage だけの変数・引数・ForEach の項目。`.Subject` だけ変換する(知見383)。
     mail_message_vars: frozenset[str] = frozenset()
     # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
@@ -577,6 +581,13 @@ def _render_node_uncached(node: ExprNode) -> str:
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.queue_item_vars
                     and parts[1].lower() in ("reference", "progress")):
                 return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
+            if (scope is not None and len(parts) > 2 and parts[0].lower() in scope.key_value_pair_vars
+                    and ".".join(parts[:2]).lower() not in scope.key_value_pair_string_members):
+                # 型の分からない値(List・JToken など)のメンバーは、宣言された変数の検査を通らない(知見452)
+                raise NotImplementedError(f"unsupported member of a KeyValuePair's .{parts[1]}: .{parts[2]}")
+            if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.key_value_pair_vars
+                    and parts[1].lower() in ("key", "value") and not FILE_INFO_TARGET.get()):
+                return f"{_canonical_name(parts[0])}[{int(parts[1].lower() == 'value')}]"
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.mail_message_vars
                     and parts[1].lower() in _MAIL_MESSAGE_MEMBERS):
                 member = _MAIL_MESSAGE_MEMBERS[parts[1].lower()]
@@ -662,6 +673,9 @@ def _render_node_uncached(node: ExprNode) -> str:
                 return vb_constant
             if name_lower in _VB_UNTRANSLATED_BUILTINS and not _is_declared(node.name) and not _is_argument(node.name):
                 raise NotImplementedError(f"unsupported Visual Basic built-in: {node.name}")
+            if scope_info is not None and name_lower in scope_info.key_value_pair_vars:
+                # .NET の KeyValuePair の ToString は "[a, x]"、Python の tuple は "('a', 'x')"
+                raise NotImplementedError(f"KeyValuePair {node.name} used as a value (only .Key and .Value are converted)")
             if scope_info is not None and name_lower in scope_info.file_info_vars and not FILE_INFO_TARGET.get():
                 # 文字列にすると .NET は元のパス(ToString、run 57)だが、生成コードは FullName を持つ
                 raise NotImplementedError(f"FileInfo {node.name} used as a value (only its members are converted)")
@@ -2474,6 +2488,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         sequence_vars=scope.sequence_vars - {lower}, indexable_vars=scope.indexable_vars - {lower},
         queue_item_vars=scope.queue_item_vars - {lower},
         mail_message_vars=scope.mail_message_vars - {lower},
+        key_value_pair_vars=scope.key_value_pair_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
         string_sequence_vars=scope.string_sequence_vars - {lower},
         single_declared_types={k: v for k, v in scope.single_declared_types.items() if k != lower},

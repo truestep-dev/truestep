@@ -18402,3 +18402,13 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 生成：Filter と同じく `Items.Restrict` に同じ文字列を渡す（Filter が無ければ `'[UnRead] = True'`）。OnlyUnreadMessages が `"True"` か属性が無い（既定は True、知見450）ときに変換し、ほかの値（式など）は TODO のまま。
 - 未読だけと MarkAsRead（取りながら既読にする）の組み合わせは、MarkAsRead が TODO なので変換しない。Filter が実行時に空文字列（Nothing を含む）のとき UiPath は Filter を使わない（1.9 以前は `IsNullOrEmpty`、1.10 以降は `ConstructFilterVariantWithPreference` が Empty を返す、1.24.2）。生成も `if _filter:` で同じにした。これまでは未読でないときも空の Restrict を作って Outlook のエラーになっていた。
 - 実例：cameronmcnz__uipath-tutorials の Xample02/Main.xaml（`OnlyUnreadMessages="True"`）。属性が無いときは構築子の既定（1.3.0〜1.24.11 で True、DefaultValue は無い）だけが根拠で、実例は無い。
+
+## 知見452: For Each の KeyValuePair（2026-12-28）
+
+- For Each（`x:TypeArguments="scg:KeyValuePair(…)"`）で Dictionary を回すと、項目は KeyValuePair で `.Key`・`.Value` がキーと値（Dictionary の列挙子、`IEnumerable<KeyValuePair<TKey, TValue>>`）。これまでの生成は dict をそのまま回し、項目がキーになっていた（知見371 のレビューで記録した前からの問題）。
+- 生成：型引数が KeyValuePair の For Each は `for kvp in (<Values>).items():` にし、`kvp.Key` を `kvp[0]`、`kvp.Value` を `kvp[1]` に描く。その先のメンバー（`kvp.Key.Length` など）は、その型引数が String のときだけ既存の変換に任せ、ほかは TODO（`kvp.Value` を List・JToken のまま描くと、宣言された変数なら止まる `.ToString` などの検査を通らない。レビュー）。
+- 項目そのものを値として使う（`kvp.ToString`・`CStr(kvp)`・`kvp.Value(0)` のような呼び出しの形）は TODO。.NET の KeyValuePair の ToString は `[a, x]` で、Python の tuple の文字列とは違う。同じ名前がほかの型でも宣言されていれば（ParallelForEach・For Each File などほかのループの項目・CurrentIndex も含む）For Each ごと TODO。ParallelForEach の KeyValuePair も TODO（dict を回すとキーになる）。
+- 順：生成コードの Dictionary は dict で挿入順。.NET の Dictionary の列挙の順は仕様では決まっていない（実装では削除が無ければ挿入順、削除の後に足すと空いた所に入る）。削除を挟む Dictionary では順が違いうる。
+- Values が dict でない（List(Of KeyValuePair) など）と `.items()` で AttributeError になり止まる。
+- 実例：allenlooplee__RPABook の Demo2/Framework/GetLongestTestFileNameLength.xaml（`kvp.Value` を For Each で回す）。masaki-kumamoto の 01_Process.xaml・AndreiBarbuOz の process/src/update-spreadsheet.xaml・process/~initialize.xaml もループに入るようになったが、ほかに TODO がある。
+- 記録だけ：VB の `Is` は右が Nothing でなくても Python の `is` に描く（01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`）。文字列の参照の比較は .NET と Python で一致するとは限らない。前からの問題。
