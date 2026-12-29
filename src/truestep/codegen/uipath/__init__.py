@@ -5601,12 +5601,12 @@ def _generate_lookup_data_table_body(node: LookupDataTableNode, indent: int) -> 
         f"{prefix}{INDENT * 2}break",
     ]
     if node.row_index is not None:
-        row_index = _render_value_or_todo(node.row_index, prefix, todo)
+        row_index = _render_target_or_todo(node.row_index, prefix, todo)
         if todo:
             return todo
         lines.append(f"{prefix}{row_index} = _lookup_row_index")
     if node.cell_value is not None:
-        cell_value = _render_value_or_todo(node.cell_value, prefix, todo)
+        cell_value = _render_target_or_todo(node.cell_value, prefix, todo)
         if todo:
             return todo
         lines.append(f"{prefix}{cell_value} = _lookup_cell_value")

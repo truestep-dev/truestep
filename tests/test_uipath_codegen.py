@@ -4502,6 +4502,18 @@ def test_lookup_data_table_compares_cell_text_and_allows_no_target_column(value,
     assert ns["Test"]() == expected
 
 
+def test_lookup_data_table_with_unreadable_output_is_todo():
+    node = LookupDataTableNode(
+        data_table=VbExpr(text="dt"),
+        lookup_column_name=Literal(value="Id"),
+        lookup_value=Literal(value="x"),
+        row_index=Literal(value="<unreadable property element>"),
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" in code
+    _compiles(code)
+
+
 def test_lookup_data_table_with_nothing_lookup_value_raises():
     node = LookupDataTableNode(
         data_table=VbExpr(text="dt"),
