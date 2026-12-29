@@ -174,6 +174,10 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
         call = "window" if i == 0 else "child_window"
         kwargs_str = ", ".join(f"{k}={v!r}" for k, v in mn.kwargs.items())
         expr += f".{call}({kwargs_str})"
+    if mapped_nodes and not mapped_nodes[-1].kwargs:
+        # 途中の段を省くと条件が広がるだけ(同じ要素か ElementAmbiguousError)だが、最後の段を
+        # 省くと親の要素を操作してしまう(知見486)。写せないセレクタとして呼び出し側で TODO にする。
+        expr = 'Desktop(backend="uia")'
     return RenderedSelector(expr=expr, warnings=warnings, literal_wildcard=literal_wildcard)
 
 
@@ -181,6 +185,10 @@ def selector_text_to_pywinauto(selector_text: str) -> RenderedSelector:
     """セレクタ文字列から直接`RenderedSelector`を組み立てる便利関数
     (`parse_selector()`→`map_selector_nodes()`→`render_pywinauto_chain()`を
     1回で呼ぶ)。"""
+    if selector_text.lstrip().startswith("["):
+        # VB の式のセレクタ。連結の中の `<uia .../>` が XML として読めても、式の部分を
+        # 文字どおりの値にしてしまうので写さない(知見486)。定数の式はパーサが文字列にしてある。
+        return RenderedSelector('Desktop(backend="uia")', ["selector is a VB expression"])
     nodes = parse_selector(selector_text)
     mapped = map_selector_nodes(nodes)
     return render_pywinauto_chain(mapped)

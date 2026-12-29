@@ -1192,3 +1192,8 @@ upenbendre__UiPath-projects の Desktop Recorder.xaml（`<wnd cls='Edit'/><ctrl 
 ## 知見485 Web のスコープの中のデスクトップの部分セレクタ
 
 Attach Browser・Open Browser・html セレクタの Attach Window の中のデスクトップの部分セレクタを、最上位の窓として探さず TODO にした。コーパスに該当が無いので数は変わらない。974 / 358 / 58 / 558。
+
+## 知見486 デスクトップのセレクタの写せない最後の段と式のセレクタ
+
+写せない最後の段を省いて親の要素を操作していたもの、式のセレクタの連結を文字どおりの値にしていたものを TODO にした（生成コードの誤りの修正）。
+upenbendre__UiPath-projects の Lesson 4 Notepad.xaml・Lesson 6 Basic Recorder.xaml、spritlesoftware__Uipath-RPA-AutomationProjects の ApplicationAutomation/Main.xaml、allenlooplee__RPABook の Demo1/ClickNums.xaml が todo になった。974 / 354 / 58 / 562（done −4）。

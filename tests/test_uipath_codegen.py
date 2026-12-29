@@ -24769,7 +24769,11 @@ def test_classic_set_value_refuses_web_and_unmappable_selectors(tmp_path):
     assert "requires a native UIA edit target" in web
     unmapped = _set_value_code(tmp_path, selector="&lt;wnd app='notepad.exe' /&gt;")
     assert "selector has an unmappable level" in unmapped
-    assert ".set_edit_text(" not in web + unmapped
+    expression = _set_value_code(
+        tmp_path, selector="[&quot;&lt;wnd cls='Notepad' /&gt;&lt;wnd cls='&quot; + note + &quot;' /&gt;&quot;]"
+    )
+    assert "Set Text selector is a VB expression" in expression
+    assert ".set_edit_text(" not in web + unmapped + expression
 
 
 def _window_scope_code(tmp_path, scope_selector, children, *, scope="WindowScope"):
