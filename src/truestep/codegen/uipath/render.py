@@ -93,6 +93,8 @@ class ScopeInfo:
     data_table_columns: dict[str, list[str] | None] = field(default_factory=dict)
     # BuildDataTable の列名 → XSD の型(分からなければ None)。小文字の表の名前がキー。
     data_table_column_types: dict[str, dict[str, str | None]] = field(default_factory=dict)
+    # BuildDataTable の AddDataRow が値を変換する列の型・null を許すか・maxLength(BuildDataTableNode.cell_columns、知見471)
+    data_table_cell_columns: dict[str, tuple[list[str], list[bool], list[int | None]] | None] = field(default_factory=dict)
     has_log_fields: bool = False
     json_object_vars: frozenset[str] = frozenset()
     # 宣言型が Dictionary / List / 配列の変数・引数(小文字)。`name(key)` を添字として読む。
@@ -2242,6 +2244,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 未割り当ての文字(Python 3.13 は Unicode 15.1)と Unicode 17 で変わった文字(下の集合)だけだった
     "_net_char_is": runtime_block("vb", "_net_char_is"),
     # `\` の 0 の方向への切り捨てを整数で(float の割り算は大きい Long でずれる、レビュー 4949746)
+    "_vb_dt_add_row": runtime_block("vb", "_vb_dt_add_row"),
     "_vb_intdiv": runtime_block("vb", "_vb_intdiv"),
     "_net_to_double": runtime_block("vb", "_net_to_double"),
     "_vb_timespan_from": runtime_block("vb", "_vb_timespan_from"),

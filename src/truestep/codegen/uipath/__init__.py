@@ -594,6 +594,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     data_row_vars: set[str] = set()
     data_table_columns: dict[str, list[str] | None] = {}
     data_table_column_types: dict[str, dict[str, str | None]] = {}
+    data_table_cell_columns: dict[str, tuple[list[str], list[bool], list[int | None]] | None] = {}
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -689,6 +690,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
                 data_table_column_types[obj.output.text.lower()] = {}  # 型は分からない
+                data_table_cell_columns[obj.output.text.lower()] = None
         elif isinstance(obj, ReadCsvFileNode):
             # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
             if (
@@ -724,6 +726,9 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                     {} if obj.data_table.text.lower() in data_table_columns
                     else dict(zip(obj.columns, obj.column_types))
                 )
+                data_table_cell_columns[obj.data_table.text.lower()] = (
+                    None if obj.data_table.text.lower() in data_table_columns else obj.cell_columns
+                )
                 data_table_columns[obj.data_table.text.lower()] = list(obj.columns)
         elif isinstance(obj, CatchArm):
             if obj.var_name:
@@ -751,6 +756,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
         data_table_column_types=data_table_column_types,
+        data_table_cell_columns=data_table_cell_columns,
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -6570,6 +6576,16 @@ def _generate_add_data_row_body(node: AddDataRowNode, indent: int) -> list[str]:
     scope = get_active_scope()
     if scope is not None and isinstance(node.data_table, VbExpr):
         columns = scope.data_table_columns.get(node.data_table.text.lower())
+    cell_columns = scope.data_table_cell_columns.get(node.data_table.text.lower()) if columns and scope else None
+    if cell_columns:
+        # 知見471: Rows.Add は値を列の型に変換し、足りない値は DBNull にする
+        types, nullable, max_lengths = cell_columns
+        return [
+            (
+                f"{prefix}{data_table}.append(_vb_dt_add_row("
+                f"{array_row}, {columns!r}, {types!r}, {nullable!r}, {max_lengths!r}))"
+            )
+        ]
     if columns:
         # 値の数が列と違う行の扱いは確かめていない(zip で切り詰めると列が減る)ので ValueError にする。
         return [f"{prefix}{data_table}.append(dict(zip({columns!r}, {array_row}, strict=True)))"]

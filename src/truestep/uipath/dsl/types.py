@@ -4094,8 +4094,8 @@ class BuildDataTableNode:
     丸ごと埋め込まれた文字列属性——`marcelocruzrpa/uipath-ai-skills`の
     ground-truthで実例を確認した。本パーサーは列名のみを抜き出す
     (`xs:element`の`name`属性、`TableName`要素直下の最初の階層のみ)。
-    列の型は column_types に読み、Filter Data Table の GTE の判定だけに使う(知見420)。行の値は列の型に
-    変換しない(Pythonの`list[dict]`表現では実行時の値の型がそのまま使われる)。"""
+    列の型は column_types に読み、Filter Data Table の GTE・EQ の判定に使う(知見420)。AddDataRow の値は
+    cell_columns が分かる表だけ列の型に変換する(知見471)。"""
 
     data_table: Expr = None
     columns: list[str] = field(default_factory=list)
@@ -4106,6 +4106,8 @@ class BuildDataTableNode:
     has_rows: bool = False
     # データ行のセルの生の文字列(列の並び、要素が無ければ None)。ReadXml と同じに読めると確かめた形でなければ None(知見469)。
     rows: list[list[str | None]] | None = None
+    # AddDataRow が値を変換する列の型(xs:int など)・null を許すか・maxLength。確かめた形の表でなければ None(知見471)。
+    cell_columns: tuple[list[str], list[bool], list[int | None]] | None = None
 
 
 @dataclass

@@ -5776,6 +5776,43 @@ def _parse_build_data_table_info(table_info: str) -> BuildDataTableNode:
     return node
 
 
+def _cell_columns(columns: str, locale: str = ' msdata:UseCurrentLocale="true"') -> object:
+    info = _build_data_table_info(columns, "").replace('msdata:MainDataTable="TableName"', f'msdata:MainDataTable="TableName"{locale}')
+    return _parse_build_data_table_info(info).cell_columns
+
+
+def test_build_data_table_cell_columns_for_add_data_row():
+    """知見471: AddDataRow が値を変換する列の型・null を許すか(minOccurs="0")・String の maxLength。型の無い列は String。"""
+    columns = (
+        '<xs:element name="First" msdata:Caption="" minOccurs="0"><xs:simpleType><xs:restriction base="xs:string">'
+        '<xs:maxLength value="3" /></xs:restriction></xs:simpleType></xs:element>'
+        '<xs:element name="Second" type="xs:int" />'
+        '<xs:element name="Third" minOccurs="0" />'
+    )
+    assert _cell_columns(columns) == (["xs:string", "xs:int", "xs:string"], [True, False, True], [3, None, None])
+
+
+@pytest.mark.parametrize(
+    ("columns", "locale"),
+    [
+        (_BDT_COLUMNS, ' msdata:UseCurrentLocale="true"'),  # default は null の代わりに入る
+        ('<xs:element name="A" type="xs:int" />', ""),  # Locale が CurrentCulture と分からない
+        ('<xs:element name="A" type="xs:int" />', ' msdata:Locale="de-DE"'),
+        ('<xs:element name="A" type="xs:dateTime" />', ' msdata:UseCurrentLocale="true"'),
+        ('<xs:element name="A" type="xs:int" msdata:AutoIncrement="true" />', ' msdata:UseCurrentLocale="true"'),
+        (
+            (
+                '<xs:element name="A"><xs:simpleType><xs:restriction base="xs:string"><xs:minLength value="1" />'
+                "</xs:restriction></xs:simpleType></xs:element>"
+            ),
+            ' msdata:UseCurrentLocale="true"',
+        ),
+    ],
+)
+def test_build_data_table_cell_columns_unconfirmed_tables_are_none(columns, locale):
+    assert _cell_columns(columns, locale) is None
+
+
 def test_build_data_table_reads_raw_cells_of_data_rows():
     """知見469: ReadXml の列名は XmlConvert.DecodeName、欠けた要素は default があっても DBNull、文字列の空白は残る。"""
     node = _parse_build_data_table_info(
