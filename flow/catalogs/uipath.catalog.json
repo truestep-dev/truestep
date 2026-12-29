@@ -2426,7 +2426,10 @@
         "type": "object",
         "properties": {
           "deletePosition": {},
-          "presentation": {}
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          }
         },
         "additionalProperties": false
       },
@@ -2736,7 +2739,11 @@
         "type": "object",
         "properties": {
           "dataTable": {},
-          "sheetName": {}
+          "sheetName": {},
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -2800,7 +2807,7 @@
             "type": "boolean"
           },
           "workbook": {
-            "type": "string",
+            "type": "object",
             "x-flow-type": "resource:uipath.excel_workbook"
           }
         },
@@ -2931,7 +2938,11 @@
         "properties": {
           "destinationFilePath": {},
           "destinationSheetName": {},
-          "sheetName": {}
+          "sheetName": {},
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -2991,7 +3002,11 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "sheets": {}
+          "sheets": {},
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -3054,7 +3069,11 @@
           "cell": {},
           "preserveFormat": {},
           "result": {},
-          "sheetName": {}
+          "sheetName": {},
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -3121,7 +3140,10 @@
           "range": {},
           "sheetName": {},
           "useFilter": {},
-          "workbook": {}
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -3186,7 +3208,7 @@
           "sheetName": {},
           "text": {},
           "workbook": {
-            "type": "string",
+            "type": "object",
             "x-flow-type": "resource:uipath.excel_workbook"
           }
         },
@@ -3251,7 +3273,11 @@
           "addHeaders": {},
           "dataTable": {},
           "sheetName": {},
-          "startingCell": {}
+          "startingCell": {},
+          "workbook": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.excel_workbook"
+          }
         },
         "additionalProperties": false
       },
@@ -4100,7 +4126,10 @@
         "properties": {
           "matchCase": {},
           "numberOfReplacements": {},
-          "presentation": {},
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          },
           "replaceWith": {},
           "searchFor": {},
           "wholeWordsOnly": {}
@@ -6320,7 +6349,10 @@
           "insertType": {},
           "insertedAtPosition": {},
           "layoutName": {},
-          "presentation": {},
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          },
           "slideMasterName": {}
         },
         "additionalProperties": false
@@ -6381,7 +6413,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "presentation": {},
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          },
           "shapeName": {},
           "slideIndex": {},
           "text": {}
@@ -9571,7 +9606,10 @@
         "type": "object",
         "properties": {
           "filePath": {},
-          "presentation": {}
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          }
         },
         "additionalProperties": false
       },
@@ -11515,6 +11553,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "imagePath": {},
           "insertRelativeTo": {},
           "position": {}
@@ -11577,6 +11619,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "newLine": {},
           "text": {}
         },
@@ -11639,6 +11685,10 @@
         "type": "object",
         "properties": {
           "dataTable": {},
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "insertRelativeTo": {},
           "occurrence": {},
           "occurrenceIndex": {},
@@ -11703,6 +11753,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "text": {}
         },
         "additionalProperties": false
@@ -11764,6 +11818,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "pictureAltText": {},
           "picturePath": {}
         },
@@ -11825,6 +11883,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "replace": {},
           "search": {}
         },
@@ -11886,6 +11948,10 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
           "filePath": {},
           "replaceExisting": {},
           "saveAsFileType": {}

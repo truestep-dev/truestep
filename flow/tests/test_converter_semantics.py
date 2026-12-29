@@ -760,6 +760,11 @@ def test_modern_excel_scope_and_read(tmp_path):
     schemas = {a["id"]: a["inputSchema"] for a in catalog["actions"]}
     for call in [scope["open"], read, scope["close"]]:
         assert call["args"].keys() <= schemas[call["capability"]]["properties"].keys()
+    # catalog-and-binding.md section 3: a resource parameter receives {"resource": {...}}
+    for cap, arg, kind in [("uipath.excelReadRange", "workbook", "uipath.excel_workbook"),
+                           ("uipath.wordAppendText", "document", "uipath.word_document"),
+                           ("uipath.deleteSlide", "presentation", "uipath.powerpoint_presentation")]:
+        assert schemas[cap]["properties"][arg] == {"type": "object", "x-flow-type": f"resource:{kind}"}
     path.write_text(xml.replace("Book.Sheet", "Other.Sheet"))
     _, report = uipath2flow.convert_path(tmp_path)
     assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
