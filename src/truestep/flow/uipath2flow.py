@@ -1351,6 +1351,18 @@ class UiPathConverter:
                     raise Unsupported(f"argument {k}: binding a value of type {ptype} ({declared}) to a variable of type {loc.ty} "
                                       f"({self.net.get(loc.name, '?')})")
                 bind[loc.name] = fname
+        for k, (direction, ptype) in sig.items():
+            if direction == "Out" or k in n.arguments:
+                continue
+            # 知見350(実機 run 41・42): 渡さない In・InOut は呼ばれる側の既定値、無ければ型の既定値(Nothing・0・False)。
+            # flow の params は init を持たない(既定値を読まない)ので明示して渡す
+            if k in self.parsed[target].argument_defaults:
+                raise Unsupported(f"argument {k} is not passed: UiPath uses the callee's default value (not read)")
+            declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
+            if ptype == "any" and not (_net_type(declared) == "object" or _net_type(declared).startswith("dictionary(")):
+                # any には DateTime・TimeSpan などの値型も入る(既定値は MinValue など、知見352)。参照型か見分けないので止める
+                raise Unsupported(f"argument {k} is not passed: the default value of {declared} is not modelled")
+            args[safe_name(k)] = type_default(ptype)
         st = self.stmt("callFlow", path, "InvokeWorkflowFile", flow=callee, args=args)
         if bind:
             st["bind"] = bind
