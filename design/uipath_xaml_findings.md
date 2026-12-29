@@ -18785,7 +18785,7 @@ cameronmcnz/uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessi
 
 - `x:TypeArguments="x:Boolean"` の Literal で、Value が大文字小文字を問わず True・False のときだけ `VbExpr(text=Value)` にする。.NET 11 の Boolean.Parse・BooleanConverter は大文字小文字を区別せず、前後の空白を許す（pwsh で確認。System.Xaml の読み込みの経路と .NET Framework は未確認だが、designer が書くのは `True`・`False`）。VB の `True`・`False` も大文字小文字を区別しないので同じ値になる
 - ほかの値（`1` など Boolean.Parse が受けないもの）や、ほかの型の Literal は今までどおり None（TODO）
-- flow の「missing condition」の残り（Aledev21・ShonHarsh・yashbrahmbhatt）はすべて C# の `CSharpValue` の条件で、unsupported は正しい
+- flow の「missing condition」の残り（Aledev21・ShonHarsh・yashbrahmbhatt）はすべて C# の `CSharpValue` の条件で、unsupported は正しい。C# の式を持つファイルでは理由に「(the workflow writes expressions in C#, …)」を添える
 
 ## 知見490: flow の一次元の配列の変数（2026-12-29）
 
