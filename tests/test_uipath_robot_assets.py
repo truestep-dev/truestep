@@ -161,7 +161,8 @@ def test_set_asset_refuses_out_of_range_int_and_keeps_the_file_mode(tmp_path, mo
     exec(_set_asset_workflow(tmp_path, "b"), ns)  # noqa: S102 - テスト対象は信頼できる自作コード
     ns["Main"]()
     assert json.loads(path.read_text(encoding="utf-8")) == {"num": 1, "text": "b"}
-    assert path.stat().st_mode & 0o777 == 0o600
+    if sys.platform != "win32":  # Windows の chmod は読み取り専用の印しか変えない
+        assert path.stat().st_mode & 0o777 == 0o600
     assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
 
 
