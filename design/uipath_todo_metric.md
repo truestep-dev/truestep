@@ -1170,3 +1170,7 @@ Janabank-RPA-Team__LCR-Automation の Undrawn_Report.xaml が done になった�
 
 UiPath.Python.Activities 1.1.6863.33404 の逆コンパイルで確かめた意味論で、Python Scope の中の 3 つの活動を直接の Python に変換した（Version が Python_33〜36 のスコープだけ）。
 Rotomator__email-automation の FaceAuthentication.xaml・FaceAuthenticationSetup.xaml が done になった。974 / 358 / 58 / 558（done +2）。
+
+## 知見481 x:Name の無いフローノード
+
+入れ子の x:Name の無い FlowStep・FlowDecision・FlowSwitch をその場で組み立て、空のフローチャートにしないようにした。コーパスには入れ子の無名ノードが無いので数は変わらない。974 / 358 / 58 / 558。
