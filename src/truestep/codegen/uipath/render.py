@@ -1498,13 +1498,39 @@ _CTYPE_AS_FUNCTION = {"integer": "CInt", "int32": "CInt", "double": "CDbl", "boo
 _CTYPE_REFERENCE_TYPES = {"object", "process", "mailmessage", "jarray", "jobject", "jtoken", "datatable", "datarow", "exception"}
 
 
+def _ctype_target(type_name: Ident) -> str:
+    return type_name.name.lower().removeprefix("global.").removeprefix("system.")
+
+
+def _strip_value_preserving(node: ExprNode) -> ExprNode:
+    """括弧と、値を変えない CType(参照型・Object、下の ctype の分岐で args[0] をそのまま返すもの)を外す。"""
+    while True:
+        if isinstance(node, Paren):
+            node = node.inner
+        elif (isinstance(node, FuncCall) and node.name.lower() == "ctype" and len(node.args) == 2
+              and isinstance(node.args[1], Ident) and _ctype_target(node.args[1]).rsplit(".", 1)[-1] in _CTYPE_REFERENCE_TYPES):
+            node = node.args[0]
+        else:
+            return node
+
+
 def _is_dt_cell_value(node: ExprNode) -> bool:
-    """値が DataRow のセルそのものになりうるか(括弧を外し、If・IIf はどの分岐も見る)。.ToString などを通した形は False。"""
-    while isinstance(node, Paren):
-        node = node.inner
+    """値が DataRow のセルそのものになりうるか(括弧・CType(…, Object) を外し、If・IIf はどの分岐も見る)。
+    .ToString などを通した形は False。"""
+    node = _strip_value_preserving(node)
     if isinstance(node, FuncCall) and node.name.lower() in ("if", "iif") and len(node.args) in (2, 3):
         return any(_is_dt_cell_value(a) for a in node.args[-2:])
     return _render_node(node).startswith("_vb_dt_cell(")
+
+
+def _cell_flag(node: ExprNode) -> str:
+    """_vb_cstr の引数。セルの None(DBNull)は CStr で InvalidCastException、If の Nothing の分岐は "" なので TODO。"""
+    if not _is_dt_cell_value(node):
+        return ""
+    inner = _strip_value_preserving(node)
+    if isinstance(inner, FuncCall) and inner.name.lower() in ("if", "iif"):
+        raise NotImplementedError("CStr of If with a DataRow cell (DBNull is None in the generated code)")
+    return ", cell=True"
 
 
 # String を返すと分かるメンバー・関数(最後の名前で見る)
@@ -1587,9 +1613,7 @@ def _render_func_call(node: FuncCall) -> str:
     if key in ("convert.toint16", "convert.toint32", "convert.toint64") and len(args) == 1:
         extra = (", " + key[-2:]) if key != "convert.toint32" else ""
         if _is_dt_cell_value(node.args[0]):  # DBNull のセルは InvalidCastException(Nothing の 0 と分ける、知見465)
-            inner = node.args[0]
-            while isinstance(inner, Paren):
-                inner = inner.inner
+            inner = _strip_value_preserving(node.args[0])
             if isinstance(inner, FuncCall) and inner.name.lower() in ("if", "iif"):  # Nothing の分岐は 0
                 raise NotImplementedError(f"{node.name} of If with a DataRow cell (DBNull is None in the generated code)")
             extra = (extra or ", 32") + ", cell=True"
@@ -1628,7 +1652,7 @@ def _render_func_call(node: FuncCall) -> str:
     if key == "cstr":
         if len(args) != 1:
             raise NotImplementedError("CStr expects exactly 1 argument")
-        return f"{VB_CSTR_HELPER_NAME}({args[0]})"
+        return f"{VB_CSTR_HELPER_NAME}({args[0]}{_cell_flag(node.args[0])})"
     if key == "cint":
         # VBの`CInt`は切り捨てではなく四捨五入(銀行丸め/round-half-to-even、
         # 知見42の`Mod`/`\`と同じ系統の「公式ドキュメントで確定した値の
@@ -1684,9 +1708,9 @@ def _render_func_call(node: FuncCall) -> str:
             return args[0]
         if not isinstance(node.args[1], Ident):
             raise NotImplementedError("CType to an unrecognized type")
-        target = node.args[1].name.lower().removeprefix("global.").removeprefix("system.")
+        target = _ctype_target(node.args[1])
         if target == "string":
-            return f"{VB_CSTR_HELPER_NAME}({args[0]}, nothing=None)"
+            return f"{VB_CSTR_HELPER_NAME}({args[0]}, nothing=None{_cell_flag(node.args[0])})"
         if target in _CTYPE_AS_FUNCTION:
             return _render_func_call(FuncCall(name=_CTYPE_AS_FUNCTION[target], args=[node.args[0]]))
         if target.rsplit(".", 1)[-1] not in _CTYPE_REFERENCE_TYPES:

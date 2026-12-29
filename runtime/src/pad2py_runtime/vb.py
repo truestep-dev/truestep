@@ -148,8 +148,10 @@ def _vb_cstr_double(x: Any):
     return s
 
 
-def _vb_cstr(x: Any, g: Any = False, nothing: Any = "") -> Any:
+def _vb_cstr(x: Any, g: Any = False, nothing: Any = "", cell: Any = False) -> Any:
     if x is None:  # CType(Nothing, String) は Nothing のまま(知見443)。& は ""
+        if cell:  # DataRow のセルの None は DBNull: CStr・CType(…, String) は InvalidCastException(pwsh で確認)
+            raise TypeError("CStr of DBNull (InvalidCastException in VB)")
         return nothing
     import datetime as _dt
 
