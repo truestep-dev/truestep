@@ -1308,6 +1308,8 @@ def test_uipath_numeric_conversion_of_a_datarow_cell_is_unsupported(tmp_path, co
     ("x:String", "If(n = 1, Nothing, Nothing)", True),
     ("x:Int32", "If(n = 1, 1, Nothing)", False),               # Integer の Nothing は 0(flow では null)
     ("x:String", "If(n = 1, &quot;a&quot;c, Nothing)", False),  # Char の Nothing は ChrW(0)
+    ("x:String", "If(n = 1, (&quot;a&quot;c), Nothing)", False),
+    ("x:String", "If(n = 1, If(n = 2, &quot;a&quot;c, &quot;b&quot;c), Nothing)", False),
     ("x:String", "IIf(n = 1, Nothing, &quot;a&quot;)", False),  # IIf は両方の枝を評価する
 ])
 def test_uipath_assign_does_not_convert_implicitly(tmp_path, target, value, ok):

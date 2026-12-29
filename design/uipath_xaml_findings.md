@@ -18858,7 +18858,7 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
   - Invoke Workflow File の引数・For Each の変数など、Assign 以外で値を変数に入れる経路の型は確かめていない
 
 ## 知見495: If の Nothing の枝と dt.Rows(i).Item（2026-12-29）
-- VB の `If(c, a, Nothing)` は、Nothing の枝が他方の型になる。flow では、他方の型が string・list・record・table（参照型）なら式の型をそれにする。String の変数への `If(c, "a", Nothing)` は知見494 で any として止まっていた（止めすぎ）のを戻す。int・decimal・bool の枝なら VB の Nothing は 0・False、Char のリテラル（`"a"c`）なら ChrW(0) で flow の null と違うので、前のとおり any（Assign で止まる）
+- VB の `If(c, a, Nothing)` は、Nothing の枝が他方の型になる。flow では、他方の型が string・list・record・table（参照型）なら式の型をそれにする。String の変数への `If(c, "a", Nothing)` は知見494 で any として止まっていた（止めすぎ）のを戻す。int・decimal・bool の枝なら VB の Nothing は 0・False、Char のリテラル（`"a"c`。括弧・入れ子の If の中も、枝の部分木のどこかにあれば）なら ChrW(0) で flow の null と違うので、前のとおり any（Assign で止まる）
 - 型が string になったときは approximated にする：VB の `=`・`<` などは Nothing の String を `""` と同じに扱う（`If(False, "a", Nothing) = ""` は True）が、flow の eq(null, "") は false、lt は NullValue。String の変数が Nothing を持つときの比較の食い違いは前から（binop は string どうしを注記なしで比べる）
 - IIf は広げない（any のまま）。IIf は両方の枝を評価するので、`IIf(s Is Nothing, Nothing, s.Trim)` は VB で NullReferenceException、flow の cond は null を返す（dotnet で確認）。Nothing の枝の無い IIf の同じ食い違いは前から
 - `dt.Rows(i).Item("列")`・`dt.Rows(i).Item(番号)` は `dt.Rows(i)("列")` と同じ table.cell にする（知見493 の注記つき、approximated）。前は「member '.Rows' on a value of type table」で unsupported

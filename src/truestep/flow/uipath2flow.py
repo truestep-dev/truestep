@@ -627,7 +627,7 @@ class UiPathConverter:
             # If の Nothing の枝は他方の型になる。値型(int・decimal・bool・Char)では Nothing は 0・False・ChrW(0) で flow の null と違う。
             # IIf は両方の枝を評価する(Nothing の判定の後ろの枝が例外を投げる)ので広げない
             if (nl == "if" and "null" in (t1, t2) and {t1, t2} - {"null"} <= {"string", "list", "record", "table"}
-                    and not any(isinstance(x, vb.StringLiteral) and x.char for x in n.args[1:])):
+                    and not any(self.has_char(x) for x in n.args[1:])):
                 t1 = t2 = ({t1, t2} - {"null"} or {"null"}).pop()
                 if t1 == "string":
                     self.approx("a Nothing String equals \"\" in VB comparisons; flow compares null")
@@ -647,6 +647,16 @@ class UiPathConverter:
         if nl == "trim" and k == 1:
             return op("text.trim", A(0)), "string"
         raise Unsupported(f"function or indexer {name}()")
+
+    def has_char(self, node: Any) -> bool:
+        """部分木に Char のリテラルがあるか(括弧・入れ子の If の中の Char も String と見分けない。広く倒す)。"""
+        if isinstance(node, vb.StringLiteral):
+            return node.char
+        if isinstance(node, (list, tuple)):
+            return any(self.has_char(x) for x in node)
+        if dataclasses.is_dataclass(node):
+            return any(self.has_char(getattr(node, f.name)) for f in dataclasses.fields(node))
+        return False
 
     def indexer(self, loc: Local, name: str, args: Any) -> tuple[Any, str]:
         """``arr(i)``・``list(i)``・``row("列")``(知見492)。"""
