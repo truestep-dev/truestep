@@ -1052,6 +1052,6 @@ KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__
 
 片側が Nothing でない `Is`・`IsNot` と、DataRow のセルと Nothing の比較を TODO にした（参照の比較は Python の `is` と一致しない。空のセルは DBNull）。既に TODO の 3 単位だけに影響し、974 / 328 / 58 / 588（増減なし）。
 
-## 知見454 CreateFile の Path だけ・ContinueOnError True
+## 知見454 CreateFile の Path だけ・Name だけ・ContinueOnError True
 
-Path だけ（Name が無い）の CreateFile と ContinueOnError True を変換した。allenlooplee__RPABook の Demo2/Framework/CreateLogFile.xaml が done になった。974 / 329 / 58 / 587（done +1）。
+名指しの版で、Path・Name の片方だけの CreateFile と ContinueOnError True を変換した。allenlooplee__RPABook の Demo2/Framework/CreateLogFile.xaml が done になった。974 / 329 / 58 / 587（done +1）。

@@ -10604,14 +10604,22 @@ def _generate_rename_folder_body(node: RenameFolderNode, indent: int) -> list[st
     ]
 
 
-# 知見191: `ui:CreateFile`。`os.path.join(Path, Name)`で完全パスを組み
-# 立て、`open(path, "w").close()`(空ファイルを作成する、Python標準の
-# 確認済み手法)で作成する。`Output`は`ForEachFileX`(知見190)と同じ
-# 「絶対パス文字列」表現で対応する。
+# 知見191・454: `ui:CreateFile`。Path・Name の片方が空なら他方、両方あれば`os.path.join(Path, Name)`を
+# `open(path, "w").close()`(File.Create と同じく既存のファイルを空にする)で作る。`Output`は
+# `ForEachFileX`(知見190)と同じ「絶対パス文字列」表現で対応する。
+# 知見454: 片方だけ・ContinueOnError True は、Execute を逆コンパイルで確かめた版だけ(25.12.2 は空白の扱いが違う)。
+_CREATE_FILE_CONFIRMED_VERSIONS = ((19, 4, 0), (19, 10, 1), (22, 4, 5), (23, 4, 3), (24, 3, 1))
+
+
 def _generate_create_file(node: CreateFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _with_continue_on_error(
         "CreateFile", node.continue_on_error, indent, lambda i: _generate_create_file_body(node, i))
+    hoisted = _generate_create_file_body(node, indent)[0]
+    if lines[0].lstrip() == "try:" and hoisted.lstrip().startswith("_path, _name = "):
+        # WF4 は引数の式を Execute の前に評価するので、式の失敗は ContinueOnError で捨てない(知見410)
+        lines = [hoisted, *_with_continue_on_error(
+            "CreateFile", node.continue_on_error, indent, lambda i: _generate_create_file_body(node, i)[1:])]
     return _with_scope_child_display_name(node, lines, prefix)
 
 
@@ -10619,6 +10627,15 @@ def _generate_create_file_body(node: CreateFileNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     if node.path is None and node.name is None:
         return [f"{prefix}# TODO: CreateFile with missing Path/Name"]
+    coe = node.continue_on_error == Literal(value="True")
+    if (node.path is None or node.name is None or coe) and \
+            _system_activities_version.get() not in _CREATE_FILE_CONFIRMED_VERSIONS:
+        what = "ContinueOnError True" if coe else "missing Path/Name"
+        return [f"{prefix}# TODO: CreateFile with {what} and UiPath.System.Activities "
+                f"{_system_activities_version.get()!r} — only versions whose Execute was decompiled are confirmed"]
+    if coe and node.output is not None:
+        return [f"{prefix}# TODO: CreateFile with ContinueOnError True and Output — "
+                "the output after a swallowed error is not confirmed, refusing to guess"]
     if node.path_resource is not None:
         return [
             f"{prefix}# TODO: CreateFile with PathResource set "

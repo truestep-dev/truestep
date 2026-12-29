@@ -3184,8 +3184,8 @@ def _parse_rename_folder(elem: etree._Element) -> RenameFolderNode:
 def _parse_create_file(elem: etree._Element) -> CreateFileNode:
     output = _attr_expr(elem, "Output") or _in_argument_property_expr(elem, "Output")
     return CreateFileNode(
-        path=_attr_expr(elem, "Path"),
-        name=_attr_expr(elem, "Name"),
+        path=_attr_expr(elem, "Path") or _in_argument_property_expr(elem, "Path"),
+        name=_attr_expr(elem, "Name") or _in_argument_property_expr(elem, "Name"),
         output=output,
         path_resource=_attr_expr(elem, "PathResource"),
         continue_on_error=_attr_expr(elem, "ContinueOnError"),
