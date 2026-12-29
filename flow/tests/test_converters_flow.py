@@ -12,8 +12,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from jsonschema import Draft202012Validator
-from referencing import Registry, Resource
 
 from truestep.flow import pad2flow, uipath2flow
 from truestep.flow.convert_common import dumps, walk_statements
@@ -27,16 +25,9 @@ from truestep.uipath.dsl import parse_workflow_file
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures"
 GOLDEN = ROOT / "tests" / "golden" / "flow"
-SCHEMA_DIR = ROOT / "spec" / "schema"
 
 PAD_FIXTURES = sorted(FIXTURES.glob("*.txt"))
 UIPATH_FIXTURES = sorted([FIXTURES / "uipath_xaml_probe", *sorted((FIXTURES / "uipath_conv").iterdir())])
-
-_schemas = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in SCHEMA_DIR.glob("*.schema.json")}
-_registry = Registry().with_resources((uri, Resource.from_contents(s)) for n, s in _schemas.items() for uri in (n, s["$id"]))
-PROGRAM_V = Draft202012Validator(_schemas["program.schema.json"], registry=_registry)
-REPORT_V = Draft202012Validator(_schemas["conversion-report.schema.json"], registry=_registry)
-
 
 def convert_pad(path: Path):
     return pad2flow.convert_file(path)
@@ -74,10 +65,7 @@ def test_conversion_is_deterministic_and_schema_valid(tool, src, conv):
     program, report = conv(src)
     again_program, again_report = conv(src)
     assert dumps(program) == dumps(again_program) and dumps(report) == dumps(again_report)
-    errors = sorted(PROGRAM_V.iter_errors(program), key=lambda e: list(e.path))
-    assert not errors, [f"{list(e.path)}: {e.message}" for e in errors[:3]]
-    errors = sorted(REPORT_V.iter_errors(report), key=lambda e: list(e.path))
-    assert not errors, [f"{list(e.path)}: {e.message}" for e in errors[:3]]
+    # Schema validity: conftest.py checks every conversion.
     text = dumps(program) + dumps(report)
     assert str(ROOT) not in text and "/ho" + "me/" not in text
 
@@ -201,8 +189,6 @@ def test_summary_totals_across_fixtures():
 
 def pad(text: str, **cfg):
     program, report = pad2flow.convert_text(text, "t.txt", pad2flow.Config(**cfg) if cfg else None)
-    assert not list(PROGRAM_V.iter_errors(program)), list(PROGRAM_V.iter_errors(program))[:2]
-    assert not list(REPORT_V.iter_errors(report))
     return program["flows"]["main"]["body"], report, program
 
 
@@ -258,8 +244,6 @@ def test_pad_labels_and_inplace_actions_are_unsupported():
 
 def pad_raw(text: str):
     program, report = pad2flow.convert_text(text, "t.txt")
-    assert not list(PROGRAM_V.iter_errors(program)), list(PROGRAM_V.iter_errors(program))[:2]
-    assert not list(REPORT_V.iter_errors(report))
     return program, report
 
 

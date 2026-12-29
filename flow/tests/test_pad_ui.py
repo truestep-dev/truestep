@@ -25,7 +25,6 @@ SPEC = ROOT / "spec"
 _schemas = {p.name: json.loads(p.read_text(encoding="utf-8")) for p in (SPEC / "schema").glob("*.schema.json")}
 _registry = Registry().with_resources((uri, Resource.from_contents(s)) for n, s in _schemas.items() for uri in (n, s["$id"]))
 SELECTORS_V = Draft202012Validator(_schemas["selectors.schema.json"], registry=_registry)
-PROGRAM_V = Draft202012Validator(_schemas["program.schema.json"], registry=_registry)
 
 UI_FIXTURES = sorted([*FIXTURES.glob("looptest_*.txt"), FIXTURES / "gauntlet_designer.txt"])
 
@@ -73,7 +72,6 @@ def test_selectors_golden_and_schema(src, request):
     assert dumps(selectors) == gp.read_text(encoding="utf-8")
     errors = sorted(SELECTORS_V.iter_errors(selectors), key=lambda e: list(e.path))
     assert not errors, [f"{list(e.path)}: {e.message}" for e in errors[:3]]
-    assert not list(PROGRAM_V.iter_errors(program))
     # every $ui and uiContext of the program is in the selectors file (check U2)
     for st in (s for f in program["flows"].values() for s in walk_statements(f["body"])):
         refs = [v["$ui"] for v in st.get("args", {}).values() if isinstance(v, dict) and set(v) == {"$ui"}]

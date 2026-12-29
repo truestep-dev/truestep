@@ -1,3 +1,4 @@
+import functools
 import json
 from pathlib import Path
 
@@ -25,6 +26,7 @@ _REPORT_V = Draft202012Validator(_SCHEMAS["conversion-report.schema.json"], regi
 def _conversions_match_the_schemas(monkeypatch):
     """Every program and report any test here converts (convert_*, main, the converter classes) must be schema-valid."""
     def checked(convert):
+        @functools.wraps(convert)
         def run(self, *a, **k):
             p, r = convert(self, *a, **k)
             errs = [f"{kind} {list(e.absolute_path)}: {e.message}" for kind, v, doc in (("program", _PROGRAM_V, p), ("report", _REPORT_V, r))
