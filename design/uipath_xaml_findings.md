@@ -18783,6 +18783,6 @@ C# の式のプロジェクト（知見129）の Log Message は、Message・Lev
 
 cameronmcnz/uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessingGame/Main.xaml は、InterruptibleDoWhile の条件を `<ui:InterruptibleDoWhile.Condition><Literal x:TypeArguments="x:Boolean" Value="True" /></…>` と書く（中の Break で抜ける無限ループ）。`_condition_expr` は要素形の VisualBasicValue（知見122）しか読まず、条件を None にしていた（codegen は TODO、flow は「missing condition」）。
 
-- `x:TypeArguments="x:Boolean"` の Literal で、Value が大文字小文字を問わず True・False のときだけ `VbExpr(text=Value)` にする。XAML は Boolean の Value を Boolean.Parse（大文字小文字を区別せず、前後の空白を許す）で読み、VB の `True`・`False` も大文字小文字を区別しないので同じ値になる
+- `x:TypeArguments="x:Boolean"` の Literal で、Value が大文字小文字を問わず True・False のときだけ `VbExpr(text=Value)` にする。.NET 11 の Boolean.Parse・BooleanConverter は大文字小文字を区別せず、前後の空白を許す（pwsh で確認。System.Xaml の読み込みの経路と .NET Framework は未確認だが、designer が書くのは `True`・`False`）。VB の `True`・`False` も大文字小文字を区別しないので同じ値になる
 - ほかの値（`1` など Boolean.Parse が受けないもの）や、ほかの型の Literal は今までどおり None（TODO）
 - flow の「missing condition」の残り（Aledev21・ShonHarsh・yashbrahmbhatt）はすべて C# の `CSharpValue` の条件で、unsupported は正しい

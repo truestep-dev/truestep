@@ -4347,10 +4347,19 @@ def test_do_while_condition_as_visual_basic_value_property_element():
     assert node.condition == VbExpr(text="guess <> secretNumber")
 
 
-@pytest.mark.parametrize(("value", "expected"), [("True", "True"), (" false ", "false"), ("1", None)])
-def test_do_while_condition_as_boolean_literal_property_element(value, expected):
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [
+        ('x:TypeArguments="x:Boolean" Value="True"', "True"),
+        ('x:TypeArguments="x:Boolean" Value=" false "', "false"),
+        ('x:TypeArguments="x:Boolean" Value="1"', None),
+        ('x:TypeArguments="x:Boolean"', None),
+        ('x:TypeArguments="x:Int32" Value="True"', None),
+    ],
+)
+def test_do_while_condition_as_boolean_literal_property_element(literal, expected):
     """知見489: cameronmcnz/uipath-tutorials の `<ui:InterruptibleDoWhile.Condition><Literal
-    x:TypeArguments="x:Boolean" Value="True" /></…>`。Boolean.Parse が受けない値は読まない。"""
+    x:TypeArguments="x:Boolean" Value="True" /></…>`。True・False のほかは読まない。"""
     xml = (
         '<ui:InterruptibleDoWhile '
         'xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
@@ -4361,7 +4370,7 @@ def test_do_while_condition_as_boolean_literal_property_element(value, expected)
         '<Sequence DisplayName="Body" />'
         "</ui:InterruptibleDoWhile.Body>"
         "<ui:InterruptibleDoWhile.Condition>"
-        f'<Literal x:TypeArguments="x:Boolean" Value="{value}" />'
+        f"<Literal {literal} />"
         "</ui:InterruptibleDoWhile.Condition>"
         "</ui:InterruptibleDoWhile>"
     )
