@@ -18856,3 +18856,9 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
   - 値の静的な型そのものの誤り（前から）：Boolean の変数への `Not n`（n は Int32、VB はビットごとの Not）、Decimal の変数への `d \ 2`（VB は CLng を経る。flow の idiv は decimal で TypeMismatch）が converted
   - String の変数への Int32 は止まる（toString で変換できる候補）
   - Invoke Workflow File の引数・For Each の変数など、Assign 以外で値を変数に入れる経路の型は確かめていない
+
+## 知見495: If の Nothing の枝と dt.Rows(i).Item（2026-12-29）
+- VB の `If(c, a, Nothing)`・`IIf(c, a, Nothing)` は、Nothing の枝が他方の型になる。flow では、他方の型が string・list・record・table（参照型）なら式の型をそれにする。String の変数への `If(c, "a", Nothing)` は知見494 で any として止まっていた（止めすぎ）のを戻す。int・decimal・bool の枝なら VB の Nothing は 0・False で flow の null と違うので、前のとおり any（Assign で止まる）
+- IIf は Object を返すが、String の変数へは暗黙の変換で同じ値が入る。両方の枝を評価する違いは前から（cond は片方だけ評価）
+- `dt.Rows(i).Item("列")`・`dt.Rows(i).Item(番号)` は `dt.Rows(i)("列")` と同じ table.cell にする（知見493 の注記つき、approximated）。前は「member '.Rows' on a value of type table」で unsupported
+- 効果（flow の項目、知見494 の後と比べて）：unsupported 8680→8679、approximated 1878→1879（MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS_EXCEL_1_Lecture_9010）。manoj-vkumar__Draw_An_Image_In_MSPaint の 2 件は理由が「CInt of a value of type any」に変わった（セルの型が分からない）。If の Nothing の枝はコーパスで変わる項目なし（予防）

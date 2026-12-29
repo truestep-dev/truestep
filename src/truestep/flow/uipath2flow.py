@@ -425,20 +425,18 @@ class UiPathConverter:
                         raise Unsupported("Split result is not a list")
                 return op("list.item", items, self.integer_index(n.args[0])), "string"
             if kind == "cell":
-                loc = self.lookup(target.name.split(".")[0])
-                if loc and loc.ty == "table":
-                    table = var(loc.name)
-                    col, ty = self.E(n.args[0])
-                    if ty == "int":
-                        col = op("list.item", op("table.columns", table), col)
-                    elif ty != "string":
-                        raise Unsupported("unknown DataTable column type")
-                    self.cell_notes(by_name=ty == "string")
-                    return op("table.cell", table, self.integer_index(target.args[0]), col), "any"
+                cell = self.table_cell(target, n.args[0])
+                if cell:
+                    return cell
             raise Unsupported("expression node Invoke")
         if isinstance(n, T.FuncCall):
             return self.funccall(n)
         if isinstance(n, T.ChainedAccess):
+            if (n.members[0].lower() == "item" and len(n.members) == 1 and n.args is not None and len(n.args) == 1
+                    and T.invoke_kind(T.Invoke(n.target, n.args)) == "cell"):
+                cell = self.table_cell(n.target, n.args[0])  # dt.Rows(i).Item("列") は dt.Rows(i)("列") と同じ
+                if cell:
+                    return cell
             e, ty = self.E(n.target)
             for i, m in enumerate(n.members):
                 args = n.args if (i == len(n.members) - 1 and n.args is not None) else None
@@ -447,6 +445,20 @@ class UiPathConverter:
         if isinstance(n, T.NewObject):
             raise Unsupported(f"New {n.class_name}(...) in an expression")
         raise Unsupported(f"expression node {type(n).__name__}")
+
+    def table_cell(self, rows: Any, arg: Any) -> tuple[Any, str] | None:
+        """``dt.Rows(i)(列)``(知見394・493)。dt が表の変数でなければ None。"""
+        loc = self.lookup(rows.name.split(".")[0])
+        if not (loc and loc.ty == "table"):
+            return None
+        table = var(loc.name)
+        col, ty = self.E(arg)
+        if ty == "int":
+            col = op("list.item", op("table.columns", table), col)
+        elif ty != "string":
+            raise Unsupported("unknown DataTable column type")
+        self.cell_notes(by_name=ty == "string")
+        return op("table.cell", table, self.integer_index(rows.args[0]), col), "any"
 
     _CONST = {"string.empty": ("", "string"), "vbcrlf": ("\r\n", "string"), "vblf": ("\n", "string"),
               "vbtab": ("\t", "string"), "environment.newline": ("\r\n", "string"), "vbnewline": ("\r\n", "string")}
@@ -611,7 +623,11 @@ class UiPathConverter:
         if nl == "isnothing" and k == 1:
             return op("isNull", A(0)), "bool"
         if nl in ("if", "iif") and k == 3:
-            return op("cond", A(0), A(1), A(2)), args[1][1] if args[1][1] == args[2][1] else "any"
+            t1, t2 = args[1][1], args[2][1]
+            # Nothing の枝は他方の型になる。値型(int・decimal・bool)では Nothing は 0・False なので flow の null と違う
+            if "null" in (t1, t2) and {t1, t2} - {"null"} <= {"string", "list", "record", "table"}:
+                t1 = t2 = ({t1, t2} - {"null"} or {"null"}).pop()
+            return op("cond", A(0), A(1), A(2)), t1 if t1 == t2 else "any"
         if nl == "string.isnullorempty" and k == 1:
             return op("or", op("isNull", A(0)), op("eq", A(0), "")), "bool"
         if nl == "string.isnullorwhitespace" and k == 1:
