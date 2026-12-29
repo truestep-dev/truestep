@@ -544,6 +544,15 @@ class UiPathConverter:
             return op("list.count", e), "int"
         raise Unsupported(f"member '.{m}' on a value of type {ty}")
 
+    @staticmethod
+    def bool_cond(a: Any, b: Any, if_true: Any, if_false: Any) -> Any:
+        """両辺を評価する Boolean の二項演算(VB の And・Or・大小比較)。a で分け、どちらの枝でも b を真理値として評価する
+        (null・非 Boolean で失敗する)。枝は "b"・"!b"・True・False。a は一度だけ書くので、左に連ねても式は線形
+        shortcut: b は両方の枝に書くので、右に入れ子にした式(x And (y And z))は深さごとに倍になる。実例が出たら直す"""
+        # "b" も and(b, True) にして b を真理値として検査する(素の b は null を黙って返す)
+        arm = {"b": op("and", b, True), "!b": op("not", b), True: op("or", b, True), False: op("and", b, False)}
+        return op("cond", a, arm[if_true], arm[if_false])
+
     def binop(self, n: Any) -> tuple[Any, str]:
         o = n.op
         ol = o.lower()
@@ -608,17 +617,20 @@ class UiPathConverter:
             if ta == tb == "bool":
                 # flow の lt は bool を受けないので論理式にする。VB は True を -1 として比べ True < False
                 # (静的な Boolean も Object の遅延バインディングも同じ。dotnet の VB と pwsh で確認)。
-                # VB は両辺を左から評価するので、短絡する and/or の前に ne・eq で両辺を評価する
-                ne, eq = op("ne", a, b), op("eq", a, b)
-                return {"<": op("and", ne, a), ">": op("and", ne, b),
-                        "<=": op("or", eq, a), ">=": op("or", eq, b)}[o], "bool"
+                # VB は両辺を評価するので、a で分けたどちらの枝でも b を評価する(bool_cond)
+                t, f = {"<": ("!b", False), ">": (False, "b"), "<=": (True, "!b"), ">=": ("b", True)}[o]
+                return self.bool_cond(a, b, t, f), "bool"
             if ta != tb or ta == "any":
                 self.approx("operand types unknown or different: ordering may raise TypeMismatch at run time")
             return op(cmp[o], a, b), "bool"
         logic = {"and": "and", "andalso": "and", "or": "or", "orelse": "or", "xor": "xor"}
         if ol in logic:
             if ta != "bool" or tb != "bool":
-                self.approx("operand types unknown: And/Or/Xor assumed to be boolean (VB also has bitwise forms)")
+                self.approx("operand types unknown: And/Or/Xor assumed to be boolean (VB also has bitwise forms; "
+                            "And/Or are modelled short-circuiting, VB evaluates both sides)")
+            elif ol in ("and", "or"):
+                # VB の And・Or は短絡しない(両辺を評価する)。flow の and・or は短絡するので a で分けて b を必ず評価する
+                return self.bool_cond(a, b, *(("b", False) if ol == "and" else (True, "b"))), "bool"
             return op(logic[ol], a, b), "bool"
         raise Unsupported(f"operator {o}")
 
