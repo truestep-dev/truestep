@@ -1704,6 +1704,29 @@ def test_assign_of_datarow_cell_to_typed_variable_rejects_dbnull():
         ns["_vb_cstr"](None, cell=True)
 
 
+def test_datatable_indexed_like_a_function_is_element_at_or_default():
+    """VB の `dt(i)` は DataTable.AsEnumerable().ElementAtOrDefault(i) にコンパイルされ、範囲の外(負も)は Nothing
+    (VB で確認、知見468)。宣言がすべて DataTable の名前だけ変換する。"""
+    def generate(table_type="InArgument(sd:DataTable)"):
+        return generate_python(WorkflowFile(
+            class_name="Test", arguments={"in_dt": table_type, "in_i": "InArgument(x:Int32)"}, root=SequenceNode(
+                variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+                body=[AssignNode(target=VbExpr(text="row"), value=VbExpr(text="in_dt(in_i)"))])))
+    code = generate()
+    assert "row = _vb_dt_element_at(in_dt, in_i)" in code
+    assert "unsupported function call" in generate("InArgument(x:Object)")
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    element_at = ns["_vb_dt_element_at"]
+    table = [{"a": "x"}, {"a": "y"}]
+    assert element_at(table, 1) == {"a": "y"}
+    assert element_at(table, 2) is None and element_at(table, -1) is None
+    unresolved = ns["UnresolvedVbExpression"]
+    for index in (1.0, True, 2**31, "1"):
+        with pytest.raises(unresolved):
+            element_at(table, index)
+
+
 def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
     """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True(pwsh で確認)。
     String と式の木で分かる値だけ変換し、ほかは TODO(知見457)。"""
