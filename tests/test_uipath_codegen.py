@@ -1652,6 +1652,29 @@ def test_convert_to_int_of_datarow_cell_rejects_dbnull():
     assert "_net_to_int32(_vb_dt_cell(row, 'c'), 64, cell=True)" in generate('Convert.ToInt64(CType(row("c"), Object))')
     assert "of If with a DataRow cell" in generate('Convert.ToInt64(CType(If(n = 0, row("c"), Nothing), System.Object))')
     assert "IsNothing of a DataRow cell" in generate('IsNothing(CType((row("c")), Object))')
+    assert "IsNothing of a DataRow cell" in generate('IsNothing(CType(If(n = 0, row("c"), 1), Object))')
+    assert "String.IsNullOrEmpty of a DataRow cell" in generate('String.IsNullOrEmpty(CType(If(n = 0, row("c"), ""), Object))')
+
+
+def test_cstr_of_datarow_cell_rejects_dbnull():
+    """Conversions.ToString(DBNull.Value) は InvalidCastException(pwsh で確認)。生成コードは DBNull を None で持つので、
+    セルを渡す CStr・CType(…, String) は cell=True で None を止める(.ToString は "" のまま)。"""
+    def generate(text):
+        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow"),
+                       VariableDecl(name="n", type_arguments="x:Int32"),
+                       VariableDecl(name="s", type_arguments="x:String")],
+            body=[AssignNode(target=VbExpr(text="s"), value=VbExpr(text=text))])))
+    assert "_vb_cstr(_vb_dt_cell(row, 'c'), cell=True)" in generate('CStr(row("c"))')
+    assert "_vb_cstr(_vb_dt_cell(row, 'c'), nothing=None, cell=True)" in generate('CType(row("c"), String)')
+    assert "_vb_cstr(n)" in generate("CStr(n)")
+    assert "CStr of If with a DataRow cell" in generate('CStr(If(n = 0, row("c"), Nothing))')
+    assert "CStr of If with a DataRow cell" in generate('CType(CType(If(n = 0, row("c"), Nothing), Object), String)')
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb_cstr = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_cstr"]
+    with pytest.raises(TypeError):
+        vb_cstr(None, cell=True)
+    assert vb_cstr(None) == "" and vb_cstr(None, nothing=None) is None and vb_cstr(5, cell=True) == "5"
 
 
 def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
