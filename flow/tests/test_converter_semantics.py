@@ -1139,3 +1139,14 @@ def test_uipath_array_variable_is_a_list(tmp_path, ty, flow_type):
 @pytest.mark.parametrize("ty", ["s:String[,]", "s:String[][]", "s:String", "s:Byte[]"])
 def test_uipath_multidimensional_or_jagged_array_is_not_a_list(tmp_path, ty):
     assert uipath2flow.map_type(ty)[1] != "list"
+
+
+def test_uipath_missing_condition_says_when_the_workflow_is_csharp(tmp_path):
+    """C# の式は読まないので条件は無い。その理由を言う(uipath_xaml_findings の知見129)。VB の条件の無い If は今までどおり。"""
+    cs = ('<If><If.Condition><InArgument x:TypeArguments="x:Boolean"><CSharpValue x:TypeArguments="x:Boolean">'
+          'srv == pw</CSharpValue></InArgument></If.Condition><If.Then><WriteLine Text="A" /></If.Then></If>')
+    _, r = _ui(tmp_path, cs)
+    assert [i["reason"] for i in r["items"] if i["action"] == "If"] == [
+        "missing condition (the workflow writes expressions in C#, which the converter does not read)"]
+    _, r = _ui(tmp_path, '<If><If.Then><WriteLine Text="A" /></If.Then></If>')
+    assert [i["reason"] for i in r["items"] if i["action"] == "If"] == ["missing condition"]
