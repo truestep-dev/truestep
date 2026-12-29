@@ -221,9 +221,18 @@ jobs:
           import truestep_actions
 
           # 宣言した直接の依存がすべて下限の版で入っていること（押し上げられたら宣言が確かめられていない）
-          lows = [re.match(r"([\w.-]+)>=([\w.]+)", r).groups() for r in open("requirements-actions-low.txt").read().splitlines()]
+          # 上限つきの宣言（メタデータでは `foo<2,>=1` の順）も読む。下限の無い宣言は確かめられないので落とす
+          reqs = open("requirements-actions-low.txt").read().splitlines()
+          lows = [(re.match(r"[\w.-]+", r).group(), re.search(r">=([^,;\s]+)", r)) for r in reqs]
+          assert all(low for _, low in lows), reqs
+          lows = [(name, low.group(1)) for name, low in lows]
           assert any(name == "pywin32" for name, _ in lows), lows
-          raised = [(name, low, version(name)) for name, low in lows if version(name) != low]
+
+          # `pillow>=12.2` で 12.2.0 が入っても同じ版と見る（ほかの表記の違いは文字列のまま比べ、落ちる向きに倒す）
+          def release(v):
+              return re.sub(r"(\.0)+$", "", v)
+
+          raised = [(name, low, version(name)) for name, low in lows if release(version(name)) != release(low)]
           assert not raised, raised
           for module in pkgutil.walk_packages(truestep_actions.__path__, "truestep_actions."):
               if not module.name.endswith(".__main__"):
