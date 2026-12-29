@@ -18863,3 +18863,17 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - IIf は広げない（any のまま）。IIf は両方の枝を評価するので、`IIf(s Is Nothing, Nothing, s.Trim)` は VB で NullReferenceException、flow の cond は null を返す（dotnet で確認）。Nothing の枝の無い IIf の同じ食い違いは前から
 - `dt.Rows(i).Item("列")`・`dt.Rows(i).Item(番号)` は `dt.Rows(i)("列")` と同じ table.cell にする（知見493 の注記つき、approximated）。前は「member '.Rows' on a value of type table」で unsupported
 - 効果（flow の項目、知見494 の後と比べて）：unsupported 8680→8679、approximated 1878→1879（MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS_EXCEL_1_Lecture_9010）。manoj-vkumar__Draw_An_Image_In_MSPaint の 2 件は理由が「CInt of a value of type any」に変わった（セルの型が分からない）。If の Nothing の枝はコーパスで変わる項目なし（予防）
+
+## 知見496: Invoke Workflow File の引数の型（2026-12-29）
+- In・InOut の角かっこの無いリテラルは、呼ぶ側の `x:TypeArguments`（XAML がリテラルを読む型、`Literal.type_arguments`）で読み、無ければ呼ばれる側の宣言の型で読む。呼ぶ側と呼ばれる側の .NET の型の短い名前（`net_short`）が違えば unsupported（flow の型は Double・Decimal、Int16・Int32 などを畳むので flow の型では比べない）。前は常に文字列で読み、Int32 の引数への `10` を文字列 "10" として渡していた（コーパスで 18 件。呼ぶ側と呼ばれる側の型は一致していて、どれも converted のまま出力が int に正される）
+- Assign と同じ型の確認（`no_implicit_conversion`、知見494）を In・InOut の値にかける。Out・InOut の結び付け（呼ばれる側の型 → 呼ぶ側の変数）は同じ型だけを許す（int → decimal の広げる変換も Out の場所の式で通るか確かめていない）
+- 値の無い引数は unsupported：空の要素（`<InArgument x:TypeArguments="x:Int32" x:Key="k" />`）と、本文が空白だけのリテラル。パーサー（`_parse_invoke_workflow_file`）は本文のテキストだけを読むので、どちらも、束ねていない引数（UiPath は呼ばれる側の既定値を使い、値型は 0、知見350）と読まない子要素の式（`<VisualBasicValue>`・`<CSharpValue>` など）の両方から来て見分けられない。前は null や空白の文字列を渡していた。flow は呼ばれる側の既定値を読まない
+- 呼ばれる側にその引数の既定値（`argument_defaults`。読めない既定値も含む）があるとき、型が null の値（`[Nothing]`・`[(Nothing)]`）を渡す In 引数は unsupported、参照型の値（変数など。定数の文字列・`&` の連結は Nothing にならないので除く）は「実行時に Nothing なら呼ばれる側の既定値になる」の注記で approximated。InOut は除く（知見350 の run 42 で、InOut の String の Nothing は Nothing のまま）。知見350（実機）で Nothing は呼ばれる側の既定値になり、flow は既定値を読まない（コーパスの `[Nothing]` 34 件に既定値は無い）
+- 効果（flow の項目、知見495 の後と比べて）：converted 5619→5536、unsupported 8679→8699、approximated 1879→1942（既定値のある引数に値を渡す 63 項目）。値の無い引数 59 項目（前から unsupported だったものを含む）、String の引数への Int32 1
+- 残り：
+  - VbExpr の引数は呼ぶ側の `x:TypeArguments` を持たない（パーサーが残さない）。呼ぶ側 String の `[n]` を Int32 の引数に渡す食い違いは見つけられない（コーパスで呼ぶ側と呼ばれる側の型が違うスカラーの引数は 1 件で、止まっている）
+  - 子要素の VisualBasicValue（約 190）・Literal（約 35）は、パーサーの `_argument_value` で読めば戻せる。パーサーは codegen と共有で、**codegen（`__init__.py` の Invoke Workflow File の生成、`unbound` の判定）も空白だけのリテラルを「束ねていない」と扱い、子要素の式を捨てる**（コードを読んで確認、実行は未確認）。例：Janabank-RPA-Team__LCR-Automation/Tests/GetTransactionDataTestCase.xaml の `in_TransactionNumber`（Int32、子要素の `TransactionNumber`）は `in_TransactionNumber=0` を渡す
+  - 引数を渡さない呼び出しで、呼ばれる側の既定値が flow で落ちる（前から）
+  - `narrowing`（.NET の型の縮める変換）は引数にかけていない（呼ばれる側の .NET の型を sigs に持たない）。Int16 の引数への Int32 は黙って通る
+  - Double の引数への `NaN` は lit_number の壊れたリテラル、`1_000`・Int32 の範囲を超えるリテラルは Python の int() で通る（XAML の読み込みで失敗するはず、未確認）
+  - For Each の変数は確かめていない

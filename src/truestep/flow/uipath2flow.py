@@ -97,6 +97,11 @@ def snake_to_camel(s: str) -> str:
     return parts[0] + "".join(p[:1].upper() + p[1:] for p in parts[1:]) if parts else s
 
 
+def net_short(type_args: str) -> str:
+    """.NET の型の短い名前(小文字)。``x:Int32`` → ``int32``。"""
+    return re.split(r"[:.]", type_args.strip())[-1].lower()
+
+
 def map_type(type_args: str, rep: Report | None = None, path: str = "") -> tuple[str, str]:
     """(flow type, static type family) of a .NET type name as written in the XAML."""
     t = type_args.strip()
@@ -890,11 +895,8 @@ class UiPathConverter:
 
     def n_AssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         loc = self.want_var(n.target, "assignment target")
-        v, ty = self.expr(n.value, path, loc.ty if loc.ty in ("int", "decimal", "bool", "string") else None)
-        # VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる。int → decimal は仕様の広げる変換
-        if (loc.ty in ("int", "decimal", "bool", "string") and ty != loc.ty
-                and (ty, loc.ty) not in (("null", "string"), ("int", "decimal"))):
-            raise Unsupported(f"assigning a value of type {ty} to a variable of type {loc.ty} (VB converts it implicitly)")
+        v, ty = self.expr(n.value, path, loc.ty if loc.ty in self._SCALAR else None)
+        self.no_implicit_conversion(ty, loc.ty, "assigning")
         narrow = self.narrowing(loc.name, v)
         if narrow:
             raise Unsupported(f"assigning {narrow} to a variable of .NET type {self.net[loc.name]} "
@@ -902,6 +904,13 @@ class UiPathConverter:
         st = self.stmt("assign", path, "Assign", var=loc.name, value=v)
         self.done(n, path, "assign")
         return [st]
+
+    _SCALAR = ("int", "decimal", "bool", "string")
+
+    def no_implicit_conversion(self, ty: str, to: str, what: str) -> None:
+        """VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる。int → decimal は仕様の広げる変換(知見494)。"""
+        if to in self._SCALAR and ty != to and (ty, to) not in (("null", "string"), ("int", "decimal")):
+            raise Unsupported(f"{what} a value of type {ty} to a variable of type {to} (VB converts it implicitly)")
 
     _INT_RANK = {"byte": 1, "int16": 2, "int32": 3, "int": 3, "integer": 3, "int64": 4, "long": 4}
 
@@ -1229,13 +1238,33 @@ class UiPathConverter:
         for k, v in n.arguments.items():
             if k not in sig:
                 raise Unsupported(f"argument {k} is not declared by {n.workflow_file}")
-            direction, _ = sig[k]
+            direction, ptype = sig[k]
             fname = safe_name(k)
+            if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
+                # 空の要素(束ねていない。UiPath は呼ばれる側の既定値・値型は 0、知見350)と、
+                # パーサーが読まない子要素の式(VisualBasicValue・CSharpValue など)はどちらもここに来て見分けられない
+                raise Unsupported(f"argument {k}: no value read (empty, or an expression element the reader skips)")
             if direction in ("In", "InOut"):
-                e, _ = self.expr(v, path)
+                want = ptype
+                if isinstance(v, vb_types().Literal) and v.type_arguments:
+                    # XAML はリテラルを呼ぶ側の x:TypeArguments で読む。flow の型は Double・Decimal などを畳むので .NET の名前で比べる
+                    declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
+                    if net_short(v.type_arguments) != net_short(declared):
+                        raise Unsupported(f"argument {k}: the caller passes {v.type_arguments}, the callee declares {declared}")
+                    want = map_type(v.type_arguments)[0]
+                e, ty = self.expr(v, path, want if want in self._SCALAR else None)
+                self.no_implicit_conversion(ty, ptype, f"argument {k}: passing")
+                if direction == "In" and k in self.parsed[target].argument_defaults and ty not in ("int", "decimal", "bool"):
+                    # 知見350: In に Nothing を渡すと UiPath は呼ばれる側の既定値を使う(値型は 0)。flow は既定値を読まない
+                    if ty == "null":
+                        raise Unsupported(f"argument {k}: Nothing makes UiPath use the callee's default value (not read)")
+                    if not (isinstance(e, str) or (isinstance(e, dict) and e.get("op") == "concat")):  # 定数・& は Nothing にならない
+                        self.approx(f"argument {k}: if the value is Nothing at run time, UiPath uses the callee's default value instead")
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
+                if loc.ty in self._SCALAR and ptype != loc.ty:  # 広げる変換も Out の場所の式で通るか確かめていない
+                    raise Unsupported(f"argument {k}: binding a value of type {ptype} to a variable of type {loc.ty}")
                 bind[loc.name] = fname
         st = self.stmt("callFlow", path, "InvokeWorkflowFile", flow=callee, args=args)
         if bind:
