@@ -906,13 +906,14 @@ class UiPathConverter:
     def n_SwitchNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         ftype, ty = map_type(n.type_arguments)
         subject, _ = self.expr(n.expression, path, ty if ty != "any" else None)
-        arms = n.arms
+        # パーサーは Default を先頭に置く。Default は case がどれも一致しないときの最後の else(知見473)
+        order = sorted(range(len(n.arms)), key=lambda i: n.arms[i].key is None)
 
         def build(k: int) -> list[dict[str, Any]]:
-            if k >= len(arms):
+            if k >= len(order):
                 return []
-            a = arms[k]
-            ap = f"{path}/arms/{k}"
+            a = n.arms[order[k]]
+            ap = f"{path}/arms/{order[k]}"
             if a.key is None:
                 return self.block(a.body, ap)
             key = self.literal_value(a.key, ty)
@@ -1136,11 +1137,13 @@ class UiPathConverter:
                     ftype, ty = map_type(f.type_arguments)
                     subject, _ = self.expr(f.expression, p, ty if ty != "any" else None)
 
-                    def arms(k: int) -> list[dict[str, Any]]:
-                        if k >= len(f.arms):
+                    order = sorted(range(len(f.arms)), key=lambda i: f.arms[i].key is None)  # Default は最後(知見473)
+
+                    def arms(k: int, order: list[int] = order) -> list[dict[str, Any]]:
+                        if k >= len(order):
                             return []
-                        a = f.arms[k]
-                        ap = f"{p}/arms/{k}/node"
+                        a = f.arms[order[k]]
+                        ap = f"{p}/arms/{order[k]}/node"
                         if a.key is None:
                             return chain(a.node, ap)
                         st = self.stmt("if", p, "FlowSwitchCase", cond=op("eq", subject, self.literal_value(a.key, ty)), then=chain(a.node, ap))

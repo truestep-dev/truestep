@@ -955,3 +955,25 @@ def test_uipath_legacy_if_else_if_is_unsupported(tmp_path):
     """知見464: 旧版の IfElseIf は条件を先に全部評価するので、flow の if の連鎖にしない(レビュー)。"""
     _, r = _ui(tmp_path, '<ui:IfElseIf />')
     assert [i["status"] for i in r["items"] if "IfElseIf" in json.dumps(i)] == ["unsupported"]
+
+
+_SWITCH_WITH_DEFAULT = (
+    '<Switch x:TypeArguments="x:String" Expression="[srv]"><Switch.Default><WriteLine Text="d" /></Switch.Default>'
+    '<WriteLine x:Key="a" Text="A" /></Switch>'
+)
+_FLOW_SWITCH_WITH_DEFAULT = (
+    '<Flowchart><Flowchart.StartNode><FlowSwitch x:TypeArguments="x:String" x:Name="__ReferenceID0" Expression="[srv]">'
+    '<FlowSwitch.Default><FlowStep x:Name="__ReferenceID1"><WriteLine Text="d" /></FlowStep></FlowSwitch.Default>'
+    '<FlowStep x:Key="a" x:Name="__ReferenceID2"><WriteLine Text="A" /></FlowStep></FlowSwitch></Flowchart.StartNode>'
+    '<x:Reference>__ReferenceID0</x:Reference><x:Reference>__ReferenceID1</x:Reference>'
+    '<x:Reference>__ReferenceID2</x:Reference></Flowchart>'
+)
+
+
+@pytest.mark.parametrize("activity", [_SWITCH_WITH_DEFAULT, _FLOW_SWITCH_WITH_DEFAULT])
+def test_uipath_switch_default_is_the_last_else(tmp_path, activity):
+    """パーサーは Default を先頭に置くが、case を捨てずに Default を最後の else にする(知見473)。"""
+    p, _ = _ui(tmp_path, activity)
+    text = json.dumps(p["flows"]["Main"]["body"])
+    assert '"message": "A"' in text
+    assert text.index('"message": "A"') < text.index('"message": "d"')
