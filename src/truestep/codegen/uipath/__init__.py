@@ -341,6 +341,7 @@ from truestep.uipath.selector import (
     _WEB_ENGINE_ATTRIBUTES,
     RenderedSelector,
     is_full_web_selector,
+    is_partial_window_selector,
     is_web_selector,
     is_window_selector,
     map_selector_nodes,
@@ -9192,6 +9193,8 @@ def _generate_modern_target_action(
             f"{prefix}_web_action(lambda _deadline: {rendered.expr}, 'scroll_into_view_if_needed')",
         ])
         return _with_scope_child_display_name(node, lines, prefix)
+    if _in_classic_web_scope.get() and is_partial_window_selector(node.selector):
+        return [*lines, f"{prefix}# TODO: {activity} with a partial desktop selector inside a Web scope"]
     try:
         selector_nodes = parse_selector(node.selector)
     except XMLSyntaxError:
@@ -11469,7 +11472,11 @@ _desktop_scope_selector: ContextVar[str | None] = ContextVar("_desktop_scope_sel
 
 def _scoped_pywinauto(selector: str) -> RenderedSelector:
     """コンテナにつないだ部分セレクタ(知見484)で、子の部分の段が写せないなら
-    写せないセレクタとして扱う。コンテナの窓そのものを操作しないため。"""
+    写せないセレクタとして扱う。コンテナの窓そのものを操作しないため。
+    Web のスコープの中のデスクトップの部分セレクタも、つなぐ先が無いので同じ(知見485)。"""
+    if _in_classic_web_scope.get() and is_partial_window_selector(selector):
+        # Web のスコープの窓は Playwright のページで、デスクトップの部分セレクタをつなぐ先が無い
+        return RenderedSelector('Desktop(backend="uia")', ["partial desktop selector inside a Web scope"])
     rendered = selector_text_to_pywinauto(selector)
     scope = _desktop_scope_selector.get()
     if scope and selector.startswith(scope) and len(selector) > len(scope):
@@ -11487,7 +11494,9 @@ def _partial_children_without_scope_selector(
 ) -> list[str]:
     """部分セレクタはスコープのセレクタにつなげて探す(知見484)。つなぐ先が式・無しなら止める。"""
     selector = (node.selector or "").lstrip()
-    if (not selector or selector.startswith("[")) and partial_window_selector_nodes(node.body):
+    # BrowserScope はパーサでつながない(窓のセレクタでも Attach Browser の意味論は確かめていない)
+    unprefixed = not selector or selector.startswith("[") or getattr(node, "is_browser_scope", False)
+    if unprefixed and partial_window_selector_nodes(node.body):
         return [f"{prefix}# TODO: {label} with partial child selectors but no literal window selector to prefix them"]
     return []
 
@@ -11909,9 +11918,11 @@ def _generate_open_application_body(
     if node.selector:
         lines.append(f"{prefix}# Attach window: {node.selector}")
     scope = _desktop_scope_selector.set(node.selector)
+    token = _in_classic_web_scope.set(False)
     try:
         lines.extend(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver))
     finally:
+        _in_classic_web_scope.reset(token)
         _desktop_scope_selector.reset(scope)
     return lines
 

@@ -18732,3 +18732,10 @@ UiPath のドキュメント「Full versus partial selectors」（Studio 2024.10
 - 部分か完全かは最初のタグの app= の有無で見分ける（selector `is_partial_window_selector`）。app の無いトップレベルの窓のセレクタをコンテナの中に書いた例はコーパスに無い
 - コンテナのセレクタが式・無しで、子に部分セレクタがあれば TODO「… with partial child selectors but no literal window selector to prefix them」
 - 部分でないセレクタ（完全・式・無し）の入れ子のコンテナの中にはつながない。子の部分の段に写せないもの（ctrlid だけなど）があれば、コンテナの窓そのものを操作しないよう、これまでどおり写せないセレクタの TODO にする（codegen `_scoped_pywinauto`、`_desktop_scope_selector`）
+
+## 知見485: Web のスコープの中のデスクトップの部分セレクタ（2026-12-29）
+
+Attach Browser（BrowserScope）・Open Browser・html セレクタの Attach Window・Window Scope の中では、生成コードのスコープは Playwright のページで、デスクトップの窓のセレクタを持たない。その中にある `<wnd cls='Edit'/>` のようなデスクトップの部分セレクタ（知見484）は、つなぐ先が無いのに最上位の窓として探していた。
+codegen の `_scoped_pywinauto` で、Web のスコープ（`_in_classic_web_scope`）の中の部分セレクタは写せないセレクタとして TODO にする。入れ子のデスクトップのコンテナの中は知見484 のとおりつなぐ。コーパスに該当は無い。
+- Classic の Set Text（`_generate_modern_target_action`）も同じく TODO にする。窓のセレクタの BrowserScope はパーサがつながないので、中に部分セレクタがあれば TODO（Attach Browser に窓のセレクタを書いたときの意味論は確かめていない）
+- Open Application の本体では Web のスコープの印を外す（Attach Window・Modern のカードと同じ）。外さないと、Web のスコープの中の Open Application の中の webctrl が外側のページを操作していた
