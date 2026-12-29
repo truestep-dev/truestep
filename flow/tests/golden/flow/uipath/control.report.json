@@ -8,8 +8,8 @@
   "program": "control",
   "summary": {
     "items": 31,
-    "converted": 26,
-    "approximated": 2,
+    "converted": 25,
+    "approximated": 3,
     "unsupported": 0,
     "ignored": 3,
     "byKind": {
@@ -116,8 +116,8 @@
         "ignored": 0
       },
       "WorkflowFile": {
-        "converted": 2,
-        "approximated": 0,
+        "converted": 1,
+        "approximated": 1,
         "unsupported": 0,
         "ignored": 0
       }
@@ -149,8 +149,11 @@
       "path": "Main",
       "action": "Main.xaml",
       "kind": "WorkflowFile",
-      "status": "converted",
-      "emits": "flow"
+      "status": "approximated",
+      "emits": "flow",
+      "notes": [
+        "the entry workflow's In/InOut arguments cannot be given by the run (flow starts them as when no input is given)"
+      ]
     },
     {
       "path": "Main/root/body/0",

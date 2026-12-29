@@ -142,14 +142,15 @@ def type_default(ty: str) -> Any:
 
 
 _REFERENCE_TYPES = frozenset({"object", "jobject", "jarray", "jtoken", "bitmap", "image", "fileinfo", "directoryinfo",
-                              "securestring", "mailmessage", "exception"})
+                              "securestring", "mailmessage", "exception", "dataset", "xdocument",
+                              "queueitem"})  # QueueItem は UiPath.Core のクラス(UiPath.System.Activities 22.4.5 の逆コンパイル)
 
 
 def any_default_is_null(net: str) -> bool:
     """flow の型が any の .NET の型 ``net`` の既定値が null か。any には DateTime・TimeSpan などの値型も入る(既定値は
     MinValue など、知見352)ので、分かっている参照型のほかは False(参照型も止めすぎる側)。"""
     t = _net_type(net)
-    return t in _REFERENCE_TYPES or t.startswith(("dictionary(", "idictionary("))
+    return t in _REFERENCE_TYPES or t.startswith(("dictionary(", "idictionary(", "ienumerable(", "queue("))
 
 
 CSHARP_NOTE = " (the workflow writes expressions in C#, which the converter does not read)"
@@ -159,6 +160,7 @@ class UiPathConverter:
     def __init__(self, source: str, files: dict[str, Path], cfg: Config | None = None):
         """``files``: relative posix path (e.g. ``Sub/Foo.xaml``) -> Path."""
         self.cfg = cfg or Config()
+        self.entry_rel = ""
         self.source = source
         self.files = files
         self.retry_settings = False  # 知見403: .settings が RetryScope の既定値を上書きしうる(convert_path が設定する)
@@ -195,6 +197,7 @@ class UiPathConverter:
                 self.sigs[self.flow_names[rel]] = {
                     k: self.arg_sig(v) for k, v in wf.arguments.items()}
         flows: dict[str, Any] = {}
+        self.entry_rel = entry_rel
         for rel in sorted(self.files):
             flows[self.flow_names[rel]] = self.convert_flow(rel)
         program: dict[str, Any] = {
@@ -233,21 +236,32 @@ class UiPathConverter:
             return {"body": [self.unsupported_stmt(root, rel, reason)]}
         params: dict[str, Any] = {}
         outputs: dict[str, Any] = {}
+        notes: list[str] = []
         for argname, t in wf.arguments.items():
             direction, ftype = self.sigs[name][argname]
             inner = re.sub(r"^\w+Argument\((.*)\)$", r"\1", t)
             fname = self.declare(argname, ftype, map_type(inner)[1], flow_level=False, net=inner)
             decl = {"type": ftype}
+            if type_default(ftype) is not None and argname not in wf.argument_defaults:
+                # 知見342(実機 run 37): Out は型の既定値で始まり、代入しなくても書き戻す。知見350(run 41・42): 入口の In と
+                # Invoke で渡さない In・InOut も型の既定値(入口の InOut は類推、未測定)。InOut は params と outputs の両方に付ける
+                decl["init"] = type_default(ftype)
             if direction in ("In", "InOut"):
                 params[fname] = dict(decl)
             if direction in ("Out", "InOut"):
                 outputs[fname] = dict(decl)
-            if direction == "Out" and type_default(ftype) is not None and argname not in wf.argument_defaults:
-                # 知見342(実機 run 37): Out は呼ぶ側の値を受けず型の既定値で始まり、代入しなくても書き戻す
-                outputs[fname]["init"] = type_default(ftype)
+            if (direction == "Out" or rel == self.entry_rel) and "init" not in decl and (
+                    argname in wf.argument_defaults or (ftype == "any" and not any_default_is_null(inner))):
+                # 呼ばれるフローの In・InOut は Invoke の側で扱う(渡さないものは args に明示する)
+                start = ("its declared default value" + (f" (not measured for {direction})" if direction != "In" else "")
+                         if argname in wf.argument_defaults else f"the default value of {inner}")
+                notes.append(f"{direction} argument {argname}: UiPath starts it as {start}, flow as null")
+        if rel == self.entry_rel and params:
+            # UiPath は Main の In・InOut にジョブの入力を渡せる。flow の実行器は入口を引数なしで始める
+            notes.insert(0, "the entry workflow's In/InOut arguments cannot be given by the run (flow starts them as when no input is given)")
         flow: dict[str, Any] = {}
         body: list[dict[str, Any]] = []
-        self.report.item(root, rel, "WorkflowFile", "converted", "flow")
+        self.report.item(root, rel, "WorkflowFile", "approximated" if notes else "converted", "flow", notes=notes or None)
         top = wf.root
         body += self.node(top, f"{root}/root", root_level=True)
         if params:
@@ -1374,7 +1388,7 @@ class UiPathConverter:
             if direction == "Out" or k in n.arguments:
                 continue
             # 知見350(実機 run 41・42): 渡さない In・InOut は呼ばれる側の既定値、無ければ型の既定値(Nothing・0・False)。
-            # flow の params は init を持たない(既定値を読まない)ので明示して渡す
+            # 変換は宣言の既定値を init に読まない(型の既定値の init だけ)ので明示して渡す
             if k in self.parsed[target].argument_defaults:
                 raise Unsupported(f"argument {k} is not passed: UiPath uses the callee's default value (not read)")
             declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
