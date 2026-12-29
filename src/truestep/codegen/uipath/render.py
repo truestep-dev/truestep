@@ -125,9 +125,9 @@ class ScopeInfo:
     key_value_pair_string_members: frozenset[str] = frozenset()
     # 宣言型が MailMessage だけの変数・引数・ForEach の項目。`.Subject` だけ変換する(知見383)。
     mail_message_vars: frozenset[str] = frozenset()
-    # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
+    # 宣言型が String だけの変数・引数・ForEach の項目(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
     string_vars: frozenset[str] = frozenset()
-    # 宣言型が Char だけの変数・ForEach の項目(小文字)。生成コードでは 1 文字の str。
+    # 宣言型が Char だけの ForEach の項目(小文字。Variable・引数は除く)。生成コードでは 1 文字の str。
     char_vars: frozenset[str] = frozenset()
     # 宣言型が String[]・List(Of String) だけの変数・引数(小文字)。Concat の要素の型を確かめる(知見422)。
     string_sequence_vars: frozenset[str] = frozenset()
