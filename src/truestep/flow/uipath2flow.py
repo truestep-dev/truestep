@@ -853,6 +853,9 @@ class UiPathConverter:
     def n_AssignNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         loc = self.want_var(n.target, "assignment target")
         v, ty = self.expr(n.value, path, loc.ty if loc.ty in ("int", "decimal", "bool", "string") else None)
+        # VB は型の違う値を暗黙に変換する(Nothing も Integer では 0)。flow は値をそのまま入れる
+        if loc.ty in ("int", "decimal", "bool", "string") and ty != loc.ty and not (ty == "null" and loc.ty == "string"):
+            raise Unsupported(f"assigning a value of type {ty} to a variable of type {loc.ty} (VB converts it implicitly)")
         st = self.stmt("assign", path, "Assign", var=loc.name, value=v)
         self.done(n, path, "assign")
         return [st]

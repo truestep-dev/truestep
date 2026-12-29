@@ -18837,3 +18837,13 @@ flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に 
 - DataRow の `row(0)`・`row.Item(0)`（列の番号や型の分からない式）は unsupported のまま、理由を「DataRow column by index or of unknown type」に変えた
 - 効果（flow の項目、知見492 の後と比べて）：unsupported 8680→8679、approximated 1877→1878（PacktPublishing の `row.Item(…)` の 1 項目）。コーパスの table.cell は converted の項目に当たらず、数は変わらない。理由の文言が変わったのは 33 項目
 - 残り：`dt.Rows(0).Item("列")` は「member '.Rows' on a value of type table」で unsupported のまま。Assign は値の型を確かめないので、Int32 の変数への `n = row.Item("A")` はセルの文字列を変換せずに入れる（.NET は Integer への変換、"abc" なら InvalidCastException）。次の PR で扱う
+
+## 知見494: flow の Assign は型の違う値を止める（2026-12-29）
+
+VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換する：Object・DataRow のセルの文字列は Integer への変換で解析して丸め（"abc" なら InvalidCastException）、Decimal → Integer は偶数への丸め、Integer の変数への Nothing は 0。flow の assign は値をそのまま入れる（program.md の assign）ので、変換器（uipath2flow.py の `n_AssignNode`）が値の静的な型を確かめずに converted にしていたのは黙った誤りだった（知見492 の残り）。
+
+- 変数の型が int・decimal・bool・string で、値の静的な型がそれと違えば unsupported「assigning a value of type X to a variable of type Y (VB converts it implicitly)」。int → decimal（VB では広げる変換で正確）も、flow の int を decimal の変数に入れてよいかを確かめていないので止める
+- 例外は String の変数への Nothing（VB でも String は Nothing を持てる。flow は null）
+- 変数の型が any・list・record・table などのときは前と同じ（Object の変数は値の型をそのまま持つ）
+- 効果（flow の項目、main と比べて）：converted 5620→5619、unsupported 8680→8681（spritlesoftware の String ← Object の `otp` の 1 項目）。コーパスでは食い違う組がほかに無い（Object ← String・Integer、String ← Nothing など、型の違う組は計 30 で、ほかはどれも許す組）
+- 残り：Multiple Assign も同じ関数を通るので同じく止まる。Invoke Workflow File の引数・For Each の変数など、Assign 以外で値を変数に入れる経路の型は確かめていない
