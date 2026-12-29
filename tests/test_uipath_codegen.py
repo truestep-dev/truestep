@@ -2790,9 +2790,9 @@ def test_switch_with_int_typed_keys():
         ]
     )
     code = generate_python(wf)
-    # 知見77: `_vb_cmp()`経由の比較(`=`演算子と同じ規則)に統一した
-    # ——キー自体は従来通りクォート無しの整数リテラル`1`のまま。
-    assert f"{VB_CMP_HELPER_NAME}(n, 1)" in code
+    # 知見473: 式を Int32 にした値(型の分からない変数は CInt)を一度だけ求め、キーの整数と == で比べる
+    assert "_switch = round(_vb_cdbl(n))" in code
+    assert "if _switch == 1:" in code
     assert "else:" in code
     _compiles(code)
 
@@ -2812,8 +2812,62 @@ def test_switch_with_string_typed_keys():
         ]
     )
     code = generate_python(wf)
-    assert f"{VB_CMP_HELPER_NAME}(n, 'a')" in code
+    assert "_switch = _vb_cstr(n, nothing=None)" in code
+    assert "if _switch == 'a':" in code
     _compiles(code)
+
+
+@pytest.mark.parametrize(
+    ("var_type", "default", "switch_type", "keys", "expected"),
+    [
+        # 知見473: CoreWF の Switch<T> は式を T にした値で NullableKeyDictionary を引く。Nothing は "" に一致しない
+        ("x:String", None, "x:String", ["", "a"], "default"),
+        ("x:String", '[""]', "x:String", ["", "a"], ""),
+        ("x:String", "[\"a\"]", "x:String", ["", "a"], "a"),
+        ("x:String", "[\"A\"]", "x:String", ["", "a"], "default"),  # 既定の比較子は大文字小文字を区別する
+        ("x:Int32", "5", "x:String", ["05", "5"], "5"),  # CType(5, String) は "5"(_vb_cmp なら "05" にも一致した)
+        ("x:Decimal", "[2]", "x:Decimal", ["2", "4"], "2"),  # T と宣言した変数はそのまま
+        ("x:String", "[\"2.5\"]", "x:Int32", ["2", "3"], "2"),  # CInt は銀行丸め
+    ],
+)
+def test_switch_looks_up_the_value_converted_to_the_case_type(var_type, default, switch_type, keys, expected):
+    arms = [SwitchArm(key=k, body=[MessageBoxNode(text=Literal(value=k))]) for k in keys]
+    arms.append(SwitchArm(key=None, body=[MessageBoxNode(text=Literal(value="default"))]))
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="v", type_arguments=var_type, default=default)],
+        body=[SwitchNode(expression=VbExpr(text="v"), type_arguments=switch_type, arms=arms)],
+    ))
+    code = generate_python(wf)
+    assert "_vb_cmp" not in code
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        namespace["Test"]()
+    assert stdout.getvalue().strip() == expected
+
+
+@pytest.mark.parametrize(
+    ("var_type", "switch_type", "key"),
+    [
+        ("x:String", "x:String", "{x:Null}"),  # null のキー(マークアップ拡張)は読まない
+        ("x:Int32", "x:Int32", "1.5"),  # 整数でない数のキー
+        ("x:Object", "x:Decimal", "2"),  # Decimal への変換は確かめていない
+    ],
+)
+def test_switch_with_unconfirmed_key_or_conversion_stops(var_type, switch_type, key):
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="v", type_arguments=var_type)],
+        body=[SwitchNode(
+            expression=VbExpr(text="v"), type_arguments=switch_type,
+            arms=[SwitchArm(key=key, body=[MessageBoxNode(text=Literal(value="x"))])],
+        )],
+    ))
+    code = generate_python(wf)
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(BaseException, match="unresolved VB expression"):
+        namespace["Test"]()
 
 
 def test_switch_comparison_matches_vb_select_case_semantics_not_python_bare_equality():

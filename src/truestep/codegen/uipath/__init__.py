@@ -2925,22 +2925,54 @@ _SWITCH_NUMERIC_TYPES = {
 }
 
 
-def _render_switch_key(key: str, type_arguments: str) -> str:
-    """知見81: `_vb_cmp()`(知見77)は`bool`オペランドを比較の**前**に
-    `True→-1`/`False→0`へ変換する(知見51と同じ規則)——`type_arguments`が
-    `x:Boolean`の場合に`key`を素の文字列リテラル(`'True'`)のまま渡すと、
-    `_vb_cmp("flag" is bool True, "True" is str)`の文字列側が
-    `_s2f("True")`で`float()`に失敗し`ValueError`で**クラッシュする**
-    (知見77導入前は素の`==`で単に`False`になるだけで済んでいた、知見77が
-    生んだ新規の退行)。数値型と同じく、Boolean型のキーも裸のPython
-    真偽値リテラル(`True`/`False`)として出力し、`_vb_cmp`の`bool`→`int`
-    変換を両オペランドに一貫して適用させることで解消する。"""
-    type_tag = type_arguments.lower()
-    if type_tag in _SWITCH_NUMERIC_TYPES:
-        return key
-    if type_tag in _BOOLEAN_TYPES:
-        return "True" if key.strip().lower() == "true" else "False"
-    return repr(key)
+def _render_switch_key(key: str, type_arguments: str) -> str | None:
+    """`x:Key` の文字列を T の値の Python のリテラルにする。確かめていない形(`{x:Null}` などのマークアップ拡張、
+    整数でない数など)は None(呼び出し側で TODO)。"""
+    t = _normalized_type(type_arguments, xaml=True)
+    if key.startswith("{"):  # {x:Null}・{} のエスケープなど
+        return None
+    if t == "string":
+        return repr(key)
+    if t == "boolean":
+        return {"true": "True", "false": "False"}.get(key.strip().lower())
+    if f"x:{t}" in _SWITCH_NUMERIC_TYPES and re.fullmatch(r"-?[0-9]+", key):
+        return str(int(key))
+    return None
+
+
+# 知見473: CoreWF の Switch<T>・FlowSwitch<T> は式を T の値にして Cases(NullableKeyDictionary: null は null のキーにだけ
+# 一致、ほかは Dictionary の既定の比較子)を引く。VB の `=`(`_vb_cmp`)ではない。T への変換は VB の暗黙の変換(CType)。
+_SWITCH_CONVERSIONS = {"string": "CType({}, String)", "int32": "CInt({})", "double": "CDbl({})", "boolean": "CBool({})"}
+
+
+def _switch_value(expression, type_arguments: str, prefix: str, todo_lines: list[str]) -> str:
+    """Switch・FlowSwitch の式を T の値にした Python の式。変換を確かめていない型は TODO。"""
+    t = _normalized_type(type_arguments, xaml=True)
+    if isinstance(expression, VbExpr):
+        tree, _ = parse_vb_expr(expression.text)
+        scope = get_active_scope()
+        declared = scope.single_declared_types.get(tree.name.lower(), "") if isinstance(tree, Ident) and scope else ""
+        if _normalized_type(declared, xaml=True) != t:
+            if t not in _SWITCH_CONVERSIONS:
+                message = f"Switch of {type_arguments} on a value not declared as that type — conversion not confirmed"
+                todo_lines.append(f"{prefix}# TODO: {message}")
+                return f"{_UNRESOLVED_EXPR_HELPER_NAME}({message!r})"
+            expression = VbExpr(text=_SWITCH_CONVERSIONS[t].format(expression.text))
+    elif isinstance(expression, Literal):  # `Expression="2"`: x:Key と同じく文字列から T の値にする
+        literal = _render_switch_key(expression.value, type_arguments)
+        if literal is None:
+            message = f"Switch of {type_arguments} on the literal {expression.value!r} — conversion not confirmed"
+            todo_lines.append(f"{prefix}# TODO: {message}")
+            return f"{_UNRESOLVED_EXPR_HELPER_NAME}({message!r})"
+        return literal
+    return _render_control_or_todo(expression, prefix, todo_lines)
+
+
+def _switch_test(key: str, type_arguments: str) -> str:
+    literal = _render_switch_key(key, type_arguments)
+    if literal is None:
+        return f"{_UNRESOLVED_EXPR_HELPER_NAME}({f'Switch case key {key!r} of {type_arguments} not confirmed'!r})"
+    return f"_switch == {literal}"
 
 
 _BOOLEAN_TYPES = {"x:boolean"}
@@ -3238,10 +3270,8 @@ def _generate_flowchart(
     複数箇所から参照されていても(合流・循環)同じラベルになる。
 
     `FlowDecision`(`If`/`While`と同じBoolean変換規則、知見61の
-    `_vb_bool()`)・`FlowSwitch`(`Switch`と同じ`_vb_cmp()`比較規則、知見77
-    ——公式ドキュメントが`FlowSwitch<T>`を「`Switch<T>`と同様」と明記して
-    いることに基づく類推、FlowSwitch自体の比較規則は実機未確認のため
-    knowledge記録に残す)はそれぞれ既存の`If`/`Switch`と同じ変換規則を流用。
+    `_vb_bool()`)・`FlowSwitch`(`Switch`と同じく式を T にした値で辞書を引く、
+    知見473)はそれぞれ既存の`If`/`Switch`と同じ変換規則を流用。
     `FlowSwitch`で該当するケースも`Default`も無い場合、既存の`Switch`
     (値が一致するcaseが無ければ何もしない)と同じ意味論だが、ここでは
     `_flow`を明示的に`None`へ倒す必要がある——`_flow`を更新し忘れると
@@ -3340,18 +3370,13 @@ def _flow_node_lines(n, inner_indent: int, goto, invoke_resolver, out_arg_resolv
         lines.append(f"{inner_prefix}else:")
         lines.append(goto(INDENT * (inner_indent + 1), n.false_branch))
     else:
-        expr = _render_control_or_todo(n.expression, inner_prefix, lines)
-        if expr.startswith(_UNRESOLVED_EXPR_HELPER_NAME):  # 既定の分岐だけでも先に止める
-            lines.append(f"{inner_prefix}{expr}")
+        value = _switch_value(n.expression, n.type_arguments, inner_prefix, lines)
+        lines.append(f"{inner_prefix}_switch = {value}")  # 既定の分岐だけでも式を評価する(止めるときも先に止める)
         default_arm = next((a for a in n.arms if a.key is None), None)
         value_arms = [a for a in n.arms if a.key is not None]
         for j, arm in enumerate(value_arms):
             arm_keyword = "if" if j == 0 else "elif"
-            key_literal = _render_switch_key(arm.key, n.type_arguments)
-            lines.append(
-                f"{inner_prefix}{arm_keyword} (lambda _t: _t[0] == _t[1])"
-                f"({VB_CMP_HELPER_NAME}({expr}, {key_literal})):"
-            )
+            lines.append(f"{inner_prefix}{arm_keyword} {_switch_test(arm.key, n.type_arguments)}:")
             lines.append(goto(INDENT * (inner_indent + 1), arm.node))
         if value_arms or default_arm is not None:
             header = "else" if value_arms else "if True"
@@ -3367,23 +3392,14 @@ def _generate_switch(
     node: SwitchNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
-    """知見77: Microsoft Learn「Select...Case Statement」のRemarksが
-    「`Case expression`は`testexpression = expression`の特殊形として
-    評価される」と明記している——つまり各`Case`の比較は`=`演算子と全く
-    同じ規則(知見47の`_vb_cmp`、数値/文字列混在オペランドの型変換)に
-    従うはずだが、以前の実装は素の`==`を使っており、`Switch`の
-    `Expression`が実行時に(`type_arguments`の宣言とは異なり)文字列型の
-    値を実際に保持している場合に、本来VBでは一致するはずの比較が
-    `# TODO`無しでサイレントに不一致になるという食い違いがあった
-    (実際に`exec()`して`"1" == 1`が`False`になり対応する`Case`アームが
-    実行されないことを確認済み)。`=`演算子と同じ`_vb_cmp()`経由の比較に
-    統一して解消する——`key_literal`自体のレンダリング(`_render_switch_key`、
-    数値型は裸のリテラル・それ以外は文字列リテラル)は変更しない。"""
+    """知見77 では VB の Select Case の類推で `_vb_cmp` で比べていたが、CoreWF の Switch<T> は式を T にした値で
+    辞書を引く(知見473、`_switch_value`・`_switch_test`)。"""
     prefix = INDENT * indent
     lines: list[str] = []
-    expr = _render_control_or_todo(node.expression, prefix, lines)
-    if expr.startswith(_UNRESOLVED_EXPR_HELPER_NAME):  # 既定の分岐だけ・分岐無しでも先に止める
-        lines.append(f"{prefix}{expr}")
+    if not node.arms:
+        return [f"{prefix}# TODO: Switch with no arms"]
+    value = _switch_value(node.expression, node.type_arguments, prefix, lines)
+    lines.append(f"{prefix}_switch = {value}")  # 既定の分岐だけでも式を評価する(止めるときも先に止める)
     default_arm = None
     value_arms = []
     for arm in node.arms:
@@ -3393,11 +3409,7 @@ def _generate_switch(
             value_arms.append(arm)
     for i, arm in enumerate(value_arms):
         keyword = "if" if i == 0 else "elif"
-        key_literal = _render_switch_key(arm.key, node.type_arguments)
-        lines.append(
-            f"{prefix}{keyword} (lambda _t: _t[0] == _t[1])"
-            f"({VB_CMP_HELPER_NAME}({expr}, {key_literal})):"
-        )
+        lines.append(f"{prefix}{keyword} {_switch_test(arm.key, node.type_arguments)}:")
         body = _ensure_nonempty_suite(
             _generate_body(arm.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
         )
@@ -3409,8 +3421,6 @@ def _generate_switch(
             _generate_body(default_arm.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
         )
         lines.extend(body)
-    if not lines:
-        return [f"{prefix}# TODO: Switch with no arms: {expr}"]
     return lines
 
 
