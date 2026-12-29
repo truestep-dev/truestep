@@ -1202,3 +1202,8 @@ upenbendre__UiPath-projects の Lesson 4 Notepad.xaml・Lesson 6 Basic Recorder.
 
 For Each Row・Merge Data Table・Output Data Table・見出しを書く書き出しにしか渡さない表の既定値 `New DataTable` を、列の無い空の表 `[]` にした。Merge Data Table は、列の違う辞書行を足すときに止めるようにした。
 HarshadRanganathan__uipath-learning の Excel & Data Tables/Excel_Merge_Sheets_Approach_2.xaml が done になった。974 / 355 / 58 / 561（done +1）。
+
+## 知見488 C# のプロジェクトの Log Message の文字列と LogLevel
+
+C# の式のプロジェクトの Log Message で、逃がしの無い文字列の Message と LogLevel の列挙の Level を読むようにした。子要素の Level を黙って Info にしていたのも直した。
+ShonHarsh__UiPath-REFramework-TabularData の Framework/CloseAllApplications.xaml・InitAllApplications.xaml・KillAllProcesses.xaml、yashbrahmbhatt__LazyFramework の CloseApplications.xaml・InitializeApplications.xaml・REFramework/Framework/Process.xaml が done になった。974 / 361 / 58 / 555（done +6）。

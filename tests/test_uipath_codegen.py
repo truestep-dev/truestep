@@ -20022,6 +20022,9 @@ def test_csharp_workflow_says_why_values_are_missing(tmp_path):
     )
     (tmp_path / "Cs.xaml").write_text(xaml, encoding="utf-8")
     code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "# TODO: this workflow writes expressions in C#" not in code  # 引用符だけの文字列は VB と同じ意味
+    (tmp_path / "Cs.xaml").write_text(xaml.replace('"hi"', '"hi" + x'), encoding="utf-8")
+    code = generate_project_python(tmp_path / "Cs.xaml")
     assert "# TODO: this workflow writes expressions in C#" in code
     # 条件が読めない If は黙って偽にせず、実行時に止める。
     code = generate_python(_wrap([IfNode(condition=None, then_body=[])]))
@@ -20029,6 +20032,54 @@ def test_csharp_workflow_says_why_values_are_missing(tmp_path):
     _compiles(code)
     (tmp_path / "Vb.xaml").write_text(xaml.replace("CSharpValue", "VisualBasicValue"), encoding="utf-8")
     assert "C#" not in generate_project_python(tmp_path / "Vb.xaml")
+
+
+def test_csharp_log_message_reads_plain_strings_and_log_level(tmp_path):
+    """C# のプロジェクトの Log Message: 逃がしの無い文字列と LogLevel の列挙は VB と同じ意味なので読む。
+    逃がし(`\\n`)のある文字列・知らない Level は読まずに TODO。"""
+    def log(message, level):
+        return (
+            "<ui:LogMessage><ui:LogMessage.Level><InArgument x:TypeArguments=\"ui:LogLevel\">"
+            f"<CSharpValue x:TypeArguments=\"ui:LogLevel\">{level}</CSharpValue></InArgument></ui:LogMessage.Level>"
+            '<ui:LogMessage.Message><InArgument x:TypeArguments="x:Object">'
+            f'<CSharpValue x:TypeArguments="x:Object">{message}</CSharpValue></InArgument></ui:LogMessage.Message>'
+            "</ui:LogMessage>"
+        )
+    xaml = (
+        '<Activity xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="Cs"><Sequence>'
+        + log('"a {b}"', "LogLevel.Trace") + log('"c"', "UiPath.Core.Activities.LogLevel.Warn")
+        + "</Sequence></Activity>"
+    )
+    (tmp_path / "Cs.xaml").write_text(xaml, encoding="utf-8")
+    code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "TODO" not in code
+    assert "logging.debug(_vb_cstr('a {b}'" in code
+    assert "logging.warning(_vb_cstr('c'" in code
+    (tmp_path / "Cs.xaml").write_text(xaml.replace('"c"', '"c\\n"'), encoding="utf-8")
+    assert "# TODO: this workflow writes expressions in C#" in generate_project_python(tmp_path / "Cs.xaml")
+    (tmp_path / "Cs.xaml").write_text(xaml.replace("LogLevel.Trace", "LogLevel.Verbose"), encoding="utf-8")
+    assert "Log Message with unconfirmed Level ('Verbose')" in generate_project_python(tmp_path / "Cs.xaml")
+    (tmp_path / "Cs.xaml").write_text(xaml.replace("LogLevel.Trace", "lvl"), encoding="utf-8")
+    code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "Log Message with unconfirmed Level ('(property element)')" in code
+    assert "# TODO: this workflow writes expressions in C#" in code
+    # 識別子・キーワードは C# と VB で意味が違いうる(大文字小文字、null)。$・@ の文字列も読まない
+    for message in ("null", "msg", '$"a{b}"', '@"a"'):
+        (tmp_path / "Cs.xaml").write_text(xaml.replace('"c"', message), encoding="utf-8")
+        code = generate_project_python(tmp_path / "Cs.xaml")
+        assert "Log Message with no Message captured" in code, message
+        assert "# TODO: this workflow writes expressions in C#" in code, message
+    # `<CSharpValue.Result>` の子の後ろに式を書く形
+    (tmp_path / "Cs.xaml").write_text(xaml.replace(
+        ">LogLevel.Trace<", '><CSharpValue.Result><OutArgument x:TypeArguments="ui:LogLevel" /></CSharpValue.Result>'
+        "LogLevel.Error<"
+    ), encoding="utf-8")
+    code = generate_project_python(tmp_path / "Cs.xaml")
+    assert "TODO" not in code
+    assert "logging.error(_vb_cstr('a {b}'" in code
+
 
 
 def test_generate_project_python_missing_reference_falls_back_to_todo(tmp_path):
