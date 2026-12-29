@@ -524,7 +524,9 @@ def _excel_scope_reads(
     """スコープのブックで読む ExcelReadRange(生成と同じ条件、知見446)。
 
     `nested` は Excel のスコープ・カードの中にあるスコープの id → 囲む旧来のスコープのブックの変数(生成しないスコープの
-    中なら None)。中で見つけたスコープを足すので、呼び出し元は親から先に呼ぶ。入れ子のスコープは直下の子だけ数える。"""
+    中なら None)。中で見つけたスコープを足すので、呼び出し元は親から先に呼ぶ(`_walk_scope_sources` の
+    先行順。後順にすると test_read_range_nested_below_an_inner_scope_is_not_a_scope_read が落ちる)。
+    入れ子のスコープは直下の子だけ数える。"""
     outer = nested.get(id(scope), frozenset())
     generated = outer is not None and scope.scope_var not in outer  # 同じ変数の入れ子は丸ごと TODO
     children = _unwrap_scope_body(scope.body)[1]
@@ -583,7 +585,7 @@ def _walk_scope_sources(obj, visited: set[int], on_node) -> None:
         if id(obj) in visited:
             return
         visited.add(id(obj))
-        on_node(obj)
+        on_node(obj)  # 子より先(先行順)。_excel_scope_reads と Read Range の確認が頼る
         for f in dataclasses.fields(obj):
             _walk_scope_sources(getattr(obj, f.name), visited, on_node)
     elif isinstance(obj, (list, tuple, frozenset, set)):
