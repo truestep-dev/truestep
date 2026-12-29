@@ -760,6 +760,8 @@ class UiPathConverter:
             issue = modern_excel_issue([n], flow=True)
             if issue:
                 raise Unsupported(issue)
+        if c == "SetValueNode" and n.unsupported_options:  # 知見483: 既定でない Classic の設定は確かめていない
+            raise Unsupported(f"Set Text with unconfirmed Classic options ({', '.join(n.unsupported_options)})")
         h = getattr(self, f"n_{c}", None)
         if h is not None:
             return h(n, path, root_level) if c in ("SequenceNode", "SequenceXNode", "FlowchartNode") else h(n, path)

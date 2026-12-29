@@ -18715,3 +18715,9 @@ Flowchart の解析は、次の 3 つを None（フローの終わり）にし�
 - FlowStep・FlowDecision・FlowSwitch・x:Reference のどれでもない子要素（x:Name つきでも）
 
 どれも理由つきの UnknownActivityNode を体に持つ FlowStep にして、codegen では TODO、flow では unsupported にした（`_flow_unresolved`）。StartNode も Nodes も無い Flowchart・`<x:Null />` は今までどおり空のフローチャート・フローの終わり。StartNode の属性値形 `StartNode="{x:Reference …}"` も読むようにした。コーパスには該当が無く、指標は変わらない（974 / 358 / 58 / 558）。
+
+## 知見483: Classic の Set Text（ui:SetValue）（2026-12-29）
+
+コーパスの `ui:SetValue`（DisplayName は「Set Text …」）は 8 本、すべて Notepad の編集領域（`<wnd app='notepad.exe' cls='Notepad' title='…' /><wnd … cls='Edit' /><ctrl name='Text Editor' role='editable text' />`）に `Text="[変数]"` を書く形で、AlterIfDisabled・ContinueOnError・DelayAfter・DelayBefore・Target の Element・ClippingRegion は `{x:Null}`、Target.TimeoutMS・WaitForReady は空の InArgument だった。知見291 で NSetText の Classic の相当は SetValue と確かめてある（[Classic Set Value](https://docs.uipath.com/activities/other/latest/ui-automation/set-value)）。
+
+NSetText と同じく、wnd・ctrl だけの全階層を写せるセレクタに `set_edit_text(_vb_cstr(Text))` を生成する（`SetValueNode`、codegen は `_generate_modern_target_action` を共用し、Modern の注記は付けない）。Text の属性形と `SetValue.Text` の InArgument 形を読む。上の設定のどれかが既定でない（`{x:Null}`・空の InArgument でない）とき、または SetValue・Target に未知の属性があるときは、意味論を確かめていないので名前を並べた TODO（flow は unsupported）にする。Web セレクタ・写せない階層・Text の無いものも TODO。

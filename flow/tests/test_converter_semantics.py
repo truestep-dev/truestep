@@ -1017,3 +1017,14 @@ def test_uipath_switch_unconfirmed_forms_are_unsupported(tmp_path, activity):
     """知見473: Switch は式を 1 度だけ T の値にして辞書を引く。if の連鎖で同じにならない形は変換しない。"""
     _, r = _ui(tmp_path, activity)
     assert any(i["status"] == "unsupported" and "Switch" in i["reason"] for i in r["items"])
+
+
+def test_uipath_classic_set_value_with_unconfirmed_options_is_unsupported(tmp_path):
+    """知見483: 既定でない Classic の設定を持つ Set Text は変換しない。"""
+    target = ("<ui:SetValue.Target><ui:Target Selector=\"&lt;wnd cls='Edit' /&gt;\" /></ui:SetValue.Target>")
+    _, r = _ui(tmp_path, f'<ui:SetValue Text="[srv]">{target}</ui:SetValue>')
+    assert [i["status"] for i in r["items"] if i["action"] == "SetValue"] == ["approximated"]
+    _, r = _ui(tmp_path, f'<ui:SetValue AlterIfDisabled="True" Text="[srv]">{target}</ui:SetValue>')
+    assert [(i["status"], i["reason"]) for i in r["items"] if i["action"] == "SetValue"] == [
+        ("unsupported", "Set Text with unconfirmed Classic options (AlterIfDisabled)")
+    ]

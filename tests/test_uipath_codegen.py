@@ -24700,3 +24700,68 @@ def test_python_non_ascii_source_is_unresolved(tmp_path):
 def test_python_scope_not_isolated_is_todo(tmp_path):
     code = _python_workflow(tmp_path, scope_attrs=' Isolated="False"')
     assert "# TODO: PythonScope with Isolated False" in code and "_vb_python_load(" not in code
+
+
+_SET_VALUE_SELECTOR = "&lt;wnd app='notepad.exe' cls='Notepad' title='*Notepad' /&gt;&lt;wnd cls='Edit' /&gt;"
+
+
+def _set_value_code(
+    tmp_path, attrs='Text="[note]"', target_attrs='ClippingRegion="{x:Null}" Element="{x:Null}"', body="",
+    selector=_SET_VALUE_SELECTOR,
+):
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence><Sequence.Variables>'
+        '<Variable x:TypeArguments="x:String" Name="note" /></Sequence.Variables>'
+        f'<ui:SetValue DisplayName="Set Text" {attrs}>{body}<ui:SetValue.Target>'
+        f'<ui:Target Selector="{selector}" {target_attrs}>'
+        '<ui:Target.TimeoutMS><InArgument x:TypeArguments="x:Int32" /></ui:Target.TimeoutMS>'
+        '<ui:Target.WaitForReady><InArgument x:TypeArguments="ui:WaitForReady" /></ui:Target.WaitForReady>'
+        '</ui:Target></ui:SetValue.Target></ui:SetValue></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    _compiles(code)
+    return code
+
+
+def test_classic_set_value_writes_the_edit_value(tmp_path):
+    """知見483: Classic の Set Text は NSetText と同じく set_edit_text に写す。"""
+    code = _set_value_code(tmp_path, 'AlterIfDisabled="{x:Null}" ContinueOnError="{x:Null}" Text="[note]"')
+    assert (
+        "Desktop(backend=\"uia\").window(class_name='Notepad', title_re='(?s).*Notepad\\\\Z')"
+        ".child_window(class_name='Edit').set_edit_text(_vb_cstr(note))"
+    ) in code
+    assert "# Set Text" in code and "Modern target" not in code and "TODO" not in code
+    property_form = _set_value_code(
+        tmp_path, "", body="<ui:SetValue.Text><InArgument x:TypeArguments=\"x:String\">[note]</InArgument></ui:SetValue.Text>"
+    )
+    assert ".set_edit_text(_vb_cstr(note))" in property_form
+
+
+@pytest.mark.parametrize(
+    ("attrs", "target_attrs", "expected"),
+    [
+        ('AlterIfDisabled="True" Text="[note]"', "", "unconfirmed Classic options (AlterIfDisabled)"),
+        ('ContinueOnError="True" Text="[note]"', "", "unconfirmed Classic options (ContinueOnError)"),
+        ('DelayBefore="500" DelayAfter="10" Text="[note]"', "", "(DelayAfter, DelayBefore)"),
+        ('Text="[note]" Foo="1"', "", "unconfirmed Classic options (Foo)"),
+        ('Text="[note]"', 'Element="[elem]"', "Target.Element"),
+        ('Text="[note]"', 'ClippingRegion="[region]"', "Target.ClippingRegion"),
+        ('Text="[note]"', 'TimeoutMS="3000"', "Target.TimeoutMS"),
+        ('Text="[note]"', 'Bar="1"', "Target.Bar"),
+        ('Text="{x:Null}"', "", "Set Text with no Text captured"),
+    ],
+)
+def test_classic_set_value_refuses_unconfirmed_settings(tmp_path, attrs, target_attrs, expected):
+    code = _set_value_code(tmp_path, attrs, target_attrs)
+    assert expected in code
+    assert ".set_edit_text(" not in code
+
+
+def test_classic_set_value_refuses_web_and_unmappable_selectors(tmp_path):
+    web = _set_value_code(tmp_path, selector="&lt;html app='chrome.exe' /&gt;&lt;webctrl id='q' /&gt;")
+    assert "requires a native UIA edit target" in web
+    unmapped = _set_value_code(tmp_path, selector="&lt;wnd app='notepad.exe' /&gt;")
+    assert "selector has an unmappable level" in unmapped
+    assert ".set_edit_text(" not in web + unmapped

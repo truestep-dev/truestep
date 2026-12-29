@@ -235,6 +235,7 @@ from truestep.uipath.dsl.types import (
     ModernCheckStateNode,
     ModernMouseScrollNode,
     ModernSetTextNode,
+    SetValueNode,
     ModernTargetInfo,
     MoveFileNode,
     MultipleAssignNode,
@@ -1870,7 +1871,7 @@ def _generate_node(
         return _generate_if(node, indent, invoke_resolver, out_arg_resolver)
     if isinstance(node, ModernCheckStateNode):
         return _generate_modern_check_state(node, indent, invoke_resolver, out_arg_resolver)
-    if isinstance(node, (ModernMouseScrollNode, ModernSetTextNode)):
+    if isinstance(node, (ModernMouseScrollNode, ModernSetTextNode, SetValueNode)):
         return _generate_modern_target_action(node, indent)
     if isinstance(node, IfElseIfV2Node):
         return _generate_if_else_if_v2(node, indent, invoke_resolver, out_arg_resolver)
@@ -9149,22 +9150,29 @@ def _generate_ui_element_exists_body(node: UiElementExistsNode, indent: int) -> 
 
 
 def _generate_modern_target_action(
-    node: ModernMouseScrollNode | ModernSetTextNode, indent: int
+    node: ModernMouseScrollNode | ModernSetTextNode | SetValueNode, indent: int
 ) -> list[str]:
-    """位置や書き込み先を取り違えないよう、全階層を解決できる対象だけを使う。"""
+    """位置や書き込み先を取り違えないよう、全階層を解決できる対象だけを使う。
+    Classic の SetValue(知見483)も同じ写し方で、Modern の注記だけを付けない。"""
     prefix = INDENT * indent
-    modern = node.modern_target
     is_scroll = isinstance(node, ModernMouseScrollNode)
     activity = "Mouse Scroll" if is_scroll else "Set Text"
-    lines = _modern_target_comment_lines(modern, prefix)
+    if isinstance(node, SetValueNode):
+        lines: list[str] = []
+        if node.unsupported_options:
+            options = ", ".join(node.unsupported_options)
+            return [f"{prefix}# TODO: Set Text with unconfirmed Classic options ({options})"]
+    else:
+        modern = node.modern_target
+        lines = _modern_target_comment_lines(modern, prefix)
+        if modern.unsupported_options:
+            options = ", ".join(modern.unsupported_options)
+            return [*lines, f"{prefix}# TODO: {activity} with unsupported Modern options ({options})"]
     searched_target = node.searched_target if isinstance(node, ModernMouseScrollNode) else None
     if searched_target is not None:
         for warning in _modern_target_comment_lines(searched_target, prefix):
             if warning not in lines:
                 lines.append(warning)
-    if modern.unsupported_options:
-        options = ", ".join(modern.unsupported_options)
-        return [*lines, f"{prefix}# TODO: {activity} with unsupported Modern options ({options})"]
     if not node.selector:
         return [*lines, f"{prefix}# TODO: {activity} with no selector captured"]
     if searched_target is not None:

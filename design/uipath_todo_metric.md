@@ -1178,3 +1178,8 @@ Rotomator__email-automation の FaceAuthentication.xaml・FaceAuthenticationSetu
 ## 知見482 解決できないフローノード
 
 StartNode が無いのに Nodes がある Flowchart・存在しない名前への x:Reference・フローノードでない子要素を、フローの終わりにせず TODO（flow は unsupported）にした。コーパスに該当が無いので数は変わらない。974 / 358 / 58 / 558。
+
+## 知見483 Classic の Set Text（ui:SetValue）
+
+Classic の `ui:SetValue` を Modern の NSetText と同じ `set_edit_text`（UIA ValuePattern）に変換した。既定でない設定（AlterIfDisabled・ContinueOnError・DelayBefore・DelayAfter・Target の Element・ClippingRegion・TimeoutMS・WaitForReady・未知の属性）は TODO（flow は unsupported）。
+Uipathtutorials__Usecases の PDF_SplitText.xaml が done になった。974 / 359 / 58 / 557（done +1）。
