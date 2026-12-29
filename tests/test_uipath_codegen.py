@@ -20985,6 +20985,47 @@ def test_linq_concat_of_a_string_array_argument():
     assert "Concat" in generate_python(workflow("scg:List(x:Int32)"))
 
 
+def test_linq_append_of_a_string_to_a_string_array():
+    """Enumerable.Append は列の最後に 1 要素を足す(Silamir の VerifierDossiers の `folders.Append(cfg(…).ToString).ToArray`)。
+    値が String と分からない形・Append の連鎖・ToArray の無い形は TODO。"""
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="folders", type_arguments="s:String[]")],
+        body=[AssignNode(target=VbExpr(text="folders"), value=VbExpr(text="New String() {}")),
+              AssignNode(target=VbExpr(text="folders"), value=VbExpr(text='folders.Append(cfg("a").ToString).ToArray')),
+              AssignNode(target=VbExpr(text="folders"), value=VbExpr(text='folders.Append("b").ToArray()')),
+              AssignNode(target=VbExpr(text="out_p"), value=VbExpr(text="folders.Append(s).ToList"))]),
+        arguments={"cfg": "InArgument(scg:Dictionary(x:String, x:Object))", "s": "InArgument(x:String)",
+                   "out_p": "OutArgument(scg:List(x:String))"})
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    assert ns["Test"]({"a": 1}, "c") == {"out_p": ["1", "b", "c"]}
+    for text in ["folders.Append(o).ToArray", "folders.Append(Nothing).ToArray", "folders.Append(s)",
+                 'folders.Append(s).Append("y").ToArray', "x.Append(s).ToArray"]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="folders", type_arguments="s:String[]"),
+                       VariableDecl(name="o", type_arguments="x:Object"), VariableDecl(name="s", type_arguments="x:String")],
+            body=[AssignNode(target=VbExpr(text="folders"), value=VbExpr(text=text))])))
+        assert "# TODO: unresolved VB expression" in code, text
+    # List(Of String) も Enumerable.Append(元のリストは変えない)。Append の後の Where などは評価の順が違うので TODO
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(body=[
+        AssignNode(target=VbExpr(text="out_p"), value=VbExpr(text='lst.Append("z").ToList'))]),
+        arguments={"lst": "InArgument(scg:List(x:String))", "out_p": "OutArgument(scg:List(x:String))"})
+    code = generate_python(wf)
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    lst = ["a"]
+    assert ns["Test"](lst) == {"out_p": ["a", "z"]} and lst == ["a"]
+    for text in ['folders.Append("y").Where(Function(x) x <> "").ToArray', 'folders.Append("y").Count',
+                 'folders.Append("a"c).ToArray', 'folders.Append(s.ToString("x")).ToArray']:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="folders", type_arguments="s:String[]"),
+                       VariableDecl(name="s", type_arguments="x:String")],
+            body=[AssignNode(target=VbExpr(text="n"), value=VbExpr(text=text))])))
+        assert "# TODO: unresolved VB expression" in code, text
+
+
 def test_linq_helpers_stop_through_an_outer_try_catch():
     """知見359 のレビュー: ヘルパーが止める(確かめていない形)ときは外側の Catch(System.Exception)に入らない。"""
     wf = WorkflowFile(
