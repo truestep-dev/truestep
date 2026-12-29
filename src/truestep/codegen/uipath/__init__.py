@@ -11785,7 +11785,7 @@ def _modern_card_window_filter(selector: str | None, executable: PureWindowsPath
     title/cls は UIA で、実行ファイルのパスはプロセス一覧で照合する。
     アプリ名を無視した部分一致や、Web タブ・ワイルドカードは使わない。
     """
-    if not selector:
+    if not selector or selector.lstrip().startswith("["):  # 知見486: 式の中の XML を文字どおりに読まない
         return None
     try:
         nodes = parse_selector(selector)

@@ -124,3 +124,11 @@ def test_expression_selector_is_not_read_as_a_literal():
     )
     assert rendered.expr == 'Desktop(backend="uia")'
     assert rendered.warnings == ["selector is a VB expression"]
+
+
+def test_unmappable_first_level_and_other_frameworks_are_not_mapped():
+    """知見486: 最初の段を省くと Desktop に無い child_window を呼ぶ。uia・java などの属性は写さない。"""
+    assert selector_text_to_pywinauto("<wnd app='notepad.exe' /><wnd cls='Edit' />").expr == 'Desktop(backend="uia")'
+    java = selector_text_to_pywinauto("<wnd app='javaw.exe' title='App' /><java name='OK' role='push button' />")
+    assert java.expr == 'Desktop(backend="uia")'
+    assert any("name='OK'" in w for w in java.warnings)

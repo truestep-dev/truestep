@@ -24776,6 +24776,18 @@ def test_classic_set_value_refuses_web_and_unmappable_selectors(tmp_path):
     assert ".set_edit_text(" not in web + unmapped + expression
 
 
+def test_click_refuses_expression_and_unmappable_last_level_selectors(tmp_path):
+    """知見486: Classic の活動は写せないセレクタを TODO にし、親の窓や式の文字を操作しない。"""
+    code = _window_scope_code(tmp_path, "&lt;wnd app='notepad.exe' cls='Notepad' /&gt;", [
+        "[&quot;&lt;wnd cls='Edit' /&gt;&lt;ctrl automationid='&quot; + x + &quot;' /&gt;&quot;]",
+    ])
+    assert "Click selector had no mappable attributes: [" in code and ".click_input(" not in code
+    code = _window_scope_code(tmp_path, "&lt;wnd app='notepad.exe' cls='Notepad' /&gt;", [
+        "&lt;wnd app='notepad.exe' cls='Notepad' /&gt;&lt;ctrl role='editable text' /&gt;",
+    ])
+    assert "Click selector had no mappable attributes" in code and ".click_input(" not in code
+
+
 def _window_scope_code(tmp_path, scope_selector, children, *, scope="WindowScope"):
     path = tmp_path / "Main.xaml"
     body = "".join(
