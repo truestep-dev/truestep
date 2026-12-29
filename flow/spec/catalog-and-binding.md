@@ -79,21 +79,29 @@ caller is the gate.
 
 ### Gaps of the current catalog (`schemaVersion` 6) — to close in the next catalog version
 
-1. No server identity: the catalog does not say which server/version produced it. Add
-   `server: {name, version}` at top level so a binding can check that a catalog belongs to the
-   pinned server.
-2. `x-flow-type` is the only link to flow types and only `path` exists. Add `secret`,
-   `datetime`, `table`, `bytes`, `connection`, `handle:<kind>` (§3).
-3. No per-action `version` / `preVersion`: needed to detect that a recorded call was made by an
-   incompatible implementation.
-4. Capability names: the current fs server uses common names (`fs.*`); the source-namespaced names
-   (`pad.file.copy`, ...) are not present yet. A catalog will need `aliases` or the binding must
-   map several capability names to one tool.
-5. `description` / `how` are free text in one language; fine, but not normative.
-6. `errors` has no description per code and no list of `unverifiable` reasons.
-7. No `secret` parameters and no rule that results must not contain secrets.
+Each item says what exists today; the open remainder is open question 14.
 
-`catalog.schema.json` validates the current `schemaVersion` 6 catalog as is and allows these
+1. Server identity: `catalog.schema.json` allows an optional top-level `server: {name, version}`
+   and the source catalogs (§4a) carry it, but the F# servers' catalogs do not, and nothing yet
+   checks that a catalog belongs to the pinned server. Open.
+2. `x-flow-type`: the schema accepts `path`, `secret`, `datetime`, `int64`, `decimal`, `table`,
+   `bytes`, `connection`, `handle:<kind>` and `resource:<kind>`. The F# servers emit `path`,
+   `int64`, `decimal`, `datetime` and `secret` (the value types above); the source catalogs also
+   use `resource:<kind>` (§5). No catalog uses `table`, `bytes`, `connection` or `handle:<kind>`
+   yet.
+3. Per-action `version` / `preVersion`: needed to detect that a recorded call was made by an
+   incompatible implementation. The schema allows an optional action `version`; a server records
+   `preVersion` in its journal, but no catalog carries either. Open.
+4. Capability names: closed. The fs server uses common names (`fs.*`); a source capability
+   (`pad.file.copy`, ...) binds to a tool through an adapter (§2.2) and is declared by a source
+   catalog (§4a), whose `aliases` hold the source action id.
+5. `description` / `how` are free text in one language; fine, but not normative.
+6. `errors` has no description per code. The `unverifiable` reasons are listed, with their
+   meaning, in `unverifiableReasonCodes` (above).
+7. Secrets: closed. `Secret` parameters exist (`x-flow-type: secret`, above and §3), and a server
+   never writes a secret to its result, journal, evidence or error messages (secrets.md §4).
+
+`catalog.schema.json` validates the current `schemaVersion` 6 catalog as is and allows the open
 fields as optional, so adding them is not a breaking change.
 
 ## 2. Binding
