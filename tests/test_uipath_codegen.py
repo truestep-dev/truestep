@@ -1607,7 +1607,8 @@ def test_is_with_neither_side_nothing_is_todo():
             body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
         assert f"if _vb_bool({want}):" in [line.strip() for line in code.splitlines()], text
     # VB の識別子 None は Nothing ではない。DataRow のセルは空でも DBNull で Nothing ではない(生成コードでは None)。
-    for text in ["a Is None", 'row("c") Is Nothing', "Nothing IsNot row(0)"]:
+    for text in ["a Is None", 'row("c") Is Nothing', "Nothing IsNot row(0)", '(row("c")) Is Nothing',
+                 'If(True, row("c"), Nothing) Is Nothing']:
         code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
             variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
             body=[IfNode(condition=VbExpr(text=text), then_body=[])])))

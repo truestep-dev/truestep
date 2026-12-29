@@ -2003,15 +2003,15 @@ def _render_bin_op(node: BinOp) -> str:
             f"({VB_CMP_HELPER_NAME}({left}, {right}))"
         )
     if op in ("is", "isnot"):
-        def nothing(n: ExprNode) -> bool:
+        def bare(n: ExprNode) -> ExprNode:
             while isinstance(n, Paren):
                 n = n.inner
-            return isinstance(n, NothingLiteral)
-        if not (nothing(node.left) or nothing(node.right)):
+            return n
+        if not (isinstance(bare(node.left), NothingLiteral) or isinstance(bare(node.right), NothingLiteral)):
             # .NET の Is は参照の比較(文字列の intern・箱入りの値に左右される)で、Python の is と一致しない
             raise NotImplementedError(f"{node.op} with neither side Nothing (reference comparison)")
-        value = right if nothing(node.left) else left
-        if value.startswith("_vb_dt_cell("):
+        value = _render_node(bare(node.right if isinstance(bare(node.left), NothingLiteral) else node.left))
+        if "_vb_dt_cell(" in value:
             # DataRow のセルは Nothing を返さない(空は DBNull)が、生成コードは DBNull を None で表す
             raise NotImplementedError(f"DataRow cell {node.op} Nothing (DBNull is None in the generated code)")
         if _var_annotations.get() is not None:
