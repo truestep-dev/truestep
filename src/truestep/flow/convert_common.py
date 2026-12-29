@@ -307,7 +307,8 @@ class Report:
         entry: dict[str, Any] = {"code": code, "path": path, "detail": detail}
         if value is not None:
             entry["value"] = value
-        self.assumptions.append(entry)
+        if entry not in self.assumptions:  # 同じフローで同じ仮定(Double の変数・引数・For Each など)は一度だけ
+            self.assumptions.append(entry)
 
     def mark_redacted(self, paths: list[str | None]) -> None:
         """The safety net fired on these item paths: mark the items approximated, with a note and an assumption."""

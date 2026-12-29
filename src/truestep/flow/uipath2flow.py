@@ -608,9 +608,7 @@ class UiPathConverter:
                 self.approx("operand types unknown: arithmetic may raise TypeMismatch at run time")
             rt = "decimal" if name == "div" or "decimal" in (ta, tb) else ("int" if ta == tb == "int" else "any")
             if name == "div":
-                a_ = {"code": "double-as-decimal", "path": self.flow, "detail": "'/' gives a Double in VB; computed as decimal"}
-                if a_ not in self.report.assumptions:
-                    self.report.assumptions.append(a_)
+                self.report.assume("double-as-decimal", self.flow, "'/' gives a Double in VB; computed as decimal")
             return op(name, a, b), rt
         if o == "^":
             raise Unsupported("operator ^ (no power function in v0)")
