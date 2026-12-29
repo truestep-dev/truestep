@@ -1351,6 +1351,20 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
     assert it["status"] == "approximated", it
 
 
+
+@pytest.mark.parametrize("cond, expected", [
+    ("v = &quot;&quot;", {"op": "eq", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, ""]}),
+    ("v &lt; w", {"op": "lt", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]},
+                                       {"op": "coalesce", "args": [{"var": "w"}, ""]}]}),
+])
+def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expected):
+    """VB の String の比較(Operators.CompareString)は Nothing を "" とみなす。変数は coalesce で包み、リテラルは包まない。"""
+    p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="v" />'
+                         '<Variable x:TypeArguments="x:String" Name="w" /></Sequence.Variables>'
+                         f'<If Condition="[{cond}]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    assert json.dumps(expected) in json.dumps(p)
+
 @pytest.mark.parametrize("ptype, arg, ok", [
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">[Nothing]</InArgument>', False),  # Integer の Nothing は 0

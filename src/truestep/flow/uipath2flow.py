@@ -575,6 +575,9 @@ class UiPathConverter:
             return op(name, a, b), rt
         if o == "^":
             raise Unsupported("operator ^ (no power function in v0)")
+        if ta == tb == "string" and o in ("=", "<>", "<", ">", "<=", ">="):
+            # VB の String の比較(Operators.CompareString)は Nothing を "" とみなす(pwsh で確認)。flow は null を区別する
+            a, b = (x if isinstance(x, str) else op("coalesce", x, "") for x in (a, b))
         if o in ("=", "<>"):
             if tb == "null" or ta == "null":
                 e = op("isNull", a if tb == "null" else b)

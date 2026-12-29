@@ -130,7 +130,13 @@
                 "op": "ne",
                 "args": [
                   {
-                    "var": "msg"
+                    "op": "coalesce",
+                    "args": [
+                      {
+                        "var": "msg"
+                      },
+                      ""
+                    ]
                   },
                   ""
                 ]
