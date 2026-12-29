@@ -1235,16 +1235,21 @@ class UiPathConverter:
                 raise Unsupported(f"argument {k} is not declared by {n.workflow_file}")
             direction, ptype = sig[k]
             fname = safe_name(k)
-            if isinstance(v, vb_types().Literal) and not v.value.strip():
-                # 空白だけの本文は読まなかった子要素の式(C# の CSharpValue など)の残り
-                raise Unsupported(f"argument {k}: value not read (an expression element such as C#)")
+            if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
+                # 空の要素(束ねていない。UiPath は呼ばれる側の既定値・値型は 0、知見350)と、
+                # パーサーが読まない子要素の式(VisualBasicValue・CSharpValue など)はどちらもここに来て見分けられない
+                raise Unsupported(f"argument {k}: no value read (empty, or an expression element the reader skips)")
             if direction in ("In", "InOut"):
-                e, ty = self.expr(v, path, ptype if ptype in self._SCALAR else None)
+                want = ptype
+                if isinstance(v, vb_types().Literal) and v.type_arguments:
+                    want = map_type(v.type_arguments)[0]  # XAML はリテラルを呼ぶ側の x:TypeArguments で読む
+                e, ty = self.expr(v, path, want if want in self._SCALAR else None)
                 self.no_implicit_conversion(ty, ptype, f"argument {k}: passing")
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
-                self.no_implicit_conversion(ptype, loc.ty, f"argument {k}: binding")
+                if loc.ty in self._SCALAR and ptype != loc.ty:  # 広げる変換も Out の場所の式で通るか確かめていない
+                    raise Unsupported(f"argument {k}: binding a value of type {ptype} to a variable of type {loc.ty}")
                 bind[loc.name] = fname
         st = self.stmt("callFlow", path, "InvokeWorkflowFile", flow=callee, args=args)
         if bind:

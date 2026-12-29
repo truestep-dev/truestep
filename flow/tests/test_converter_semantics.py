@@ -1360,12 +1360,19 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
     ("InArgument(x:Object)", '<InArgument x:TypeArguments="x:Object" x:Key="p">\n  <CSharpValue x:TypeArguments="x:Object">n</CSharpValue>\n</InArgument>', False),
     ("OutArgument(x:Int32)", '<OutArgument x:TypeArguments="x:Int32" x:Key="p">[s]</OutArgument>', False),
     ("OutArgument(x:Int32)", '<OutArgument x:TypeArguments="x:Int32" x:Key="p">[n]</OutArgument>', True),
+    ("OutArgument(x:Int32)", '<OutArgument x:TypeArguments="x:Int32" x:Key="p">[d]</OutArgument>', False),  # Out は同じ型だけ
+    ("InArgument(x:Object)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),  # 呼ぶ側の型で読む
+    ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:String" x:Key="p">10</InArgument>', False),
+    ("InArgument(x:String)", '<InArgument x:TypeArguments="x:String" x:Key="p" />', False),  # 束ねていない(呼ばれる側の既定値)
+    ("InArgument(x:String)", '<InArgument x:TypeArguments="x:String" x:Key="p"><VisualBasicValue '
+     'x:TypeArguments="x:String" ExpressionText="s.Trim" /></InArgument>', False),  # 読まない子要素(空白なし)
 ])
 def test_uipath_invoke_arguments_do_not_convert_implicitly(tmp_path, ptype, arg, ok):
     """Invoke Workflow File の引数も Assign と同じく VB の暗黙の変換を止める。リテラルは引数の型で読む。"""
     (tmp_path / "Main.xaml").write_text(
         f'<Activity x:Class="Main" {_UI_NS}><Sequence><Sequence.Variables>'
         '<Variable x:TypeArguments="x:Int32" Name="n" /><Variable x:TypeArguments="x:String" Name="s" />'
+        '<Variable x:TypeArguments="x:Decimal" Name="d" />'
         '</Sequence.Variables><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml"><ui:InvokeWorkflowFile.Arguments>'
         f'{arg}</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile></Sequence></Activity>', encoding="utf-8")
     (tmp_path / "Sub.xaml").write_text(
@@ -1374,6 +1381,6 @@ def test_uipath_invoke_arguments_do_not_convert_implicitly(tmp_path, ptype, arg,
     program, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
     assert (it["status"] != "unsupported") == ok, it
-    if ok and arg.endswith(">10</InArgument>"):
+    if ok and arg.endswith('"x:Int32" x:Key="p">10</InArgument>'):
         call, = program["flows"]["Main"]["body"]
         assert call["args"] == {"p": uipath2flow.lit_int(10)}
