@@ -9195,6 +9195,8 @@ def _generate_modern_target_action(
         return _with_scope_child_display_name(node, lines, prefix)
     if _in_classic_web_scope.get() and is_partial_window_selector(node.selector):
         return [*lines, f"{prefix}# TODO: {activity} with a partial desktop selector inside a Web scope"]
+    if node.selector.lstrip().startswith("["):  # 知見486: 式の中の XML を文字どおりに写さない
+        return [*lines, f"{prefix}# TODO: {activity} selector is a VB expression"]
     try:
         selector_nodes = parse_selector(node.selector)
     except XMLSyntaxError:
@@ -11783,7 +11785,7 @@ def _modern_card_window_filter(selector: str | None, executable: PureWindowsPath
     title/cls は UIA で、実行ファイルのパスはプロセス一覧で照合する。
     アプリ名を無視した部分一致や、Web タブ・ワイルドカードは使わない。
     """
-    if not selector:
+    if not selector or selector.lstrip().startswith("["):  # 知見486: 式の中の XML を文字どおりに読まない
         return None
     try:
         nodes = parse_selector(selector)

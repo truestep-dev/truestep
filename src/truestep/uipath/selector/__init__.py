@@ -101,6 +101,9 @@ def parse_selector(selector_text: str, *, matching: bool = False) -> list[Select
 
 
 def _map_node(node: SelectorNode) -> MappedNode:
+    if node.tag not in ("wnd", "ctrl"):
+        # uia・java・sap などの属性が UIA の同じ名前の性質か確かめていない(知見486)。段ごと写さない
+        return MappedNode(kwargs={}, unmapped=dict(node.attrs), source_tag=node.tag)
     table = _WND_ATTR_MAP if node.tag == "wnd" else _CTRL_ATTR_MAP
     kwargs: dict[str, str] = {}
     unmapped: dict[str, str] = {}
@@ -129,9 +132,9 @@ def map_selector_nodes(nodes: list[SelectorNode]) -> list[MappedNode]:
 
 @dataclass(frozen=True)
 class RenderedSelector:
-    """`render_pywinauto_chain()`の結果。`expr`は常に非空(マッピング可能な
-    属性が1つも無いノードは単に`.child_window()`/`.window()`の呼び出し自体を
-    省略するので、最悪の場合でも`Desktop(backend="uia")`までは返す)。
+    """`render_pywinauto_chain()`の結果。`expr`は常に非空。セレクタを写せない
+    (式・最初か最後の段に写せる属性が無い)ときは素の`Desktop(backend="uia")`で、
+    呼び出し側はそれを TODO にする(知見486)。
     `warnings`は人間が読むための注意書き(生成コードへコメントとして埋め込む
     想定)。
     """
@@ -147,9 +150,9 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
 
     最初のノードを`Desktop(backend="uia").window(**kwargs)`、以降の
     ノードを`.child_window(**kwargs)`として連結する。マッピング可能な
-    属性が1つも無いノードは、その階層を検索条件として表現できない
+    属性が1つも無い途中のノードは、その階層を検索条件として表現できない
     (でっち上げるよりは何も指定しない方が安全)ため呼び出し自体を省略し、
-    その旨を警告として記録する。
+    その旨を警告として記録する。最初か最後のノードが写せなければ素の Desktop を返す。
     """
     expr = 'Desktop(backend="uia")'
     warnings: list[str] = []
@@ -174,6 +177,10 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
         call = "window" if i == 0 else "child_window"
         kwargs_str = ", ".join(f"{k}={v!r}" for k, v in mn.kwargs.items())
         expr += f".{call}({kwargs_str})"
+    if mapped_nodes and not (mapped_nodes[0].kwargs and mapped_nodes[-1].kwargs):
+        # 途中の段を省くと条件が広がるだけだが、最後の段を省くと親の要素を操作してしまい、
+        # 最初の段を省くと Desktop に無い child_window を呼ぶ(知見486)。呼び出し側で TODO にする。
+        expr = 'Desktop(backend="uia")'
     return RenderedSelector(expr=expr, warnings=warnings, literal_wildcard=literal_wildcard)
 
 
@@ -181,6 +188,10 @@ def selector_text_to_pywinauto(selector_text: str) -> RenderedSelector:
     """セレクタ文字列から直接`RenderedSelector`を組み立てる便利関数
     (`parse_selector()`→`map_selector_nodes()`→`render_pywinauto_chain()`を
     1回で呼ぶ)。"""
+    if selector_text.lstrip().startswith("["):
+        # VB の式のセレクタ。連結の中の `<uia .../>` が XML として読めても、式の部分を
+        # 文字どおりの値にしてしまうので写さない(知見486)。定数の式はパーサが文字列にしてある。
+        return RenderedSelector('Desktop(backend="uia")', ["selector is a VB expression"])
     nodes = parse_selector(selector_text)
     mapped = map_selector_nodes(nodes)
     return render_pywinauto_chain(mapped)

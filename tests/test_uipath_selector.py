@@ -106,3 +106,29 @@ def test_wildcard_in_automationid_is_kept_literal_with_a_warning():
     rendered = selector_text_to_pywinauto("<wnd title='A' /><ctrl automationid='*' />")
     assert rendered.expr == "Desktop(backend=\"uia\").window(title='A').child_window(auto_id='*')"
     assert rendered.warnings == ["node 1 (ctrl): wildcard in automationid is matched literally"]
+
+
+def test_unmappable_last_level_does_not_target_the_parent():
+    """知見486: 最後の段を省くと親を操作してしまう(実例は Font ダイアログ全体の Get Text)。"""
+    last = selector_text_to_pywinauto("<wnd cls='#32770' title='Font' /><wnd ctrlid='1001' />")
+    assert last.expr == 'Desktop(backend="uia")'
+    # 途中の段は省いても条件が広がるだけ
+    middle = selector_text_to_pywinauto("<wnd cls='#32770' /><wnd ctrlid='1001' /><ctrl name='OK' />")
+    assert middle.expr == "Desktop(backend=\"uia\").window(class_name='#32770').child_window(title='OK')"
+
+
+def test_expression_selector_is_not_read_as_a_literal():
+    """知見486: 連結の式の中の `<uia .../>` を文字どおりのセレクタとして写さない。"""
+    rendered = selector_text_to_pywinauto(
+        "[\"<uia automationid='NumberPad' /><uia automationid='num\" + CType(num, String) + \"Button' />\"]"
+    )
+    assert rendered.expr == 'Desktop(backend="uia")'
+    assert rendered.warnings == ["selector is a VB expression"]
+
+
+def test_unmappable_first_level_and_other_frameworks_are_not_mapped():
+    """知見486: 最初の段を省くと Desktop に無い child_window を呼ぶ。uia・java などの属性は写さない。"""
+    assert selector_text_to_pywinauto("<wnd app='notepad.exe' /><wnd cls='Edit' />").expr == 'Desktop(backend="uia")'
+    java = selector_text_to_pywinauto("<wnd app='javaw.exe' title='App' /><java name='OK' role='push button' />")
+    assert java.expr == 'Desktop(backend="uia")'
+    assert any("name='OK'" in w for w in java.warnings)
