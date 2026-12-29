@@ -1115,3 +1115,7 @@ Throw の `New ExcelException(メッセージ)` を変換した。Silamir-RPA__P
 ## 知見469 データ行のある Build Data Table
 
 TableInfo にデータ行のある Build Data Table を、列の型（String・Int32・Int64・Int16・Boolean・Double）の値の辞書行にした（逆コンパイルの DataTable.ReadXml を pwsh で確かめた）。列名の `_x0020_` などを XmlConvert.DecodeName と同じに戻すようにした。cameronmcnz__uipath-tutorials の AddAppendDataTableCreateExcel/Main.xaml・marcelocruzrpa__uipath-ai-skills の uipath-core/assets/simple-sequence/Main.xaml が done になった。974 / 344 / 58 / 572（done +2）。
+
+## 知見470 Filter Data Table の EQ の DBNull と Boolean
+
+BuildDataTable の表への EQ を、列の型と Operand の型で UiPath の EqualsOperation に合わせ、型の違う値は実行時に止めるようにした。974 / 344 / 58 / 572（変わらず）。
