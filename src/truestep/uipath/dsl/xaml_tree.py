@@ -4496,7 +4496,13 @@ def _parse_log_level(elem: etree._Element) -> str | None:
     生のテキストをそのまま返して`# TODO`側の診断メッセージに委ねる。"""
     raw = _attr(elem, "Level")
     if raw is None:
-        return None
+        if _find_property_element(elem, "Level") is None:
+            return None
+        # 子要素の Level(C# プロジェクトの実例は `LogLevel.Trace`・完全修飾名)。読めない形は TODO に回す
+        level = _excel_argument(elem, "Level")
+        text = level.text if isinstance(level, VbExpr) else ""
+        found = re.fullmatch(r"(?:UiPath\.Core\.Activities\.)?LogLevel\.(\w+)", text)
+        return found.group(1) if found else "(property element)"
     if raw.startswith("[") and raw.endswith("]"):
         inner = raw[1:-1].strip()
         if inner.startswith(_LOG_LEVEL_ENUM_PREFIX):
@@ -4507,7 +4513,7 @@ def _parse_log_level(elem: etree._Element) -> str | None:
 
 def _parse_log_message(elem: etree._Element) -> LogMessageNode:
     return LogMessageNode(
-        message=_attr_expr(elem, "Message"),
+        message=_excel_argument(elem, "Message"),
         level=_parse_log_level(elem),
         display_name=_attr(elem, "DisplayName"),
     )
@@ -4912,7 +4918,9 @@ def _excel_argument(elem: etree._Element, name: str) -> Expr:
         value = nested[0].get("ExpressionText", value).strip()
         return VbExpr(value) if value else None
     if kind in ("CSharpValue", "CSharpReference") and re.fullmatch(
-        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d\uff02]*"|\w+)\))?', value  # 全角の引用符は VbExpr が書き換える
+        r'\w+(?:\.Sheet\((?:"[^"\\\u201c\u201d\uff02]*"|\w+)\))?'  # 全角の引用符は VbExpr が書き換える
+        # VB と同じ意味の C# の形: 逃がし・内側の引用符・改行の無い文字列、LogLevel の列挙
+        r'|"[^"\\\u201c\u201d\uff02\r\n]*"|(?:UiPath\.Core\.Activities\.)?LogLevel\.\w+', value
     ):
         return VbExpr(value)
     return None
@@ -4929,6 +4937,8 @@ def _unhandled_csharp(elem: etree._Element) -> bool:
     if prop is None or owner is None:
         return True
     ns, local = _split_tag(prop.tag)
+    if ns == UI_NS and local in ("LogMessage.Message", "LogMessage.Level"):
+        return _excel_argument(owner, local.split(".")[1]) is None
     if ns != EXCEL_BUSINESS_NS or local not in (
         "ExcelApplicationCard.WorkbookPath", "ReadRangeX.Range", "ReadRangeX.SaveTo"
     ):
