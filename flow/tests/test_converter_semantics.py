@@ -1411,7 +1411,11 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
     ("x:Boolean", "v &lt;&gt; If(v, Nothing, Nothing)", {"op": "ne", "args": [{"var": "v"}, {"op": "coalesce", "args": [
         {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}]}, "converted"),
     ("x:Int32", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
-    ("x:Boolean", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, False]}, "approximated"),  # flow の lt は bool を受けない
+    # Boolean の大小は VB では True=-1 で True < False。flow の lt は bool を受けないので論理式に
+    ("x:Boolean", "v &lt; Nothing", {"op": "and", "args": [{"var": "v"}, {"op": "not", "args": [False]}]}, "converted"),
+    ("x:Boolean", "v &gt; v", {"op": "and", "args": [{"op": "not", "args": [{"var": "v"}]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "v &lt;= True", {"op": "or", "args": [{"var": "v"}, {"op": "not", "args": [True]}]}, "converted"),
+    ("x:Boolean", "Nothing &gt;= v", {"op": "or", "args": [{"op": "not", "args": [False]}, {"var": "v"}]}, "converted"),
     ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [False, {"var": "v"}]}, "converted"),
     ("x:Decimal", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),
@@ -1427,6 +1431,22 @@ def test_uipath_equals_nothing_uses_the_default_value(tmp_path, ty, cond, expect
                          f'<If Condition="[{cond}]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
     assert [i["status"] for i in r["items"] if i["action"] == "If"] == [status]
     assert json.dumps(expected) in json.dumps(p)
+
+
+# dotnet の VB(静的な Boolean の a < b など)の出力。True は -1 として比べる
+_VB_BOOL_ORDER = {"&lt;": "FTFF", "&gt;": "FFTF", "&lt;=": "TTFT", "&gt;=": "TFTT"}  # (a, b) = TT, TF, FT, FF
+
+
+@pytest.mark.parametrize("o", list(_VB_BOOL_ORDER))
+def test_uipath_boolean_ordering_runs_like_vb(tmp_path, o):
+    from truestep_pywinauto.runner import expr
+    p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Boolean" Name="a" />'
+                         '<Variable x:TypeArguments="x:Boolean" Name="b" /></Sequence.Variables>'
+                         f'<If Condition="[a {o} b]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    cond = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "if")["cond"]
+    got = "".join("T" if expr.ev(cond, {"a": a, "b": b}) else "F" for a in (True, False) for b in (True, False))
+    assert got == _VB_BOOL_ORDER[o]
 
 @pytest.mark.parametrize("ptype, arg, ok", [
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),

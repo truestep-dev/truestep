@@ -603,7 +603,13 @@ class UiPathConverter:
             return op("eq" if o == "=" else "ne", a, b), "bool"
         cmp = {"<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
         if o in cmp:
-            if ta != tb or ta in ("any", "bool"):  # flow の lt は bool を受けない(VB は True を -1 として比べる)
+            if ta == tb == "bool":
+                # flow の lt は bool を受けないので論理式にする。VB は True を -1 として比べ True < False
+                # (静的な Boolean も Object の遅延バインディングも同じ。dotnet の VB と pwsh で確認)
+                na, nb = op("not", a), op("not", b)
+                return {"<": op("and", a, nb), ">": op("and", na, b),
+                        "<=": op("or", a, nb), ">=": op("or", na, b)}[o], "bool"
+            if ta != tb or ta == "any":
                 self.approx("operand types unknown or different: ordering may raise TypeMismatch at run time")
             return op(cmp[o], a, b), "bool"
         logic = {"and": "and", "andalso": "and", "or": "or", "orelse": "or", "xor": "xor"}
