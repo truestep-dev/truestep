@@ -568,6 +568,31 @@ def _declared_index_kind(type_text: str) -> str | None:
     return None
 
 
+# 表の変数を読むだけ(列の型を変えない)と分かる欄。AddDataRow の変換を残すのはこれらと BuildDataTable の出力だけ(知見471)
+_TABLE_READ_ONLY_FIELDS = {
+    ("BuildDataTableNode", "data_table"), ("AddDataRowNode", "data_table"), ("RemoveDataRowNode", "data_table"),
+    ("ForEachNode", "values"), ("AssignNode", "value"), ("LookupDataTableNode", "data_table"),
+    ("FilterDataTableNode", "data_table"), ("SortDataTableNode", "data_table"), ("RemoveDuplicateRowsNode", "data_table"),
+    ("WriteRangeNode", "data_table"), ("WriteRangeXNode", "data_table"), ("AppendRangeNode", "data_table"),
+    ("ExcelWriteRangeNode", "data_table"), ("ExcelAppendRangeNode", "data_table"), ("WriteCsvFileNode", "data_table"),
+    ("OutputDataTableNode", "data_table"),
+}
+
+
+def _table_read_only_use(obj: object, field_name: str) -> bool:
+    if (type(obj).__name__, field_name) in _TABLE_READ_ONLY_FIELDS:
+        return True
+    # 入力と同じ変数へ出す Filter・Sort・Remove Duplicate Rows は列の型を変えない
+    source = getattr(obj, "data_table", None)
+    output = getattr(obj, "output_data_table", None)
+    return (
+        field_name == "output_data_table"
+        and type(obj).__name__ in ("FilterDataTableNode", "SortDataTableNode", "RemoveDuplicateRowsNode")
+        and isinstance(source, VbExpr) and isinstance(output, VbExpr)
+        and source.text.strip().lower() == output.text.strip().lower()
+    )
+
+
 def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     """知見130(識別子の大文字小文字正規化、最優先の設計課題として記録)・
     知見126(`row(...)`添字のDataRow型追跡)・知見117(`AddDataRow`の
@@ -596,6 +621,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     data_table_columns: dict[str, list[str] | None] = {}
     data_table_column_types: dict[str, dict[str, str | None]] = {}
     data_table_cell_columns: dict[str, tuple[list[str], list[bool], list[int | None]] | None] = {}
+    table_other_uses: set[str] = set()
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -644,6 +670,12 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         register_declared_type(decl.name, decl.type_arguments)
 
     def on_node(obj) -> None:
+        # 知見471: 表の変数を読むだけと分かる欄のほかに現れた名前(Read CSV・Assign の左辺・Invoke の引数など)
+        for f in dataclasses.fields(obj):
+            value = getattr(obj, f.name)
+            for item in [value] if isinstance(value, VbExpr) else value.values() if isinstance(value, dict) else ():
+                if isinstance(item, VbExpr) and not _table_read_only_use(obj, f.name):
+                    table_other_uses.add(item.text.strip().lower())
         nonlocal has_log_fields
         for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
             if hasattr(obj, attr):
@@ -757,11 +789,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
         data_table_column_types=data_table_column_types,
-        # Read CSV・Read Range・Extract Data も同じ名前に書くなら列の型は String など別のもの(レビュー)
-        data_table_cell_columns={
-            k: v for k, v in data_table_cell_columns.items()
-            if k not in csv_data_tables | excel_read_tables | other_excel_reads | extract_data_tables
-        },
+        # ほかの活動(Read CSV・Read Range・Assign など)も同じ名前に書きうるなら、列の型は BuildDataTable のものとは限らない
+        data_table_cell_columns={k: v for k, v in data_table_cell_columns.items() if k not in table_other_uses},
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -6616,7 +6645,15 @@ def _add_data_row_items_are_not_char(array_row: Expr, scope: ScopeInfo) -> bool:
             return False
         names = [n.name] if isinstance(n, (Ident, FuncCall)) else list(n.members) if isinstance(n, ChainedAccess) else []
         for name in names:
-            if name.rsplit(".", 1)[-1].lower() in _CHAR_MEMBERS or name.lower() in scope.char_vars:
+            head = name.split(".", 1)[0].lower()
+            # 宣言の型が 1 つに決まらない名前も Char(Char()・List(Of Char) などを含む)かもしれない
+            declared = scope.single_declared_types.get(head)
+            if (
+                name.rsplit(".", 1)[-1].lower() in _CHAR_MEMBERS
+                or head in scope.char_vars
+                or (declared is None and head in scope.variable_names | scope.argument_names)
+                or "char" in (declared or "").lower()
+            ):
                 return False
         if isinstance(n, FuncCall) and n.args and n.name.lower() in scope.string_vars:
             return False

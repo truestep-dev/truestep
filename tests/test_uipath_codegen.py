@@ -5212,6 +5212,36 @@ def test_add_data_row_does_not_convert_char_or_typed_arrays(row):
     assert "_vb_dt_add_row(" not in code
 
 
+@pytest.mark.parametrize(("name", "type_"), [("cs", "x:Char"), ("cs", "s:Char[]"), ("cs", "scg:List(x:Char)")])
+def test_add_data_row_does_not_convert_char_variables(name, type_):
+    """知見471: Char の Variable・Char のコレクションの要素は Int の列で文字コードになる。"""
+    wf = _add_data_row_wf('{"a", cs, True}'.replace("cs", "cs(0)" if "(" in type_ or "[" in type_ else "cs"))
+    wf.root.variables.append(VariableDecl(name=name, type_arguments=type_))
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [
+        lambda: ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")),
+        lambda: AssignNode(target=VbExpr(text="dt"), value=VbExpr(text="other")),
+        lambda: FilterDataTableNode(data_table=VbExpr(text="other"), output_data_table=VbExpr(text="dt")),
+    ],
+)
+def test_add_data_row_does_not_convert_when_another_activity_writes_the_table(writer):
+    """知見471: ほかの活動が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.insert(1, writer())
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+def test_add_data_row_still_converts_when_the_table_is_only_read():
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.append(FilterDataTableNode(data_table=VbExpr(text="dt"), output_data_table=VbExpr(text="dt")))
+    wf.root.body.append(WriteCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="out.csv")))
+    assert "_vb_dt_add_row(" in generate_python(wf)
+
+
 def test_add_data_row_does_not_convert_when_read_csv_writes_the_same_table():
     """知見471: Read CSV が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
     wf = _add_data_row_wf('{"a", "007", True}')
