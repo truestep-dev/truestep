@@ -1,3 +1,4 @@
+import json
 import sys
 from types import SimpleNamespace
 
@@ -82,3 +83,64 @@ def test_robot_credential(tmp_path, monkeypatch):
     exec(code, ns)
     with pytest.raises(LookupError, match="credential"):
         ns["Main"]()
+
+
+def _set_asset_workflow(tmp_path, value, variable_type="x:String"):
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities">'
+        f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{variable_type}" Name="v" /></Sequence.Variables>'
+        f'<ui:SetAsset AssetName="[key]" Value="{value}" TimeoutMS="{{x:Null}}" /></Sequence></Activity>',
+        encoding="utf-8",
+    )
+    return generate_python(parse_workflow_file(path))
+
+
+def test_set_asset_writes_the_json_value(tmp_path, monkeypatch):
+    """知見472: SetAsset はアセットの型(JSON の値の型)と値の型が合えば書き換え、ほかのアセットは残す。"""
+    path = tmp_path / "assets.json"
+    monkeypatch.setenv("TRUESTEP_ASSETS_FILE", str(path))
+    path.write_text('{"text": "old", "num": 1, "flag": false, "名前": "x"}', encoding="utf-8")
+    for value, key, expected in [("new", "text", "new"), ("[42]", "num", 42), ("[True]", "flag", True)]:
+        code = _set_asset_workflow(tmp_path, value)
+        assert "# TODO" not in code
+        ns = {"key": key}
+        exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+        ns["Main"]()
+        assert json.loads(path.read_text(encoding="utf-8"))[key] == expected
+    assert json.loads(path.read_text(encoding="utf-8"))["名前"] == "x"
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "error"),
+    [
+        ("text", "[42]", TypeError),  # Text のアセットに Int32
+        ("num", "[True]", TypeError),  # Integer のアセットに Boolean
+        ("flag", "abc", TypeError),
+        ("missing", "abc", KeyError),
+        ("text", "[&quot; &quot;]", ValueError),  # 空白だけの Value は ArgumentValueNotSetException
+        ("text", "[v]", ValueError),  # Nothing
+        (" ", "abc", ValueError),
+    ],
+)
+def test_set_asset_raises_like_uipath(tmp_path, monkeypatch, key, value, error):
+    path = tmp_path / "assets.json"
+    monkeypatch.setenv("TRUESTEP_ASSETS_FILE", str(path))
+    path.write_text('{"text": "old", "num": 1, "flag": false}', encoding="utf-8")
+    ns = {"key": key}
+    exec(_set_asset_workflow(tmp_path, value), ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(error):
+        ns["Main"]()
+    assert json.loads(path.read_text(encoding="utf-8")) == {"text": "old", "num": 1, "flag": False}
+
+
+@pytest.mark.parametrize(
+    ("value", "variable_type"),
+    [("[v]", "x:Int64"), ("[v]", "x:Object"), ("[v]", "x:Char"), ("[&quot;a&quot;c]", "x:String"), ("[1L]", "x:String"),
+     ("[v &amp; &quot;x&quot;]", "x:String")],
+)
+def test_set_asset_value_of_unknown_type_is_todo(tmp_path, value, variable_type):
+    """知見472: 値の実行時の型が厳密に String・Int32・Boolean でなければ InvalidCastException なので、静的に分からなければ TODO。"""
+    assert "# TODO: SetAsset with a Value" in _set_asset_workflow(tmp_path, value, variable_type)

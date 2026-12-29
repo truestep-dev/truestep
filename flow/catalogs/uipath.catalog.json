@@ -9893,6 +9893,69 @@
       ]
     },
     {
+      "id": "uipath.setAsset",
+      "description": "UiPath activity SetAsset: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "SetAsset"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "assetName": {},
+          "continueOnError": {},
+          "folderPath": {},
+          "value": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ]
+    },
+    {
       "id": "uipath.setEnvironmentVariable",
       "description": "UiPath activity SetEnvironmentVariable: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [

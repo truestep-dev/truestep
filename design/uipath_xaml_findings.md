@@ -18539,3 +18539,12 @@ AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activi
 
 同じ変数に BuildDataTable の後で別の表を Assign した場合は追っていない（列名の辞書行の変換と同じ前提）。
 残り：`_net_to_boolean` は Python の strip() で U+001C〜U+001F も除く（.NET の Boolean.Parse は例外）。Double の変数に Assign した大きい整数は int のまま届くので、String の列で `1E+17` の書式にならない。例外のメッセージは .NET の ArgumentException（"Couldn't store …"）と違う。
+
+## 知見472: SetAsset はアセットの型と値の型が厳密に合うときだけ書く（2026-12-29）
+
+`ui:SetAsset`（UiPath.System.Activities 22.4.5・24.2.0-preview の逆コンパイルで同じ）の Execute：
+- Value（`InArgument<object>`）と AssetName を `GetIfNotNullOrEmpty` で読み、null・空白だけの String（`String.IsNullOrWhiteSpace`）なら ArgumentValueNotSetException。
+- アセットが見つからなければ ArgumentException（UnavailableAsset）。Credential のアセットは InvalidCastException。
+- `UpdateRobotAssetLocally` は値の実行時の型が `int`・`string`・`bool` のどれかで、Text のアセットは `string`、Bool は `bool`、Integer は `int`（Int32）のときだけ書く。ほかは InvalidCastException（Int64 や Char、Double は変換されない）。
+
+ローカルの代わり（知見の Orchestrator の置き換え、assets.json）では、アセットの型を JSON の値の型（文字列・真偽値・整数）で決め、型が合えば値を書き換えて書き戻す（一時ファイルから os.replace、ほかのアセットは残す）。生成コードの値は Int32 と Int64、String と Char を区別できないので、Value の静的な型が String・Int32・Boolean と分かるとき（リテラル、宣言の型が 1 つの変数・引数）だけ変換し、ほかは TODO。ContinueOnError は TODO、FolderPath は GetRobotAsset と同じく WARNING で無視する。コーパスの SetAsset は 2 か所（MalikaRPA__MGMotors_Process_Cars_and_Cables、どちらも String の変数）。

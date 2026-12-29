@@ -1123,3 +1123,7 @@ BuildDataTable の表への EQ を、列の型と Operand の型で UiPath の E
 ## 知見471 AddDataRow の値を列の型に
 
 BuildDataTable の表（確かめた形のもの、コーパスの 58 のうち 48）への AddDataRow の値を、Rows.Add と同じに列の型へ変換するようにした（pwsh で確かめた）。974 / 344 / 58 / 572（変わらず。simple-sequence/Main.xaml は実行時の TypeError で止まらなくなった）。
+
+## 知見472 SetAsset
+
+`unknown activity: SetAsset` を assets.json の値の書き換えに変換した（逆コンパイルの型の規則どおり）。974 / 345 / 58 / 571（done +1）。
