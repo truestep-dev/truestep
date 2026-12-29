@@ -24226,6 +24226,11 @@ def test_read_range_nested_below_an_inner_scope_is_not_a_scope_read():
                                     body=[direct[0]])
     assert "# TODO: RemoveDuplicateRows" in generate_python(
         _wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="a.xlsx", body=[card, direct[1]])]))
+    # カードの handle と同じ変数のスコープ(丸ごと TODO)の直下の Read Range も数えない
+    excel = ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=[direct[0]])
+    assert "# TODO: RemoveDuplicateRows" in generate_python(_wrap([
+        ExcelApplicationCardNode(workbook_path=Literal(value="c.xlsx"), scope_var="ExcelWorkbookScope", auto_save="True", read_only="False",
+                                 body=[excel, direct[1]])]))
     # 入れ子でなければ前と同じく変換する
     assert "# TODO" not in generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=list(direct))]))
     code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="b.xlsx", body=_read_in_if_then_dedupe())]))
