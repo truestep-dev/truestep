@@ -1123,3 +1123,19 @@ def test_uipath_classic_set_value_with_unconfirmed_options_is_unsupported(tmp_pa
     assert [(i["status"], i["reason"]) for i in r["items"] if i["action"] == "SetValue"] == [
         ("unsupported", "Set Text with unconfirmed Classic options (AlterIfDisabled)")
     ]
+
+
+@pytest.mark.parametrize("ty, flow_type", [("s:String[]", "list<string>"), ("sd:DataRow[]", "list<record>"),
+                                           ("si:FileInfo[]", "list<any>")])
+def test_uipath_array_variable_is_a_list(tmp_path, ty, flow_type):
+    """一次元の配列は Split・配列リテラルの結果と同じ list。Count・Count() は要素数。"""
+    assert uipath2flow.map_type(ty) == (flow_type, "list")
+    p, r = _ui(tmp_path, f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{ty}" Name="a" /></Sequence.Variables>'
+                         '<If Condition="[a.Count = a.Count()]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
+    assert [i["status"] for i in r["items"] if i["action"] == "If"] == ["converted"]
+    assert json.dumps(p).count('"list.count"') == 2
+
+
+@pytest.mark.parametrize("ty", ["s:String[,]", "s:String[][]", "s:String", "s:Byte[]"])
+def test_uipath_multidimensional_or_jagged_array_is_not_a_list(tmp_path, ty):
+    assert uipath2flow.map_type(ty)[1] != "list"

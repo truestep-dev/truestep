@@ -120,6 +120,10 @@ def map_type(type_args: str, rep: Report | None = None, path: str = "") -> tuple
     if m:
         inner = map_type(m.group(1))[0]
         return (f"list<{inner}>" if inner in ("string", "int", "decimal", "bool", "datetime", "bytes", "record", "table", "any") else "list<any>"), "list"
+    # 一次元の配列は Split・配列リテラルの結果と同じ list(知見490)。多次元・ジャグと Byte[](flow の bytes と食い違う)は any
+    m = re.match(r"^([^\[\],]+)\[\]$", t)
+    if m and re.split(r"[:.]", m.group(1))[-1].lower() != "byte":
+        return map_type(f"scg:List({m.group(1)})")
     return "any", "any"
 
 
@@ -491,7 +495,7 @@ class UiPathConverter:
             return op("table.rowCount", e), "int"
         if ty == "table-rows" and ml == "count" and args is None:
             return op("table.rowCount", e), "int"
-        if ty == "list" and ml == "count" and args is None:
+        if ty == "list" and ml == "count" and args in (None, ()):  # Count() は Enumerable.Count で要素数と同じ
             return op("list.count", e), "int"
         raise Unsupported(f"member '.{m}' on a value of type {ty}")
 

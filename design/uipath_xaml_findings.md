@@ -18786,3 +18786,12 @@ cameronmcnz/uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuessi
 - `x:TypeArguments="x:Boolean"` の Literal で、Value が大文字小文字を問わず True・False のときだけ `VbExpr(text=Value)` にする。.NET 11 の Boolean.Parse・BooleanConverter は大文字小文字を区別せず、前後の空白を許す（pwsh で確認。System.Xaml の読み込みの経路と .NET Framework は未確認だが、designer が書くのは `True`・`False`）。VB の `True`・`False` も大文字小文字を区別しないので同じ値になる
 - ほかの値（`1` など Boolean.Parse が受けないもの）や、ほかの型の Literal は今までどおり None（TODO）
 - flow の「missing condition」の残り（Aledev21・ShonHarsh・yashbrahmbhatt）はすべて C# の `CSharpValue` の条件で、unsupported は正しい
+
+## 知見490: flow の一次元の配列の変数（2026-12-29）
+
+flow の変換（uipath2flow.py の `map_type`）は `s:String[]`・`sd:DataRow[]` など配列の宣言型を any にしていたので、`arr.Count`・`arr.Count()` が「member '.Count' on a value of type any」で unsupported だった（コーパスで 23 項目）。一方、Split の結果や配列リテラルは前から list として扱っている。
+
+- 一次元の配列 `T[]` は `List(T)` と同じ list（`list<T の flow の型>`）にする。変換器は要素の代入も in-place の変更も出さず（`arr(0) = x` は「not a plain variable」）、配列は固定長なので Count は in-place の変更の影響も受けない。宣言に既定値が無い配列は null（.NET の Nothing と同じ）
+- VB の `arr.Count`・`arr.Count()` は Enumerable.Count で要素数と同じ（pwsh で `[Linq.Enumerable]::Count` と Length が一致）。list の `.Count()` も受けるようにした（`SelectedUsers.Count() = 0` など）
+- 多次元（`T[,]`）・ジャグ（`T[][]`）は any のまま。`Byte[]` も any のまま（flow の仕様は `byte[]` を `bytes` に対応させ、eq は値で比べる。.NET の配列は参照で比べる）。配列の添字 `arr(i)` は List と同じく未対応（「function or indexer」）
+- 効果：flow の項目で converted +14・unsupported −20・approximated +6
