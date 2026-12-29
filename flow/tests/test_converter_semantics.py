@@ -1356,6 +1356,8 @@ def test_uipath_if_with_a_nothing_string_branch_is_approximated(tmp_path):
     ("v = &quot;&quot;", {"op": "eq", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, ""]}),
     ("v &lt; w", {"op": "lt", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]},
                                        {"op": "coalesce", "args": [{"var": "w"}, ""]}]}),
+    ("v &lt;&gt; Nothing", {"op": "ne", "args": [{"op": "coalesce", "args": [{"var": "v"}, ""]}, ""]}),  # "" &lt;&gt; Nothing は False
+    ("Nothing &gt;= v", {"op": "ge", "args": ["", {"op": "coalesce", "args": [{"var": "v"}, ""]}]}),
 ])
 def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expected):
     """VB の String の比較(Operators.CompareString)は Nothing を "" とみなす。変数は coalesce で包み、リテラルは包まない。"""
