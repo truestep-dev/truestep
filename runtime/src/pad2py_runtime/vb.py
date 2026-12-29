@@ -1012,6 +1012,14 @@ def _vb_dt_rows(table: Any) -> list[dict[str, Any]]:
     return table
 
 
+def _vb_dt_clone(table: Any) -> "list[dict[str, Any]]":
+    """DataTable.Clone: 列の構造だけを写した、行の無い新しい表(Microsoft Learn)。辞書行のリストは列を行に持つので
+    空のリストになり列は分からなくなる。空の表の列を使うところ(Columns.Count・見出しつきの書き出し)は止める。"""
+    if not (isinstance(table, list) and all(isinstance(row, dict) for row in table)):
+        _unresolved_vb_expr("DataTable.Clone of a DataTable that is not a list of dict rows")
+    return []
+
+
 def _vb_split(s: Any, separators: Any, remove_empty: Any) -> list[str]:
     import re
 
@@ -1846,6 +1854,7 @@ array_index = _vb_array_index
 dt_row = _vb_dt_row
 dt_element_at = _vb_dt_element_at
 dt_rows = _vb_dt_rows
+dt_clone = _vb_dt_clone
 split = _vb_split
 char_array = _vb_char_array
 scalar = _vb_scalar

@@ -1154,3 +1154,9 @@ Uipathtutorials__Usecases の ReadUnstructuredDataAndCpnvertToDataTable.xaml が
 String の変数への `.IsNumeric`（UiPath.Core.Activities の拡張メソッド）を、Long.TryParse・Double.TryParse の書式を写した
 `_ui_string_is_numeric` に変換した（逆コンパイルと pwsh で確かめた）。Silamir-RPA__PerformerProjet1LRE の
 VerifierPerimetre.xaml が done になった。974 / 354 / 58 / 562（done +1）。
+
+## 知見478 DataTable.Clone
+
+DataTable と宣言された変数の `.Clone`・`.Clone()` を、行の無い表を返す `_vb_dt_clone` に変換した（pwsh で確かめた）。辞書行の空の表は列が分からないので、
+空の表を見出しつきで書く Write Range・Write CSV は止めるようにした（これまでは何も書かなかった）。emanueldogaruUiPath__REFramework の
+REFrameworkWithDataTable/Framework/InitTransactionData.xaml が done になった。974 / 355 / 58 / 561（done +1）。

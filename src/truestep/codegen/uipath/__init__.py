@@ -1617,9 +1617,9 @@ def _collect_imports(body: list[str]) -> list[str]:
             ("import os", _AUTO_RENAME_PATH_HELPER_SOURCE.rstrip("\n")),
         ),
         (
-            # Modern の書き込み(知見408)・スコープのシート(知見448)も `_WorkbookUnconverted` を使う
+            # Modern の書き込み(知見408)・スコープのシート(知見448)・空の表の Write Range(知見478)も `_WorkbookUnconverted` を使う
             (f"{_WORKBOOK_FOR_WRITE_HELPER_NAME}(", f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}(",
-             f"{_SCOPE_WORKSHEET_HELPER_NAME}("),
+             f"{_SCOPE_WORKSHEET_HELPER_NAME}(", f"{_WRITE_ROWS_HELPER_NAME}("),
             ("import os", "import openpyxl", _WORKBOOK_FOR_WRITE_HELPER_SOURCE.rstrip("\n")),
         ),
         ((f"{_APPEND_ROWS_X_HELPER_NAME}(", f"{_CLEAR_SHEET_X_HELPER_NAME}("), (_ROWS_X_HELPER_SOURCE.rstrip("\n"),)),
@@ -7566,6 +7566,11 @@ def _generate_write_csv_file_body(node: WriteCsvFileNode, indent: int) -> list[s
         return todo
     inner = INDENT * (indent + 1)
     lines = [
+        # 知見478: UiPath は列の名前の行を書くが、辞書行の空の表は列が分からない(ファイルを開く前に止める)
+        f"{prefix}if not {data_table}:",
+        f"{inner}{_UNRESOLVED_EXPR_HELPER_NAME}('Write CSV: empty DataTable with AddHeaders (columns unknown)')",
+    ] if add_headers == "True" else []
+    lines += [
         f"{prefix}# WARNING: AddHeaders is only honored for dict-shaped "
         "rows (column names known) — list-shaped rows are written "
         "without a header line regardless of AddHeaders",
