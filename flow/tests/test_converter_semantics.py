@@ -1483,10 +1483,12 @@ def test_uipath_wf_for_each_needs_an_enumerable_of_the_item_type(tmp_path, vtype
 
 @pytest.mark.parametrize("vtype, caller, direction, ptype, value, ok", [
     ("x:Int64", "x:Int64", "In", "x:Int64", "n", True),
-    ("x:Int64", "x:Int32", "In", "x:Int64", "n", False),  # 値は Int32 で、Int64 の引数には InputParametersTypeMismatch
+    ("x:Int64", "x:Int32", "In", "x:Int64", "n", False),  # 呼ぶ側と宣言の型が違うものの渡し方は確かめていない
+    ("x:Double", "x:Int32", "In", "x:Object", "n", False),  # 式は呼ぶ側の Int32 で評価される(CInt の丸め)
     ("x:Int64", "x:Int32", "In", "x:Int32", "n", False),  # Int64 → Int32 は縮める変換(OverflowException)
     ("x:Int32", "x:Int32", "In", "x:Int32", "n + 1", True),
-    ("x:String", "x:String", "In", "x:Object", "n", True),  # Object の引数はどの値も受ける
+    ("x:String", "x:Object", "In", "x:Object", "n", True),
+    ("x:String", "x:String", "In", "x:Object", "n", False),
     ("x:Int64", "x:Int64", "Out", "x:Int64", "n", True),
     ("x:Int64", "x:Int32", "Out", "x:Int32", "n", False),  # Int32 の結果を Int64 の変数に書く(確かめていない)
 ])

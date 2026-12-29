@@ -1274,9 +1274,10 @@ class UiPathConverter:
             fname = safe_name(k)
             declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
             caller = n.argument_types.get(k) or (v.type_arguments if isinstance(v, vb_types().Literal) else None)
-            if caller and _net_type(caller) != _net_type(declared) and not (direction == "In" and _net_type(declared) == "object"):
-                # 式は呼ぶ側の x:TypeArguments で評価され、値が宣言の型に合わなければ InputParametersTypeMismatch(CoreWF の
-                # ActivityValidationServices、値で比べるので Nothing は通る)。flow は Int64・Double などを畳むので .NET の名前で比べる
+            if caller and _net_type(caller) != _net_type(declared):
+                # 式は呼ぶ側の x:TypeArguments で評価される(CInt の丸めなど)。CoreWF の AreTypesCompatible は広げる変換・参照の
+                # 代入を通すが、UiPath の Invoke Workflow File が引数をどう渡すかは確かめていないので型の違うものは止める。
+                # flow は Int64・Double などを畳むので .NET の名前で比べる。以下の変換の判定は呼ぶ側 = 宣言の型を前提にする
                 raise Unsupported(f"argument {k}: the caller passes {caller}, the callee declares {declared}")
             if v is None or (isinstance(v, vb_types().Literal) and not str(v.value).strip()):
                 # 空の要素(束ねていない。UiPath は呼ばれる側の既定値・値型は 0、知見350)と、
