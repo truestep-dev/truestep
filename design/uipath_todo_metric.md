@@ -1188,3 +1188,7 @@ Uipathtutorials__Usecases の PDF_SplitText.xaml が done になった。974 / 3
 
 Attach Window・Window Scope・Open Application の中の部分セレクタを、最上位の窓としてでなくコンテナの窓の子孫として探すようにした（生成コードの誤りの修正）。子の部分の段に写せないもの（ctrlid・role だけの段など）がある活動は、コンテナの窓そのものを操作しないよう TODO にした。
 upenbendre__UiPath-projects の Desktop Recorder.xaml（`<wnd cls='Edit'/><ctrl role='editable text'/>` を最上位の窓として探していた）が todo になった。974 / 358 / 58 / 558（done −1）。
+
+## 知見485 Web のスコープの中のデスクトップの部分セレクタ
+
+Attach Browser・Open Browser・html セレクタの Attach Window の中のデスクトップの部分セレクタを、最上位の窓として探さず TODO にした。コーパスに該当が無いので数は変わらない。974 / 358 / 58 / 558。

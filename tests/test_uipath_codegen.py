@@ -24870,3 +24870,54 @@ def test_nested_scope_without_literal_selector_is_not_prefixed_by_outer(tmp_path
     code = generate_python(parse_workflow_file(path))
     assert "with partial child selectors but no literal window selector" in code
     assert "click_input" not in code
+
+
+@pytest.mark.parametrize("scope", ["BrowserScope", "WindowScope"])
+def test_partial_desktop_selector_in_web_scope_is_todo(tmp_path, scope):
+    """知見485: Web のスコープにはデスクトップの部分セレクタをつなぐ窓が無い。"""
+    code = _window_scope_code(tmp_path, "&lt;html app='chrome.exe' /&gt;", ["&lt;wnd cls='Edit' /&gt;"], scope=scope)
+    assert "# TODO: Click selector had no mappable attributes" in code
+    assert "click_input" not in code
+
+
+def test_classic_set_value_with_partial_selector_in_web_scope_is_todo(tmp_path):
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence>'
+        "<ui:BrowserScope Selector=\"&lt;html app='chrome.exe' /&gt;\"><ui:BrowserScope.Body>"
+        '<ActivityAction x:TypeArguments="x:Object"><Sequence>'
+        '<ui:SetValue Text="a"><ui:SetValue.Target><ui:Target Selector="&lt;wnd cls=\'Edit\' /&gt;" />'
+        "</ui:SetValue.Target></ui:SetValue></Sequence></ActivityAction></ui:BrowserScope.Body>"
+        "</ui:BrowserScope></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert "# TODO: Set Text with a partial desktop selector inside a Web scope" in code
+    assert "set_edit_text" not in code
+
+
+def test_partial_selector_in_window_selector_browser_scope_is_todo(tmp_path):
+    code = _window_scope_code(
+        tmp_path, "&lt;wnd app='chrome.exe' cls='Chrome_WidgetWin_1' /&gt;", ["&lt;wnd cls='Edit' /&gt;"],
+        scope="BrowserScope",
+    )
+    assert "with partial child selectors but no literal window selector" in code
+    assert "click_input" not in code
+
+
+def test_open_application_inside_web_scope_does_not_use_the_outer_page(tmp_path):
+    path = tmp_path / "Main.xaml"
+    path.write_text(
+        f'<Activity x:Class="Main" {_OUT_PROBE_NS}><Sequence>'
+        "<ui:BrowserScope Selector=\"&lt;html app='chrome.exe' /&gt;\"><ui:BrowserScope.Body>"
+        '<ActivityAction x:TypeArguments="x:Object"><Sequence>'
+        f'<ui:OpenApplication FileName="notepad.exe" Selector="{_NOTEPAD_WND}"><ui:OpenApplication.Body>'
+        '<ActivityAction x:TypeArguments="x:Object"><Sequence>'
+        "<ui:Click><ui:Click.Target><ui:Target Selector=\"&lt;webctrl tag='A' /&gt;\" /></ui:Click.Target></ui:Click>"
+        "</Sequence></ActivityAction></ui:OpenApplication.Body></ui:OpenApplication>"
+        "</Sequence></ActivityAction></ui:BrowserScope.Body></ui:BrowserScope></Sequence></Activity>",
+        encoding="utf-8",
+    )
+    body = generate_python(parse_workflow_file(path)).split("def Main():", 1)[1]
+    assert "# TODO: Click Web selector: partial Web selector outside Attach Browser" in body
+    assert "_web_click(" not in body
