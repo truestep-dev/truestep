@@ -19800,7 +19800,7 @@ def test_flow_decision_and_switch_read_condition_in_element_form(tmp_path):
     path = tmp_path / "FlowchartTest.xaml"
     path.write_text(xaml, encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
-    assert "no Condition set" not in code
+    assert "expression not captured" not in code
     namespace: dict[str, object] = {}
     exec(code, namespace)  # noqa: S102
     stdout = io.StringIO()
@@ -19831,7 +19831,7 @@ def test_flow_decision_and_switch_read_condition_in_element_form(tmp_path):
     )
     path.write_text(switch_xaml, encoding="utf-8")
     code = generate_python(parse_workflow_file(path))
-    assert "no Expression set" not in code
+    assert "expression not captured" not in code
     namespace = {}
     exec(code, namespace)  # noqa: S102
     stdout = io.StringIO()
