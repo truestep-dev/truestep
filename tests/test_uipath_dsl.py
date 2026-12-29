@@ -5750,6 +5750,105 @@ def test_build_data_table_extracts_column_names_from_embedded_schema():
     assert node.columns == ["Column1", "Column2", "Column3"] and node.has_rows is True
 
 
+def _build_data_table_info(columns: str, rows: str) -> str:
+    return (
+        '<NewDataSet><xs:schema id="NewDataSet" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+        'xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">'
+        '<xs:element name="NewDataSet" msdata:IsDataSet="true" msdata:MainDataTable="TableName"><xs:complexType>'
+        '<xs:choice minOccurs="0" maxOccurs="unbounded"><xs:element name="TableName"><xs:complexType><xs:sequence>'
+        f"{columns}</xs:sequence></xs:complexType></xs:element></xs:choice></xs:complexType></xs:element>"
+        f"</xs:schema>{rows}</NewDataSet>"
+    )
+
+
+_BDT_COLUMNS = (
+    '<xs:element name="First" minOccurs="0"><xs:simpleType><xs:restriction base="xs:string">'
+    '<xs:maxLength value="3" /></xs:restriction></xs:simpleType></xs:element>'
+    '<xs:element name="Second" type="xs:int" minOccurs="0" />'
+    '<xs:element name="Third_x0020_Column" type="xs:string" default="third" minOccurs="0" />'
+)
+
+
+def _parse_build_data_table_info(table_info: str) -> BuildDataTableNode:
+    xml = f'<ui:BuildDataTable {_UI_XMLNS} DataTable="[dt]" TableInfo="{html.escape(table_info)}" />'
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, BuildDataTableNode)
+    return node
+
+
+def test_build_data_table_reads_raw_cells_of_data_rows():
+    """知見469: ReadXml の列名は XmlConvert.DecodeName、欠けた要素は default があっても DBNull、文字列の空白は残る。"""
+    node = _parse_build_data_table_info(
+        _build_data_table_info(
+            _BDT_COLUMNS,
+            "<TableName><First> a </First><Second> 7 </Second></TableName>"
+            "<TableName><Third_x0020_Column /></TableName>",
+        )
+    )
+    assert node.columns == ["First", "Second", "Third Column"]
+    assert node.rows == [[" a ", " 7 ", None], [None, None, ""]]
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        "<TableName><First>a</First><First>b</First></TableName>",  # ReadXml は最初の値を残す
+        "<TableName><First>a<x>b</x></First></TableName>",
+        "<TableName First='z'><Second>1</Second></TableName>",  # pwsh では属性は無視された(列と同じ名前の属性の扱いは未確認)
+        "<Other><First>a</First></Other>",  # 行として読まれない
+        "<TableName><Bogus>1</Bogus></TableName>",
+        "<TableName><First>abcd</First></TableName>",  # maxLength を超えると ConstraintException
+        "<TableName>x<First>a</First></TableName>",
+        "<TableName><!-- c --><First>a</First></TableName>",
+    ],
+)
+def test_build_data_table_rows_not_read_like_read_xml_are_none(rows):
+    node = _parse_build_data_table_info(_build_data_table_info(_BDT_COLUMNS, rows))
+    assert node.has_rows is True and node.rows is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda t: t.replace(' msdata:MainDataTable="TableName"', ""),  # ReadXml は列も行も無い表
+        lambda t: t.replace('MainDataTable="TableName"', 'MainDataTable="Other"'),  # 例外
+        lambda t: t.replace("<NewDataSet>", "<NewDataSet><TableName><First>a</First></TableName>"),  # 読まれない
+    ],
+)
+def test_build_data_table_rows_not_read_by_read_xml_are_none(change):
+    """レビューで pwsh の ReadXml を確かめた形。"""
+    node = _parse_build_data_table_info(change(_build_data_table_info(_BDT_COLUMNS, "<TableName />")))
+    assert node.rows is None
+
+
+def test_build_data_table_columns_that_decode_to_the_same_name_are_not_read():
+    """ReadXml は DuplicateNameException。"""
+    columns = '<xs:element name="AA" type="xs:string" /><xs:element name="A_x0041_" type="xs:string" />'
+    assert _parse_build_data_table_info(_build_data_table_info(columns, "")).columns == []
+
+
+def test_build_data_table_rows_with_auto_increment_column_are_none():
+    """AutoIncrement の列は ReadXml が 0, 1, … を入れる。"""
+    columns = '<xs:element name="A" msdata:AutoIncrement="true" type="xs:int" minOccurs="0" />'
+    node = _parse_build_data_table_info(_build_data_table_info(columns, "<TableName />"))
+    assert node.rows is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "decoded"),
+    [("a_X0020_b", "a b"), ("_x0001F600_", "\U0001f600"), ("x_x005F_x0020_", "x_x0020_"), ("a_x0020b", "a_x0020b")],
+)
+def test_build_data_table_column_names_are_decoded_like_xml_convert(raw, decoded):
+    """pwsh の XmlConvert.DecodeName で確かめた値。"""
+    node = _parse_build_data_table_info(_build_data_table_info(f'<xs:element name="{raw}" type="xs:string" />', ""))
+    assert node.columns == [decoded]
+
+
+def test_build_data_table_column_name_with_surrogate_escape_is_not_read():
+    node = _parse_build_data_table_info(_build_data_table_info('<xs:element name="_xD83D_" type="xs:string" />', ""))
+    assert node.columns == []
+
+
 def test_build_data_table_with_unparseable_table_info_returns_empty_columns():
     xml = (
         f"<ui:BuildDataTable {_UI_XMLNS} "

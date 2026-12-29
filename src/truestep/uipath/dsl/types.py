@@ -4102,8 +4102,10 @@ class BuildDataTableNode:
     # 列ごとの XSD の型(例 "xs:int"、分からなければ None)。Filter Data Table の GTE が数値の列かを見るのに使う。
     column_types: list[str | None] = field(default_factory=list)
     display_name: str | None = None
-    # TableInfo がスキーマのほかにデータ行(`<TableName>…`)を持つ。生成器は行を作らないので TODO にする。
+    # TableInfo がスキーマのほかにデータ行(`<TableName>…`)を持つ。
     has_rows: bool = False
+    # データ行のセルの生の文字列(列の並び、要素が無ければ None)。ReadXml と同じに読めると確かめた形でなければ None(知見469)。
+    rows: list[list[str | None]] | None = None
 
 
 @dataclass
