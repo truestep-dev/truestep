@@ -824,6 +824,17 @@ def test_powerpoint_presentation_names_the_scope_that_declares_it(tmp_path, oute
     assert scopes[1]["body"][0]["args"]["presentation"] == {"$resource": scopes[which]["resource"]["name"]}
 
 
+@pytest.mark.parametrize("scope", ["ExcelApplicationScope", "WordApplicationScope"])
+def test_powerpoint_presentation_passes_an_office_scope_with_no_handle_name(tmp_path, scope):
+    """An Excel or Word scope with no Name declares no handle, so it does not hide the PowerPoint one of that name."""
+    var = {"ExcelApplicationScope": "ExcelWorkbookScope", "WordApplicationScope": "WordDocumentScope"}[scope]
+    path = 'WorkbookPath="a.xlsx"' if scope == "ExcelApplicationScope" else 'FilePath="a.docx"'
+    activity = f'<ui:DeleteSlide Presentation="[{var}]" DeletePosition="1" />'
+    program, _ = _ui(tmp_path, _pptx_scope(var, _pptx_scope(None, activity, scope, path)))
+    outer = program["flows"]["Main"]["body"][0]
+    assert outer["body"][0]["body"][0]["args"]["presentation"] == {"$resource": outer["resource"]["name"]}
+
+
 @pytest.mark.parametrize("activity", [
     '<ui:DeleteSlide Presentation="[srv]" DeletePosition="1" />',  # outside any PowerPoint scope
     _pptx_scope("P", '<ui:DeleteSlide Presentation="[Q]" DeletePosition="1" />'),  # not the scope's handle
