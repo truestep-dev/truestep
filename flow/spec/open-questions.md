@@ -65,10 +65,13 @@ meanwhile.
 
 ## Capabilities and bindings
 
-14. **Catalog gaps** (catalog-and-binding.md §1): server identity, more `x-flow-type`s,
-    per-action version. Source-namespaced names need no `aliases`: a source capability binds to a
-    tool through an adapter (catalog-and-binding.md §2.2), and the source catalog declares the
-    shape only (§4a).
+14. **Catalog gaps** (catalog-and-binding.md §1): server identity in the F# server's catalog and
+    a check against the pinned server, per-action `version` / `preVersion` in the catalog
+    (`preVersion` is not in catalog.schema.json), and a description per error code in the
+    servers' catalogs. Source-namespaced names need no `aliases` to bind: a source capability
+    binds to a tool through an adapter (catalog-and-binding.md §2.2), and the source catalog
+    declares the shape only (§4a). Secrets are closed in the spec (secrets.md §4); no server
+    resolves secrets yet.
 15. **Handles.** v0 forbids handles in non-idempotent capabilities and makes them non-resumable;
     resources (program.md §5.1) cover the cross-call cases. Whether handles are still needed, and
     whether resources may be passed to sub-flows or stored in variables, is open.
