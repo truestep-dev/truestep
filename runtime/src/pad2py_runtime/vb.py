@@ -1248,7 +1248,8 @@ def _ui_string_is_numeric(s: Any) -> bool:
         r"[\t-\r ]*([+-]?(?:[0-9][0-9,]*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[\t-\r ]*\x00*", s
     )
     # 桁あふれは .NET が Infinity(True)、.NET Framework は失敗(False)。NaN・Infinity の記号はカルチャで違う
-    if m and abs(float(m.group(1).replace(",", ""))) == float("inf") or not m and re.search("(?i)nan|inf|\u221e", s):
+    # 最大値の近くは .NET Framework の丸めが違いうる(レビュー、確かめていない)ので 1e308 を超えたら止める
+    if m and abs(float(m.group(1).replace(",", ""))) > 1e308 or not m and re.search("(?i)nan|inf|\u221e", s):
         _unresolved_vb_expr("IsNumeric of an overflowing number, NaN or Infinity (differs between .NET versions and cultures)")
     return m is not None
 
@@ -1863,7 +1864,7 @@ net_char_is = _net_char_is
 dt_add_row = _vb_dt_add_row
 intdiv = _vb_intdiv
 net_to_double = _net_to_double
-string_is_numeric = _ui_string_is_numeric
+ui_string_is_numeric = _ui_string_is_numeric
 timespan_from = _vb_timespan_from
 num_format = _vb_num_format
 str_search = _vb_str_search

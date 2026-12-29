@@ -18642,6 +18642,7 @@ string_sequence_vars から外した（Concat（知見422）にも効く）。
 も通る）、小数点、指数（数字が要る）、末尾の NUL（空白の後ろだけ）。pwsh（.NET 11）の ja-JP と Invariant で、ランダムな 4000 件と
 手で選んだ文字列を runtime の `_ui_string_is_numeric` と突き合わせて一致した（全角数字・U+2212・U+00A0 は False）。桁あふれ（`1e400`、.NET は
 Infinity で True、.NET Framework の Double.TryParse は失敗のはず）と、NaN・Infinity の記号（ja-JP は `∞`、Invariant は `Infinity` で違う）を含む
-文字列は止める。.NET Framework（NLS）の書式は測っていない。宣言型が String だけの変数（ScopeInfo.string_vars）の `.IsNumeric` だけを変換し、
+文字列は止める。.NET Framework の Double の解析は最大値の近くの丸めが違いうる（レビュー、確かめていない）ので、絶対値が 1e308 を超える値も止める。
+.NET Framework（NLS）の書式は測っていない。宣言型が String だけの変数（ScopeInfo.string_vars）の `.IsNumeric` だけを変換し、
 `s.IsNumeric()`・ほかの型は TODO のまま。
 コーパスの Silamir-RPA__PerformerProjet1LRE の Process/Extraction/VerifierPerimetre.xaml が done になった。
