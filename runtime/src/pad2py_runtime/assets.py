@@ -27,6 +27,8 @@ def _set_robot_asset(name: "Any", value: "Any", kind: str) -> None:
     import json
     import os
     import re
+    import shutil
+    import tempfile
     from pathlib import Path
 
     def blank(text: "Any") -> bool:  # String.IsNullOrWhiteSpace(Python の空白から U+001C〜U+001F を除く)
@@ -49,12 +51,23 @@ def _set_robot_asset(name: "Any", value: "Any", kind: str) -> None:
     python_type = {"Text": str, "Bool": bool, "Integer": int}[kind]
     current = {str: "Text", bool: "Bool", int: "Integer"}.get(type(assets[name]))
     if current != kind or type(value) is not python_type:
-        raise TypeError(f"Asset {name!r} ({current or 'unknown type'}) cannot be set to a {kind} value (InvalidCastException in UiPath)")
+        raise TypeError(
+            f"Asset {name!r} ({current or 'unknown type'}) cannot be set to a {type(value).__name__} value "
+            "(InvalidCastException in UiPath)"
+        )
+    if kind == "Integer" and not -(2**31) <= value < 2**31:  # Int32 の変数の範囲の外の値(生成コードは桁あふれを止めない)
+        raise OverflowError("Value was either too large or too small for an Int32.")
     assets[name] = value
-    # 書きかけのファイルを残さない(ほかのアセットを失わない)
-    temporary = path.with_name(path.name + ".tmp")
-    with temporary.open("w", encoding="utf-8") as stream:
-        json.dump(assets, stream, ensure_ascii=False, indent=2)
+    # 標準の JSON で書けない値(Infinity など)は書き戻す前に止める。一意な一時ファイルから置き換え、元の権限を写す
+    text = json.dumps(assets, ensure_ascii=False, indent=2, allow_nan=False)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False, suffix=".tmp") as stream:
+        temporary = stream.name
+        try:
+            stream.write(text)
+        except BaseException:
+            os.unlink(temporary)
+            raise
+    shutil.copymode(path, temporary)
     os.replace(temporary, path)
 
 

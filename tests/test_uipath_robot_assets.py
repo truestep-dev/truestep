@@ -1,4 +1,5 @@
 import json
+import runpy
 import sys
 from types import SimpleNamespace
 
@@ -144,3 +145,25 @@ def test_set_asset_raises_like_uipath(tmp_path, monkeypatch, key, value, error):
 def test_set_asset_value_of_unknown_type_is_todo(tmp_path, value, variable_type):
     """知見472: 値の実行時の型が厳密に String・Int32・Boolean でなければ InvalidCastException なので、静的に分からなければ TODO。"""
     assert "# TODO: SetAsset with a Value" in _set_asset_workflow(tmp_path, value, variable_type)
+
+
+def test_set_asset_refuses_out_of_range_int_and_keeps_the_file_mode(tmp_path, monkeypatch):
+    path = tmp_path / "assets.json"
+    monkeypatch.setenv("TRUESTEP_ASSETS_FILE", str(path))
+    path.write_text('{"num": 1, "text": "a"}', encoding="utf-8")
+    path.chmod(0o600)
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    set_asset = runpy.run_path(str(RUNTIME_DIR / "assets.py"))["_set_robot_asset"]
+    with pytest.raises(OverflowError):
+        set_asset("num", 2**31, "Integer")  # Int32 の変数の桁あふれは生成コードでは止まらない
+    ns = {"key": "text"}
+    exec(_set_asset_workflow(tmp_path, "b"), ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    ns["Main"]()
+    assert json.loads(path.read_text(encoding="utf-8")) == {"num": 1, "text": "b"}
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert [p.name for p in tmp_path.iterdir() if p.suffix == ".tmp"] == []
+
+
+def test_set_asset_literal_with_surrounding_spaces_is_todo(tmp_path):
+    assert "# TODO: SetAsset with a Value" in _set_asset_workflow(tmp_path, " a ")

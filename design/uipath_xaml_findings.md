@@ -18548,3 +18548,4 @@ AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activi
 - `UpdateRobotAssetLocally` は値の実行時の型が `int`・`string`・`bool` のどれかで、Text のアセットは `string`、Bool は `bool`、Integer は `int`（Int32）のときだけ書く。ほかは InvalidCastException（Int64 や Char、Double は変換されない）。
 
 ローカルの代わり（知見の Orchestrator の置き換え、assets.json）では、アセットの型を JSON の値の型（文字列・真偽値・整数）で決め、型が合えば値を書き換えて書き戻す（一時ファイルから os.replace、ほかのアセットは残す）。生成コードの値は Int32 と Int64、String と Char を区別できないので、Value の静的な型が String・Int32・Boolean と分かるとき（リテラル、宣言の型が 1 つの変数・引数）だけ変換し、ほかは TODO。ContinueOnError は TODO、FolderPath は GetRobotAsset と同じく WARNING で無視する。コーパスの SetAsset は 2 か所（MalikaRPA__MGMotors_Process_Cars_and_Cables、どちらも String の変数）。
+書き戻しは一意な一時ファイルから os.replace し、元の権限を写す。標準の JSON で書けない値（Infinity など）があれば書く前に止める。Int32 の変数が範囲の外の値を持つ（生成コードは桁あふれを止めない）ときは OverflowError。角括弧の無い Value は前後に空白が無く `[` で始まらないものだけ String とする（Trim・`[[` の読み方は確かめていない）。ロックはしないので、同時に書くと片方の更新が失われうる（残り）。
