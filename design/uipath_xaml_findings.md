@@ -18795,3 +18795,18 @@ flow の変換（uipath2flow.py の `map_type`）は `s:String[]`・`sd:DataRow[
 - VB の `arr.Count`・`arr.Count()` は Enumerable.Count で要素数と同じ（pwsh で `[Linq.Enumerable]::Count` と Length が一致）。list の `.Count()` も受けるようにした（`SelectedUsers.Count() = 0` など）
 - 多次元（`T[,]`）・ジャグ（`T[][]`）は any のまま。`Byte[]` も any のまま（flow の仕様は `byte[]` を `bytes` に対応させ、eq は値で比べる。.NET の配列は参照で比べる）。配列の添字 `arr(i)` は List と同じく未対応（「function or indexer」）
 - 効果：flow の項目で converted +14・unsupported −20・approximated +6
+
+## 知見491: C# のワークフローで読めない式を null や省略にしない（2026-12-29）
+
+パーサーは C# の式（`<CSharpValue>`・`<CSharpReference>`）を読まず、その欄を None にする（知見129）。flow の変換（uipath2flow.py）は None を「書かれていない」と同じに扱っていたので、C# のワークフローで黙った誤りになっていた（コーパスの Aledev21・ShonHarsh・yashbrahmbhatt の 3 プロジェクト）。
+
+- `expr(None)` は null だった：Log Message の `"Screenshot saved at: "+io_FilePath` が `message: null`、For Each の Values が `in: null`（いずれも converted）、Switch の Expression も同じ
+- RetryScope の NumberOfRetries が `Int32.Parse(in_Config["RetryNumberGetTransactionItem"].ToString())` でも既定の 3 回として変換していた。TerminateWorkflow の Reason・Repeat の StartAt も同じ形（省略の扱い）
+- 汎用の capability 呼び出しと Office の scope は None の欄を引数から外す（Read Range の workbook path が消えていた）
+
+C# のワークフロー（`wf.extra["csharp_expressions"]`）では None の欄が「書かれていない」のか「C# で書かれている」のかを変換器は区別できないので、
+- 値として読む欄（`expr`、上の省略の判定）は unsupported「value missing or written in C# (…)」にする。コーパスの C# の Log Message 278 件はどれも Message を持っていて、省略の Log Message を誤って止めることは無い。RetryScope は省略の正当な形も止める（安全な向き）
+- 汎用の呼び出し・Office の scope は approximated にして、外した引数の名前を注記で言う（どの引数が省略可能かは活動ごとに違い、変換器は知らない）
+- 「is not a plain variable」（代入先が C#）にも同じ注記を添える
+- VB のワークフローは変わらない
+- 効果（flow の項目、C# の 3 プロジェクトだけ）：converted 5683→5537、unsupported 8703→8899、approximated 1752→1720、ignored 364→346（unsupported になった活動の中の項目は「inside unsupported」に変わる）

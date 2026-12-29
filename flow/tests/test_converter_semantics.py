@@ -1150,3 +1150,40 @@ def test_uipath_missing_condition_says_when_the_workflow_is_csharp(tmp_path):
         "missing condition (the workflow writes expressions in C#, which the converter does not read)"]
     _, r = _ui(tmp_path, '<If><If.Then><WriteLine Text="A" /></If.Then></If>')
     assert [i["reason"] for i in r["items"] if i["action"] == "If"] == ["missing condition"]
+
+
+_CS_MSG = ('<InArgument x:TypeArguments="x:Object"><CSharpValue x:TypeArguments="x:Object">"a" + srv</CSharpValue>'
+           '</InArgument>')
+
+
+@pytest.mark.parametrize("activity", [
+    f'<ui:LogMessage Level="Info"><ui:LogMessage.Message>{_CS_MSG}</ui:LogMessage.Message></ui:LogMessage>',
+    f'<TerminateWorkflow><TerminateWorkflow.Reason>{_CS_MSG}</TerminateWorkflow.Reason></TerminateWorkflow>',
+    ('<ui:ForEach x:TypeArguments="x:String"><ui:ForEach.Body><ActivityAction x:TypeArguments="x:Object">'
+     '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Object" Name="item" /></ActivityAction.Argument>'
+     '<WriteLine Text="A" /></ActivityAction></ui:ForEach.Body><ui:ForEach.Values><InArgument '
+     'x:TypeArguments="scg:IEnumerable(x:String)"><CSharpValue x:TypeArguments="scg:IEnumerable(x:String)">'
+     'new[] { srv }</CSharpValue></InArgument></ui:ForEach.Values></ui:ForEach>'),
+])
+def test_uipath_unread_csharp_value_is_not_null(tmp_path, activity):
+    """C# のワークフローではパーサーが読めない式を None にする(知見129)。null や省略として変換しない(知見491)。"""
+    p, r = _ui(tmp_path, activity)
+    assert [i["reason"] for i in r["items"] if i["status"] == "unsupported" and i["path"] == "Main/root/body/0"] == [
+        "value missing or written in C# (the workflow writes expressions in C#, which the converter does not read)"]
+    assert not any(s["kind"] in ("log", "stop", "forEach") for f in p["flows"].values() for s in walk_statements(f["body"]))
+
+
+def test_uipath_unset_value_in_vb_workflow_is_still_absent(tmp_path):
+    p, r = _ui(tmp_path, '<TerminateWorkflow />')
+    assert [s["kind"] for f in p["flows"].values() for s in walk_statements(f["body"])] == ["stop"]
+
+
+def test_uipath_csharp_generic_call_says_which_arguments_are_left_out(tmp_path):
+    p, r = _ui(tmp_path, f'<ui:LogMessage Level="Info" Message="[&quot;x&quot;]" /><ui:CopyFile Overwrite="True">'
+                         f'<ui:CopyFile.Path>{_CS_MSG}</ui:CopyFile.Path></ui:CopyFile>'
+                         '<If><If.Condition><InArgument x:TypeArguments="x:Boolean"><CSharpValue x:TypeArguments="x:Boolean">'
+                         'srv == pw</CSharpValue></InArgument></If.Condition></If>')
+    it = next(i for i in r["items"] if i["action"] == "CopyFile")
+    assert it["status"] == "approximated"
+    assert any(n.startswith("arguments that are unset or written in C# are left out") and "path" in n.split(": ")[-1]
+               for n in it["notes"])

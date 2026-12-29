@@ -131,6 +131,9 @@ def type_default(ty: str) -> Any:
     return {"int": lit_int(0), "decimal": lit_int(0), "bool": False}.get(ty)
 
 
+CSHARP_NOTE = " (the workflow writes expressions in C#, which the converter does not read)"
+
+
 class UiPathConverter:
     def __init__(self, source: str, files: dict[str, Path], cfg: Config | None = None):
         """``files``: relative posix path (e.g. ``Sub/Foo.xaml``) -> Path."""
@@ -331,9 +334,15 @@ class UiPathConverter:
             raise Unsupported(f"VB expression not parsed: {text[:80]}")
         return self.E(tree)
 
+    def given(self, e: Any) -> bool:
+        """An optional field is set. In a C# workflow an unset field may be an unread C# expression (知見129)."""
+        if e is None and self.csharp:
+            raise Unsupported("value missing or written in C#" + CSHARP_NOTE)
+        return e is not None
+
     def expr(self, e: Any, path: str, want: str | None = None) -> tuple[Any, str]:
         """Expr field (VbExpr | Literal | None) -> (flow expression, static type)."""
-        if e is None:
+        if not self.given(e):
             return None, "null"
         if isinstance(e, vb_types().VbExpr):
             return self.vb(e.text, path)
@@ -653,12 +662,11 @@ class UiPathConverter:
             if loc is not None:
                 return loc
             raise Unsupported(f"{what} '{e.text.strip()}' is not a declared variable or argument")
-        raise Unsupported(f"{what} is not a plain variable")
+        raise Unsupported(f"{what} is not a plain variable" + (CSHARP_NOTE if e is None and self.csharp else ""))
 
     def cond(self, e: Any, path: str) -> Any:
         if e is None:
-            raise Unsupported("missing condition" + (
-                " (the workflow writes expressions in C#, which the converter does not read)" if self.csharp else ""))
+            raise Unsupported("missing condition" + (CSHARP_NOTE if self.csharp else ""))
         v, ty = self.expr(e, path, "bool")
         if ty not in ("bool", "any"):
             raise Unsupported(f"condition has type {ty}, not bool")
@@ -877,7 +885,7 @@ class UiPathConverter:
 
     def n_RepeatNumberOfTimesXNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         cnt, _ = self.expr(n.number_of_times, path, "int")
-        start, _ = self.expr(n.start_at, path, "int") if n.start_at is not None else (lit_int(0), "int")
+        start, _ = self.expr(n.start_at, path, "int") if self.given(n.start_at) else (lit_int(0), "int")
         literal = None
         if isinstance(cnt, dict) and "$int" in cnt and start == lit_int(0):
             literal = int(cnt["$int"])
@@ -1000,10 +1008,10 @@ class UiPathConverter:
             raise Unsupported(f"RetryScope with {', '.join(n.unread_properties)} set in a form that could not be read")
         if n.continue_on_error not in (None, vb_types().Literal(value="False")):
             raise Unsupported("RetryScope with ContinueOnError set")
-        if self.retry_settings and (n.number_of_retries is None or n.retry_interval is None):
+        if self.retry_settings and not (self.given(n.number_of_retries) and self.given(n.retry_interval)):
             raise Unsupported("RetryScope with an omitted option that the project's activity settings (.settings) may override")
         def lit(e: Any, default: int) -> int:
-            if e is None:
+            if not self.given(e):
                 return default
             v, _ = self.expr(e, path, "int")
             if isinstance(v, dict) and "$int" in v:
@@ -1012,7 +1020,7 @@ class UiPathConverter:
         retries = lit(n.number_of_retries, 3)
         if not 1 <= retries <= MAX_RETRY_MAX:
             raise Unsupported(f"RetryScope count outside 1..{MAX_RETRY_MAX}")
-        delay = self.timespan_ms(n.retry_interval) if n.retry_interval is not None else 5000
+        delay = self.timespan_ms(n.retry_interval) if self.given(n.retry_interval) else 5000
         # 知見403: UiPath.System.Activities の既定。プロジェクト設定による上書きは読まない。
         if n.number_of_retries is None:
             self.report.assume("uipath-default", path, "RetryScope NumberOfRetries not set: UiPath default 3 used", 3)
@@ -1047,7 +1055,7 @@ class UiPathConverter:
 
     def n_TerminateWorkflowNode(self, n: Any, path: str) -> list[dict[str, Any]]:
         fields: dict[str, Any] = {"outcome": "failed"}
-        if n.reason is not None:
+        if self.given(n.reason):
             m, ty = self.expr(n.reason, path)
             fields["message"] = self.to_str(m, ty)
         st = self.stmt("stop", path, "TerminateWorkflow", **fields)
@@ -1204,11 +1212,13 @@ class UiPathConverter:
         self.precheck_credentials(n)
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
+        left_out: list[str] = []
         for f in dataclasses.fields(n):
             if c == "ExcelApplicationCardNode" or f.name == pathfield or f.name in _SCOPE_NOT_OPEN_ARGS:
                 continue
             v = getattr(n, f.name)
             if v is None:
+                left_out.append(snake_to_camel(f.name))
                 continue
             if _is_secret_field(f.name) and not self.is_variable_ref(v):
                 if not self.credential_computed(f.name, v, path):
@@ -1232,11 +1242,18 @@ class UiPathConverter:
                        open={"capability": cap + ".open", "args": open_args},
                        close={"capability": cap + ".close", "args": {argname: {"$resource": rname}, "save": save}},
                        body=body)
+        if self.csharp and left_out:
+            self.cur_notes.append(self.csharp_left_out(left_out))
         self.done(n, path, "scope", [("the scope closes (and saves) the document when left" if save else
                                       "Saving is disabled in the source: the scope closes without saving"),
                                      "close also runs when the scope is left by an error (program.md section 5.1)"
                                      + ("; partial edits are then saved" if save else "")])
         return [st]
+
+    @staticmethod
+    def csharp_left_out(names: list[str]) -> str:
+        return ("arguments that are unset or written in C# are left out" + CSHARP_NOTE + ": "
+                + ", ".join(sorted(names)))
 
     def is_variable_ref(self, v: Any) -> bool:
         T = vb_types()
@@ -1375,6 +1392,7 @@ class UiPathConverter:
         guessed: list[str] = []
         as_input: list[str] = []
         pre: list[dict[str, Any]] = []
+        left_out: list[str] = []
         if c == "GetPasswordNode" and getattr(n, "protected_password", None) and self.is_variable_ref(n.result):
             # the DPAPI input is never decoded or copied: the result variable is assigned from a secret reference
             loc = self.lookup(n.result.text.strip())
@@ -1399,6 +1417,7 @@ class UiPathConverter:
                 parsed = _parse_expr(v)
                 v = parsed if parsed is None or isinstance(parsed, T.VbExpr) else parsed.value
             if v is None:
+                left_out.append(snake_to_camel(f.name))
                 continue
             arg = snake_to_camel(f.name)
             if _is_secret_field(f.name):
@@ -1455,6 +1474,8 @@ class UiPathConverter:
             notes.append(f"{len(n.files)} attachment(s) (Files) are not carried into the flow IR")
         if guessed:
             notes.append("treated as results: " + ", ".join(sorted(guessed)))
+        if self.csharp and left_out:
+            notes.append(self.csharp_left_out(left_out))
         if as_input:
             notes.append("variables passed as inputs (the source argument direction is not modelled; an output "
                          "would not be assigned): " + ", ".join(sorted(as_input)))
