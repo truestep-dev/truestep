@@ -787,7 +787,8 @@
           "columnTypes": {},
           "columns": {},
           "dataTable": {},
-          "hasRows": {}
+          "hasRows": {},
+          "rows": {}
         },
         "additionalProperties": false
       },

@@ -61,6 +61,7 @@ import ast
 import dataclasses
 import json
 import os
+import math
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -10762,13 +10763,54 @@ def _generate_build_data_table_body(node: BuildDataTableNode, indent: int) -> li
     prefix = INDENT * indent
     if node.data_table is None:
         return [f"{prefix}# TODO: Build Data Table with no output DataTable captured"]
-    if node.has_rows:
+    rows = _build_data_table_row_literals(node) if node.has_rows else []
+    if rows is None:
         return [f"{prefix}# TODO: Build Data Table with data rows in TableInfo (rows are not generated)"]
     todo: list[str] = []
     target = _render_value_or_todo(node.data_table, prefix, todo)
     if todo:
         return todo
-    return [f"{prefix}{target} = []"]
+    if not rows:
+        return [f"{prefix}{target} = []"]
+    return [f"{prefix}{target} = [", *(f"{prefix}{INDENT}{row}," for row in rows), f"{prefix}]"]
+
+
+_XML_WS = " \t\r\n"
+# XSD の型 → (XmlConvert が読む書き方, 範囲)。pwsh の ReadXml で確かめた形だけ(知見469)。
+_BUILD_DATA_TABLE_INT_RANGES = {"xs:int": 2**31, "xs:long": 2**63, "xs:short": 2**15}
+
+
+def _build_data_table_cell_literal(text: str | None, xsd_type: str | None) -> str | None:
+    """セルの文字列を ReadXml が入れる値の Python のリテラルにする。読めない・確かめていない型は None。"""
+    if text is None:
+        return "None"  # 欠けた要素は default があっても DBNull
+    if xsd_type == "xs:string":
+        return repr(text)
+    value = text.strip(_XML_WS)
+    if xsd_type in _BUILD_DATA_TABLE_INT_RANGES:
+        bound = _BUILD_DATA_TABLE_INT_RANGES[xsd_type]
+        if re.fullmatch(r"[+-]?[0-9]+", value) and -bound <= int(value) < bound:
+            return repr(int(value))
+        return None
+    if xsd_type == "xs:boolean":
+        return {"true": "True", "1": "True", "false": "False", "0": "False"}.get(value)
+    if xsd_type == "xs:double" and re.fullmatch(r"[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?", value):
+        number = float(value)
+        return None if math.isinf(number) else repr(number)
+    return None
+
+
+def _build_data_table_row_literals(node: BuildDataTableNode) -> list[str] | None:
+    """知見469: TableInfo のデータ行を dict 行のリテラルにする。列名・型・行のどれかが読めなければ None。"""
+    if node.rows is None or not node.columns or len(node.column_types) != len(node.columns):
+        return None
+    literals: list[str] = []
+    for row in node.rows:
+        cells = [_build_data_table_cell_literal(text, t) for text, t in zip(row, node.column_types)]
+        if None in cells or len(row) != len(node.columns):
+            return None
+        literals.append("{" + ", ".join(f"{col!r}: {cell}" for col, cell in zip(node.columns, cells)) + "}")
+    return literals
 
 
 # `ContinueOnError`(知見72、実機XAMLで確認した`ui:InvokeWorkflowFile`の

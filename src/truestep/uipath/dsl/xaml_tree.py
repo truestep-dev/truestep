@@ -3846,7 +3846,24 @@ def _build_data_table_columns(table_info: str | None) -> list[str]:
     except etree.XMLSyntaxError:
         return []
     elements = root.findall(".//xs:complexType/xs:sequence/xs:element", _XS_NS)
-    return [name for el in elements if (name := el.get("name")) is not None]
+    names = [_decode_xml_name(name) for el in elements if (name := el.get("name")) is not None]
+    return [] if None in names else names  # type: ignore[return-value]
+
+
+def _decode_xml_name(name: str) -> str | None:
+    """XmlConvert.DecodeName(ReadXml の列名、`Due_x0020_Date` → `Due Date`)。`_x`・`_X` の 4 桁と 8 桁は pwsh で確かめた。
+    サロゲートと U+10FFFF を超える値は .NET が独特に扱うので None(列名が分からない)。"""
+    bad = False
+
+    def repl(m: re.Match[str]) -> str:
+        nonlocal bad
+        code = int(m.group(1), 16)
+        if 0xD800 <= code <= 0xDFFF or code > 0x10FFFF:
+            bad = True
+        return m.group(0) if bad else chr(code)
+
+    decoded = re.sub(r"_[xX]([0-9A-Fa-f]{8}|[0-9A-Fa-f]{4})_", repl, name)
+    return None if bad else decoded
 
 
 def _build_data_table_column_types(table_info: str | None) -> list[str | None]:
@@ -3877,6 +3894,61 @@ def _build_data_table_has_rows(table_info: str | None) -> bool:
     )
 
 
+# 列の xs:element に付いていてよい属性。msdata:AutoIncrement・Expression などは ReadXml が値を作る(知見469)。
+_BUILD_DATA_TABLE_ROW_COLUMN_ATTRS = {"name", "type", "minOccurs", "default", "{urn:schemas-microsoft-com:xml-msdata}Caption"}
+
+
+def _build_data_table_rows(table_info: str | None) -> list[list[str | None]] | None:
+    """知見469: データ行のセルの生の文字列。DataTable.ReadXml と同じに読めると pwsh で確かめた形だけ(ほかは None)。
+    欠けた要素は列に default があっても DBNull(None)。文字列の前後の空白は残る。同じ要素の重複・入れ子・属性・
+    別の表名の行は ReadXml の扱いが独特なので None。maxLength を超える値は ReadXml が ConstraintException なので None。"""
+    try:
+        root = etree.fromstring(table_info.encode()) if table_info else None
+    except etree.XMLSyntaxError:
+        return None
+    if root is None:
+        return None
+    tables = root.findall("xs:schema/xs:element/xs:complexType/xs:choice/xs:element", _XS_NS)
+    if len(tables) != 1:
+        return None
+    raw_names: list[str] = []
+    max_lengths: list[int | None] = []
+    for el in tables[0].findall("xs:complexType/xs:sequence/xs:element", _XS_NS):
+        if set(el.attrib) - _BUILD_DATA_TABLE_ROW_COLUMN_ATTRS or len(el) > 1 or not el.get("name"):
+            return None
+        facets = el.findall("xs:simpleType/xs:restriction/*", _XS_NS)
+        if len(el) == 1 and (
+            el.find("xs:simpleType/xs:restriction", _XS_NS) is None
+            or any(f.tag != f"{{{_XS_NS['xs']}}}maxLength" or not (f.get("value") or "").isdigit() for f in facets)
+        ):
+            return None
+        raw_names.append(el.get("name") or "")
+        max_lengths.append(int(facets[0].get("value") or "") if facets else None)
+    rows: list[list[str | None]] = []
+    for child in root:
+        if child.tag == f"{{{_XS_NS['xs']}}}schema":
+            continue
+        if child.tag != tables[0].get("name") or child.attrib or (child.text or "").strip():
+            return None
+        row: list[str | None] = [None] * len(raw_names)
+        for cell in child:
+            if (
+                cell.tag not in raw_names
+                or row[raw_names.index(cell.tag)] is not None
+                or len(cell)
+                or cell.attrib
+                or (cell.tail or "").strip()
+            ):
+                return None
+            row[raw_names.index(cell.tag)] = cell.text or ""
+        for value, limit in zip(row, max_lengths):
+            # maxLength は UTF-16 の長さ
+            if value is not None and limit is not None and len(value.encode("utf-16-le")) // 2 > limit:
+                return None
+        rows.append(row)
+    return rows
+
+
 def _parse_build_data_table(elem: etree._Element) -> BuildDataTableNode:
     table_info = _attr(elem, "TableInfo")
     return BuildDataTableNode(
@@ -3884,6 +3956,7 @@ def _parse_build_data_table(elem: etree._Element) -> BuildDataTableNode:
         columns=_build_data_table_columns(table_info),
         column_types=_build_data_table_column_types(table_info),
         has_rows=_build_data_table_has_rows(table_info),
+        rows=_build_data_table_rows(table_info),
         display_name=_attr(elem, "DisplayName"),
     )
 

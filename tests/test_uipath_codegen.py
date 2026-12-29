@@ -14009,6 +14009,48 @@ def test_build_data_table_with_rows_in_table_info_is_todo():
     assert "dt = []" not in code
 
 
+def test_build_data_table_rows_become_dict_rows_of_the_column_types():
+    """知見469: pwsh の DataTable.ReadXml で確かめた値(Int32 は前後の空白と + を許す、Boolean は 1/0 も、欠けた要素は DBNull)。"""
+    node = BuildDataTableNode(
+        data_table=VbExpr(text="dt"),
+        columns=["S", "I", "L", "H", "B", "D"],
+        column_types=["xs:string", "xs:int", "xs:long", "xs:short", "xs:boolean", "xs:double"],
+        has_rows=True,
+        rows=[[" a ", " +7 ", "-0", "-3", " 1 ", " 1e3 "], [None, None, None, None, "false", ".5"]],
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    ns["Test"]()
+    assert "{'S': ' a ', 'I': 7, 'L': 0, 'H': -3, 'B': True, 'D': 1000.0}," in code
+    assert "{'S': None, 'I': None, 'L': None, 'H': None, 'B': False, 'D': 0.5}," in code
+
+
+@pytest.mark.parametrize(
+    ("xsd_type", "text"),
+    [
+        ("xs:int", "x"),
+        ("xs:int", ""),
+        ("xs:int", "99999999999"),  # OverflowException
+        ("xs:int", "1_0"),
+        ("xs:short", "40000"),
+        ("xs:boolean", "True"),  # FormatException
+        ("xs:double", "1,5"),
+        ("xs:double", "1e400"),  # .NET は Infinity
+        ("xs:double", "INF"),
+        ("xs:dateTime", "2020-01-01T00:00:00"),
+        (None, "a"),
+    ],
+)
+def test_build_data_table_rows_with_unconfirmed_cells_are_todo(xsd_type, text):
+    node = BuildDataTableNode(
+        data_table=VbExpr(text="dt"), columns=["A"], column_types=[xsd_type], has_rows=True, rows=[[text]]
+    )
+    code = generate_python(_wrap([node]))
+    assert "# TODO: Build Data Table with data rows in TableInfo (rows are not generated)" in code
+
+
 def test_build_data_table_with_no_output_is_todo():
     wf = _wrap([BuildDataTableNode(data_table=None)])
     code = generate_python(wf)
