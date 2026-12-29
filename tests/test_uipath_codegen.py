@@ -11035,8 +11035,9 @@ def test_get_last_downloaded_file_ignore_files_replace_the_defaults(monkeypatch,
     run, _ = _run_get_last_downloaded_file(
         monkeypatch, tmp_path, {"a.xlsx": "x", "b.XLS": "x", "c.crdownload": "x"},
         ignore_files=Literal(value="xlsx, xls"))
-    with pytest.raises(NotImplementedError, match="several new files"):
+    with pytest.raises(BaseException, match="several new files") as e:  # Catch に飲まれない UnresolvedVbExpression
         run(str(tmp_path))
+    assert type(e.value).__name__ == "UnresolvedVbExpression"
     other = tmp_path / "other"
     other.mkdir()
     run, _ = _run_get_last_downloaded_file(monkeypatch, other, {"d.crdownload": "x"}, ignore_files=Literal(value="xlsx, xls"))
@@ -11064,13 +11065,14 @@ def test_get_last_downloaded_file_empty_file_by_version(monkeypatch, tmp_path, v
     if expected == "found":
         assert run(str(tmp_path)) == str(tmp_path / "a.txt")
     else:
-        with pytest.raises(TimeoutError if expected == "timeout" else NotImplementedError):
+        with pytest.raises(BaseException) as e:
             run(str(tmp_path))
+        assert type(e.value).__name__ == ("TimeoutError" if expected == "timeout" else "UnresolvedVbExpression")
 
 
 @pytest.mark.parametrize(
     ("version", "expected"),
-    [((22, 10, 8), FileNotFoundError), ((23, 10, 6), None), (None, NotImplementedError)],
+    [((22, 10, 8), "FileNotFoundError"), ((23, 10, 6), None), (None, "UnresolvedVbExpression")],
 )
 def test_get_last_downloaded_file_missing_folder_by_version(monkeypatch, tmp_path, version, expected):
     """知見461: 23.10.6 以降はフォルダが無ければ作り、22.x は DirectoryNotFoundException。File が無くても待つ。"""
@@ -11081,8 +11083,9 @@ def test_get_last_downloaded_file_missing_folder_by_version(monkeypatch, tmp_pat
             run(str(folder))
         assert folder.is_dir()
     else:
-        with pytest.raises(expected):
+        with pytest.raises(BaseException) as e:
             run(str(folder))
+        assert type(e.value).__name__ == expected
         assert slept == []
 
 
@@ -11097,11 +11100,23 @@ def test_environment_get_folder_path_user_profile_only():
         render_expr(VbExpr(text="Environment.GetFolderPath(Environment.SpecialFolder.Desktop)"))
 
 
-def test_get_last_downloaded_file_with_empty_body_is_todo():
-    """知見461: Body が無い・空の Sequence なら待たずに終わるが、読んだ形では Handler の無い形と見分けられない。"""
-    code = generate_python(_wrap([GetLastDownloadedFileNode(download_folder=VbExpr(text="folder"), body=[])]))
+@pytest.mark.parametrize("body", [[], [SequenceNode(variables=[VariableDecl(name="v", type_arguments="x:String")])]])
+def test_get_last_downloaded_file_with_empty_body_is_todo(body):
+    """知見461: Body が無い・空の Sequence(変数だけのものも)なら待たずに終わるが、Handler の無い形と見分けられない。"""
+    code = generate_python(_wrap([GetLastDownloadedFileNode(download_folder=VbExpr(text="folder"), body=body)]))
     assert "# TODO: GetLastDownloadedFile with an empty Body" in code
     _compiles(code)
+
+
+def test_get_last_downloaded_file_whitespace_ignore_files_and_folder(monkeypatch, tmp_path):
+    """知見461(レビュー): GetIfNotNullOrEmpty は空白だけの文字列を Nothing にする。IgnoreFiles は既定の 3 つ、
+    DownloadFolder は止める。"""
+    run, _ = _run_get_last_downloaded_file(
+        monkeypatch, tmp_path, {"a.crdownload": "x", "b.txt": "x"}, ignore_files=Literal(value=" \u3000"))
+    assert run(str(tmp_path)) == str(tmp_path / "b.txt")
+    with pytest.raises(BaseException) as e:
+        run("  ")
+    assert type(e.value).__name__ == "UnresolvedVbExpression"
 
 
 def test_get_last_downloaded_file_with_file_resource_is_todo_not_guessed():

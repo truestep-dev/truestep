@@ -9521,8 +9521,8 @@ def _generate_get_last_downloaded_file_body(
         ]
     if node.download_folder is None:
         return [f"{prefix}# TODO: GetLastDownloadedFile with missing DownloadFolder"]
-    if not node.body:
-        # Body が無い・空の Sequence なら待たずに終わるが、Handler の無い ActivityAction は待つ。読んだ形では見分けられない
+    if not node.body or (len(node.body) == 1 and isinstance(node.body[0], SequenceNode) and not node.body[0].body):
+        # Body が無い・空の Sequence(変数だけのものも)なら待たずに終わるが、Handler の無い ActivityAction は待つ。読んだ形では見分けられない
         return [f"{prefix}# TODO: GetLastDownloadedFile with an empty Body"]
     todo: list[str] = []
     download_folder = _render_value_or_todo(node.download_folder, prefix, todo)
@@ -9536,25 +9536,28 @@ def _generate_get_last_downloaded_file_body(
     no_folder = {
         True: "os.makedirs(_glf_folder, exist_ok=True)",
         False: "raise FileNotFoundError('GetLastDownloadedFile: DownloadFolder does not exist: ' + _glf_folder)",
-        None: "raise NotImplementedError('GetLastDownloadedFile with a missing DownloadFolder (created or refused by version)')",
+        None: "_unresolved_vb_expr('GetLastDownloadedFile with a missing DownloadFolder (created or refused by version)')",
     }[create_folder]
     empty_file = {
         True: [f"{i2}if _glf_e.stat().st_size == 0:", f"{i3}continue"],
         False: [],
         None: [
             f"{i2}if _glf_e.stat().st_size == 0:",
-            f"{i3}raise NotImplementedError('GetLastDownloadedFile found an empty file (ignored or not by version)')",
+            f"{i3}_unresolved_vb_expr('GetLastDownloadedFile found an empty file (ignored or not by version)')",
         ],
     }[skip_empty]
     lines = [
         f"{prefix}_glf_folder = {VB_CSTR_HELPER_NAME}({download_folder}, nothing=None)",
-        f"{prefix}if not _glf_folder:",
-        f"{i1}raise NotImplementedError('GetLastDownloadedFile with an empty DownloadFolder')",
+        # GetIfNotNullOrEmpty は IsNullOrWhiteSpace の文字列を Nothing にする(.NET の空白は _vb_trim と同じ)
+        f"{prefix}if not _vb_trim(_glf_folder or ''):",
+        f"{i1}_unresolved_vb_expr('GetLastDownloadedFile with an empty DownloadFolder')",
         f"{prefix}_glf_ignore = {VB_CSTR_HELPER_NAME}({ignore_files}, nothing=None)",
         # IgnoreFiles が空なら既定の 3 つ、あれば置き換え(空白を消して , で分け . を前に付ける、大文字小文字を区別)
-        f"{prefix}_glf_ignore = ['.crdownload', '.partial', '.part'] if not _glf_ignore else "
-        "['.' + _e for _e in ''.join(_glf_ignore.split()).split(',')]",
+        f"{prefix}_glf_ignore = ['.crdownload', '.partial', '.part'] if not _vb_trim(_glf_ignore or '') else "
+        "['.' + _e for _e in ''.join(_c for _c in _glf_ignore if _vb_trim(_c)).split(',')]",
         f"{prefix}_glf_wait = round({VB_CDBL_HELPER_NAME}({timeout}))",
+        f"{prefix}if _glf_wait > 2147483:",  # .NET の num * 1000 は Int32 で回り込む
+        f"{i1}_unresolved_vb_expr('GetLastDownloadedFile with a Timeout over 2147483 seconds')",
         f"{prefix}_glf_wait = (_glf_wait if _glf_wait > 0 else 300) * 1000",
         f"{prefix}if not os.path.isdir(_glf_folder):",
         f"{i1}{no_folder}",
@@ -9577,7 +9580,7 @@ def _generate_get_last_downloaded_file_body(
         *empty_file,
         f"{i2}_glf_new.append(_glf_e.path)",
         f"{i1}if len(_glf_new) > 1:",
-        f"{i2}raise NotImplementedError('GetLastDownloadedFile found several new files (the .NET order of GetFiles is not modeled)')",
+        f"{i2}_unresolved_vb_expr('GetLastDownloadedFile found several new files (the .NET order of GetFiles is not modeled)')",
         f"{i1}_glf_found = _glf_new[0] if _glf_new else None",
         f"{prefix}if _glf_found is None:",
         f"{i1}raise TimeoutError('GetLastDownloadedFile: no new file in ' + _glf_folder)",
