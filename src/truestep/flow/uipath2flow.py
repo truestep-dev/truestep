@@ -995,8 +995,17 @@ class UiPathConverter:
         return m
 
     def n_ForEachNode(self, n: Any, path: str) -> list[dict[str, Any]]:
-        coll, _ = self.expr(n.values, path)
+        coll, cty = self.expr(n.values, path)
         ftype, ty = map_type(n.type_arguments)
+        if cty not in ("list", "table", "any") or (cty == "table" and ftype not in ("record", "any")):
+            # flow の forEach はリストと表(行は record)だけを回す。String の Char などは実行時の TypeMismatch になる
+            raise Unsupported(f"For Each of {n.type_arguments} over a {cty}: flow iterates lists and tables of rows only")
+        var = coll["var"] if isinstance(coll, dict) and set(coll) == {"var"} else None
+        loc = next((v for sc in self.scopes for v in sc.values() if v.name == var), None)  # flow の名前(改名の後)で探す
+        m = re.fullmatch(r"list<(\w+)>", loc.type) if loc else None
+        if m and ftype not in ("any", m.group(1)):
+            # VB の For Each は要素を宣言の型に変換しない(.NET の IEnumerable(Of T) への変換で、確かめていない)
+            raise Unsupported(f"For Each of {n.type_arguments} over a {loc.type}")
         self.scopes.append({})
         fname = self.loop_var(n.item_var, ftype, ty)
         body = self.block(n.body, f"{path}/body")

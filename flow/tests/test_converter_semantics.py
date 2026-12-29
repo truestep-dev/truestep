@@ -1416,3 +1416,22 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     _, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
     assert it["status"] == status, it
+
+
+@pytest.mark.parametrize("vtype, item, ok", [
+    ("scg:List(x:String)", "x:String", True),
+    ("scg:List(x:String)", "x:Object", True),
+    ("x:String", "x:Char", False),  # flow の forEach は文字列を回さない(実行時の TypeMismatch)
+    ("scg:List(x:Int32)", "x:String", False),  # VB は要素を宣言の型に変換しない(確かめていない)
+    ("sd:DataTable", "x:String", False),
+])
+def test_uipath_for_each_needs_a_list_of_the_item_type(tmp_path, vtype, item, ok):
+    (tmp_path / "Main.xaml").write_text(
+        f'<Activity x:Class="Main" {_UI_NS} xmlns:sd="clr-namespace:System.Data;assembly=System.Data">'
+        f'<Sequence><Sequence.Variables><Variable x:TypeArguments="{vtype}" Name="xs" /></Sequence.Variables>'
+        f'<ui:ForEach x:TypeArguments="{item}" Values="[xs]"><ui:ForEach.Body><ActivityAction x:TypeArguments="{item}">'
+        f'<ActivityAction.Argument><DelegateInArgument x:TypeArguments="{item}" Name="it" /></ActivityAction.Argument>'
+        '<WriteLine Text="A" /></ActivityAction></ui:ForEach.Body></ui:ForEach></Sequence></Activity>', encoding="utf-8")
+    _, r = uipath2flow.convert_path(tmp_path)
+    it = next(i for i in r["items"] if i["action"] == "ForEach")
+    assert (it["status"] != "unsupported") == ok, it
