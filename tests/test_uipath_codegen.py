@@ -1595,6 +1595,17 @@ def test_data_table_member_without_confirmed_translation_is_todo():
             count(table, member)
 
 
+def test_is_with_neither_side_nothing_is_todo():
+    """知見453: .NET の Is・IsNot は参照の比較で、文字列や数では Python の is と一致しない。Nothing との比較だけ変換する。"""
+    for text in ['key Is "UiPathDocumentOCR"', "a IsNot b"]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert "neither side Nothing" in code and " is (" not in code
+    code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+        body=[IfNode(condition=VbExpr(text="a IsNot Nothing"), then_body=[])])))
+    assert "if _vb_bool((a) is not (None)):" in [line.strip() for line in code.splitlines()]
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""

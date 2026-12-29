@@ -18412,3 +18412,7 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - Values が dict でない（List(Of KeyValuePair) など）と `.items()` で AttributeError になり止まる。
 - 実例：allenlooplee__RPABook の Demo2/Framework/GetLongestTestFileNameLength.xaml（`kvp.Value` を For Each で回す）。masaki-kumamoto の 01_Process.xaml・AndreiBarbuOz の process/src/update-spreadsheet.xaml・process/~initialize.xaml もループに入るようになったが、ほかに TODO がある。
 - 記録だけ：VB の `Is` は右が Nothing でなくても Python の `is` に描く（01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`）。文字列の参照の比較は .NET と Python で一致するとは限らない。前からの問題。
+
+## 知見453: Nothing 以外との Is・IsNot は TODO（2026-12-29）
+
+VB の `Is`・`IsNot` は参照の比較で、文字列は intern されているか、Object に入れた値型は箱が同じかで結果が変わる（Microsoft Learn「Is Operator」：両方が同じオブジェクトを指すときだけ True。値型どうしはコンパイルエラー）。Python の `is` も同一性の比較だが、文字列や数の同一性は CPython の実装に左右され、.NET の結果と一致する保証はない。これまで右が `Nothing` でない `Is` を `(a) is (b)` に描いていたのは黙った誤りになりうるので、片側が `Nothing` でない `Is`・`IsNot` を TODO にした。実例：masaki-kumamoto の 01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`（`.Key` の別の理由で既に TODO）。コーパスで影響したのは既に TODO の 3 単位だけで、指標は 974 / 328 / 58 / 588 のまま。

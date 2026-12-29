@@ -2004,6 +2004,9 @@ def _render_bin_op(node: BinOp) -> str:
         )
     if op in ("is", "isnot") and right == "None" and _var_annotations.get() is not None:
         return f"{'not ' if op == 'isnot' else ''}{_is_nothing(left)}"
+    if op in ("is", "isnot") and "None" not in (left, right):
+        # .NET の Is は参照の比較(文字列の intern・箱入りの値に左右される)で、Python の is と一致しない
+        raise NotImplementedError(f"{node.op} with neither side Nothing (reference comparison)")
     if op == "is":
         return f"({left}) is ({right})"
     if op == "isnot":

@@ -1047,3 +1047,7 @@ Outlook の MailMessage の `.Body` を変換した。cameronmcnz__uipath-tutori
 ## 知見452 For Each の KeyValuePair
 
 KeyValuePair の For Each（`.Key`・`.Value`）を変換した。allenlooplee__RPABook の Demo2/Framework/GetLongestTestFileNameLength.xaml が done になった。974 / 328 / 58 / 588（done +1）。
+
+## 知見453 Nothing 以外との Is・IsNot
+
+片側が Nothing でない `Is`・`IsNot` を TODO にした（参照の比較は Python の `is` と一致しない）。既に TODO の 3 単位だけに影響し、974 / 328 / 58 / 588（増減なし）。
