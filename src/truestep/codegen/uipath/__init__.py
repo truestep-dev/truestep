@@ -9521,7 +9521,8 @@ def _generate_get_last_downloaded_file_body(
         ]
     if node.download_folder is None:
         return [f"{prefix}# TODO: GetLastDownloadedFile with missing DownloadFolder"]
-    if not node.body or (len(node.body) == 1 and isinstance(node.body[0], SequenceNode) and not node.body[0].body):
+    only = node.body[0] if len(node.body) == 1 else None
+    if not node.body or (isinstance(only, SequenceNode) and only.variables and not only.body):
         # Body が無い・空の Sequence(変数だけのものも)なら待たずに終わるが、Handler の無い ActivityAction は待つ。読んだ形では見分けられない
         return [f"{prefix}# TODO: GetLastDownloadedFile with an empty Body"]
     todo: list[str] = []
