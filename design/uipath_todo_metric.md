@@ -1070,4 +1070,4 @@ String.IsNullOrEmpty・String.IsNullOrWhiteSpace は、引数が String と式�
 
 ## 知見458 コレクションの CStr と ToString
 
-ランタイムの `_vb_cstr` で list・tuple・dict・set を止めた（CStr・`&` は TypeError、`.ToString` は UnresolvedVbExpression）。コード生成は変えていないので 974 / 329 / 58 / 587（増減なし）。
+ランタイムの `_vb_cstr` で list・tuple・dict・set・bytes を止めた（CStr・`&` は TypeError、`.ToString` は UnresolvedVbExpression）。コード生成は変えていないので 974 / 329 / 58 / 587（増減なし）。

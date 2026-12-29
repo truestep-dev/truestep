@@ -21566,7 +21566,7 @@ def _dt_out(xml):
 
 
 @pytest.mark.parametrize("option", ["", 'ReadOnly="True"', 'AutoSave="False"'])
-def test_modern_excel_read(tmp_path, monkeypatch, capsys, option):
+def test_modern_excel_read(tmp_path, monkeypatch, option):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -21797,7 +21797,7 @@ def test_modern_excel_write_needs_auto_save(tmp_path, monkeypatch, card):
 
 @pytest.mark.parametrize("exists", [True, False])
 @pytest.mark.parametrize("option", ["", 'CreateNewFile="False"', 'CreateNewFile="True"', 'AutoSave="False"', 'ReadOnly="True"'])
-def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, option):
+def test_modern_excel_existing_only(tmp_path, monkeypatch, exists, option):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -21834,7 +21834,7 @@ def test_modern_excel_existing_only(tmp_path, monkeypatch, capsys, exists, optio
 
 @pytest.mark.parametrize("visible", ["", 'VisibleOnly="True"', 'VisibleOnly="False"'])
 @pytest.mark.parametrize("hidden_header", [True, False])
-def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, capsys, visible, hidden_header):
+def test_modern_excel_visibility_and_expression_text(tmp_path, monkeypatch, visible, hidden_header):
     import openpyxl
 
     monkeypatch.chdir(tmp_path)
@@ -23410,7 +23410,8 @@ def test_for_each_key_value_pair_other_uses_are_todo(tmp_path, value, extra):
 
 
 @pytest.mark.parametrize(("value", "error"), [
-    # .NET の ToString は型の名前(System.Collections.Generic.List`1[System.String])、CStr は InvalidCastException
+    # .NET の ToString は型の名前(System.Collections.Generic.List`1[System.String])。CStr・& は、静的な型が
+    # List(Of String) なら VB ではコンパイルエラー(BC30311・BC30452)、Object を経由した値なら InvalidCastException
     ("(kvp.Value).ToString", "UnresolvedVbExpression"),
     ("If(True, kvp.Value, Nothing).ToString", "UnresolvedVbExpression"),
     ("CStr(kvp.Value)", "TypeError"),
@@ -23421,8 +23422,26 @@ def test_string_of_a_collection_stops(tmp_path, value, error):
     ns = {"__name__": "generated"}
     exec(_kvp_code(tmp_path, value), ns)  # noqa: S102
     with pytest.raises(BaseException) as raised:  # UnresolvedVbExpression は Catch に捕まらない
-        ns["T"](in_d={"a": ["x"]})
+        ns["T"](in_d={"a": ["xy"]})
     assert type(raised.value).__name__ == error
+
+
+@pytest.mark.parametrize(("value", "cstr"), [
+    ({"a": 1}, "TypeError"), (("k", ["v"]), "TypeError"), ({"a"}, "TypeError"), (b"ab", "TypeError"),
+    (bytearray(b"ab"), "TypeError"), (["a", "b"], "UnresolvedVbExpression"), ([], "UnresolvedVbExpression"),
+])
+def test_vb_cstr_of_a_collection(value, cstr):
+    """DataRow(dict)・KeyValuePair(tuple)・HashSet・Byte() の CStr は InvalidCastException、ToString は型名。
+    1 文字の str の list は Char()(CStr は文字列)か String()(InvalidCastException)か分からない(知見458)。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    ns = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    for g, error in [(False, cstr), (True, "UnresolvedVbExpression")]:
+        with pytest.raises(BaseException) as raised:
+            ns["_vb_cstr"](value, g=g)
+        assert type(raised.value).__name__ == error
+    with pytest.raises(BaseException) as raised:
+        ns["_vb_scalar"](value)
+    assert type(raised.value).__name__ == "UnresolvedVbExpression"
 
 
 def test_parallel_for_each_key_value_pair_is_todo():
