@@ -1428,6 +1428,8 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     ("scg:List(x:Double)", "x:Decimal", False, "xs"),
     ("scg:List(x:String)", "x:Char", False, "xs"),
     ("scg:List(x:Object)", "x:String", False, "xs"),  # 要素の型が分からない
+    ("scg:List(s:DateTime)", "x:Char", False, "xs"),  # flow では両方 any でも .NET の型が違う
+    ("scg:List(s:DateTime)", "s:DateTime", True, "xs"),
     ("sd:DataTable", "x:String", False, "xs"),
     ("sd:DataTable", "sd:DataRow", True, "xs.Rows"),
 ])

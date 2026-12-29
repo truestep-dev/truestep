@@ -1006,10 +1006,11 @@ class UiPathConverter:
         if m:
             # UiPath の ForEach は要素ごとに (T) でキャストする(逆コンパイルで確認)。Int32 → Int64・Double → Decimal も
             # InvalidCastException(pwsh で確認)なので .NET の型の名前で比べる。要素の型の分からないリスト(any)は Object だけ
-            elem = re.sub(r"\)$|\[\]$", "", self.net.get(var, ""))  # List(…) は "int32)"、配列は "string[]" と残る
+            # self.net は List(…) の要素の型を "int32)"、配列を "string[]" の形で持つ。残りに ")" があれば入れ子で分からない
+            elem = re.sub(r"\)$|\[\]$", "", self.net.get(var, ""))
             item = net_short(n.type_arguments)
             if m.group(1) == "any":
-                ok = ftype == "any"
+                ok = ftype == "any" and (not elem or ")" in elem or item in ("object", elem))
             else:
                 ok = item == "object" or (item == elem if elem else ftype == m.group(1))
             if not ok:
