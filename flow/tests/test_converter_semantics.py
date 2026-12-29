@@ -1412,10 +1412,13 @@ def test_uipath_string_comparison_treats_nothing_as_empty(tmp_path, cond, expect
         {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}]}, "converted"),
     ("x:Int32", "v &lt; Nothing", {"op": "lt", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     # Boolean の大小は VB では True=-1 で True < False。flow の lt は bool を受けないので論理式に
-    ("x:Boolean", "v &lt; Nothing", {"op": "and", "args": [{"var": "v"}, {"op": "not", "args": [False]}]}, "converted"),
-    ("x:Boolean", "v &gt; v", {"op": "and", "args": [{"op": "not", "args": [{"var": "v"}]}, {"var": "v"}]}, "converted"),
-    ("x:Boolean", "v &lt;= True", {"op": "or", "args": [{"var": "v"}, {"op": "not", "args": [True]}]}, "converted"),
-    ("x:Boolean", "Nothing &gt;= v", {"op": "or", "args": [{"op": "not", "args": [False]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "v &lt; Nothing", {"op": "and", "args": [{"op": "ne", "args": [{"var": "v"}, False]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "v &lt;= True", {"op": "or", "args": [{"op": "eq", "args": [{"var": "v"}, True]}, {"var": "v"}]}, "converted"),
+    ("x:Boolean", "Nothing &gt;= v", {"op": "or", "args": [{"op": "eq", "args": [False, {"var": "v"}]}, {"var": "v"}]}, "converted"),
+    # 型が null の式は False として比べる(dotnet の VB で確認)
+    ("x:Boolean", "If(v, Nothing, Nothing) &gt; v", {"op": "and", "args": [{"op": "ne", "args": [{"op": "coalesce", "args": [
+        {"op": "cond", "args": [{"var": "v"}, None, None]}, False]}, {"var": "v"}]}, {"var": "v"}]}, "converted"),
+    ("x:Int32", "(Not v) &lt; (Not v)", {"op": "not", "args": [{"var": "v"}]}, "approximated"),  # Integer の Not はビットごと
     ("x:Int32", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),  # Integer の Nothing は 0
     ("x:Boolean", "Nothing &lt;&gt; v", {"op": "ne", "args": [False, {"var": "v"}]}, "converted"),
     ("x:Decimal", "v = Nothing", {"op": "eq", "args": [{"var": "v"}, {"$int": "0"}]}, "converted"),
@@ -1440,6 +1443,7 @@ _VB_BOOL_ORDER = {"&lt;": "FTFF", "&gt;": "FFTF", "&lt;=": "TTFT", "&gt;=": "TFT
 @pytest.mark.parametrize("o", list(_VB_BOOL_ORDER))
 def test_uipath_boolean_ordering_runs_like_vb(tmp_path, o):
     from truestep_pywinauto.runner import expr
+    from truestep_pywinauto.runner.errors import FlowError
     p, r = _ui(tmp_path, '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:Boolean" Name="a" />'
                          '<Variable x:TypeArguments="x:Boolean" Name="b" /></Sequence.Variables>'
                          f'<If Condition="[a {o} b]"><If.Then><WriteLine Text="A" /></If.Then></If></Sequence>')
@@ -1447,6 +1451,9 @@ def test_uipath_boolean_ordering_runs_like_vb(tmp_path, o):
     cond = next(s for f in p["flows"].values() for s in walk_statements(f["body"]) if s["kind"] == "if")["cond"]
     got = "".join("T" if expr.ev(cond, {"a": a, "b": b}) else "F" for a in (True, False) for b in (True, False))
     assert got == _VB_BOOL_ORDER[o]
+    for a in (True, False):  # VB は両辺を評価する: 右辺の失敗を短絡で隠さない
+        with pytest.raises(FlowError):
+            expr.ev(cond, {"a": a})
 
 @pytest.mark.parametrize("ptype, arg, ok", [
     ("InArgument(x:Int32)", '<InArgument x:TypeArguments="x:Int32" x:Key="p">10</InArgument>', True),
