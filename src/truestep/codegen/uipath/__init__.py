@@ -522,7 +522,7 @@ def _excel_scope_reads(scope: ExcelApplicationScopeNode) -> list[ExcelReadRangeN
     """スコープのブックで読む ExcelReadRange(生成と同じく、入れ子の Excel のスコープ・カードの中は直下の子でなければ数えない、知見446)。"""
     children = _unwrap_scope_body(scope.body)[1]
     found = [c for c in children if isinstance(c, ExcelReadRangeNode)]
-    if scope.scope_var != "ExcelWorkbookScope":
+    if scope.scope_var != "ExcelWorkbookScope" or not scope.scope_var_named:
         return found
     visited: set[int] = set()
 
@@ -12120,8 +12120,10 @@ def _generate_excel_application_scope(
             if generate is not None:
                 lines.extend(_with_scope_child_display_name(child, generate(child, indent, var), prefix))
                 continue
-            # 旧来のスコープのブックは DataContext の名前 ExcelWorkbookScope で探される(知見446)。ほかの名前は印だけ積む
-            token = _excel_scope_vars.set((*_excel_scope_vars.get(), var if var == "ExcelWorkbookScope" else ""))
+            # 旧来のスコープのブックは DataContext の名前 ExcelWorkbookScope で探される(知見446)。ほかの名前・Name の無い引数
+            # (パーサーが既定の名前を入れたもの。名前の無い引数が DataContext で見つかるかは未確認)は印だけ積む
+            named = var == "ExcelWorkbookScope" and node.scope_var_named
+            token = _excel_scope_vars.set((*_excel_scope_vars.get(), var if named else ""))
             try:
                 lines.extend(_generate_node(child, indent, invoke_resolver, out_arg_resolver))
             finally:

@@ -6252,7 +6252,7 @@ def test_remove_duplicate_rows_on_an_excel_table_also_read_another_way_is_todo()
     other = ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True",
                                data_table=VbExpr(text="input"), preserve_format="True")
     assert "# TODO: RemoveDuplicateRows" in generate_python(_excel_read_then_dedupe(extra=[other]))
-    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", body=[
+    wf = _wrap([ExcelApplicationScopeNode(workbook_path="wb.xlsx", scope_var_named=True, body=[
         IfNode(condition=VbExpr(text="True"), then_body=[
             ExcelReadRangeNode(sheet_name="S", range=Literal(value=""), add_headers="True", data_table=VbExpr(text="t"))]),
         RemoveDuplicateRowsNode(data_table=VbExpr(text="t"), output_data_table=VbExpr(text="t")),
@@ -24096,7 +24096,7 @@ def test_excel_activity_nested_below_scope_uses_scope_workbook():
     wf = _wrap(
         [
             ExcelApplicationScopeNode(
-                workbook_path="wb.xlsx",
+                workbook_path="wb.xlsx", scope_var_named=True,
                 body=[
                     IfNode(condition=VbExpr(text="True"), then_body=[
                         ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="S", text=Literal(value="hi")),
@@ -24155,9 +24155,39 @@ def test_excel_activity_nested_in_renamed_scope_is_not_converted():
     assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
 
 
+def test_excel_activity_nested_in_scope_without_name_is_not_converted():
+    """#159: Body の引数に Name が無いとき、パーサーは既定の ExcelWorkbookScope を入れる。名前の無い引数が DataContext で見つかるかは未確認。"""
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[_write_cell_in_if()])]))
+    assert "['A1'] =" not in code
+    assert "# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code
+    _compiles(code)
+
+
+@pytest.mark.parametrize("name", ["", ' Name="ExcelWorkbookScope"'])
+def test_excel_scope_from_xaml_converts_nested_child_only_with_name(tmp_path, name):
+    path = tmp_path / "Test.xaml"
+    path.write_text(
+        '<Activity x:Class="Test" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:ExcelApplicationScope WorkbookPath="a.xlsx"><ui:ExcelApplicationScope.Body>'
+        '<ActivityAction x:TypeArguments="ui:WorkbookApplication"><ActivityAction.Argument>'
+        f'<DelegateInArgument x:TypeArguments="ui:WorkbookApplication"{name} /></ActivityAction.Argument><Sequence>'
+        '<ui:ExcelWriteCell Cell="A1" SheetName="S" Text="top" />'
+        '<If Condition="True"><If.Then><ui:ExcelWriteCell Cell="A2" SheetName="S" Text="nested" /></If.Then></If>'
+        '</Sequence></ActivityAction></ui:ExcelApplicationScope.Body></ui:ExcelApplicationScope>'
+        '</Sequence></Activity>',
+        encoding="utf-8",
+    )
+    code = generate_python(parse_workflow_file(path))
+    assert "['A1'] = _vb_cstr('top')" in code
+    assert ("['A2'] = _vb_cstr('nested')" in code) == bool(name)
+    assert ("# TODO: unsupported in v1 codegen: ExcelWriteCellNode" in code) == (not name)
+
+
 def test_excel_activity_after_scope_is_unsupported_again():
     code = generate_python(_wrap([
-        ExcelApplicationScopeNode(workbook_path="a.xlsx", body=[_write_cell_in_if()]),
+        ExcelApplicationScopeNode(workbook_path="a.xlsx", scope_var_named=True, body=[_write_cell_in_if()]),
         _write_cell_in_if(),
     ]))
     assert code.count("(ExcelWorkbookScope, 'S', True)['A1']") == 1
@@ -24170,7 +24200,7 @@ def test_excel_activity_nested_in_loops_and_try_compiles():
             TryCatchNode(try_body=[_write_cell_in_if()], catches=[]),
         ]),
     ]
-    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", body=body)]))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(workbook_path="a.xlsx", scope_var_named=True, body=body)]))
     assert "_scope_worksheet(ExcelWorkbookScope, 'S', True)['A1'] = _vb_cstr('hi')" in code
     _compiles(code)
 

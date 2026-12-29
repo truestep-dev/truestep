@@ -156,7 +156,8 @@ def _strip_children(node: Node) -> Node:
         return replace(node, body=[])
     if isinstance(node, ExcelApplicationScopeNode):
         return ExcelApplicationScopeNode(
-            workbook_path=node.workbook_path, scope_var=node.scope_var, body=[]
+            workbook_path=node.workbook_path, scope_var=node.scope_var,
+            scope_var_named=node.scope_var_named, body=[]
         )
     return node
 
