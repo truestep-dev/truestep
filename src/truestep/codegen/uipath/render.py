@@ -121,6 +121,8 @@ class ScopeInfo:
     queue_item_vars: frozenset[str] = frozenset()
     # 宣言型が KeyValuePair だけの ForEach の項目。生成コードではキーと値の tuple(知見452)。
     key_value_pair_vars: frozenset[str] = frozenset()
+    # そのうち型引数が String の `.Key`・`.Value`(`kvp.value` の形、小文字)。その先のメンバーは String のときだけ描く。
+    key_value_pair_string_members: frozenset[str] = frozenset()
     # 宣言型が MailMessage だけの変数・引数・ForEach の項目。`.Subject` だけ変換する(知見383)。
     mail_message_vars: frozenset[str] = frozenset()
     # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
@@ -579,6 +581,10 @@ def _render_node_uncached(node: ExprNode) -> str:
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.queue_item_vars
                     and parts[1].lower() in ("reference", "progress")):
                 return f"{_canonical_name(parts[0])}.{parts[1].capitalize()}"
+            if (scope is not None and len(parts) > 2 and parts[0].lower() in scope.key_value_pair_vars
+                    and ".".join(parts[:2]).lower() not in scope.key_value_pair_string_members):
+                # 型の分からない値(List・JToken など)のメンバーは、宣言された変数の検査を通らない(知見452)
+                raise NotImplementedError(f"unsupported member of a KeyValuePair's .{parts[1]}: .{parts[2]}")
             if (scope is not None and len(parts) == 2 and parts[0].lower() in scope.key_value_pair_vars
                     and parts[1].lower() in ("key", "value") and not FILE_INFO_TARGET.get()):
                 return f"{_canonical_name(parts[0])}[{int(parts[1].lower() == 'value')}]"

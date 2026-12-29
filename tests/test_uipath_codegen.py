@@ -23212,17 +23212,24 @@ def _kvp_code(tmp_path, value, extra=""):
 
 def test_for_each_key_value_pair_reads_key_and_value(tmp_path):
     """知見452: Dictionary を KeyValuePair で回すと、.Key・.Value はキーと値。"""
-    code = _kvp_code(tmp_path, 'out_s + kvp.Key + "=" + kvp.Value.Count.ToString + ";"')
+    code = _kvp_code(tmp_path, 'out_s + kvp.Key.ToUpper + "=" + kvp.Key.Length.ToString + ";"')
     assert "# TODO" not in code and ".items()" in code
     ns = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102
-    assert ns["T"](in_d={"a": ["x"], "b": ["y", "z"]})["out_s"] == "a=1;b=2;"
+    assert ns["T"](in_d={"a": ["x"], "bc": ["y", "z"]})["out_s"] == "A=1;BC=2;"
+    code = _kvp_code(tmp_path, "kvp.Value")
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    assert ns["T"](in_d={"a": ["x"], "b": ["y", "z"]})["out_s"] == ["y", "z"]
 
 
 @pytest.mark.parametrize(("value", "extra"), [
     # .NET の KeyValuePair の ToString は "[a, x]"、tuple の文字列は違う
     ("kvp.ToString", ""),
     ("CStr(kvp)", ""),
+    # String でない値のメンバー(List の ToString は型の名前)
+    ("kvp.Value.ToString", ""),
+    ("kvp.Value.Count.ToString", ""),
     # 同じ名前がほかの型でも宣言されている
     ("kvp.Key", '<Sequence><Sequence.Variables><Variable x:TypeArguments="x:String" Name="kvp" /></Sequence.Variables></Sequence>'),
 ])
@@ -23233,3 +23240,11 @@ def test_for_each_key_value_pair_other_uses_are_todo(tmp_path, value, extra):
 def test_parallel_for_each_key_value_pair_is_todo():
     node = ParallelForEachNode(item_var="kvp", values=VbExpr(text="d"), type_arguments="scg:KeyValuePair(x:String, x:String)")
     assert "# TODO: ParallelForEach of KeyValuePair" in generate_python(_wrap([node]))
+
+
+def test_for_each_key_value_pair_name_shared_with_another_loop_is_todo(tmp_path):
+    """知見452 のレビュー: ParallelForEach など ForEach 以外のループの項目と同じ名前なら変換しない。"""
+    extra = ('<ParallelForEach x:TypeArguments="x:Object" Values="[in_d]"><ActivityAction x:TypeArguments="x:Object">'
+             '<ActivityAction.Argument><DelegateInArgument x:TypeArguments="x:Object" Name="kvp" /></ActivityAction.Argument>'
+             '<Sequence /></ActivityAction></ParallelForEach>')
+    assert "# TODO: For Each of KeyValuePair" in _kvp_code(tmp_path, "kvp.Key", extra)
