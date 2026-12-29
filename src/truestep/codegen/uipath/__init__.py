@@ -314,6 +314,7 @@ from truestep.uipath.dsl.types import (
     WriteLineNode,
 )
 from truestep.uipath.dsl.object_repository import ObjectRepository
+from truestep.uipath.expr import ArrayLiteral, ChainedAccess, FuncCall, Ident, Invoke, StringLiteral, parse_vb_expr
 from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention, parse_workflow_file
 import lxml.etree
 from lxml.etree import XMLSyntaxError
@@ -567,6 +568,31 @@ def _declared_index_kind(type_text: str) -> str | None:
     return None
 
 
+# 表の変数を読むだけ(列の型を変えない)と分かる欄。AddDataRow の変換を残すのはこれらと BuildDataTable の出力だけ(知見471)
+_TABLE_READ_ONLY_FIELDS = {
+    ("BuildDataTableNode", "data_table"), ("AddDataRowNode", "data_table"), ("RemoveDataRowNode", "data_table"),
+    ("ForEachNode", "values"), ("AssignNode", "value"), ("LookupDataTableNode", "data_table"),
+    ("FilterDataTableNode", "data_table"), ("SortDataTableNode", "data_table"), ("RemoveDuplicateRowsNode", "data_table"),
+    ("WriteRangeNode", "data_table"), ("WriteRangeXNode", "data_table"), ("AppendRangeNode", "data_table"),
+    ("ExcelWriteRangeNode", "data_table"), ("ExcelAppendRangeNode", "data_table"), ("WriteCsvFileNode", "data_table"),
+    ("OutputDataTableNode", "data_table"),
+}
+
+
+def _table_read_only_use(obj: object, field_name: str) -> bool:
+    if (type(obj).__name__, field_name) in _TABLE_READ_ONLY_FIELDS:
+        return True
+    # 入力と同じ変数へ出す Filter・Sort・Remove Duplicate Rows は列の型を変えない
+    source = getattr(obj, "data_table", None)
+    output = getattr(obj, "output_data_table", None)
+    return (
+        field_name == "output_data_table"
+        and type(obj).__name__ in ("FilterDataTableNode", "SortDataTableNode", "RemoveDuplicateRowsNode")
+        and isinstance(source, VbExpr) and isinstance(output, VbExpr)
+        and source.text.strip().lower() == output.text.strip().lower()
+    )
+
+
 def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     """知見130(識別子の大文字小文字正規化、最優先の設計課題として記録)・
     知見126(`row(...)`添字のDataRow型追跡)・知見117(`AddDataRow`の
@@ -594,6 +620,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     data_row_vars: set[str] = set()
     data_table_columns: dict[str, list[str] | None] = {}
     data_table_column_types: dict[str, dict[str, str | None]] = {}
+    data_table_cell_columns: dict[str, tuple[list[str], list[bool], list[int | None]] | None] = {}
+    table_other_uses: set[str] = set()
     has_log_fields = False
     json_object_vars: set[str] = set()
     indexable_vars: set[str] = set()
@@ -642,6 +670,12 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         register_declared_type(decl.name, decl.type_arguments)
 
     def on_node(obj) -> None:
+        # 知見471: 表の変数を読むだけと分かる欄のほかに現れた名前(Read CSV・Assign の左辺・Invoke の引数など)
+        for f in dataclasses.fields(obj):
+            value = getattr(obj, f.name)
+            for item in [value] if isinstance(value, VbExpr) else value.values() if isinstance(value, dict) else ():
+                if isinstance(item, VbExpr) and not _table_read_only_use(obj, f.name):
+                    table_other_uses.add(item.text.strip().lower())
         nonlocal has_log_fields
         for attr in ("item_var", "index_var"):  # ループの変数(ForEach・ParallelForEach・ForEachFile など)。既定の名前も
             if hasattr(obj, attr):
@@ -689,6 +723,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                 register_name(obj.output.text)
                 data_table_columns[obj.output.text.lower()] = [name for _, name in obj.columns]
                 data_table_column_types[obj.output.text.lower()] = {}  # 型は分からない
+                data_table_cell_columns[obj.output.text.lower()] = None
         elif isinstance(obj, ReadCsvFileNode):
             # Read CSV を dict 行に変換する形だけ(_generate_read_csv_file_body の TODO の条件と同じ)。
             if (
@@ -724,6 +759,9 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                     {} if obj.data_table.text.lower() in data_table_columns
                     else dict(zip(obj.columns, obj.column_types))
                 )
+                data_table_cell_columns[obj.data_table.text.lower()] = (
+                    None if obj.data_table.text.lower() in data_table_columns else obj.cell_columns
+                )
                 data_table_columns[obj.data_table.text.lower()] = list(obj.columns)
         elif isinstance(obj, CatchArm):
             if obj.var_name:
@@ -751,6 +789,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         data_row_vars=frozenset(data_row_vars),
         data_table_columns=data_table_columns,
         data_table_column_types=data_table_column_types,
+        # ほかの活動(Read CSV・Read Range・Assign など)も同じ名前に書きうるなら、列の型は BuildDataTable のものとは限らない
+        data_table_cell_columns={k: v for k, v in data_table_cell_columns.items() if k not in table_other_uses},
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
@@ -6570,10 +6610,62 @@ def _generate_add_data_row_body(node: AddDataRowNode, indent: int) -> list[str]:
     scope = get_active_scope()
     if scope is not None and isinstance(node.data_table, VbExpr):
         columns = scope.data_table_columns.get(node.data_table.text.lower())
+    cell_columns = scope.data_table_cell_columns.get(node.data_table.text.lower()) if columns and scope else None
+    if cell_columns and _add_data_row_items_are_not_char(node.array_row, scope):
+        # 知見471: Rows.Add は値を列の型に変換し、足りない値は DBNull にする
+        types, nullable, max_lengths = cell_columns
+        return [
+            (
+                f"{prefix}{data_table}.append(_vb_dt_add_row("
+                f"{array_row}, {columns!r}, {types!r}, {nullable!r}, {max_lengths!r}))"
+            )
+        ]
     if columns:
         # 値の数が列と違う行の扱いは確かめていない(zip で切り詰めると列が減る)ので ValueError にする。
         return [f"{prefix}{data_table}.append(dict(zip({columns!r}, {array_row}, strict=True)))"]
     return [f"{prefix}{data_table}.append({array_row})"]
+
+
+# Char になりうる項目。Int の列の Char は文字コード、Double の列は例外で、生成コードの 1 文字の str と区別できない(レビュー)
+_CHAR_MEMBERS = {"chars", "first", "last", "firstordefault", "lastordefault", "elementat", "elementatordefault",
+                 "single", "singleordefault", "max", "min", "tochar", "chr", "chrw", "cchar", "parse"}
+
+
+def _add_data_row_items_are_not_char(array_row: Expr, scope: ScopeInfo) -> bool:
+    """知見471: ArrayRow が素の `{…}`(Object の配列。`New String() {…}` は要素が先に String になる)で、Char になりうる
+    項目(Char のリテラル・変数、`.Chars`・`.First` など、String の変数への添字、2 段目の添字)が無い。"""
+    if not isinstance(array_row, VbExpr) or not array_row.text.strip().startswith("{"):
+        return False
+    tree, _ = parse_vb_expr(array_row.text)
+    if not isinstance(tree, ArrayLiteral):
+        return False
+
+    def char_free(n: object) -> bool:
+        if isinstance(n, StringLiteral) and n.char or isinstance(n, Invoke):
+            return False
+        names = [n.name] if isinstance(n, (Ident, FuncCall)) else list(n.members) if isinstance(n, ChainedAccess) else []
+        for name in names:
+            head = name.split(".", 1)[0].lower()
+            # 宣言の型が 1 つに決まらない名前も Char(Char()・List(Of Char) などを含む)かもしれない
+            declared = scope.single_declared_types.get(head)
+            if (
+                name.rsplit(".", 1)[-1].lower() in _CHAR_MEMBERS
+                or head in scope.char_vars
+                or (declared is None and head in scope.variable_names | scope.argument_names)
+                # ForEach の項目(既定は Object。String を回すと Char)など。DataRow の変数は Char でない
+                or (head in scope.other_declared_names and head not in scope.data_row_vars)
+                or "char" in (declared or "").lower()
+            ):
+                return False
+        if isinstance(n, FuncCall) and n.args and n.name.lower() in scope.string_vars:
+            return False
+        if dataclasses.is_dataclass(n):
+            return all(char_free(getattr(n, f.name)) for f in dataclasses.fields(n))
+        if isinstance(n, tuple):
+            return all(char_free(x) for x in n)
+        return True
+
+    return char_free(tree)
 
 
 # 知見182: `ui:RemoveDataRow`(`AddDataRow`知見181の正反対)。`RowIndex`

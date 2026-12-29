@@ -3885,6 +3885,65 @@ def _build_data_table_column_types(table_info: str | None) -> list[str | None]:
     return types
 
 
+# Rows.Add が列の型へ変換するのを確かめた型(知見471)。型の無い列は String
+_BUILD_DATA_TABLE_CELL_TYPES = {"xs:string", "xs:int", "xs:long", "xs:short", "xs:boolean", "xs:double"}
+_MSDATA = "{urn:schemas-microsoft-com:xml-msdata}"
+
+
+def _build_data_table_cell_columns(table_info: str | None) -> tuple[list[str], list[bool], list[int | None]] | None:
+    """知見471: AddDataRow(Rows.Add)が値を変換する列の型・null を許すか(minOccurs="0")・String の列の maxLength。
+    pwsh で確かめた形だけ。default(null の代わりに入る)・一意の制約・Locale の指定・xs:attribute の列・2 つ以上の表・
+    ほかの型や制約の列があれば None。"""
+    try:
+        root = etree.fromstring(table_info.encode()) if table_info else None
+    except etree.XMLSyntaxError:
+        return None
+    if root is None or not _build_data_table_columns(table_info):
+        return None
+    data_sets = [el for el in root.iter(f"{{{_XS_NS['xs']}}}element") if el.get(f"{_MSDATA}IsDataSet") == "true"]
+    if len(data_sets) != 1 or data_sets[0].get(f"{_MSDATA}UseCurrentLocale") != "true":
+        return None
+    if any(a.startswith(_MSDATA + "Locale") for el in root.iter() for a in el.attrib):
+        return None
+    if any(root.find(f".//xs:{tag}", _XS_NS) is not None for tag in ("unique", "key", "attribute")):
+        return None  # xs:attribute の列は ReadXml が先頭に置く(レビューが pwsh で確認)
+    if len(data_sets[0].findall("xs:complexType/xs:choice/xs:element", _XS_NS)) != 1:
+        return None  # 表が 2 つ以上なら ReadXml は MainDataTable の表だけを読む
+    types: list[str] = []
+    nullable: list[bool] = []
+    max_lengths: list[int | None] = []
+    for el in root.findall(".//xs:complexType/xs:sequence/xs:element", _XS_NS):
+        t = el.get("type", "xs:string")
+        max_length = None
+        if len(el):
+            # String の列の maxLength だけ(`<xs:simpleType><xs:restriction base="xs:string"><xs:maxLength value="100"/>`)
+            facets = el.findall("xs:simpleType/xs:restriction/*", _XS_NS)
+            restriction = el.find("xs:simpleType/xs:restriction", _XS_NS)
+            if (
+                "type" in el.attrib
+                or len(el) != 1
+                or len(el[0]) != 1
+                or restriction is None
+                or restriction.get("base") != "xs:string"
+                or len(facets) != 1
+                or facets[0].tag != f"{{{_XS_NS['xs']}}}maxLength"
+                or not re.fullmatch(r"[0-9]{1,9}", facets[0].get("value") or "")
+            ):
+                return None
+            max_length = int(facets[0].get("value"))  # type: ignore[arg-type]
+        if (
+            el.get("name") is None
+            or set(el.attrib) - {"name", "type", "minOccurs", f"{_MSDATA}Caption"}
+            or el.get("minOccurs") not in (None, "0")
+            or t not in _BUILD_DATA_TABLE_CELL_TYPES
+        ):
+            return None
+        types.append(t)
+        nullable.append(el.get("minOccurs") == "0")
+        max_lengths.append(max_length)
+    return types, nullable, max_lengths
+
+
 def _build_data_table_has_rows(table_info: str | None) -> bool:
     try:
         root = etree.fromstring(table_info.encode()) if table_info else None
@@ -3967,6 +4026,7 @@ def _parse_build_data_table(elem: etree._Element) -> BuildDataTableNode:
         column_types=_build_data_table_column_types(table_info),
         has_rows=_build_data_table_has_rows(table_info),
         rows=_build_data_table_rows(table_info),
+        cell_columns=_build_data_table_cell_columns(table_info),
         display_name=_attr(elem, "DisplayName"),
     )
 

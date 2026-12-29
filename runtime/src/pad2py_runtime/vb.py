@@ -1164,6 +1164,41 @@ def _net_char_is(kind: Any, c: Any):
     }[kind.lower()]
 
 
+def _vb_dt_add_row(values: Any, columns: Any, types: Any, nullable: Any, max_lengths: Any):
+    # 知見471: AddDataRow の DataTable.Rows.Add(ArrayRow)。セルは列の型へ Convert.ToXxx(値, CurrentCulture) で変換する
+    # (pwsh で確認)。Nothing・DBNull と足りない値は DBNull(None)で、null を許さない列は例外。String の列の Double は
+    # ToString の書式を確かめていないので止める
+    if values is None:
+        raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
+    values = list(values)
+    if len(values) > len(columns):
+        raise ValueError("Input array is longer than the number of columns in this table. (ArgumentException in .NET)")
+    # 生成コードは `名前(` の形で部品を取り込むので、呼び出しの形で書く
+    convert = {
+        "xs:string": str,  # True は "True"
+        "xs:boolean": lambda v: _net_to_boolean(v),
+        "xs:double": lambda v: _net_to_double(v),
+        "xs:int": lambda v: _net_to_int32(v),
+        "xs:long": lambda v: _net_to_int32(v, 64),
+        "xs:short": lambda v: _net_to_int32(v, 16),
+    }
+    row = {}
+    for i, (name, kind, null_ok, max_length) in enumerate(zip(columns, types, nullable, max_lengths)):
+        value = values[i] if i < len(values) else None
+        if value is None:
+            if not null_ok:
+                raise ValueError(f"Column '{name}' does not allow nulls. (NoNullAllowedException in .NET)")
+        elif type(value) not in (bool, int, float, str) or (kind == "xs:string" and type(value) is float):
+            _unresolved_vb_expr(f"AddDataRow of a {type(value).__name__} value into a {kind} column")
+        else:
+            value = convert[kind](value)
+        # maxLength は変換した後の UTF-16 の長さ
+        if max_length is not None and value is not None and len(value.encode("utf-16-le", "surrogatepass")) // 2 > max_length:
+            raise ValueError(f"Cannot set column '{name}'. The value violates the MaxLength limit of this column.")
+        row[name] = value
+    return row
+
+
 def _vb_intdiv(a: Any, b: Any) -> Any:
     q = abs(a) // abs(b)
     return q if (a < 0) == (b < 0) else -q
@@ -1621,6 +1656,7 @@ str_chars = _vb_str_chars
 regex_matches = _vb_regex_matches
 regex_replacement = _vb_regex_replacement
 net_char_is = _net_char_is
+dt_add_row = _vb_dt_add_row
 intdiv = _vb_intdiv
 net_to_double = _net_to_double
 timespan_from = _vb_timespan_from

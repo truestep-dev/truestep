@@ -18520,3 +18520,22 @@ Build Data Table の Execute は `new DataTable().ReadXml(new StringReader(Table
 
 EqualsOperation.Validate（UiPath.System.Activities 22.4.5、19.4・25.12 の逆コンパイル）は、セル（`dataRow[i]`、DBNull は DBNull.Value で null ではない）と Operand の一方が null なら偽、型が同じなら ApplyOn（OperationComparer.Equals）へ、型が違えばセルと Operand がどちらも IsNumeric（sbyte・byte・short・int・long・float・double・decimal。Boolean は含まない）のときだけ比べる。Operand は行の前に一度だけ評価する（FilterOperationFactory）。.NET のセルは常に列の型か DBNull（Add Data Row の `Rows.Add(object[])` は値を列の型に変換する。レビューで pwsh：Int32 の列の `"20"` は 20、`True` は 1、String の列の 20 は `"20"`、型の無い列は String）。
 前は BuildDataTable の表（Read CSV・Extract Data でない表）への EQ を `_frow[c] == operand` にしていて、生成コードの値（AddDataRow は列の型に変換しない）で比べていた。DBNull（None）と Nothing、Boolean と 1 を一致とみなし、Int32 の列に AddDataRow で入れた `"20"` と Operand 20 を不一致とした。知見469 で Build Data Table の行に欠けたセル（None）と Boolean の列が入るようになり届きやすくなった。今は GTE（知見420）と同じく、BuildDataTable の XSD の型が String・Int32・Int64・Int16・Double・Boolean と分かる列だけを変換し、実行時にすべてのセルが列の型の Python の値か None であることを確かめて、違えば止める（Int の列は int だけ。AddDataRow の Double は銀行丸めされる：5.5 → 6・4.5 → 4。Int32・Int16 の範囲を超える int は .NET では AddDataRow が例外だが、生成コードは通す。GTE と同じ前からの残り）。Operand の型は静的に決める（String の InArgument・Literal・文字列のリテラルは String、数値のリテラルは数値、Boolean の InArgument・True/False は Boolean、ほかは TODO）。実行時に Operand の値がその型でなければ止める（String の InArgument に数値のリテラルや Int32 の変数を書くと VB は文字列にするが、生成コードは数値のままなので止まる）。列と Operand の種類が違えば条件は偽（Remove なら全行が残る）。数値どうしは Python の `==`（OperationComparer.Equals は型の優先度で揃える。2^53 を超える Int64 と Double の比較は .NET が Double に揃えるので違いうるが見ていない）。
+
+## 知見471: AddDataRow は値を列の型に変換する（2026-12-29）
+
+AddDataRow の Execute は `dataTable.Rows.Add(ArrayRow)`（UiPath.System.Activities 22.4.5 の逆コンパイル）。Rows.Add は各セルを列の型へ変換する。手元の pwsh（.NET 11）で `DataTable.Rows.Add(object[])` を測った結果：
+- Int32・Int64・Int16 の列：`"20"`・`" 20 "`・`"+20"` は 20（IntNN.Parse）、`"2.5"`・`"1,000"`・`""`・`"1e3"`・`"true"` は例外。True は 1。Double は偶数への丸め（5.5 → 6、4.5 → 4、-2.5 → -2）。範囲の外は例外。つまり `Convert.ToIntNN`（既存の `_net_to_int32`、知見465）と同じ。
+- Boolean の列：0 でない数は True。文字列は `true`・`false`（大小・前後の空白は可）だけで、`"1"`・`"0"` は例外（Convert.ToBoolean）。
+- Double の列：数は float、`"2.5"`・`"1,000"`・`"1e3"`・`".5"` を読む（Convert.ToDouble、既存の `_net_to_double`）。
+- String の列：`20` は `"20"`、True は `"True"`。文字列はそのまま（空白も残る）。Double の書式（`1E+16` など）は確かめていないので止める。
+- Nothing・DBNull は DBNull。値が列より少なければ残りは DBNull、多ければ例外。null を許さない列（XSD で `minOccurs` が無い列は ReadXml で AllowDBNull が False）への DBNull は例外。`default` のある列は null の代わりに既定値が入る。maxLength は変換した後の UTF-16 の長さで比べ、超えれば例外（True は 4 文字）。
+
+生成コードは前は ArrayRow をそのまま辞書行にしていて、Int32 の列の `"20"` が文字列のまま残った（marcelocruzrpa__uipath-ai-skills の simple-sequence/Main.xaml は後の Filter Data Table の EQ の型の確認で TypeError になっていた）。BuildDataTable の TableInfo が確かめた形のとき（`msdata:UseCurrentLocale="true"`、`msdata:Locale` が無い、`xs:unique`・`xs:key` が無い、列の型が String・Int32・Int64・Int16・Boolean・Double、列の属性は name・type・minOccurs・msdata:Caption だけ、制約は String の maxLength だけ）は、部品 `_vb_dt_add_row` で変換する。ほかの表は前のまま。コーパスの Build Data Table 58 のうち 48 がこの形で、AddDataRow 24 のうち 15 が変換される。Python の値が bool・int・float・str・None 以外（Decimal など）なら止める。
+変換しない形（レビューが pwsh で確認）：
+- 同じ変数が、読むだけと分かる欄（AddDataRow・RemoveDataRow・For Each・Assign の右辺・Lookup・Write Range・Append Range・Write CSV・Output Data Table、入力と同じ変数へ出す Filter・Sort・Remove Duplicate Rows など、`_TABLE_READ_ONLY_FIELDS`）のほかに現れる表。Read CSV・Read Range・Assign の左辺・Invoke の引数などが書いて列の型が変わりうる。
+- `xs:attribute` の列（ReadXml が先頭に置く）、2 つ以上の表のある TableInfo（MainDataTable の表だけを読む）。
+- ArrayRow が素の `{…}` でないもの。`New String() {…}` は要素が先に String になる（2.5 は "2.5" で Int の列で例外）が、式の変換は要素の型を落とす。
+- Char になりうる項目（`"5"c`、宣言の型に Char を含む変数・引数（Char()・List(Of Char) も）、宣言の型が 1 つに決まらない変数、ForEach の項目など（DataRow の変数は除く）、String の変数への添字、`.Chars`・`.First` など、2 段目の添字）。Object の変数に入れた Char は見分けられない（残り）。Int32 の列の Char '5' は 53、Double の列は例外で、生成コードの 1 文字の str と区別できない。
+
+同じ変数に BuildDataTable の後で別の表を Assign した場合は追っていない（列名の辞書行の変換と同じ前提）。
+残り：`_net_to_boolean` は Python の strip() で U+001C〜U+001F も除く（.NET の Boolean.Parse は例外）。Double の変数に Assign した大きい整数は int のまま届くので、String の列で `1E+17` の書式にならない。例外のメッセージは .NET の ArgumentException（"Couldn't store …"）と違う。

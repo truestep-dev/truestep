@@ -1119,3 +1119,7 @@ TableInfo にデータ行のある Build Data Table を、列の型（String・I
 ## 知見470 Filter Data Table の EQ の DBNull と Boolean
 
 BuildDataTable の表への EQ を、列の型と Operand の型で UiPath の EqualsOperation に合わせ、型の違う値は実行時に止めるようにした。974 / 344 / 58 / 572（変わらず）。
+
+## 知見471 AddDataRow の値を列の型に
+
+BuildDataTable の表（確かめた形のもの、コーパスの 58 のうち 48）への AddDataRow の値を、Rows.Add と同じに列の型へ変換するようにした（pwsh で確かめた）。974 / 344 / 58 / 572（変わらず。simple-sequence/Main.xaml は実行時の TypeError で止まらなくなった）。

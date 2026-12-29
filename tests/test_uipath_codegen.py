@@ -5159,6 +5159,154 @@ def test_add_data_row_uses_dict_row_when_build_data_table_columns_are_known():
         namespace["Test"]()
 
 
+def _add_data_row_wf(row: str) -> object:
+    return _wrap(
+        [
+            BuildDataTableNode(
+                data_table=VbExpr(text="dt"),
+                columns=["Name", "Age", "Ok"],
+                cell_columns=(["xs:string", "xs:int", "xs:boolean"], [True, True, False], [3, None, None]),
+            ),
+            AddDataRowNode(array_row=VbExpr(text=row), data_table=VbExpr(text="dt")),
+        ]
+    )
+
+
+def test_add_data_row_converts_values_to_build_data_table_column_types():
+    """知見471: Rows.Add は値を列の型に変換する(Int の列の "20" は 20、Boolean の列の 1 は True、String の列の 20 は "20")。"""
+    code = generate_python(_add_data_row_wf('{20, " +20 ", 1}'))
+    assert "_vb_dt_add_row(" in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code + "\n    return dt", ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    assert ns["Test"]() == [{"Name": "20", "Age": 20, "Ok": True}]
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        '{"abcd", 1, True}',  # maxLength 3 を超える
+        '{"a", 1}',  # null を許さない列に値が無い
+        '{"a", 1, True, 2}',  # 列より多い値
+        '{"a", "2.5", True}',  # Int32.Parse の書式の誤り
+        '{"a", 3000000000L, True}',  # Int32 の範囲の外
+        '{"a", 1, "1"}',  # Boolean.Parse は "1" を読まない
+    ],
+)
+def test_add_data_row_raises_where_rows_add_throws(row):
+    """知見471: pwsh で Rows.Add が例外になった値は、生成コードも例外で止まる。"""
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(_add_data_row_wf(row)), ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises((ValueError, OverflowError)):
+        ns["Test"]()
+
+
+@pytest.mark.parametrize(
+    "row",
+    ['{"a", "5"c, True}', 'New String() {"a", 2.5, True}', '{"a", s.Chars(0), True}', '{"a", s(0), True}'],
+)
+def test_add_data_row_does_not_convert_char_or_typed_arrays(row):
+    """知見471: Int の列の Char は文字コード(53)、`New String() {…}` は要素が先に String になる。生成コードでは区別できない。"""
+    wf = _add_data_row_wf(row)
+    wf.root.variables.append(VariableDecl(name="s", type_arguments="x:String"))
+    code = generate_python(wf)
+    assert "_vb_dt_add_row(" not in code
+
+
+@pytest.mark.parametrize(("name", "type_"), [("cs", "x:Char"), ("cs", "s:Char[]"), ("cs", "scg:List(x:Char)")])
+def test_add_data_row_does_not_convert_char_variables(name, type_):
+    """知見471: Char の Variable・Char のコレクションの要素は Int の列で文字コードになる。"""
+    wf = _add_data_row_wf('{"a", cs, True}'.replace("cs", "cs(0)" if "(" in type_ or "[" in type_ else "cs"))
+    wf.root.variables.append(VariableDecl(name=name, type_arguments=type_))
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+@pytest.mark.parametrize(
+    "writer",
+    [
+        lambda: ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")),
+        lambda: AssignNode(target=VbExpr(text="dt"), value=VbExpr(text="other")),
+        lambda: FilterDataTableNode(data_table=VbExpr(text="other"), output_data_table=VbExpr(text="dt")),
+    ],
+)
+def test_add_data_row_does_not_convert_when_another_activity_writes_the_table(writer):
+    """知見471: ほかの活動が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.insert(1, writer())
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+def test_add_data_row_still_converts_when_the_table_is_only_read():
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.append(FilterDataTableNode(data_table=VbExpr(text="dt"), output_data_table=VbExpr(text="dt")))
+    wf.root.body.append(WriteCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="out.csv")))
+    assert "_vb_dt_add_row(" in generate_python(wf)
+
+
+def test_add_data_row_does_not_convert_foreach_object_items():
+    """知見471: UiPath の ForEach の Values は IEnumerable なので、String を回すと Object の項目は Char。"""
+    wf = _add_data_row_wf('{"a", item, True}')
+    wf.root.body[1] = ForEachNode(item_var="item", values=VbExpr(text='"5"'), body=[wf.root.body[1]])
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+def test_add_data_row_does_not_convert_when_read_csv_writes_the_same_table():
+    """知見471: Read CSV が同じ変数に書くなら列の型は BuildDataTable のものとは限らない。"""
+    wf = _add_data_row_wf('{"a", "007", True}')
+    wf.root.body.insert(1, ReadCsvFileNode(data_table=VbExpr(text="dt"), file_path=Literal(value="in.csv")))
+    assert "_vb_dt_add_row(" not in generate_python(wf)
+
+
+def test_add_data_row_double_into_string_column_is_unresolved():
+    """知見471: String の列の Double は ToString の書式を確かめていないので止める。"""
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(_add_data_row_wf("{2.5, 1, True}")), ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    with pytest.raises(BaseException, match="AddDataRow of a float value into a xs:string column"):
+        ns["Test"]()
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "expected"),
+    [
+        ("xs:int", 5.5, 6),
+        ("xs:int", 4.5, 4),
+        ("xs:int", -2.5, -2),
+        ("xs:int", True, 1),
+        ("xs:long", 3000000000, 3000000000),
+        ("xs:short", "-3", -3),
+        ("xs:boolean", 20, True),
+        ("xs:boolean", 0.0, False),
+        ("xs:boolean", " false ", False),
+        ("xs:double", 20, 20.0),
+        ("xs:double", "20", 20.0),
+        ("xs:double", True, 1.0),
+        ("xs:string", True, "True"),
+        ("xs:string", 3000000000, "3000000000"),
+        ("xs:string", " 20 ", " 20 "),
+        ("xs:int", None, None),
+    ],
+)
+def test_vb_dt_add_row_matches_rows_add(kind, value, expected):
+    """知見471: pwsh(.NET 11)の DataTable.Rows.Add の変換。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    add_row = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_dt_add_row"]
+    cell = add_row([value], ["A"], [kind], [True], [None])["A"]
+    assert cell == expected
+    assert type(cell) is type(expected)
+
+
+@pytest.mark.parametrize(
+    ("kind", "value"),
+    [("xs:short", 40000), ("xs:int", "1e3"), ("xs:int", ""), ("xs:boolean", "1"), ("xs:int", float("nan"))],
+)
+def test_vb_dt_add_row_raises_where_rows_add_throws(kind, value):
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    add_row = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_dt_add_row"]
+    with pytest.raises((ValueError, OverflowError)):
+        add_row([value], ["A"], [kind], [True], [None])
+
+
 def test_add_data_row_falls_back_to_list_when_columns_are_unknown():
     """知見205: `DataTable`が`BuildDataTable`由来だと確認できない場合
     (スコープ情報に列名が無い)は、従来通り位置指定のlistのまま追加する
