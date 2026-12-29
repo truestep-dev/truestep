@@ -409,6 +409,8 @@ class UiPathConverter:
         if isinstance(n, T.UnaryOp):
             e, ty = self.E(n.operand)
             if n.op == "Not":
+                if ty != "bool":  # VB の Not は整数ならビットごと(flow の not は bool だけ)
+                    self.approx("operand type not Boolean: Not assumed to be logical (VB Not is bitwise on integers)")
                 return op("not", e), "bool"
             if n.op == "-":
                 return op("neg", e), ty
@@ -603,7 +605,14 @@ class UiPathConverter:
             return op("eq" if o == "=" else "ne", a, b), "bool"
         cmp = {"<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
         if o in cmp:
-            if ta != tb or ta in ("any", "bool"):  # flow の lt は bool を受けない(VB は True を -1 として比べる)
+            if ta == tb == "bool":
+                # flow の lt は bool を受けないので論理式にする。VB は True を -1 として比べ True < False
+                # (静的な Boolean も Object の遅延バインディングも同じ。dotnet の VB と pwsh で確認)。
+                # VB は両辺を左から評価するので、短絡する and/or の前に ne・eq で両辺を評価する
+                ne, eq = op("ne", a, b), op("eq", a, b)
+                return {"<": op("and", ne, a), ">": op("and", ne, b),
+                        "<=": op("or", eq, a), ">=": op("or", eq, b)}[o], "bool"
+            if ta != tb or ta == "any":
                 self.approx("operand types unknown or different: ordering may raise TypeMismatch at run time")
             return op(cmp[o], a, b), "bool"
         logic = {"and": "and", "andalso": "and", "or": "or", "orelse": "or", "xor": "xor"}
