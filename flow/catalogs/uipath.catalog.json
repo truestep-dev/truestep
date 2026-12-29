@@ -8055,6 +8055,143 @@
       ]
     },
     {
+      "id": "uipath.powerPointApplicationScope.close",
+      "description": "UiPath activity PowerPointApplicationScope (close): generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "PowerPointApplicationScope (close)"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "presentation": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.powerpoint_presentation"
+          },
+          "save": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ],
+      "resource": {
+        "releases": "uipath.powerpoint_presentation"
+      }
+    },
+    {
+      "id": "uipath.powerPointApplicationScope.open",
+      "description": "UiPath activity PowerPointApplicationScope (open): generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "PowerPointApplicationScope (open)"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": true
+      },
+      "requiresCallId": false,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "autoSave": {},
+          "createIfNotExists": {},
+          "password": {},
+          "presentationPath": {},
+          "templatePath": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ],
+      "resource": {
+        "acquires": "uipath.powerpoint_presentation",
+        "reacquirable": false
+      }
+    },
+    {
       "id": "uipath.pythonGetObject",
       "description": "UiPath activity PythonGetObject: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [
@@ -11659,6 +11796,139 @@
           "timing": "MaybeAfterEffect"
         }
       ]
+    },
+    {
+      "id": "uipath.wordApplicationScope.close",
+      "description": "UiPath activity WordApplicationScope (close): generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "WordApplicationScope (close)"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": false
+      },
+      "requiresCallId": true,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "object",
+            "x-flow-type": "resource:uipath.word_document"
+          },
+          "save": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ],
+      "resource": {
+        "releases": "uipath.word_document"
+      }
+    },
+    {
+      "id": "uipath.wordApplicationScope.open",
+      "description": "UiPath activity WordApplicationScope (open): generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
+      "aliases": [
+        "WordApplicationScope (open)"
+      ],
+      "safety": {
+        "effect": "Destructive",
+        "idempotent": true
+      },
+      "requiresCallId": false,
+      "verification": {
+        "verifiable": false,
+        "reason": "unknown source action: no verification is defined"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fileName": {}
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verification": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      "errors": [
+        {
+          "code": "InvalidArgument",
+          "timing": "BeforeEffect"
+        },
+        {
+          "code": "uipath.ActivityFailed",
+          "timing": "MaybeAfterEffect",
+          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.BusinessRuleException",
+          "timing": "MaybeAfterEffect"
+        },
+        {
+          "code": "uipath.IOException",
+          "timing": "MaybeAfterEffect"
+        }
+      ],
+      "resource": {
+        "acquires": "uipath.word_document",
+        "reacquirable": false
+      }
     },
     {
       "id": "uipath.wordInsertDataTable",

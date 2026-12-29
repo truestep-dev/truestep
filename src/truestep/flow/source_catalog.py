@@ -223,6 +223,20 @@ def uipath_collector(paths: list[Path]) -> Collector:
     for cname, cls in sorted(vars(T).items()):
         if not (isinstance(cls, type) and dataclasses.is_dataclass(cls) and cname.endswith("Node")):
             continue
+        if cname in uipath2flow._SCOPES and cname != "ExcelApplicationCardNode":   # the card opens excelApplicationScope
+            # n_office_scope: open takes the scope's fields, close takes the resource and save
+            kind, an, _ = uipath2flow._SCOPES[cname]
+            base, act = "uipath." + lower_camel(cname[:-4]), cname[:-4]
+            opener = col.cap(base + ".open", f"{act} (open)")
+            opener.acquires = kind
+            for f in dataclasses.fields(cls):
+                if f.name not in ("scope_var", "body", "display_name"):
+                    opener.arg(uipath2flow.snake_to_camel(f.name), None)
+            closer = col.cap(base + ".close", f"{act} (close)")
+            closer.releases = kind
+            closer.resource_args[an] = kind
+            closer.arg(an, None)
+            closer.arg("save", "boolean")
         if cname == "UnknownActivityNode" or hasattr(uipath2flow.UiPathConverter, "n_" + cname) or cname in uipath2flow._SCOPES:
             continue
         if any("Node" in str(f.type) for f in dataclasses.fields(cls)):

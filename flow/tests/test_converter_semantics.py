@@ -770,6 +770,26 @@ def test_modern_excel_scope_and_read(tmp_path):
     assert any(i["status"] == "unsupported" and i["action"] == "ReadRangeX" for i in report["items"])
 
 
+def test_word_scope_calls_match_the_source_catalog(tmp_path):
+    program, _ = _ui(tmp_path, (
+        '<ui:WordApplicationScope FileName="a.docx"><ui:WordApplicationScope.Body>'
+        '<ActivityAction x:TypeArguments="ui:WordDocument"><ActivityAction.Argument>'
+        '<DelegateInArgument x:TypeArguments="ui:WordDocument" Name="doc" /></ActivityAction.Argument>'
+        '<ui:ReplaceTextInDocument Search="x" Replace="[srv]" /></ActivityAction>'
+        '</ui:WordApplicationScope.Body></ui:WordApplicationScope>'))
+    scope = program["flows"]["Main"]["body"][0]
+    calls = [scope["open"], scope["body"][0], scope["close"]]
+    catalog = {a["id"]: a for a in json.loads((ROOT / "catalogs/uipath.catalog.json").read_text())["actions"]}
+    assert catalog[scope["open"]["capability"]]["resource"]["acquires"] == scope["resource"]["kind"]
+    for call in calls:
+        props = catalog[call["capability"]]["inputSchema"]["properties"]
+        assert call["args"].keys() <= props.keys()
+        for k, v in call["args"].items():
+            if isinstance(v, dict) and "$resource" in v:
+                assert props[k]["x-flow-type"] == f"resource:{scope['resource']['kind']}"
+    assert scope["body"][0]["args"]["document"] == {"$resource": scope["resource"]["name"]}
+
+
 @pytest.mark.parametrize(("action", "attrs"), [
     ("WriteRangeX", 'Source="[dt]"'), ("WriteRangeX", 'Append="True" Source="[dt]"'),  # 知見408 は codegen だけ
     ("ClearRangeX", ""),
