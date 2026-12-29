@@ -9507,19 +9507,10 @@ def _generate_get_last_downloaded_file_body(
     invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
 ) -> list[str]:
-    """知見233: `ui:GetLastDownloadedFile`(公式表示名「Wait for
-    Download」)。`File`出力は`ForEachFileX`/`ForEachFolderX`
-    (知見190)と同じ「絶対パス文字列そのもの」として表現する
-    ——`.Name`は`render.py`に新規追加した`os.path.basename()`対応、
-    `.FullName`は既存の`fullname`ハンドラ(base passthrough)で対応
-    済み。`DownloadFolder`配下のファイル一覧をBody実行前後でスナップ
-    ショット比較し、新規出現したファイルのうち`IgnoreFiles`の拡張子
-    (「ダウンロード完了まで無視する拡張子」、公式ドキュメント確認
-    済み)に該当しないものをポーリングで探す近似実装——内部の
-    ポーリング間隔自体はUiPath側の正確な値が未確認のため本トランス
-    パイラ独自の値(0.5秒)を使う(知見206の画像照合近似と同じ
-    「正確な再現ではなく近似と明記」方針)。`Timeout`省略時は公式
-    ドキュメント確認済みの既定`300`秒。"""
+    """知見233・461: `ui:GetLastDownloadedFile`(公式表示名「Wait for Download」)。`File` は絶対パスの文字列。
+    DownloadMonitor の逆コンパイルどおり、Body の前の DownloadFolder のファイルの一覧と比べ、1 秒ごとに新しい
+    ファイル(IgnoreFiles の拡張子を除く)を探し、Timeout(0 以下は 300 秒)を過ぎれば TimeoutException。
+    版で違う動き(フォルダが無いとき・長さ 0 のファイル)は、版の分からないプロジェクトではその場面で止める。"""
     prefix = INDENT * indent
     if node.file_resource is not None:
         return [
@@ -9528,68 +9519,85 @@ def _generate_get_last_downloaded_file_body(
             "Integration Service resource handling not confirmed, "
             "refusing to guess"
         ]
-    if node.download_folder is None or node.file is None:
-        return [
-            f"{prefix}# TODO: GetLastDownloadedFile with missing "
-            "DownloadFolder/File"
-        ]
+    if node.download_folder is None:
+        return [f"{prefix}# TODO: GetLastDownloadedFile with missing DownloadFolder"]
+    if not node.body:
+        # Body が無い・空の Sequence なら待たずに終わるが、Handler の無い ActivityAction は待つ。読んだ形では見分けられない
+        return [f"{prefix}# TODO: GetLastDownloadedFile with an empty Body"]
     todo: list[str] = []
     download_folder = _render_value_or_todo(node.download_folder, prefix, todo)
-    target = _render_value_or_todo(node.file, prefix, todo)
-    timeout = (
-        _render_value_or_todo(node.timeout, prefix, todo)
-        if node.timeout is not None
-        else "300"
-    )
-    ignore_files = (
-        _render_value_or_todo(node.ignore_files, prefix, todo)
-        if node.ignore_files is not None
-        else None
-    )
+    timeout = _render_value_or_todo(node.timeout, prefix, todo) if node.timeout is not None else "0"
+    ignore_files = _render_value_or_todo(node.ignore_files, prefix, todo) if node.ignore_files is not None else "None"
+    target = _render_target_or_todo(node.file, prefix, todo) if node.file is not None else None
     if todo:
         return todo
-    inner = INDENT * (indent + 1)
+    create_folder, skip_empty = _GET_LAST_DOWNLOADED_FILE_VERSIONS.get(_system_activities_version.get(), (None, None))
+    i1, i2, i3 = (INDENT * (indent + n) for n in (1, 2, 3))
+    no_folder = {
+        True: "os.makedirs(_glf_folder, exist_ok=True)",
+        False: "raise FileNotFoundError('GetLastDownloadedFile: DownloadFolder does not exist: ' + _glf_folder)",
+        None: "raise NotImplementedError('GetLastDownloadedFile with a missing DownloadFolder (created or refused by version)')",
+    }[create_folder]
+    empty_file = {
+        True: [f"{i2}if _glf_e.stat().st_size == 0:", f"{i3}continue"],
+        False: [],
+        None: [
+            f"{i2}if _glf_e.stat().st_size == 0:",
+            f"{i3}raise NotImplementedError('GetLastDownloadedFile found an empty file (ignored or not by version)')",
+        ],
+    }[skip_empty]
     lines = [
-        f"{prefix}_glf_folder = {VB_CSTR_HELPER_NAME}({download_folder})",
-        f"{prefix}_glf_before = set(os.listdir(_glf_folder)) "
-        "if os.path.isdir(_glf_folder) else set()",
+        f"{prefix}_glf_folder = {VB_CSTR_HELPER_NAME}({download_folder}, nothing=None)",
+        f"{prefix}if not _glf_folder:",
+        f"{i1}raise NotImplementedError('GetLastDownloadedFile with an empty DownloadFolder')",
+        f"{prefix}_glf_ignore = {VB_CSTR_HELPER_NAME}({ignore_files}, nothing=None)",
+        # IgnoreFiles が空なら既定の 3 つ、あれば置き換え(空白を消して , で分け . を前に付ける、大文字小文字を区別)
+        f"{prefix}_glf_ignore = ['.crdownload', '.partial', '.part'] if not _glf_ignore else "
+        "['.' + _e for _e in ''.join(_glf_ignore.split()).split(',')]",
+        f"{prefix}_glf_wait = round({VB_CDBL_HELPER_NAME}({timeout}))",
+        f"{prefix}_glf_wait = (_glf_wait if _glf_wait > 0 else 300) * 1000",
+        f"{prefix}if not os.path.isdir(_glf_folder):",
+        f"{i1}{no_folder}",
+        f"{prefix}_glf_before = {{_e.name for _e in os.scandir(_glf_folder) if _e.is_file()}}",
     ]
-    lines.extend(
-        _ensure_nonempty_suite(
-            _generate_body(node.body, indent, invoke_resolver, out_arg_resolver),
-            indent,
-        )
-    )
-    ignore_expr = (
-        f"{{_e.strip().lower() for _e in "
-        f"{VB_CSTR_HELPER_NAME}({ignore_files}).split(',') if _e.strip()}}"
-        if ignore_files is not None
-        else "set()"
-    )
-    lines.extend(
-        [
-            f"{prefix}_glf_ignore_exts = {ignore_expr}",
-            f"{prefix}_glf_deadline = time.monotonic() + round({VB_CDBL_HELPER_NAME}({timeout}))",
-            f"{prefix}_glf_found = None",
-            f"{prefix}while time.monotonic() < _glf_deadline:",
-            f"{inner}_glf_new = (set(os.listdir(_glf_folder)) "
-            "if os.path.isdir(_glf_folder) else set()) - _glf_before",
-            f"{inner}_glf_candidates = [_f for _f in _glf_new if "
-            "os.path.splitext(_f)[1].lstrip('.').lower() not in "
-            "_glf_ignore_exts]",
-            f"{inner}if _glf_candidates:",
-            f"{INDENT * (indent + 2)}_glf_found = max(_glf_candidates, "
-            "key=lambda _f: os.path.getmtime(os.path.join(_glf_folder, _f)))",
-            f"{INDENT * (indent + 2)}break",
-            f"{inner}time.sleep(0.5)",
-            f"{prefix}if _glf_found is None:",
-            f"{inner}raise TimeoutError("
-            "f'GetLastDownloadedFile: no new file appeared in "
-            "{_glf_folder!r} within the timeout period')",
-            f"{prefix}{target} = os.path.join(_glf_folder, _glf_found)",
-        ]
-    )
+    lines.extend(_ensure_nonempty_suite(_generate_body(node.body, indent, invoke_resolver, out_arg_resolver), indent))
+    # shortcut: 1 秒ごとに見るだけで、走査が 1 秒を超えたときの間隔の伸びと、ファイルのロックの解除待ちは真似ない
+    lines.extend([
+        f"{prefix}_glf_spent = 0",
+        f"{prefix}_glf_found = None",
+        f"{prefix}while _glf_spent < _glf_wait and _glf_found is None:",
+        f"{i1}time.sleep(1)",
+        f"{i1}_glf_spent += 1000",
+        f"{i1}_glf_new = []",
+        f"{i1}for _glf_e in os.scandir(_glf_folder):",
+        f"{i2}if not _glf_e.is_file() or _glf_e.name in _glf_before:",
+        f"{i3}continue",
+        f"{i2}if _vb_path_ext(_glf_e.name) in _glf_ignore:",
+        f"{i3}continue",
+        *empty_file,
+        f"{i2}_glf_new.append(_glf_e.path)",
+        f"{i1}if len(_glf_new) > 1:",
+        f"{i2}raise NotImplementedError('GetLastDownloadedFile found several new files (the .NET order of GetFiles is not modeled)')",
+        f"{i1}_glf_found = _glf_new[0] if _glf_new else None",
+        f"{prefix}if _glf_found is None:",
+        f"{i1}raise TimeoutError('GetLastDownloadedFile: no new file in ' + _glf_folder)",
+        f"{prefix}if _glf_spent >= _glf_wait:",
+        f"{i1}raise TimeoutError('GetLastDownloadedFile: the file is still locked: ' + _glf_found)",
+        f"{prefix}time.sleep(1)",
+    ])
+    if target is not None:
+        lines.append(f"{prefix}{target} = os.path.abspath(_glf_found)")
     return lines
+
+
+# 知見461: DownloadMonitor と GetLastDownloadedFile.Execute の逆コンパイル。(フォルダが無ければ作るか, 長さ 0 のファイルを無視するか)
+_GET_LAST_DOWNLOADED_FILE_VERSIONS = {
+    (22, 4, 5): (False, True),
+    (22, 10, 8): (False, False),
+    (23, 10, 6): (True, False),
+    (24, 10, 11): (True, False),
+    (25, 12, 2): (True, False),
+}
 
 
 def _check_true_false_family_body(

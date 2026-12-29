@@ -1079,3 +1079,7 @@ String.IsNullOrEmpty・String.IsNullOrWhiteSpace は、引数が String と式�
 ## 知見460 LookupDataTable の文字列の比較と TargetColumn の無い形
 
 LookupDataTable の比較をセルの ToString と LookupValue の文字列の比較にし、TargetColumnName の無い形（RowIndex だけを使う）を変換した。MalikaRPA__MGMotors_Process_Cars_and_Cables の PROCESSUS/EXCEL/11.Ecritures_dans_9010.xaml が done になった。974 / 331 / 58 / 585（done +1）。
+
+## 知見461 GetLastDownloadedFile の File の無い形と DownloadMonitor の版
+
+File の無い GetLastDownloadedFile を変換し、待ち方を逆コンパイルの DownloadMonitor に合わせた。DownloadFolder の既定値 `Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)` も変換した。jeandrad1__Bill_Dispatcher の Download_Excel.xaml が done になった。974 / 332 / 58 / 584（done +1）。

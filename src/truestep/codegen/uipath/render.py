@@ -1566,6 +1566,12 @@ def _render_func_call(node: FuncCall) -> str:
         raise NotImplementedError(f"{node.name} of a Char")
     if key in ("trycast", "directcast"):
         return _render_same_type_cast(node)
+    if key.removeprefix("system.") == "environment.getfolderpath" and len(node.args) == 1 \
+            and isinstance(node.args[0], Ident) \
+            and node.args[0].name.lower().removeprefix("system.") == "environment.specialfolder.userprofile":
+        # 知見461: GetLastDownloadedFile の DownloadFolder の既定値。.NET は Windows で FOLDERID_Profile、
+        # Python は USERPROFILE(無ければ HOMEDRIVE と HOMEPATH)。ほかの SpecialFolder は TODO のまま
+        return "os.path.expanduser('~')"
     # CType の第 2 引数は型名で、値としては描かない(知見255、下の ctype の分岐で捨てる)。
     args = ["" if key == "ctype" and index == 1 else _render_node(a) for index, a in enumerate(node.args)]
     if key == "chrw" and len(node.args) == 1 and isinstance(node.args[0], NumberLiteral):
