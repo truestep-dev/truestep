@@ -141,15 +141,15 @@ def type_default(ty: str) -> Any:
     return {"int": lit_int(0), "decimal": lit_int(0), "bool": False}.get(ty)
 
 
+_REFERENCE_TYPES = frozenset({"object", "jobject", "jarray", "jtoken", "bitmap", "image", "fileinfo", "directoryinfo",
+                              "securestring", "mailmessage", "exception"})
+
+
 def any_default_is_null(net: str) -> bool:
     """flow の型が any の .NET の型 ``net`` の既定値が null か。any には DateTime・TimeSpan などの値型も入る(既定値は
     MinValue など、知見352)ので、分かっている参照型のほかは False(参照型も止めすぎる側)。"""
     t = _net_type(net)
     return t in _REFERENCE_TYPES or t.startswith(("dictionary(", "idictionary("))
-
-
-_REFERENCE_TYPES = frozenset({"object", "jobject", "jarray", "jtoken", "bitmap", "image", "fileinfo", "directoryinfo",
-                              "securestring", "mailmessage", "exception"})
 
 
 CSHARP_NOTE = " (the workflow writes expressions in C#, which the converter does not read)"
@@ -242,7 +242,7 @@ class UiPathConverter:
                 params[fname] = dict(decl)
             if direction in ("Out", "InOut"):
                 outputs[fname] = dict(decl)
-            if direction == "Out" and type_default(ftype) is not None:
+            if direction == "Out" and type_default(ftype) is not None and argname not in wf.argument_defaults:
                 # 知見342(実機 run 37): Out は呼ぶ側の値を受けず型の既定値で始まり、代入しなくても書き戻す
                 outputs[fname]["init"] = type_default(ftype)
         flow: dict[str, Any] = {}
@@ -1360,6 +1360,9 @@ class UiPathConverter:
                 args[fname] = e
             if direction in ("Out", "InOut"):
                 loc = self.want_var(v, f"output argument {k}")
+                if direction == "Out" and k in self.parsed[target].argument_defaults:
+                    # 知見342 は Out の既定値(this:X.o)を測っていない
+                    raise Unsupported(f"argument {k}: the callee declares a default value for the Out argument (not measured)")
                 if direction == "Out" and ptype == "any" and not any_default_is_null(declared):
                     self.approx(f"argument {k}: if the callee does not assign it, UiPath writes back the default value of {declared}, flow null")
                 if loc.ty in self._SCALAR and (ptype != loc.ty or self.net.get(loc.name, net_short(declared)) != net_short(declared)):

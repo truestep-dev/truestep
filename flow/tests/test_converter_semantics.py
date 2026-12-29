@@ -1553,15 +1553,16 @@ def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, d
         assert call.get("args", {}) == expected
 
 
-@pytest.mark.parametrize("ptype, init, status", [
-    ("OutArgument(x:Int32)", uipath2flow.lit_int(0), "converted"),  # 代入しなくても 0 を書き戻す
-    ("OutArgument(x:Boolean)", False, "converted"),
-    ("OutArgument(x:String)", None, "converted"),  # Nothing
-    ("OutArgument(x:Object)", None, "converted"),
-    ("OutArgument(s:DateTime)", None, "approximated"),  # 既定値は DateTime.MinValue、flow では null
-    ("InOutArgument(x:Int32)", None, "converted"),  # InOut は呼ぶ側の値で始まる
+@pytest.mark.parametrize("ptype, default, init, status", [
+    ("OutArgument(x:Int32)", "", uipath2flow.lit_int(0), "converted"),  # 代入しなくても 0 を書き戻す
+    ("OutArgument(x:Int32)", ' this:Sub.p="5"', None, "unsupported"),  # Out の既定値は測っていない
+    ("OutArgument(x:Boolean)", "", False, "converted"),
+    ("OutArgument(x:String)", "", None, "converted"),  # Nothing
+    ("OutArgument(x:Object)", "", None, "converted"),
+    ("OutArgument(s:DateTime)", "", None, "approximated"),  # 既定値は DateTime.MinValue、flow では null
+    ("InOutArgument(x:Int32)", "", None, "converted"),  # InOut は呼ぶ側の値で始まる
 ])
-def test_uipath_out_argument_starts_at_the_type_default(tmp_path, ptype, init, status):
+def test_uipath_out_argument_starts_at_the_type_default(tmp_path, ptype, default, init, status):
     """知見342(実機 run 37): Out は呼ぶ側の値を受けず型の既定値で始まり、呼び出し先が代入しなくても書き戻す。"""
     vtype = re.sub(r"^\w+Argument\((.*)\)$", r"\1", ptype)
     (tmp_path / "Main.xaml").write_text(
@@ -1571,8 +1572,8 @@ def test_uipath_out_argument_starts_at_the_type_default(tmp_path, ptype, init, s
         f'<{ptype.partition("(")[0]} x:TypeArguments="{vtype}" x:Key="p">[v]</{ptype.partition("(")[0]}>'
         '</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile></Sequence></Activity>', encoding="utf-8")
     (tmp_path / "Sub.xaml").write_text(
-        f'<Activity x:Class="Sub" xmlns:s="clr-namespace:System;assembly=mscorlib" {_UI_NS}>'
-        f'<x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
+        f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" xmlns:s="clr-namespace:System;assembly=mscorlib" '
+        f'{_UI_NS}><x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
     program, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
     assert it["status"] == status, it
