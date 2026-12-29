@@ -1196,7 +1196,7 @@ class UiPathConverter:
         cap = "uipath.excelApplicationScope" if c == "ExcelApplicationCardNode" else "uipath." + lower_camel(act)
         open_args = {snake_to_camel(pathfield): self.field_value(getattr(n, pathfield), path)}
         for f in dataclasses.fields(n):
-            if c == "ExcelApplicationCardNode" or f.name in (pathfield, "scope_var", "body", "display_name"):
+            if c == "ExcelApplicationCardNode" or f.name in (pathfield, "scope_var", "scope_var_named", "body", "display_name"):
                 continue
             v = getattr(n, f.name)
             if v is None:
@@ -1215,7 +1215,7 @@ class UiPathConverter:
             if n.resize_window:
                 self.cur_notes.append("ResizeWindow ignored because the workbook has no Excel window")
         # the parser fills in a default name when the source names no handle: nothing can refer to it
-        handle = None if n.scope_var == type(n).__dataclass_fields__["scope_var"].default else n.scope_var
+        handle = n.scope_var if getattr(n, "scope_var_named", True) else None
         self.resources.append((rname, argname, handle))
         body = self.block(n.body, f"{path}/body")
         self.resources.pop()

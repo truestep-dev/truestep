@@ -5246,6 +5246,8 @@ class ExcelApplicationScopeNode:
 
     workbook_path: str
     scope_var: str = "ExcelWorkbookScope"
+    # the source names the handle (a DelegateInArgument Name), even when it equals the default above
+    scope_var_named: bool = False
     body: list["Node"] = field(default_factory=list)
 
 
@@ -5272,6 +5274,8 @@ class WordApplicationScopeNode:
 
     file_name: str
     scope_var: str = "WordDocumentScope"
+    # the source names the handle (a DelegateInArgument Name), even when it equals the default above
+    scope_var_named: bool = False
     body: list["Node"] = field(default_factory=list)
 
 
@@ -5321,6 +5325,8 @@ class PowerPointApplicationScopeNode:
 
     presentation_path: str
     scope_var: str = "PowerPointPresentationScope"
+    # the source names the handle (a DelegateInArgument Name), even when it equals the default above
+    scope_var_named: bool = False
     password: Expr = None
     create_if_not_exists: str | None = None
     auto_save: str | None = None

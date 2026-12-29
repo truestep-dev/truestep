@@ -811,9 +811,14 @@ def test_powerpoint_scope_calls_match_the_source_catalog(tmp_path):
     assert call["args"]["presentation"] == {"$resource": scope["resource"]["name"]}
 
 
-@pytest.mark.parametrize(("outer", "inner", "which"), [("P", "Q", 0), ("P", "P", 1)])
-def test_powerpoint_presentation_names_the_scope_that_declares_it(tmp_path, outer, inner, which):
-    program, _ = _ui(tmp_path, _pptx_scope(outer, _pptx_scope(inner, '<ui:DeleteSlide Presentation="[P]" DeletePosition="1" />')))
+@pytest.mark.parametrize(("outer", "inner", "ref", "which"), [
+    ("P", "Q", "P", 0), ("P", "P", "P", 1),
+    # the source names the handle with the parser's default name: it still declares it
+    ("Q", "PowerPointPresentationScope", "PowerPointPresentationScope", 1),
+])
+def test_powerpoint_presentation_names_the_scope_that_declares_it(tmp_path, outer, inner, ref, which):
+    activity = f'<ui:DeleteSlide Presentation="[{ref}]" DeletePosition="1" />'
+    program, _ = _ui(tmp_path, _pptx_scope(outer, _pptx_scope(inner, activity)))
     scopes = [program["flows"]["Main"]["body"][0]]
     scopes.append(scopes[0]["body"][0])
     assert scopes[1]["body"][0]["args"]["presentation"] == {"$resource": scopes[which]["resource"]["name"]}

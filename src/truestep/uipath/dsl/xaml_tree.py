@@ -5150,15 +5150,18 @@ def _parse_excel_application_scope(elem: etree._Element) -> ExcelApplicationScop
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
     scope_var = "ExcelWorkbookScope"
+    scope_var_named = False
     body: list[Node] = []
     if action is not None:
         arg_elem = _find_property_element(action, "Argument")
         if arg_elem is not None:
             for d in _direct_children(arg_elem):
-                scope_var = _attr(d, "Name") or scope_var
+                if name := _attr(d, "Name"):
+                    scope_var, scope_var_named = name, True
         body = _unwrap_body_sequence(action)
     return ExcelApplicationScopeNode(
-        workbook_path=_attr(elem, "WorkbookPath") or "", scope_var=scope_var, body=body
+        workbook_path=_attr(elem, "WorkbookPath") or "", scope_var=scope_var, scope_var_named=scope_var_named,
+        body=body,
     )
 
 
@@ -5173,16 +5176,19 @@ def _parse_word_application_scope(elem: etree._Element) -> WordApplicationScopeN
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
     scope_var = "WordDocumentScope"
+    scope_var_named = False
     body: list[Node] = []
     if action is not None:
         arg_elem = _find_property_element(action, "Argument")
         if arg_elem is not None:
             for d in _direct_children(arg_elem):
-                scope_var = _attr(d, "Name") or scope_var
+                if name := _attr(d, "Name"):
+                    scope_var, scope_var_named = name, True
         body = _unwrap_body_sequence(action)
     return WordApplicationScopeNode(
         file_name=_attr(elem, "FileName") or _attr(elem, "FilePath") or "",
         scope_var=scope_var,
+        scope_var_named=scope_var_named,
         body=body,
     )
 
@@ -5198,16 +5204,19 @@ def _parse_power_point_application_scope(
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
     scope_var = "PowerPointPresentationScope"
+    scope_var_named = False
     body: list[Node] = []
     if action is not None:
         arg_elem = _find_property_element(action, "Argument")
         if arg_elem is not None:
             for d in _direct_children(arg_elem):
-                scope_var = _attr(d, "Name") or scope_var
+                if name := _attr(d, "Name"):
+                    scope_var, scope_var_named = name, True
         body = _unwrap_body_sequence(action)
     return PowerPointApplicationScopeNode(
         presentation_path=_attr(elem, "PresentationPath") or "",
         scope_var=scope_var,
+        scope_var_named=scope_var_named,
         password=_attr_expr(elem, "Password"),
         create_if_not_exists=_attr_or_none(elem, "CreateIfNotExists"),
         auto_save=_attr_or_none(elem, "AutoSave"),
