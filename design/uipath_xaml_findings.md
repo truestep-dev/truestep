@@ -18826,4 +18826,4 @@ flow の変換（uipath2flow.py の `funccall`）は、宣言された変数に 
 - 列の番号 `row(0)` は unsupported のまま（flow の record の欄の並びを確かめていない）。String の `s(0)`（Chars）・Object・Dictionary（flow に型が無い）も unsupported で、理由は「indexer X() on a value of type T」
 - 固定データ uipath_conv/control の Main.xaml は Int32 の変数 `len` と `Len(msg)` が同居していた。VB では局所変数が関数を隠し、BC30690（Integer に既定のプロパティが無い）でコンパイルできない（dotnet の VB で確かめた）。新しい変換は「indexer len() on a value of type int」と止めるので、変数の名前を textLen に変えた
 - 効果（flow の項目、知見491 の後と比べて）：converted 5533→5620、unsupported 8951→8680、approximated 1697→1877（unsupported だった活動の中の項目が変換される分を含む）
-- 残り：Assign は値の型を確かめない（`n = arr(0)` の Int32 ← String も converted、前から `n = s` も同じ）。`row.Item("x")` は「member '.Item'」のまま
+- 残り：Assign は値の型を確かめない（`n = arr(0)` の Int32 ← String も converted、前から `n = s` も同じ）。`row.Item("x")` は「member '.Item'」のまま。既存の `dt.Rows(i)("列")`（table.cell）は DBNull の食い違いも注記していない（`dt.Rows(0)("A") Is Nothing` が converted）。引数（`InArgument(x:Double)`・`Double[]`）は double-as-decimal の前提を記録しない（`arg_sig`、前から）
