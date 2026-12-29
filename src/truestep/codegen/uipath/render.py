@@ -125,8 +125,10 @@ class ScopeInfo:
     key_value_pair_string_members: frozenset[str] = frozenset()
     # 宣言型が MailMessage だけの変数・引数・ForEach の項目。`.Subject` だけ変換する(知見383)。
     mail_message_vars: frozenset[str] = frozenset()
-    # 宣言型が String だけの変数・引数(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
+    # 宣言型が String だけの変数・引数・ForEach の項目(小文字。ほかの型でも宣言された名前は除く)。`s(i)` を Chars として読む。
     string_vars: frozenset[str] = frozenset()
+    # 宣言型が Char だけの ForEach の項目(小文字。Variable・引数は除く)。生成コードでは 1 文字の str。
+    char_vars: frozenset[str] = frozenset()
     # 宣言型が String[]・List(Of String) だけの変数・引数(小文字)。Concat の要素の型を確かめる(知見422)。
     string_sequence_vars: frozenset[str] = frozenset()
     # 宣言型が 1 つだけの変数・引数(小文字の名前 → 小文字の XAML の型)。TryCast を恒等として描けるかを見る。
@@ -1505,7 +1507,7 @@ _STRING_RESULT_MEMBERS = {"tostring", "trim", "trimstart", "trimend", "toupper",
 _STRING_RESULT_FUNCS = {"cstr", "string.format", "string.join", "string.concat"}
 
 
-def _is_known_string(node: ExprNode) -> bool:
+def _is_known_string(node: ExprNode, char_ok: bool = True) -> bool:
     """値が String(か Nothing)と式の木で分かるか。String.IsNullOrEmpty の暗黙の CStr で 0 は "0"・False は "False"
     になり Python の not と食い違うので、分からない値は TODO にする(知見457)。"""
     while isinstance(node, Paren):
@@ -1519,14 +1521,15 @@ def _is_known_string(node: ExprNode) -> bool:
     if isinstance(node, Ident):
         scope = _ACTIVE_SCOPE.get() or ScopeInfo()
         head, _, member = node.name.rpartition(".")
-        return (node.name.lower() in scope.string_vars if not head
+        return (node.name.lower() in scope.string_vars | (scope.char_vars if char_ok else frozenset()) if not head
                 else member.lower() in _STRING_RESULT_MEMBERS)
     if isinstance(node, ChainedAccess):
         return node.members[-1].lower() in _STRING_RESULT_MEMBERS
     if isinstance(node, FuncCall):
         key = node.name.lower()
         if key in ("if", "iif") and len(node.args) in (2, 3):
-            return all(_is_known_string(a) for a in node.args[-2:])
+            # If(cond, Char, Nothing) は Char で、Nothing は ChrW(0) になる(レビューで VB で確認)
+            return all(_is_known_string(a, char_ok=False) for a in node.args[-2:])
         return key in _STRING_RESULT_FUNCS or ("." in key and key.rpartition(".")[2] in _STRING_RESULT_MEMBERS)
     return False
 
@@ -1698,19 +1701,15 @@ def _render_func_call(node: FuncCall) -> str:
         joined = " + ".join(f"{VB_CSTR_HELPER_NAME}({a}, g=True)" for a in args)
         return joined
     if key == "string.isnullorwhitespace":
-        # 知見134: `String.IsNullOrWhiteSpace(value)`(`Ray-Tel/CICDtest`
-        # の実機XAML`String.IsNullOrWhiteSpace(in_ConfValueExpectedResult)`
-        # で発見)。`null`・空文字列・空白のみの文字列いずれも`True`を
-        # 返す——`(arg or '').strip()`が`None`も空文字列に正規化した上で
-        # 前後の空白を取り除くため、結果が空になるかどうかで同じ判定が
-        # 再現できる。
+        # 知見134: `String.IsNullOrWhiteSpace(value)`(`Ray-Tel/CICDtest` で発見)。Nothing・空文字列・
+        # Char.IsWhiteSpace の文字だけの文字列で True(知見459)。
         if len(args) != 1:
             raise NotImplementedError("String.IsNullOrWhiteSpace expects exactly 1 argument")
         if _is_dt_cell_value(node.args[0]):
             raise NotImplementedError("String.IsNullOrWhiteSpace of a DataRow cell without ToString")
         if not _is_known_string(node.args[0]):
             raise NotImplementedError("String.IsNullOrWhiteSpace of a value not known to be String")
-        return f"(not ({args[0]} or '').strip())"
+        return f"(not _vb_trim({args[0]} or ''))"
     if key == "file.readallbytes":
         # 知見130: `System.IO.File.ReadAllBytes(path)`(`Dits21/
         # Proyecto-Sistema-RPA-...`の実機XAML`file.ReadAllBytes(...)`で
@@ -2569,7 +2568,7 @@ def _render_lambda_body(lam: Lambda, row: bool) -> str:
         mail_message_vars=scope.mail_message_vars - {lower},
         key_value_pair_vars=scope.key_value_pair_vars - {lower},
         file_info_vars=scope.file_info_vars - {lower}, string_vars=scope.string_vars - {lower},
-        string_sequence_vars=scope.string_sequence_vars - {lower},
+        char_vars=scope.char_vars - {lower}, string_sequence_vars=scope.string_sequence_vars - {lower},
         single_declared_types={k: v for k, v in scope.single_declared_types.items() if k != lower},
         canonical_names={**scope.canonical_names, lower: lam.param},  # 本体の r も R も引数の名前で書く
     )

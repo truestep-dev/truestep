@@ -1071,3 +1071,7 @@ String.IsNullOrEmpty・String.IsNullOrWhiteSpace は、引数が String と式�
 ## 知見458 コレクションの CStr と ToString
 
 ランタイムの `_vb_cstr` で list・tuple・dict・set・bytes を止めた（CStr・`&` は TypeError、`.ToString` は UnresolvedVbExpression）。コード生成は変えていないので 974 / 329 / 58 / 587（増減なし）。
+
+## 知見459 String・Char の For Each の項目を渡す String.IsNullOrEmpty
+
+宣言型が String・Char だけの For Each の項目を String と分かる値として受け付けた。Uipathtutorials__Usecases の PercentageOfDataMatched.xaml が done に戻った。974 / 330 / 58 / 586（done +1）。
