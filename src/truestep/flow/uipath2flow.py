@@ -1014,8 +1014,10 @@ class UiPathConverter:
             elem = re.sub(r"\)$|\[\]$", "", self.net.get(var, ""))
             item = net_short(n.type_arguments)
             if n.kind == "wf":
-                # IEnumerable<T> へのキャスト。List(Of Int32) は IEnumerable(Of Object) でもない(値型は共変でない)ので同じ型だけ
-                ok = item == elem if elem else m.group(1) != "any" and ftype == m.group(1)
+                # IEnumerable<T> へのキャスト。参照型の要素は共変(List(Of String) は IEnumerable(Of Object))、値型は共変でない
+                # (List(Of Int32) は IEnumerable(Of Object) でない、pwsh で確認)。Object へは知っている参照型だけ通す
+                ok = (item == elem or (item == "object" and elem in ("string", "datarow", "datatable", "exception"))
+                      if elem else m.group(1) != "any" and ftype == m.group(1))
             elif m.group(1) == "any":
                 ok = ftype == "any" and (not elem or ")" in elem or item in ("object", elem))
             else:

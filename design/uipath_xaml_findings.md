@@ -18901,7 +18901,7 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - `ForEachNode.kind`：`"ui"`（ui:ForEach）・`"wf"`（System.Activities の ForEach<T>、知見155）・`"row"`（ui:ForEachRow）。flow の `n_ForEachNode` は次を unsupported にする（知見498 の残り）
   - ForEachRow で DataTable（table）でないもの（`dt.Rows`・リスト）
   - ui:ForEach・ForEach<T> で DataTable そのもの
-  - ForEach<T> で `dt.Rows`、および変数の宣言のリストの要素の .NET の型が T と同じでないもの（T が Object でも、要素の型が分からなくても止める）
+  - ForEach<T> で `dt.Rows`、および変数の宣言のリストの要素の .NET の型が T と違うもの（T が Object なら String・DataRow・DataTable・Exception の要素は通す。参照型の IEnumerable は共変、値型は共変でない（pwsh で `[IEnumerable[object]].IsAssignableFrom([List[int]])` は False、`List[string]` は True））。要素の .NET の型が分からないときは flow の型（any を除く）で比べる
 - 根拠：ui:ForEach の Values は `InArgument<IEnumerable>`、ForEachRow の DataTable は `InArgument<DataTable>`（必須、`SetValues` で Rows を回す）（レビューが UiPath.System.Activities 25.4.2 を逆コンパイルして確認）。ForEach<T> の Values は `InArgument<IEnumerable<T>>`（.NET の公開 API）。pwsh：`[IEnumerable].IsAssignableFrom([DataTable])` は False、`[IEnumerable].IsAssignableFrom([DataRowCollection])` は True、`[IEnumerable[DataRow]].IsAssignableFrom([DataRowCollection])` は False。値型の要素の IEnumerable は共変でない（List(Of Int32) は IEnumerable(Of Object) でない）
 - 残り：コレクションの静的な型が any（Object の変数など）のときは調べない（前から）。codegen は区別を使わない（ui:ForEach で DataTable を回すものも行を回す）
 - 効果：コーパスで 0（flow の項目は converted 5535・unsupported 8703・approximated 1939・ignored 346 のまま）

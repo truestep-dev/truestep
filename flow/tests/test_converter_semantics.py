@@ -1462,8 +1462,10 @@ def test_uipath_for_each_row_needs_a_data_table(tmp_path, vtype, values, ok):
 
 @pytest.mark.parametrize("vtype, item, values, ok", [
     ("scg:List(x:String)", "x:String", "xs", True),
-    ("scg:List(x:String)", "x:Object", "xs", False),  # IEnumerable<T> は同じ型だけ(値型の要素は共変でない)
-    ("scg:List(x:Int32)", "x:Object", "xs", False),
+    ("scg:List(x:String)", "x:Object", "xs", True),  # 参照型の要素の IEnumerable は共変
+    ("x:String[]", "x:Object", "xs", True),
+    ("scg:List(x:Int32)", "x:Object", "xs", False),  # 値型の要素は共変でない
+    ("scg:List(x:Int64)", "x:Int32", "xs", False),
     ("scg:List(x:Object)", "x:Object", "xs", True),
     ("sd:DataTable", "sd:DataRow", "xs.Rows", False),  # DataRowCollection は IEnumerable<DataRow> でない
     ("sd:DataTable", "sd:DataRow", "xs", False),
