@@ -5472,7 +5472,7 @@ def test_filter_data_table_gte_stops_on_value_not_of_column_type(row: str, colum
     assert "# TODO" not in code
     ns: dict[str, object] = {}
     exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
-    with pytest.raises(TypeError, match="GTE or EQ on a value not of the column type"):
+    with pytest.raises(TypeError, match="GTE on a value not of the column type"):
         ns["Test"]()
 
 
@@ -5511,6 +5511,7 @@ def test_filter_data_table_eq_on_build_data_table_follows_equals_operation(
     [
         ("xs:int", '{"A", "20"}', "20", None, "on a value not of the column type"),  # .NET は Int32 の 20
         ("xs:int", '{"A", True}', "1", None, "on a value not of the column type"),  # .NET は 1
+        ("xs:int", '{"A", 5.5}', "6", None, "EQ on a value not of the column type"),  # .NET は銀行丸めで 6
         ("xs:string", '{"A", 20}', '"20"', None, "on a value not of the column type"),  # .NET は "20"
         ("xs:string", '{"A", "x"}', "n", "x:String", "EQ Operand not of its type"),  # n は Int32 の変数
         ("xs:int", '{"A", 5}', "5", "x:String", "EQ Operand not of its type"),  # VB は "5" にするが生成コードは 5

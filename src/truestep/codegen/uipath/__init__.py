@@ -5769,6 +5769,7 @@ _FILTER_EQ_XSD_KINDS = {
     "xs:boolean": "bool",
 }
 _FILTER_EQ_KIND_TYPES = {"string": "str", "number": "int, float", "bool": "bool"}
+_FILTER_EQ_XSD_VALUE_TYPES = {**_FILTER_GTE_XSD_VALUE_TYPES, "xs:string": "str", "xs:boolean": "bool"}
 
 
 def _filter_eq_operand_kind(filt: FilterOperationArgument) -> str | None:
@@ -5945,12 +5946,13 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                 # 知見470: EqualsOperation.Validate は DBNull・型の違う値(数値どうしを除く、Boolean は数値でない)で偽。
                 # .NET のセルは列の型なので、列の型と Operand の型で決まる。生成コードの AddDataRow は値を列の型に
                 # 変換しないので、実行時に値の型を確かめる。
-                col_kind = _FILTER_EQ_XSD_KINDS.get(
+                col_xsd = (
                     _filter_gte_column_type(
                         filt, columns or [], scope.data_table_column_types.get(node.data_table.text.lower(), {}) if scope else {}
                     )
                     or ""
                 )
+                col_kind = _FILTER_EQ_XSD_KINDS.get(col_xsd)
                 op_kind = _filter_eq_operand_kind(filt)
                 if col_kind is None or op_kind is None:
                     return [
@@ -5965,7 +5967,8 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
                     f"{prefix}if type({op_var}) not in ({_FILTER_EQ_KIND_TYPES[op_kind]},):",
                     f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: EQ Operand not of its type')",
                 ]
-                gte_guards.append((col_access, _FILTER_EQ_KIND_TYPES[col_kind] + ", type(None)"))
+                # Int の列の float は AddDataRow で銀行丸めされる(5.5 → 6)ので int だけ
+                gte_guards.append((col_access, _FILTER_EQ_XSD_VALUE_TYPES[col_xsd] + ", type(None)", "EQ"))
                 conditions.append(
                     f"(_frow[{col_access}] is not None and _frow[{col_access}] == {op_var})"
                     if col_kind == op_kind
@@ -5974,7 +5977,7 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             else:
                 conditions.append(f"(_frow[{col_access}] {op_py} {operand})")
             if gte_value_types is not None:
-                gte_guards.append((col_access, gte_value_types))
+                gte_guards.append((col_access, gte_value_types, "GTE"))
     if todo:
         return todo
     data_table = _render_value_or_todo(node.data_table, prefix, todo)
@@ -5997,11 +6000,11 @@ def _generate_filter_data_table_body(node: FilterDataTableNode, indent: int) -> 
             f"{INDENT * (indent + 1)}raise ValueError('Filter Data Table: an empty Extract Data table may have no columns')",
             *extract_guards,
         ]
-    for col_access, value_types in gte_guards:
+    for col_access, value_types, op_name in gte_guards:
         # bool・None(DBNull、EQ では許す)・列の型に変換されるはずの値は UiPath と結果が違いうるので止める。
         guard += [
             f"{prefix}if not all(type(_frow[{col_access}]) in ({value_types},) for _frow in {data_table}):",
-            f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: GTE or EQ on a value not of the column type')",
+            f"{INDENT * (indent + 1)}raise TypeError('Filter Data Table: {op_name} on a value not of the column type')",
         ]
     # Operand は行の前に一度だけ評価する(FilterOperationFactory)
     guard += eq_operands
