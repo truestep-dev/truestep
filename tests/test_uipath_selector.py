@@ -132,3 +132,6 @@ def test_unmappable_first_level_and_other_frameworks_are_not_mapped():
     java = selector_text_to_pywinauto("<wnd app='javaw.exe' title='App' /><java name='OK' role='push button' />")
     assert java.expr == 'Desktop(backend="uia")'
     assert any("name='OK'" in w for w in java.warnings)
+    # 途中の java の段も省かない(省くと Java の部分木の外の OK を押しうる)
+    middle = selector_text_to_pywinauto("<wnd app='javaw.exe' title='App' /><java role='panel' /><ctrl name='OK' />")
+    assert middle.expr == 'Desktop(backend="uia")'

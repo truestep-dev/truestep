@@ -133,7 +133,7 @@ def map_selector_nodes(nodes: list[SelectorNode]) -> list[MappedNode]:
 @dataclass(frozen=True)
 class RenderedSelector:
     """`render_pywinauto_chain()`の結果。`expr`は常に非空。セレクタを写せない
-    (式・最初か最後の段に写せる属性が無い)ときは素の`Desktop(backend="uia")`で、
+    (式・最初か最後の段に写せる属性が無い・wnd と ctrl 以外の段がある)ときは素の`Desktop(backend="uia")`で、
     呼び出し側はそれを TODO にする(知見486)。
     `warnings`は人間が読むための注意書き(生成コードへコメントとして埋め込む
     想定)。
@@ -152,7 +152,7 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
     ノードを`.child_window(**kwargs)`として連結する。マッピング可能な
     属性が1つも無い途中のノードは、その階層を検索条件として表現できない
     (でっち上げるよりは何も指定しない方が安全)ため呼び出し自体を省略し、
-    その旨を警告として記録する。最初か最後のノードが写せなければ素の Desktop を返す。
+    その旨を警告として記録する。最初か最後のノードが写せないか、wnd・ctrl 以外の段があれば素の Desktop を返す。
     """
     expr = 'Desktop(backend="uia")'
     warnings: list[str] = []
@@ -177,9 +177,12 @@ def render_pywinauto_chain(mapped_nodes: list[MappedNode]) -> RenderedSelector:
         call = "window" if i == 0 else "child_window"
         kwargs_str = ", ".join(f"{k}={v!r}" for k, v in mn.kwargs.items())
         expr += f".{call}({kwargs_str})"
-    if mapped_nodes and not (mapped_nodes[0].kwargs and mapped_nodes[-1].kwargs):
-        # 途中の段を省くと条件が広がるだけだが、最後の段を省くと親の要素を操作してしまい、
-        # 最初の段を省くと Desktop に無い child_window を呼ぶ(知見486)。呼び出し側で TODO にする。
+    if (mapped_nodes and not (mapped_nodes[0].kwargs and mapped_nodes[-1].kwargs)) or any(
+        mn.source_tag not in ("wnd", "ctrl") for mn in mapped_nodes
+    ):
+        # 途中の wnd・ctrl の段を省くと条件が広がるだけだが、最後の段を省くと親の要素を操作してしまい、
+        # 最初の段を省くと Desktop に無い child_window を呼ぶ(知見486)。java・uia・nav などの段は、後ろの段の
+        # 探し方を変えうる(確かめていない)ので、途中でも省かない。呼び出し側で TODO にする。
         expr = 'Desktop(backend="uia")'
     return RenderedSelector(expr=expr, warnings=warnings, literal_wildcard=literal_wildcard)
 
