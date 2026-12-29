@@ -77,7 +77,7 @@ for converted flows; ui.md §5) have no `app` and no `expect: {stage, conditions
 `expectKinds` instead; the approval stage travels in the call's `expect.provenance` and the
 caller is the gate.
 
-### Gaps of the current catalog (`schemaVersion` 6) — to close in the next catalog version
+### Gaps of the current catalog (`schemaVersion` 6)
 
 Each item says what exists today; the open remainder is open question 14.
 
@@ -89,7 +89,8 @@ Each item says what exists today; the open remainder is open question 14.
    `bytes`, `connection`, `handle:<kind>` and `resource:<kind>`. The F# action library can emit
    `path`, `int64`, `decimal`, `datetime` and `secret`; the F# server's catalog uses `path` and
    `int64`, and `uipath.catalog.json` uses `resource:<kind>` (§5). No server or source catalog
-   uses `table`, `bytes`, `connection` or `handle:<kind>` yet.
+   uses `table`, `bytes`, `connection` or `handle:<kind>` yet. Closed in the schema; a catalog adds
+   the others when an action needs them.
 3. Per-action `version` / `preVersion` in the catalog, so that a runner or binding can see an
    action's contract version before calling. A server already detects a call recorded by an
    incompatible implementation from its journal (`impl` and `preVersion`, `ImplMismatch`). The
@@ -100,9 +101,9 @@ Each item says what exists today; the open remainder is open question 14.
    a source catalog (§4a), whose `aliases` hold the source action id.
 5. `description` / `how` are free text in one language; fine, but not normative.
 6. `errors`: the schema allows an optional `description` per code. The source catalogs set it only
-   for their generic failure code, and the F# server's catalog sets none. Open. The `unverifiable`
+   for their generic failure code, and the F# server's catalog sets none (open). The `unverifiable`
    reasons are listed, with their meaning, in `unverifiableReasonCodes` (above), which the F# and
-   UI servers' catalogs carry.
+   UI servers' catalogs carry (closed).
 7. Secrets: closed in the spec. The `Secret` value type exists (`x-flow-type: secret`, above and
    §3), and secrets.md §4 requires that a server never write a secret to its result, journal,
    evidence or error messages. No server resolves secrets yet.
