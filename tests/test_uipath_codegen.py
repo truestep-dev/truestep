@@ -576,9 +576,9 @@ def test_string_isnullorwhitespace_renders():
     """知見134: `String.IsNullOrWhiteSpace(value)`(`Ray-Tel/CICDtest`の
     実機XAML`String.IsNullOrWhiteSpace(in_ConfValueExpectedResult)`で
     発見)。null・空文字列・空白のみの文字列いずれも`True`。"""
-    wf = _wrap(
-        [AssignNode(target=VbExpr(text="x"), value=VbExpr(text="String.IsNullOrWhiteSpace(y)"))]
-    )
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="y", type_arguments="x:String")],
+        body=[AssignNode(target=VbExpr(text="x"), value=VbExpr(text="String.IsNullOrWhiteSpace(y)"))]))
     code = generate_python(wf)
     assert "x = (not (y or '').strip())" in code
     assert "# TODO" not in code
@@ -1635,19 +1635,27 @@ def test_isnothing_and_isnullorempty_of_datarow_cell_are_todo():
     assert "of a DataRow cell" not in code and "_vb_cstr(_vb_dt_cell(row, 'c'), g=True) is None" in code
 
 
-def test_isnullorempty_of_a_variable_not_declared_as_string_is_todo():
-    """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True。
-    String 以外と宣言された変数を渡す形は TODO。String の変数・宣言の無い名前は変換する。"""
+def test_isnullorempty_of_a_value_not_known_to_be_string_is_todo():
+    """暗黙の CStr で 0 は "0"、False は "False"(空でない)だが、Python の not 0 は True(pwsh で確認)。
+    String と式の木で分かる値だけ変換し、ほかは TODO(知見457)。"""
     def generate(text):
-        return generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+        return generate_python(WorkflowFile(class_name="Test", arguments={"in_n": "InArgument(x:Int32)"},
+                                            root=SequenceNode(
             variables=[VariableDecl(name="n", type_arguments="x:Int32"),
                        VariableDecl(name="b", type_arguments="x:Boolean"),
                        VariableDecl(name="o", type_arguments="x:Object"),
+                       VariableDecl(name="d", type_arguments="scg:Dictionary(x:String, x:Object)"),
                        VariableDecl(name="s", type_arguments="x:String")],
             body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
-    for text in ["String.IsNullOrEmpty(n)", "String.IsNullOrEmpty((b))", "String.IsNullOrWhiteSpace(o)"]:
-        assert "of a variable not declared as String" in generate(text), text
-    code = generate("String.IsNullOrEmpty(s) OrElse String.IsNullOrWhiteSpace(s) OrElse String.IsNullOrEmpty(n.ToString)")
+    for text in ["String.IsNullOrEmpty(n)", "String.IsNullOrEmpty((b))", "String.IsNullOrWhiteSpace(o)",
+                 "string.isnullorempty(in_n)", 'String.IsNullOrEmpty(d("k"))', "String.IsNullOrEmpty(0)",
+                 "String.IsNullOrEmpty(False)", "String.IsNullOrEmpty(n + 1)", "String.IsNullOrEmpty(If(b, n, s))",
+                 "String.IsNullOrEmpty(s.Length)", 'String.IsNullOrEmpty("a"c)', "String.IsNullOrWhiteSpace(undeclared)"]:
+        assert "of a value not known to be String" in generate(text), text
+    code = generate('String.IsNullOrEmpty(s) OrElse String.IsNullOrWhiteSpace((s)) OrElse String.IsNullOrEmpty(n.ToString)'
+                    ' OrElse String.IsNullOrEmpty(d("k").ToString.Trim) OrElse String.IsNullOrEmpty(CStr(n))'
+                    ' OrElse String.IsNullOrEmpty(s & n) OrElse String.IsNullOrEmpty(If(b, s, Nothing))'
+                    ' OrElse String.IsNullOrEmpty(s.Substring(1)) OrElse String.IsNullOrEmpty("")')
     assert "# TODO" not in code and "(not (s))" in code
 
 
@@ -11353,7 +11361,7 @@ def test_verify_expression_with_operator_output_message_format_reads_project_ver
 def test_verify_expression_output_message_format_logs_result(caplog):
     """知見412: VerifyExpression は {Result} を成否に置き換え、{Operator} は置き換えない。"""
     wf = _wrap([VerifyExpressionNode(
-        expression=VbExpr(text="Not String.IsNullOrEmpty(x)"),
+        expression=VbExpr(text="Not String.IsNullOrEmpty(CStr(x))"),
         output_message_format=Literal(value="{Operator} -> {Result}"),
         continue_on_failure="False",
         result=VbExpr(text="passed"),
