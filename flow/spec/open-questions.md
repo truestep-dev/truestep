@@ -41,6 +41,16 @@ meanwhile.
    lowering). A native statement would need a new statement kind in the program schema, the
    runners' check and interpreter, and the examples, for shorter positions only. Revisit together
    with stable statement ids (item 1).
+26. **Parameters of the entry flow.** A `callFlow` must give every param that has no `init` (program.md, `callFlow`),
+   but the entry flow has no caller and a run gives values only to `inputs`; nothing says what
+   the entry flow's params start as. The Python runner starts them as their `init` (or `null`),
+   like locals. UiPath takes a run's arguments as `Main`'s `In`/`InOut` arguments (given nothing,
+   an `In` argument starts as its declared default or the type's default). Either a run gives
+   values to the entry flow's params, or the converter turns them into `inputs` (pad2flow already
+   makes PAD variables that a flow reads but never assigns run `inputs`). v0: uipath2flow gives
+   `int`, `decimal` and `bool` params the type's default as `init` and reports the entry workflow
+   as `approximated` when it has `In`/`InOut` arguments (24 entry `In` arguments in the 2026-11
+   corpus).
 
 ## Values and expressions
 
