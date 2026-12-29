@@ -10988,92 +10988,135 @@ def test_combine_text_with_missing_properties_is_todo():
     _compiles(code)
 
 
-def test_get_last_downloaded_file_finds_new_file_ignoring_temp_extension():
-    """知見233: `ui:GetLastDownloadedFile`。実機
-    `alvaroqr14/UiPath_Ejemplo_WaitForDownload`相当の構成
-    (`IgnoreFiles="crdownload"`)を`exec()`経由で実際の一時ディレクトリ
-    へ実行し、一時拡張子ファイルを無視して本体ファイルの出現を
-    ポーリングで検出することを確認する。"""
-    wf = _wrap(
-        [
-            GetLastDownloadedFileNode(
-                download_folder=VbExpr(text="folder"),
-                file=VbExpr(text="result_file"),
-                timeout=Literal(value="5"),
-                ignore_files=Literal(value="crdownload"),
-                body=[],
-            )
-        ]
-    )
-    code = generate_python(wf)
-    assert "os.listdir(" in code
-    assert "import os" in code
-    assert "import time" in code
-    assert "# TODO" not in code
-    _compiles(code)
-    code2 = code.replace("def Test():", "def Test(folder):")
-    code2 += "\n    return result_file"
-    namespace: dict[str, object] = {}
-    exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
-    import tempfile
-    import threading
+def _run_get_last_downloaded_file(monkeypatch, tmp_path, files, version=None, file=True, **kw):
+    """知見461: `time.sleep` を差し替え、1 回目の待ちの間に `files`(名前 → 中身)が現れたことにして実行する。"""
     import time as _time
 
-    with tempfile.TemporaryDirectory() as d:
-        def simulate_download():
-            _time.sleep(0.3)
-            with open(os.path.join(d, "temp.crdownload"), "w") as f:
-                f.write("partial")
-            _time.sleep(0.3)
-            os.remove(os.path.join(d, "temp.crdownload"))
-            with open(os.path.join(d, "report.xlsx"), "w") as f:
-                f.write("data")
-
-        t = threading.Thread(target=simulate_download)
-        t.start()
-        result = namespace["Test"](d)
-        t.join()
-        assert result == os.path.join(d, "report.xlsx")
-
-
-def test_get_last_downloaded_file_raises_timeout_error_when_nothing_appears():
-    """知見233: 新規ファイルが`Timeout`以内に出現しない場合は
-    `TimeoutError`を投げる(フォールバック値を捏造しない既存方針)
-    ことを`exec()`経由で確認する。"""
-    wf = _wrap(
-        [
-            GetLastDownloadedFileNode(
-                download_folder=VbExpr(text="folder"),
-                file=VbExpr(text="result_file"),
-                timeout=Literal(value="1"),
-            )
-        ]
+    node = GetLastDownloadedFileNode(
+        download_folder=VbExpr(text="folder"),
+        file=VbExpr(text="result_file") if file else None,
+        body=[LogMessageNode(message=Literal(value="click"))],
+        **kw,
     )
-    code = generate_python(wf)
-    code2 = code.replace("def Test():", "def Test(folder):")
-    code2 += "\n    return result_file"
-    namespace: dict[str, object] = {}
-    exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
-    import tempfile
+    token = _system_activities_version.set(version)
+    try:
+        code = generate_python(_wrap([node]))
+    finally:
+        _system_activities_version.reset(token)
+    assert "# TODO" not in code
+    code = code.replace("def Test():", "def Test(folder):")
+    if file:
+        code += "\n    return result_file"
+    slept: list[int] = []
 
-    with tempfile.TemporaryDirectory() as d:
+    def fake_sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 1:
+            for name, data in files.items():
+                (tmp_path / name).write_text(data)
+
+    monkeypatch.setattr(_time, "sleep", fake_sleep)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は信頼できる自作コード
+    return ns["Test"], slept
+
+
+def test_get_last_downloaded_file_finds_new_file_ignoring_temp_extension(monkeypatch, tmp_path):
+    """知見233・461: 既定では .crdownload・.partial・.part を無視し、見つけてから 1 秒待って返す。"""
+    (tmp_path / "old.xlsx").write_text("old")
+    run, slept = _run_get_last_downloaded_file(
+        monkeypatch, tmp_path, {"a.crdownload": "x", "b.part": "x", "report.xlsx": "data"}, timeout=Literal(value="5"))
+    assert run(str(tmp_path)) == str(tmp_path / "report.xlsx")
+    assert slept == [1, 1]
+
+
+def test_get_last_downloaded_file_ignore_files_replace_the_defaults(monkeypatch, tmp_path):
+    """知見461: IgnoreFiles は既定の拡張子を置き換える(空白を消し、大文字小文字を区別する)。"""
+    run, _ = _run_get_last_downloaded_file(
+        monkeypatch, tmp_path, {"a.xlsx": "x", "b.XLS": "x", "c.crdownload": "x"},
+        ignore_files=Literal(value="xlsx, xls"))
+    with pytest.raises(BaseException, match="several new files") as e:  # Catch に飲まれない UnresolvedVbExpression
+        run(str(tmp_path))
+    assert type(e.value).__name__ == "UnresolvedVbExpression"
+    other = tmp_path / "other"
+    other.mkdir()
+    run, _ = _run_get_last_downloaded_file(monkeypatch, other, {"d.crdownload": "x"}, ignore_files=Literal(value="xlsx, xls"))
+    assert run(str(other)) == str(other / "d.crdownload")
+
+
+def test_get_last_downloaded_file_raises_timeout_error_when_nothing_appears(monkeypatch, tmp_path):
+    """知見461: Timeout が 0 以下なら 300 秒。新しいファイルが無ければ TimeoutException。"""
+    run, slept = _run_get_last_downloaded_file(monkeypatch, tmp_path, {}, timeout=Literal(value="0"))
+    with pytest.raises(TimeoutError):
+        run(str(tmp_path))
+    assert len(slept) == 300
+    run, slept = _run_get_last_downloaded_file(monkeypatch, tmp_path, {"a.txt": "x"}, timeout=Literal(value="1"))
+    with pytest.raises(TimeoutError, match="still locked"):
+        run(str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [((22, 4, 5), "timeout"), ((22, 10, 8), "found"), ((25, 12, 2), "found"), (None, "unknown")],
+)
+def test_get_last_downloaded_file_empty_file_by_version(monkeypatch, tmp_path, version, expected):
+    """知見461: 22.4.5 の DownloadMonitor は長さ 0 のファイルを無視し、22.10.8 以降は無視しない。"""
+    run, _ = _run_get_last_downloaded_file(monkeypatch, tmp_path, {"a.txt": ""}, version=version, timeout=Literal(value="2"))
+    if expected == "found":
+        assert run(str(tmp_path)) == str(tmp_path / "a.txt")
+    else:
+        with pytest.raises(BaseException) as e:
+            run(str(tmp_path))
+        assert type(e.value).__name__ == ("TimeoutError" if expected == "timeout" else "UnresolvedVbExpression")
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [((22, 10, 8), "FileNotFoundError"), ((23, 10, 6), None), (None, "UnresolvedVbExpression")],
+)
+def test_get_last_downloaded_file_missing_folder_by_version(monkeypatch, tmp_path, version, expected):
+    """知見461: 23.10.6 以降はフォルダが無ければ作り、22.x は DirectoryNotFoundException。File が無くても待つ。"""
+    folder = tmp_path / "new" / "dl"
+    run, slept = _run_get_last_downloaded_file(monkeypatch, folder, {}, version=version, file=False, timeout=Literal(value="1"))
+    if expected is None:
         with pytest.raises(TimeoutError):
-            namespace["Test"](d)
+            run(str(folder))
+        assert folder.is_dir()
+    else:
+        with pytest.raises(BaseException) as e:
+            run(str(folder))
+        assert type(e.value).__name__ == expected
+        assert slept == []
 
 
-def test_get_last_downloaded_file_defaults_timeout_to_300_when_omitted():
-    """知見233: `Timeout`省略時は公式ドキュメント確認済みの既定`300`秒。"""
-    wf = _wrap(
-        [
-            GetLastDownloadedFileNode(
-                download_folder=VbExpr(text="folder"),
-                file=VbExpr(text="result_file"),
-            )
-        ]
+def test_environment_get_folder_path_user_profile_only():
+    """知見461: GetLastDownloadedFile の DownloadFolder の既定値の形だけ。ほかの SpecialFolder は TODO。"""
+    from truestep.codegen.uipath.render import render_expr
+
+    assert render_expr(VbExpr(text="System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile)")) == (
+        "os.path.expanduser('~')"
     )
-    code = generate_python(wf)
-    assert "round(_vb_cdbl(300))" in code
+    with pytest.raises(NotImplementedError):
+        render_expr(VbExpr(text="Environment.GetFolderPath(Environment.SpecialFolder.Desktop)"))
+
+
+@pytest.mark.parametrize("body", [[], [SequenceNode(variables=[VariableDecl(name="v", type_arguments="x:String")])]])
+def test_get_last_downloaded_file_with_empty_body_is_todo(body):
+    """知見461: Body が無い・空の Sequence(変数だけのものも)なら待たずに終わるが、Handler の無い形と見分けられない。"""
+    code = generate_python(_wrap([GetLastDownloadedFileNode(download_folder=VbExpr(text="folder"), body=body)]))
+    assert "# TODO: GetLastDownloadedFile with an empty Body" in code
     _compiles(code)
+
+
+def test_get_last_downloaded_file_whitespace_ignore_files_and_folder(monkeypatch, tmp_path):
+    """知見461(レビュー): GetIfNotNullOrEmpty は空白だけの文字列を Nothing にする。IgnoreFiles は既定の 3 つ、
+    DownloadFolder は止める。"""
+    run, _ = _run_get_last_downloaded_file(
+        monkeypatch, tmp_path, {"a.crdownload": "x", "b.txt": "x"}, ignore_files=Literal(value=" \u3000"))
+    assert run(str(tmp_path)) == str(tmp_path / "b.txt")
+    with pytest.raises(BaseException) as e:
+        run("  ")
+    assert type(e.value).__name__ == "UnresolvedVbExpression"
 
 
 def test_get_last_downloaded_file_with_file_resource_is_todo_not_guessed():
@@ -11105,7 +11148,7 @@ def test_get_last_downloaded_file_name_and_fullname_attribute_access():
 def test_get_last_downloaded_file_with_missing_properties_is_todo():
     wf = _wrap([GetLastDownloadedFileNode(download_folder=None, file=VbExpr(text="r"))])
     code = generate_python(wf)
-    assert "# TODO: GetLastDownloadedFile with missing DownloadFolder/File" in code
+    assert "# TODO: GetLastDownloadedFile with missing DownloadFolder" in code
     _compiles(code)
 
 
