@@ -1595,6 +1595,26 @@ def test_data_table_member_without_confirmed_translation_is_todo():
             count(table, member)
 
 
+def test_is_with_neither_side_nothing_is_todo():
+    """知見453: .NET の Is・IsNot は参照の比較で、文字列や数では Python の is と一致しない。Nothing との比較だけ変換する。"""
+    for text in ['key Is "UiPathDocumentOCR"', "a IsNot b"]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert "neither side Nothing" in code and " is (" not in code
+    for text, want in [("a IsNot Nothing", "(a) is not (None)"), ("Nothing Is a", "(a) is (None)"),
+                       ("a Is (Nothing)", "(a) is (None)"), ("Nothing Is Nothing", "(None) is (None)")]:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert f"if _vb_bool({want}):" in [line.strip() for line in code.splitlines()], text
+    # VB の識別子 None は Nothing ではない。DataRow のセルは空でも DBNull で Nothing ではない(生成コードでは None)。
+    for text in ["a Is None", 'row("c") Is Nothing', "Nothing IsNot row(0)", '(row("c")) Is Nothing',
+                 'If(True, row("c"), Nothing) Is Nothing']:
+        code = generate_python(WorkflowFile(class_name="Test", root=SequenceNode(
+            variables=[VariableDecl(name="row", type_arguments="sd:DataRow")],
+            body=[IfNode(condition=VbExpr(text=text), then_body=[])])))
+        assert " is (None)" not in code and "# TODO: unresolved VB expression" in code, text
+
+
 def test_timespan_totals_read_a_timedelta():
     """Microsoft Learn: DateTime - DateTime は TimeSpan、TotalMilliseconds などは小数部を含む Double。
     生成コードでは日時の差が timedelta になるので、timedelta のときだけ値を返す。"""

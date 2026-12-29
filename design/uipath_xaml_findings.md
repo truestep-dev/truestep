@@ -18411,4 +18411,10 @@ done と数えられていた。flow（uipath2flow の `field_value`）は前か
 - 順：生成コードの Dictionary は dict で挿入順。.NET の Dictionary の列挙の順は仕様では決まっていない（実装では削除が無ければ挿入順、削除の後に足すと空いた所に入る）。削除を挟む Dictionary では順が違いうる。
 - Values が dict でない（List(Of KeyValuePair) など）と `.items()` で AttributeError になり止まる。
 - 実例：allenlooplee__RPABook の Demo2/Framework/GetLongestTestFileNameLength.xaml（`kvp.Value` を For Each で回す）。masaki-kumamoto の 01_Process.xaml・AndreiBarbuOz の process/src/update-spreadsheet.xaml・process/~initialize.xaml もループに入るようになったが、ほかに TODO がある。
-- 記録だけ：VB の `Is` は右が Nothing でなくても Python の `is` に描く（01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`）。文字列の参照の比較は .NET と Python で一致するとは限らない。前からの問題。
+- 記録だけ：VB の `Is` は右が Nothing でなくても Python の `is` に描く（01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`）。文字列の参照の比較は .NET と Python で一致するとは限らない。前からの問題。知見453 で TODO にした。
+
+## 知見453: Nothing 以外との Is・IsNot は TODO（2026-12-29）
+
+VB の `Is`・`IsNot` は参照の比較で、文字列は intern されているか、Object に入れた値型は箱が同じかで結果が変わる（Microsoft Learn「Is Operator」：両方が同じオブジェクトを指すときだけ True。オペランドは参照型か Nullable 型だけ）。Python の `is` も同一性の比較だが、文字列や数の同一性は CPython の実装に左右され、.NET の結果と一致する保証はない。これまで右が `Nothing` でない `Is` を `(a) is (b)` に描いていたのは黙った誤りになりうるので、片側が `Nothing` でない `Is`・`IsNot` を TODO にした。実例：masaki-kumamoto の 01_Process.xaml の `OCR_Use.Key Is "UiPathDocumentOCR"`（`.Key` の別の理由で既に TODO）。コーパスで影響したのは既に TODO の 3 単位だけで、指標は 974 / 328 / 58 / 588 のまま。
+
+Nothing かどうかは描いた文字列でなく式の木（括弧を外した NothingLiteral）で見る：VB の識別子 `None` を Nothing と取り違えず、`a Is (Nothing)`・`Nothing Is a` も変換する（`--layout package` では左が Nothing のときも `_vb_is_nothing`）。レビューで、DataRow のセル（`_vb_dt_cell`）と Nothing の比較（括弧や If の中のセルも含む）も TODO にした：.NET の DataRow.Item は空のセルで DBNull.Value を返し Nothing は返さないが、生成コードは DBNull を None で表すので `is None` は逆の結果になる（前からの誤り。この修正の後に指標を測り直し、コーパスに当たる単位は無かった）。flow（uipath2flow）は `row("c") Is Nothing` を `isNull(table.cell)` にするが、flow の実行側の DBNull の表し方は確かめていない。限界：セルを一度変数に入れる（Assign `v = row("c")`、Get Row Item）と、その変数と Nothing の比較は検出できず `is None` のまま（前からの誤り。値の流れを追う別題材）。

@@ -2002,12 +2002,21 @@ def _render_bin_op(node: BinOp) -> str:
             f"(lambda _t: _t[0] {python_op} _t[1])"
             f"({VB_CMP_HELPER_NAME}({left}, {right}))"
         )
-    if op in ("is", "isnot") and right == "None" and _var_annotations.get() is not None:
-        return f"{'not ' if op == 'isnot' else ''}{_is_nothing(left)}"
-    if op == "is":
-        return f"({left}) is ({right})"
-    if op == "isnot":
-        return f"({left}) is not ({right})"
+    if op in ("is", "isnot"):
+        def bare(n: ExprNode) -> ExprNode:
+            while isinstance(n, Paren):
+                n = n.inner
+            return n
+        if not (isinstance(bare(node.left), NothingLiteral) or isinstance(bare(node.right), NothingLiteral)):
+            # .NET の Is は参照の比較(文字列の intern・箱入りの値に左右される)で、Python の is と一致しない
+            raise NotImplementedError(f"{node.op} with neither side Nothing (reference comparison)")
+        value = _render_node(bare(node.right if isinstance(bare(node.left), NothingLiteral) else node.left))
+        if "_vb_dt_cell(" in value:
+            # DataRow のセルは Nothing を返さない(空は DBNull)が、生成コードは DBNull を None で表す
+            raise NotImplementedError(f"DataRow cell {node.op} Nothing (DBNull is None in the generated code)")
+        if _var_annotations.get() is not None:
+            return f"{'not ' if op == 'isnot' else ''}{_is_nothing(value)}"
+        return f"({value}) is {'not ' if op == 'isnot' else ''}(None)"
     if op == "&":
         # VBの`&`は非文字列オペランドを自動的に文字列化するが、Pythonの`+`は
         # しない——明示的に文字列化を挟む(design/uipath_vb_expression_mapping.md

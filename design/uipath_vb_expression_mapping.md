@@ -37,7 +37,7 @@ UiPath固有のデコンパイル知識は不要**——以下は原則として
 | `Xor` | 同上 | `_vb_xor(a, b)`(2026-11-05修正、知見59参照——内部では`And`/`Or`の`&`/`\|`と同じ理由で`^`を使う、`Nothing`絡みの変換規則も含む) |
 | `CStr(x)` | 同上 | `_vb_cstr(x)`(2026-11-05修正、知見46・56参照——VBのDouble既定書式(G15)は整数値の小数点を省略するため単純な`str(x)`では食い違う。例: `CStr(4.0)`は`"4"`だが`str(4.0)`は`"4.0"`。`NaN`/`Infinity`/`-Infinity`も特別扱い。`Nothing`は空文字列に近似(知見56、厳密にはnullだが`&`での実用シナリオを優先)) |
 | `True` / `False` | 同上 | `True` / `False` |
-| `IsNot`(参照比較の否定) | `[CStr(If(result IsNot Nothing, "notnothing", "isnothing")) & ...]`(知見36、実機コンパイル確認) | `is not` |
+| `IsNot`(参照比較の否定) | `[CStr(If(result IsNot Nothing, "notnothing", "isnothing")) & ...]`(知見36、実機コンパイル確認) | `is not`。`Is`・`IsNot` は片側が `Nothing` のときだけ変換し、それ以外は TODO(知見453) |
 | `Nothing` | 同上 | `None` |
 | 三項演算子 `If(cond, whenTrue, whenFalse)` | 同上 | `whenTrue if _vb_bool(cond) else whenFalse`(2026-11-05修正、知見61参照——`cond`はBooleanへの暗黙変換が必要、下記「注意点」参照) |
 | `CInt(x)` | `[... & CStr(CInt("5")) & ...]`(知見36、実機コンパイル確認) | `round(_vb_cdbl(x))`(2026-11-05修正、知見42・53・67参照——VBの`CInt`は銀行丸め/round-half-to-even(知見42)に加え、`Nothing`→`0`・桁区切り文字列・`Boolean`→`-1`・`&H`/`&O`16進8進リテラル文字列(知見67)も`CDbl`と同じ変換を内部で使う(知見53、.NETランタイム本体のソースで確定)ため`_vb_cdbl()`経由にする) |
