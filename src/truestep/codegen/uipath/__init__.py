@@ -60,8 +60,8 @@ from __future__ import annotations
 import ast
 import dataclasses
 import json
-import os
 import math
+import os
 import re
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -10785,7 +10785,8 @@ def _build_data_table_cell_literal(text: str | None, xsd_type: str | None) -> st
     if text is None:
         return "None"  # 欠けた要素は default があっても DBNull
     if xsd_type == "xs:string":
-        return repr(text)
+        # 空白だけの値は ReadXml が "" にするが、文字参照・CDATA の空白は残る(lxml では区別できない)
+        return None if text and not text.strip(_XML_WS) else repr(text)
     value = text.strip(_XML_WS)
     if xsd_type in _BUILD_DATA_TABLE_INT_RANGES:
         bound = _BUILD_DATA_TABLE_INT_RANGES[xsd_type]

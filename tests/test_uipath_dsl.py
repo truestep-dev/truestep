@@ -5754,7 +5754,7 @@ def _build_data_table_info(columns: str, rows: str) -> str:
     return (
         '<NewDataSet><xs:schema id="NewDataSet" xmlns="" xmlns:xs="http://www.w3.org/2001/XMLSchema" '
         'xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">'
-        '<xs:element name="NewDataSet" msdata:IsDataSet="true"><xs:complexType>'
+        '<xs:element name="NewDataSet" msdata:IsDataSet="true" msdata:MainDataTable="TableName"><xs:complexType>'
         '<xs:choice minOccurs="0" maxOccurs="unbounded"><xs:element name="TableName"><xs:complexType><xs:sequence>'
         f"{columns}</xs:sequence></xs:complexType></xs:element></xs:choice></xs:complexType></xs:element>"
         f"</xs:schema>{rows}</NewDataSet>"
@@ -5805,6 +5805,26 @@ def test_build_data_table_reads_raw_cells_of_data_rows():
 def test_build_data_table_rows_not_read_like_read_xml_are_none(rows):
     node = _parse_build_data_table_info(_build_data_table_info(_BDT_COLUMNS, rows))
     assert node.has_rows is True and node.rows is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda t: t.replace(' msdata:MainDataTable="TableName"', ""),  # ReadXml は列も行も無い表
+        lambda t: t.replace('MainDataTable="TableName"', 'MainDataTable="Other"'),  # 例外
+        lambda t: t.replace("<NewDataSet>", "<NewDataSet><TableName><First>a</First></TableName>"),  # 読まれない
+    ],
+)
+def test_build_data_table_rows_not_read_by_read_xml_are_none(change):
+    """レビューで pwsh の ReadXml を確かめた形。"""
+    node = _parse_build_data_table_info(change(_build_data_table_info(_BDT_COLUMNS, "<TableName />")))
+    assert node.rows is None
+
+
+def test_build_data_table_columns_that_decode_to_the_same_name_are_not_read():
+    """ReadXml は DuplicateNameException。"""
+    columns = '<xs:element name="AA" type="xs:string" /><xs:element name="A_x0041_" type="xs:string" />'
+    assert _parse_build_data_table_info(_build_data_table_info(columns, "")).columns == []
 
 
 def test_build_data_table_rows_with_auto_increment_column_are_none():

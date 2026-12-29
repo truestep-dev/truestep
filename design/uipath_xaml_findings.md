@@ -18511,6 +18511,7 @@ REFramework の GetTransactionData.xaml に `in_dt_9010(in_TransactionNumber)`�
 
 Build Data Table の Execute は `new DataTable().ReadXml(new StringReader(TableInfo))`（UiPath.System.Activities 22.4.5・24.2.0-preview を逆コンパイルして同じ。読めなければ GenericValue などの型名を書き換えて読み直す）。TableInfo にデータ行（`<TableName><Name>Alice</Name>…</TableName>`）がある表を、前は TODO にしていた（コーパスの 8 単位）。手元の pwsh（.NET 11）の ReadXml で次を確かめ、その形だけを列の型の値の辞書行にした。
 - 列名は XmlConvert.DecodeName（`Third_x0020_Column` → `Third Column`、`_X0020_` の大文字と 8 桁の `_x0001F600_` も戻る）。前は列名を戻しておらず、AddDataRow の辞書のキーなどが `Due_x0020_Date` のままだった（コーパスに 42 の列名）。サロゲートの `_xD83D_` と U+10FFFF を超える値は .NET が独特に扱う（`_xFFFFFFFF_` が U+FFFF になる）ので列名を読めなかった扱い。
-- 欠けた要素は列に `default` があっても DBNull。空の要素は String なら `""`。String の値の前後の空白と改行は残る。
+- 欠けた要素は列に `default` があっても DBNull。空の要素は String なら `""`。String の値の前後の空白と改行は残るが、空白だけの値は `""` になる（文字参照・CDATA の空白は残り、lxml では区別できないので TODO）。
 - Int32・Int64・Int16 は前後の空白と `+` を許す（XmlConvert）。`x`・空・`1_0`・範囲の外は FormatException・OverflowException なので TODO（Python の int() は `_` と全角数字も読む）。Boolean は `true`・`false`・`1`・`0`（前後の空白は可、`True` は FormatException）。Double は `1.`・`.5`・`1e3`・`+1.5` を読み、`1e400` は Infinity、`-INF` も読むが、無限大は TODO。DateTime など他の型・型の無い列は TODO。
+- `msdata:MainDataTable` が無いと ReadXml は列も行も無い表、表名と違えば例外。schema より前の行は読まれない。列名を戻して重なると DuplicateNameException。どれも TODO。
 - 同じ要素の重複（最初の値が残る）・セルの入れ子・行の属性（無視される）・表名の違う要素（行にならない）・列に無い要素・コメントは TODO。maxLength を超える値は ConstraintException なので TODO（UTF-16 の長さで比べる）。`msdata:AutoIncrement` など Caption 以外の msdata の属性の付いた列は ReadXml が値を作るので TODO。

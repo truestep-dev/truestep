@@ -3847,7 +3847,8 @@ def _build_data_table_columns(table_info: str | None) -> list[str]:
         return []
     elements = root.findall(".//xs:complexType/xs:sequence/xs:element", _XS_NS)
     names = [_decode_xml_name(name) for el in elements if (name := el.get("name")) is not None]
-    return [] if None in names else names  # type: ignore[return-value]
+    # 戻した名前が重なると ReadXml は DuplicateNameException
+    return [] if None in names or len(set(names)) != len(names) else names  # type: ignore[return-value]
 
 
 def _decode_xml_name(name: str) -> str | None:
@@ -3909,7 +3910,16 @@ def _build_data_table_rows(table_info: str | None) -> list[list[str | None]] | N
     if root is None:
         return None
     tables = root.findall("xs:schema/xs:element/xs:complexType/xs:choice/xs:element", _XS_NS)
-    if len(tables) != 1:
+    data_sets = root.findall("xs:schema/xs:element", _XS_NS)
+    children = [c for c in root if isinstance(c.tag, str)]
+    # MainDataTable が無いと ReadXml は列も行も無い表、違う名前なら例外。schema より前の行は読まれない(レビューで pwsh)。
+    if (
+        len(tables) != 1
+        or len(data_sets) != 1
+        or data_sets[0].get("{urn:schemas-microsoft-com:xml-msdata}MainDataTable") != tables[0].get("name")
+        or not children
+        or children[0].tag != f"{{{_XS_NS['xs']}}}schema"
+    ):
         return None
     raw_names: list[str] = []
     max_lengths: list[int | None] = []

@@ -14040,6 +14040,7 @@ def test_build_data_table_rows_become_dict_rows_of_the_column_types():
         ("xs:double", "1e400"),  # .NET は Infinity
         ("xs:double", "INF"),
         ("xs:dateTime", "2020-01-01T00:00:00"),
+        ("xs:string", " \n "),  # ReadXml は "" にする(文字参照の空白は残るので区別できない)
         (None, "a"),
     ],
 )
