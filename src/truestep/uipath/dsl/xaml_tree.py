@@ -6448,6 +6448,7 @@ def _parse_workflow_file(path: str | Path) -> WorkflowFile:
         arguments=arguments,
         variables=variables,
         argument_defaults=_find_argument_defaults(root, arguments),
+        xmlns={k: v for k, v in root.nsmap.items() if k},
         # 知見129: C# 式のプロジェクト。生成器は VB しか読まないので、TODO の理由を添えるのに使う。
         extra={"csharp_expressions": True} if any(
             _unhandled_csharp(e) for e in root.iter()

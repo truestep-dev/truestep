@@ -6788,3 +6788,5 @@ class WorkflowFile:
     extra: dict[str, Any] = field(default_factory=dict)
     # 知見350: 引数の既定値(`this:Cls.arg="..."` か `<this:Cls.arg><InArgument>…`)。値が None は読まない式(C# など)。
     argument_defaults: dict[str, Expr | None] = field(default_factory=dict)
+    # ルートの xmlns(接頭辞 → 名前空間)。引数の型の接頭辞はファイルごとに違う(`sd:` が System.Data か System.Drawing か)
+    xmlns: dict[str, str] = field(default_factory=dict)
