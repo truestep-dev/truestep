@@ -25253,3 +25253,16 @@ def test_merge_data_table_refuses_rows_with_different_columns():
     for other in ([{"B": 5, "A": 6}], [{"A": 1, "C": 2}], [[1, 2]]):
         with pytest.raises(NotImplementedError, match="different columns"):
             merge(dest, other)
+
+
+def test_extract_text_case_insensitive_keeps_positions_with_length_changing_lowercase():
+    """`str.lower()` は İ を 2 文字にするので、小文字の文字列で見つけた位置が元とずれていた。
+    1 文字ずつの `_vb_case` で小文字にし、.NET と違いうる İ は実行時に止める。"""
+    wf = _wrap([_extract_text_node()])
+    code = generate_python(wf)
+    code2 = code.replace("def Test():", "def Test(str_PDFData):") + "\n    return out_CheckNumber"
+    namespace: dict[str, object] = {}
+    exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    assert namespace["Test"]("Größe CHECK NUMBER 7 check date") == "7 "
+    with pytest.raises(namespace["UnresolvedVbExpression"], match="may map differently"):
+        namespace["Test"]("\u0130 Check Number 12 Check Date")
