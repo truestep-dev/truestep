@@ -718,10 +718,9 @@ def test_w2_waits_for_appearance_and_disappearance(tmp_path, monkeypatch):
 @pytest.mark.parametrize("modern", [False, True])
 def test_w2_navigation_is_bound_to_page(tmp_path, monkeypatch, modern):
     first = tmp_path / "first.html"
+    # 戻るが back/forward cache から戻すとスクリプトは走らない(負荷しだい)ので、回数でなく最後の読み込みの種類を見る。
     first.write_text("""<title>First</title><script>
-      const n = Number(sessionStorage.getItem('visits') || '0') + 1;
-      sessionStorage.setItem('visits', n);
-      document.title = 'First' + n;
+      document.title = 'First-' + performance.getEntriesByType('navigation')[0].type;
     </script>""", encoding="utf-8")
     second = tmp_path / "second.html"
     second.write_text("<title>Second</title>", encoding="utf-8")
@@ -744,7 +743,7 @@ def _web_close_tab():
 Web()
 print(sum(len(context.pages) for context in _web_contexts))""")
     assert run.returncode == 0, run.stderr
-    assert run.stdout.splitlines() == ["First3", "0"]
+    assert run.stdout.splitlines() == ["First-reload", "0"]
 
 
 def test_w2_unknown_attribute_and_unsupported_state_selector_remain_todo(tmp_path):
