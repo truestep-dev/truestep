@@ -25309,6 +25309,9 @@ def test_ignore_case_match_stops_on_characters_dotnet_matches_differently(node):
         ("^[À-ɏ]+$", "IgnoreCase", "s"),
         ("(?i)s", "Compiled", "\u017f"),  # パターンの中の (?i)
         ("\\N{LATIN SMALL LETTER LONG S}", "IgnoreCase", "s"),
+        ("[a\\x5dÀ-ɏ]", "IgnoreCase", "s"),  # \x5d はクラスを閉じない
+        ("\\\\[À-ɏ]", "IgnoreCase", "\\s"),  # \\ の後のクラス
+        ("[\\u0041-\\u024F]", "IgnoreCase", "s"),
     ],
 )
 def test_ignore_case_regex_pattern_with_differing_characters_stops(pattern, option, text):
@@ -25328,6 +25331,9 @@ def test_ignore_case_regex_pattern_with_differing_characters_stops(pattern, opti
         ("株式会社-\\d+", "株式会社-12", True),
         ("café-bar", "CAFÉ-BAR", True),
         ("[ａ-ｚ]", "Ａ", True),
+        ("\\d+-株式会社", "12-株式会社", True),  # クラスの外の - は範囲でない(レビュー)
+        ("ID-番号", "id-番号", True),
+        ("[-ア]", "ア", True),
     ],
 )
 def test_ignore_case_regex_with_caseless_or_safe_ranges_runs(pattern, text, expected):

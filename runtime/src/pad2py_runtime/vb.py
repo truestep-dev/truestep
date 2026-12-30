@@ -979,23 +979,33 @@ def _vb_re_args(pattern: Any, text: Any, ignore_case: Any):
 
 
 def _vb_re_pattern_check(pattern: Any, _checked: set = set()):  # noqa: B006 - 確かめたパターンを覚える
-    # エスケープ(\u0131 など)を文字に戻し、a-b の形はその間の文字もすべて確かめる([À-ɏ] は ſ を含み s に当たる)。
-    # \N{…} は止める。範囲の外の - も範囲とみなす(止めすぎる向き)
+    # エスケープ(\u0131 など)を文字に戻して確かめる。文字クラスの中の a-b はその間の文字もすべて確かめる
+    # ([À-ɏ] は ſ を含み s に当たる)。\N{…} は止める
     import re
 
     if pattern in _checked:
         return
     if "\\N{" in pattern:
         _unresolved_vb_expr("a case-insensitive regex with a named character")
-    decoded = re.sub(
-        r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))",
-        lambda m: chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16)),
-        pattern,
-    )
-    _vb_re_ignorecase(decoded)
-    for lo, hi in re.findall(r"(?=(.)-(.))", decoded, re.S):
-        if lo <= hi and not (lo + hi).isascii():
-            _vb_re_ignorecase("".join(map(chr, range(ord(lo), ord(hi) + 1))))
+    escape = r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))"
+
+    def char(m: Any) -> str:
+        return chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16))
+
+    # 字句は (元の字句, 戻した文字)。クラスの区切りは元の字句で見る(\x5d は ] でもクラスを閉じない)
+    tokens = [(m.group(0), char(m) if m.lastindex else m.group(0)) for m in re.finditer(escape + r"|\\.|.", pattern, re.S)]
+    _vb_re_ignorecase("".join(c for _, c in tokens))
+    in_class = None  # 文字クラスの中の字句(\d・\- などのエスケープは 2 文字のまま)。None はクラスの外
+    for raw, c in tokens:
+        if in_class is None:
+            in_class = [] if raw == "[" else None
+        elif raw == "]" and [r for r, _ in in_class] not in ([], ["^"]):
+            for (_, lo), (dash, _), (_, hi) in zip(in_class, in_class[1:], in_class[2:]):
+                if dash == "-" and len(lo) == len(hi) == 1 and lo <= hi and not (lo + hi).isascii():
+                    _vb_re_ignorecase("".join(map(chr, range(ord(lo), ord(hi) + 1))))
+            in_class = None
+        else:
+            in_class.append((raw, c))
     _checked.add(pattern)
 
 
