@@ -952,6 +952,18 @@ def _vb_trim_start(s: Any):
     )
 
 
+def _vb_case(s: Any, upper: Any):
+    # String.ToUpper・ToLower(Invariant も)は 1 文字ずつの単純な対応(Robot の CurrentCulture は Invariant、知見361)。
+    # Python は完全な対応(ß→SS、語末の Σ→ς)なので 1 文字ずつ写し、結果が 1 文字にならない文字と ı・İ は止める(知見503)
+    if s is None:  # Nothing のメンバーは NullReferenceException(Catch に捕まる)
+        raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
+    out = [c.upper() if upper else c.lower() for c in s]
+    # shortcut: BMP の外の文字は ICU の版(.NET Framework は NLS)で違いうるので止める。測ってから広げる
+    if any(len(m) != 1 or c in "\u0130\u0131" or c > "\uffff" for c, m in zip(s, out)):
+        _unresolved_vb_expr("String." + ("ToUpper" if upper else "ToLower") + " of a character that .NET maps differently")
+    return "".join(out)
+
+
 def _vb_to_datetime(x: Any):
     import datetime as _dt
 
@@ -1940,6 +1952,7 @@ equals = _vb_equals
 trim = _vb_trim
 trim_end = _vb_trim_end
 trim_start = _vb_trim_start
+case = _vb_case
 to_datetime = _vb_to_datetime
 add_days = _vb_add_days
 array_index = _vb_array_index

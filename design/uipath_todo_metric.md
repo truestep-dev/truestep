@@ -1226,3 +1226,8 @@ cameronmcnz__uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuess
 
 引数の子要素の Literal・VisualBasicValue・VisualBasicReference を読むようにした。前は Int32 の In に 0 を渡し、ほかの In・Out を落としていた。
 生成コードが変わる単位は 30（引数を渡す・書き戻すようになった。読めない式は TODO）。974 / 363 / 58 / 553（変化なし）。
+
+## 知見503 String の ToUpper・ToLower の単純な対応
+
+`ToUpper`・`ToLower`（Invariant も）を Python の `upper()`・`lower()`（完全な対応で `ß` が `SS` になる）でなく、1 文字ずつ写して .NET と違う文字で止める `_vb_case` にした。
+生成コードが変わるだけで、974 / 363 / 58 / 553（変化なし）。

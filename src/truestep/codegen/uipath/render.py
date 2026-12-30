@@ -831,7 +831,7 @@ def _render_network_credential_password(node: ChainedAccess) -> str | None:
 # (文字列同士の`Equals`はPythonの`==`と同じ値比較になる、.NET `String.
 # Equals`の既定の序数比較とPythonの文字列`==`はいずれも単純な文字列値比較
 # で一致——カルチャ依存の比較オーバーロードは未確認のため対象外)。
-# 知見139: `ToUpperInvariant`/`ToLowerInvariant`(`R1zzabh/signalforge`
+# 知見139(対応の意味論は知見503で訂正): `ToUpperInvariant`/`ToLowerInvariant`(`R1zzabh/signalforge`
 # の実機XAML`method.ToUpperInvariant`で発見)も同じ`upper`/`lower`へ
 # 対応する——「Invariant」(カルチャ非依存)の呼称が示す違いは、トルコ語の
 # `i`/`İ`のような一部言語でのカルチャ依存の大小文字変換を避ける点だが、
@@ -849,11 +849,11 @@ def _render_network_credential_password(node: ChainedAccess) -> str | None:
 # 名(`key = node.name.lower()`)は既にこの方針で実装済みだったが、
 # チェーンメンバアクセス側だけ大文字小文字を区別する比較のまま取り
 # 残されていた、一貫性の欠落だった。
+# 知見503: 上の「Pythonは単純な大小文字マッピングのみ」は誤り(Python は ß→SS などの完全な対応)。
+# ToUpper・ToLower は runtime の `_vb_case` で 1 文字ずつ写し、.NET と違う文字は実行時に止める。
+_CASE_MEMBERS = {"toupper", "toupperinvariant", "tolower", "tolowerinvariant"}
 _CHAINED_PROPERTY_TRANSLATIONS = {
-    "toupper": "upper",
-    "toupperinvariant": "upper",
-    "tolower": "lower",
-    "tolowerinvariant": "lower",
+    **dict.fromkeys(_CASE_MEMBERS, None),  # `_apply_chained_property` が `_vb_case` で描く
     # 知見255: `System.Diagnostics.Process.ProcessName`(`GetProcesses`の
     # `psutil.Process`出力への実機確認済みドット記法アクセス)→
     # `psutil.Process.name()`(`tools/capture/uia_capture.py`で既に同じ
@@ -1147,6 +1147,8 @@ def _apply_chained_property(base: str, member: str) -> str:
         return f"_vb_{member_lower[:4]}{'_' + member_lower[4:] if member_lower[4:] else ''}({base})"
     if member_lower in _TIMESPAN_TOTALS:
         return f"{VB_TIMESPAN_TOTAL_HELPER_NAME}({base}, {_TIMESPAN_TOTALS[member_lower]!r})"
+    if member_lower in _CASE_MEMBERS:
+        return f"_vb_case({base}, {member_lower.startswith('toupper')})"
     if member_lower in _CHAINED_PROPERTY_TRANSLATIONS:
         return f"{base}.{_CHAINED_PROPERTY_TRANSLATIONS[member_lower]}()"
     raise NotImplementedError(f"unsupported chained member access: .{member}")
@@ -2241,7 +2243,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 演算子の部品(_vb_cmp・_vb_add・_vb_div・_vb_mod)が共に使う
     **{name: runtime_block("vb", name) for name in ("_vb_s2f", "_vb_from_bool", "_vb_arith_operand")},
     "_vb_equals": runtime_block("vb", "_vb_equals"),
-    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start")},
+    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case")},
     "_vb_to_datetime": runtime_block("vb", "_vb_to_datetime"),
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
     "_vb_array_index": runtime_block("vb", "_vb_array_index"),

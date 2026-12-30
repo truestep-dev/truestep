@@ -914,7 +914,7 @@ def test_chained_call_member_access_is_case_insensitive():
     大文字小文字不区別が適用されることを確認する。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="CStr(y).toupper()"))])
     code = generate_python(wf)
-    assert "x = _vb_cstr(y).upper()" in code
+    assert "x = _vb_case(_vb_cstr(y), True)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1157,7 +1157,7 @@ def test_bare_variable_dotted_property_then_call_chain_renders():
     の混在連鎖(合成例、同じフォールバック経路の一般性を確認)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="a.Trim.ToUpper()"))])
     code = generate_python(wf)
-    assert "x = _vb_trim(a).upper()" in code
+    assert "x = _vb_case(_vb_trim(a), True)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1209,15 +1209,31 @@ def test_bare_variable_dotted_toupperinvariant_renders_as_upper():
     しないため、`ToUpper`と同じ変換先で意味論上の食い違いが無い。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="method.ToUpperInvariant"))])
     code = generate_python(wf)
-    assert "x = method.upper()" in code
+    assert "x = _vb_case(method, True)" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_case_mapping_is_simple_like_dotnet():
+    """知見503: .NET の ToUpper・ToLower は 1 文字ずつの単純な対応(pwsh .NET 11 で BMP の全文字を比べた)。
+    Python の完全な対応(ß→SS・語末の Σ→ς・İ→i̇)と違う文字と ı・İ は止める。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    case = vb["_vb_case"]
+    assert case("Abc é Ω 漢", True) == "ABC É Ω 漢"
+    assert case("ΟΔΟΣ", False) == "οδοσ"  # Python の "ΟΔΟΣ".lower() は "οδος"
+    assert case("", True) == ""
+    for s, upper in (("straße", True), ("ﬁ", True), ("ᾳ", True), ("ı", True), ("İ", False), ("\U00010428", True)):
+        with pytest.raises(vb["UnresolvedVbExpression"]):
+            case(s, upper)
+    with pytest.raises(AttributeError):  # Nothing.ToUpper は NullReferenceException
+        case(None, True)
 
 
 def test_bare_variable_dotted_tolowerinvariant_renders_as_lower():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="method.ToLowerInvariant"))])
     code = generate_python(wf)
-    assert "x = method.lower()" in code
+    assert "x = _vb_case(method, False)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1236,7 +1252,7 @@ def test_bare_variable_dotted_tolower_contains_chain_renders_as_in_operator():
         ]
     )
     code = generate_python(wf)
-    assert "x = ('done') in (_vb_cstr(strStatus, g=True).lower())" in code
+    assert "x = ('done') in (_vb_case(_vb_cstr(strStatus, g=True), False))" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1248,7 +1264,7 @@ def test_chained_call_after_function_call_contains_renders_as_in_operator():
         [AssignNode(target=VbExpr(text="x"), value=VbExpr(text='CStr(y).ToLower.Contains("z")'))]
     )
     code = generate_python(wf)
-    assert "x = ('z') in (_vb_cstr(y).lower())" in code
+    assert "x = ('z') in (_vb_case(_vb_cstr(y), False))" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1310,7 +1326,7 @@ def test_assign_chained_member_access_after_function_call_renders():
     `# TODO`に倒れるため、ここでは確認済みのTier1関数`CStr`で再現する)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='CStr(y).ToUpper()'))])
     code = generate_python(wf)
-    assert "x = _vb_cstr(y).upper()" in code
+    assert "x = _vb_case(_vb_cstr(y), True)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1318,7 +1334,7 @@ def test_assign_chained_member_access_after_function_call_renders():
 def test_assign_chained_property_access_without_trailing_call_renders():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="CStr(y).ToLower"))])
     code = generate_python(wf)
-    assert "x = _vb_cstr(y).lower()" in code
+    assert "x = _vb_case(_vb_cstr(y), False)" in code
     _compiles(code)
 
 
@@ -1347,7 +1363,7 @@ def test_assign_bare_variable_dot_tostring_renders_correctly():
 def test_assign_bare_variable_dot_toupper_renders_correctly():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="myVar.ToUpper"))])
     code = generate_python(wf)
-    assert "x = myVar.upper()" in code
+    assert "x = _vb_case(myVar, True)" in code
     _compiles(code)
 
 
