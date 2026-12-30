@@ -231,6 +231,10 @@ class ForEachNode:
     # どの活動か(知見499)。"ui": ui:ForEach(Values は IEnumerable、要素ごとに (T) でキャスト)、"wf": System.Activities の
     # ForEach<T>(Values は IEnumerable<T>)、"row": ui:ForEachRow(values は DataTable)
     kind: str = "ui"
+    # 知見515: ui:ForEach・ForEachRow(InterruptibleLoopBase)の MaxIterations・CurrentIndex・Condition の有無
+    max_iterations: str | None = None
+    current_index: Expr = None
+    has_condition: bool = False
 
 
 @dataclass

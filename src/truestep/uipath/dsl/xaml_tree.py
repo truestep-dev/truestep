@@ -1147,6 +1147,7 @@ def _parse_for_each(elem: etree._Element) -> ForEachNode:
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "x:Object",
         kind="wf" if _split_tag(elem.tag)[0] == WF_NS else "ui",
+        **(_for_each_loop_attrs(elem) if _split_tag(elem.tag)[0] != WF_NS else {}),
     )
 
 
@@ -1228,7 +1229,13 @@ def _parse_for_each_row(elem: etree._Element) -> ForEachNode:
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "sd:DataRow",
         kind="row",
+        **_for_each_loop_attrs(elem),
     )
+
+
+def _for_each_loop_attrs(elem: etree._Element) -> dict:
+    """知見515: ui:ForEach・ForEachRow も InterruptibleLoopBase で、MaxIterations・CurrentIndex・Condition を持つ。"""
+    return {**_interruptible_loop_attrs(elem), "has_condition": _find_property_element(elem, "Condition") is not None}
 
 
 def _qualified_type_name(elem: etree._Element, name: str) -> str:

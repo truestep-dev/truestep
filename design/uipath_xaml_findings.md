@@ -19072,3 +19072,12 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 新しい TODO（式の MaxIterations・描けない CurrentIndex・Do While の中の Continue）は `_unresolved_vb_expr` を呼んで実行時に止める（ループを黙って消さない）。
 - 残り（未対応）：Break の後も UiPath の Do While は条件を一度評価する（副作用があるとき、条件が例外を投げるときに違う。codegen・flow とも）。
   上限か添字のある While は本体に `if not cond: break` が入るので、大きな本体の関数への分割（C901）が効かない（動きは同じ）。ui:ForEach の MaxIterations は未調査（コーパス 0 件）。
+
+## 知見515: ui:ForEach・ForEachRow の CurrentIndex・MaxIterations・Condition（2026-12-30）
+
+- 前はパーサーが ui:ForEach・ForEachRow の `CurrentIndex`（コーパスに ForEach 19 件・ForEachRow 6 件が変数、ほかは `{x:Null}`）を読み捨て、添字の変数が初期値のまま変わらないのが黙った誤りだった。
+- UiPath.System.Activities 24.2.0-preview を逆コンパイルして確かめた：ForEach<T>・ForEachRow は ForEachBase<T> : InterruptibleLoopBase（知見513 と同じ基底）。InternalExecute は回の初めに `MaxIterations != 0 && 回数 >= MaxIterations` なら抜け（例外なし）、次の項目が無ければ抜け、Condition があればそれを評価して False なら抜ける。ContinueExecuting で CurrentIndex に 0 始まりの回数を入れてから本体を回す。項目が無ければ CurrentIndex は入らず、ループの後は最後の値のまま。
+- codegen は知見513 の `_interruptible_loop_head` をそのまま使う（`_loop_n{字下げ}` を数え、本体の初めに上限の判定と代入）。Condition（要素、コーパス 1 件）があれば TODO＋実行時に止める。System.Activities の ForEach<T>（kind "wf"）はこの属性を持たないので読まない
+- flow（uipath2flow）は MaxIterations・CurrentIndex・Condition があれば Unsupported（知見513 と同じ理由）
+- コーパス：変数の CurrentIndex 25 件はどれも単純な名前で、新しい TODO は無い。Condition の 1 件（spritlesoftware Document Understanding/Main.xaml）・要素形の CurrentIndex の 1 件（yashbrahmbhatt、C#）はほかの TODO が残る単位
+- 限界：ForEachBase は Values を `OfType<T>()` で回す（型の合わない項目を黙って飛ばす）が、codegen は型で絞らない（前から、今回は変えていない）
