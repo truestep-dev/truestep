@@ -4594,7 +4594,8 @@ class TrimTextModificationNode:
     """`<ucat:TrimTextModification />`(知見224、`ui:ModifyText`専用の
     子活動)。実機複数件で常に属性無し(`TrimType`等の左右限定オプション
     は実機で一度も確認できず)——.NETの`String.Trim()`(引数無し、
-    前後の空白文字を全て除去)相当、Pythonの`str.strip()`に対応する。"""
+    前後の空白文字を全て除去)相当、runtime の`_vb_trim`で描く(`str.strip()`は
+    `\x1c`〜`\x1f`も消す、実機 run 47)。"""
 
     display_name: str | None = None
 
