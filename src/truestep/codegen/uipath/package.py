@@ -264,7 +264,7 @@ _NOT_LAMBDA = "lambda _x: not _x if isinstance(_x, bool) else ~round(_vb_num(_x)
 # 値が必ず bool の部品(`_vb_bool` で包まなくてよい)
 _BOOL_CALLS = {"_vb_bool", "bool", "isinstance", *(f"_vb_{n}" for n in _CMP_NAMES.values())}
 # 値が bool でない数(int・float)の部品。`_vb_cmp` は数どうしを変えないので、素の演算子で比べてよい
-_NUMBER_CALLS = {"_vb_count", "_vb_dt_count", "len"}
+_NUMBER_CALLS = {"_vb_count", "_vb_dt_count", "len", "_vb_str_len"}
 
 
 def _dsl_calls(lines: list[str]) -> list[str]:

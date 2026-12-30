@@ -905,7 +905,7 @@ def test_chained_call_result_dotted_length_renders_as_len():
     _compiles(code)
 
 
-def test_bare_variable_dotted_length_without_call_renders_as_len():
+def test_bare_variable_dotted_length_without_call_renders_as_str_len():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="arr.Length"))])
     code = generate_python(wf)
     assert "x = _vb_str_len(arr)" in code
@@ -1136,12 +1136,12 @@ def test_str_len_counts_utf16_units_like_dotnet():
         f(None)  # s.Length の Nothing は NullReferenceException
 
 
-def test_len_renders_as_python_len():
+def test_len_renders_as_str_len():
     """知見127: `Len(expr)`(`LowyShin/lwrpa-uip-moveoldfiles`の実機XAML
     `Len(sRstHttp)`で発見)。文字列用法のみ想定し`len(expr)`へ対応する。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Len(y)"))])
     code = generate_python(wf)
-    assert "x = _vb_str_len(y, True)" in code
+    assert "x = _vb_str_len(y, vb_len=True)" in code
     assert "# TODO" not in code
     _compiles(code)
 

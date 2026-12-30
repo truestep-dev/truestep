@@ -1327,7 +1327,7 @@ def _vb_str_len(x: Any, vb_len: Any = False):
     if vb_len and x is None:
         return 0
     if isinstance(x, str):
-        return len(x) + sum(ord(ch) > 0xFFFF for ch in x)
+        return len(x.encode("utf-16-le", "surrogatepass")) // 2
     return len(x)
 
 

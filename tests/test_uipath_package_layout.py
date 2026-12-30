@@ -570,6 +570,7 @@ def test_dsl_calls_rewrites_runtime_calls_into_readable_ones():
         "x = 1 if" + cmp.format("<", "1", "2") + "else 2": "x = 1 if 1 < 2 else 2",
         "x = _vb_bool(" + not_.format("not (a or b)") + ")": "x = bool(a or b)",
         "x = _vb_bool(b)": "x = _vb_bool(b)",
+        "x = " + cmp.format(">", "_vb_str_len(a)", "4"): "x = _vb_str_len(a) > 4",
         'x = _vb_dt_count(t, "Columns")': 'x = _vb_dt_count(t, "Columns")',
     }
     for before, after in cases.items():
