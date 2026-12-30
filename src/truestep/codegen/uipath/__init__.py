@@ -9882,9 +9882,10 @@ def _generate_extract_text_body(node: ExtractTextNode, indent: int) -> list[str]
     else:
         lines.extend(
             [
-                f"{prefix}_et_source_lower = _et_source.lower()",
-                f"{prefix}_et_start_idx = _et_source_lower.index(_et_start.lower()) + len(_et_start)",
-                f"{prefix}_et_end_idx = _et_source_lower.index(_et_end.lower(), _et_start_idx)",
+                # str.lower() は İ などで長さが変わり、小文字の文字列の位置が元とずれる。1 文字ずつの _vb_case で揃える
+                f"{prefix}_et_source_lower = _vb_case(_et_source, False)",
+                f"{prefix}_et_start_idx = _et_source_lower.index(_vb_case(_et_start, False)) + len(_et_start)",
+                f"{prefix}_et_end_idx = _et_source_lower.index(_vb_case(_et_end, False), _et_start_idx)",
             ]
         )
     lines.append(f"{prefix}{target} = _et_source[_et_start_idx:_et_end_idx]")
