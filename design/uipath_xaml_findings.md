@@ -19070,5 +19070,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   Do While の本体（内側のループの中は除く）に Continue があれば TODO（コーパスは 0 件、前からの潜在的な誤り）。
 - flow（uipath2flow）：flow の `max` は超えると LoopLimitExceeded なので、MaxIterations・CurrentIndex があれば unsupported。flow の do-while の continue は条件を評価する（program.md）ので Continue は止めない。
 - 新しい TODO（式の MaxIterations・描けない CurrentIndex・Do While の中の Continue）は `_unresolved_vb_expr` を呼んで実行時に止める（ループを黙って消さない）。
-- 残り（未対応）：Break の後も UiPath の Do While は条件を一度評価する（副作用があるとき、条件が例外を投げるときに違う）。
+- 残り（未対応）：Break の後も UiPath の Do While は条件を一度評価する（副作用があるとき、条件が例外を投げるときに違う。codegen・flow とも）。
   上限か添字のある While は本体に `if not cond: break` が入るので、大きな本体の関数への分割（C901）が効かない（動きは同じ）。ui:ForEach の MaxIterations は未調査（コーパス 0 件）。
