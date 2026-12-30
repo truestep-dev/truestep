@@ -1817,7 +1817,8 @@ def _render_func_call(node: FuncCall) -> str:
             raise NotImplementedError("Regex.Replace expects exactly 3 arguments")
         # 知見417: 置換文字列は .NET と Python で解釈が違う(\ と $)ので _vb_regex_replacement を通す(上の
         # 「そのまま渡す」は置換文字列については古い。Nothing・$ の置換は実行時に止める)
-        return f"re.sub({args[1]}, _vb_regex_replacement({args[2]}), {args[0]})"
+        # 知見505: \w・\s などの文字の範囲の違いは _vb_regex_replace が実行時に確かめる(引数は .NET と同じ順に評価する)
+        return f"_vb_regex_replace({args[0]}, {args[1]}, {args[2]})"
     if key == "convert.todatetime":
         # 知見143: `Convert.ToDateTime(value)`(`KeerthikaBaskar/
         # 220701126-RPA-LAB`の実機XAML`Convert.ToDateTime(str_Date).
@@ -2237,7 +2238,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 演算子の部品(_vb_cmp・_vb_add・_vb_div・_vb_mod)が共に使う
     **{name: runtime_block("vb", name) for name in ("_vb_s2f", "_vb_from_bool", "_vb_arith_operand")},
     "_vb_equals": runtime_block("vb", "_vb_equals"),
-    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case", "_vb_re_args", "_vb_re_pattern_check", "_vb_re_ignorecase", "_vb_case_char_safe")},
+    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case", "_vb_re_args", "_vb_re_classes", "_vb_re_pattern_check", "_vb_re_ignorecase", "_vb_case_char_safe")},
     "_vb_to_datetime": runtime_block("vb", "_vb_to_datetime"),
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
     "_vb_array_index": runtime_block("vb", "_vb_array_index"),
@@ -2266,6 +2267,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_str_chars": runtime_block("vb", "_vb_str_chars"),
     "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
     "_vb_regex_replacement": runtime_block("vb", "_vb_regex_replacement"),
+    "_vb_regex_replace": runtime_block("vb", "_vb_regex_replace"),
     # 実機 run 56: .NET 10(Unicode 16)の Char.IsX は UnicodeCategory どおり。Python の unicodedata と違うのは、片方で
     # 未割り当ての文字(Python 3.13 は Unicode 15.1)と Unicode 17 で変わった文字(下の集合)だけだった
     "_net_char_is": runtime_block("vb", "_net_char_is"),

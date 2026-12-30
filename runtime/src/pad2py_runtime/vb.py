@@ -975,7 +975,49 @@ def _vb_re_args(pattern: Any, text: Any, ignore_case: Any):
         _vb_re_pattern_check(pattern)
     if ignore_case:
         _vb_re_ignorecase(text)
+    _vb_re_classes(pattern, text)
     return pattern, text
+
+
+def _vb_re_classes(pattern: Any, text: Any):
+    # \w・\b・\s の文字の範囲は .NET と Python の re で違う(知見505)。.NET の \w は L・Mn・Nd・Pc、\b の語の文字は
+    # それと ZWNJ・ZWJ、\s は \x1c〜\x1f を含まない。Python の \w は isalnum(Nl・No も、Mn は除く)と _。
+    # パターンがそれを使い、入力に違いうる文字(Python の知らない文字・Unicode の版で分類が違う文字も)があれば止める。
+    # .NET は UTF-16 の単位で照合する(知見416)。`.`・`\d`・`[^…]` などを使うパターンと BMP の外の文字の入力、
+    # BMP の外の文字を含むパターン(量指定子が下位サロゲートにかかる)は止める
+    # shortcut: .NET 11 で測っただけ。.NET Framework・Robot の .NET 10 は測っていない
+    import re
+    import sys
+    import unicodedata
+
+    if not isinstance(pattern, str) or not isinstance(text, str):
+        return text
+    escapes = re.findall(r"\\u[0-9a-fA-F]{4}|\\.", pattern, re.S)
+    uses = {t[1] for t in escapes}
+    bare = re.sub(r"\\.", "", pattern, flags=re.S)
+    if uses & set("UN") or "(?P" in bare or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・\N・(?P・(?a) などは .NET が例外(Python は動く)
+        _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
+    if "B" in uses and text == "" and sys.version_info < (3, 14):  # 空の入力の \B は .NET と 3.14 から一致する(レビュー)
+        _unresolved_vb_expr("a regex \\B over an empty string")
+    # \uD83D などのサロゲートのエスケープは .NET が UTF-16 の半分に当て、Python は対でない文字に当てる(レビュー)
+    surrogate = any(len(t) == 6 and "\ud800" <= chr(int(t[2:], 16)) <= "\udfff" for t in escapes)
+    if surrogate or any(c > "\uffff" for c in pattern) or any(c > "\uffff" for c in text) and (
+        uses & set("dDwWsSbBpP") or "." in bare or "[" in bare
+    ):
+        _unresolved_vb_expr("a regex over a string with characters outside the BMP")
+    if uses & set("sS") and any(c in text for c in "\x1c\x1d\x1e\x1f"):
+        _unresolved_vb_expr("a regex \\s over a character .NET does not treat as white space")
+    if uses & set("wWbB"):
+        for c in set(text) - set(map(chr, range(128))):
+            cat = unicodedata.category(c)
+            if (
+                cat == "Cn"
+                or c in "\u088f\u0c5c\u0cdc\ua7ce\ua7cf\ua7d2\ua7d4\ua7f1\u200c\u200d"
+                or tuple(map(int, unicodedata.unidata_version.split("."))) > (17, 0, 0)
+                or c.isalnum() != (cat in ("Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Nd", "Pc"))
+            ):
+                _unresolved_vb_expr("a regex \\w or \\b over a character .NET may classify differently")
+    return text
 
 
 def _vb_re_pattern_check(pattern: Any, _checked: set = set()):  # noqa: B006 - 確かめたパターンを覚える
@@ -1258,6 +1300,13 @@ def _vb_regex_matches(pattern: str, s: Any):
     if isinstance(s, str) and any(ord(ch) > 0xFFFF for ch in s):
         _unresolved_vb_expr("Regex.Matches of a string with characters outside the BMP")
     return (m.group(0) for m in re.finditer(pattern, s))
+
+
+def _vb_regex_replace(text: Any, pattern: Any, replacement: Any):
+    # 式の Regex.Replace(入力, パターン, 置換)(知見144)。置換は知見417、\w・\s などの文字の範囲は知見505
+    import re
+
+    return re.sub(pattern, _vb_regex_replacement(replacement), _vb_re_classes(pattern, text))
 
 
 def _vb_regex_replacement(replacement: Any):
@@ -2043,6 +2092,7 @@ trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 case = _vb_case
 re_args = _vb_re_args
+re_classes = _vb_re_classes
 re_pattern_check = _vb_re_pattern_check
 re_ignorecase = _vb_re_ignorecase
 case_char_safe = _vb_case_char_safe
@@ -2067,6 +2117,7 @@ str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars
 regex_matches = _vb_regex_matches
+regex_replace = _vb_regex_replace
 regex_replacement = _vb_regex_replacement
 net_char_is = _net_char_is
 dt_add_row = _vb_dt_add_row
