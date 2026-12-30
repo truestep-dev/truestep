@@ -11061,6 +11061,11 @@ def _generate_for_each_file(
             "set — permission-error suppression not modeled, refusing to "
             "guess"
         ]
+    if node.filter is not None:  # 知見512: .NET のワイルドカードの規則は未確認
+        return [
+            f"{prefix}# TODO: ForEachFile with Filter ({node.filter!r}) — "
+            ".NET wildcard matching not modeled, refusing to guess"
+        ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
     if node.include_sub_directories == "True":
@@ -11102,6 +11107,11 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with SkipFoldersWithoutPermission "
             "set — permission-error suppression not modeled, refusing to "
             "guess"
+        ]
+    if node.filter is not None:  # 知見512: .NET のワイルドカードの規則は未確認
+        return [
+            f"{prefix}# TODO: ForEachFolder with Filter ({node.filter!r}) — "
+            ".NET wildcard matching not modeled, refusing to guess"
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)

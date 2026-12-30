@@ -19048,3 +19048,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - コーパス：`CurrentFile.Length`・`.DirectoryName`・素の `CurrentFile` は 0 件。`.FullName` 18・`.Name` 11 件は今まで通り変換される
   （`.Name` は `os.path.basename` から `_vb_path_filename` に、大文字小文字の違う `Currentfile` も NameError にならない）。ForEachFolder の項目（DirectoryInfo）は変えていない。
 - 前からの黙った誤り（未対応、レビューで発見）：ForEachFileX の `Filter` 属性（`*.pdf` など、コーパスに複数）をパーサーが読み捨て、全ファイルを回す。
+
+## 知見512: ForEachFile・ForEachFolder の Filter は止める（2026-12-30）
+
+- 前はパーサーが ForEachFileX の `Filter` 属性（`*.pdf`・`*LRE*.pdf` など）を読み捨て、生成コードはフォルダーの全ファイルを回す黙った誤りだった（知見511 のレビューで発見）。
+- パーサー：`Filter`（属性か `<X.Filter>` 要素。要素なら `"<element>"`）を ForEachFileNode・ForEachFolderNode の `filter` に読む。ForEachFolderX はコーパスに 0 件だが、同じ形の属性を読み捨てない向きで同じに扱う。
+- 生成コード：`filter` があれば（空の文字列も）TODO。.NET のワイルドカードの規則（`*.pdf` が 8.3 名の都合で `.pdfx` にも当たる、`?` の扱い、大文字小文字を区別しない）を確かめていないので fnmatch には写さない。
+- コーパス：Filter のある 5 件のうち 4 件が TODO に（残る 1 件 Process.xaml は外側の TryCatch が先に TODO）。

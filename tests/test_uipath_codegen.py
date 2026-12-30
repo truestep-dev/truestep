@@ -9453,6 +9453,31 @@ def test_for_each_file_with_skip_without_permission_is_todo_not_guessed():
     _compiles(code)
 
 
+def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
+    """知見512: Filter を読み捨てて全ファイルを回さない。"""
+    from lxml import etree as _et
+    from truestep.uipath.dsl.xaml_tree import parse_activity
+
+    ns = ('xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+          'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+          'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"')
+    file_xml = (
+        f'<ui:ForEachFileX {ns} Folder="d" Filter="*.pdf" OrderBy="NameAscFirst">'
+        '<ui:ForEachFileX.Body><ActivityAction x:TypeArguments="x:Object">'
+        '<Sequence /></ActivityAction></ui:ForEachFileX.Body></ui:ForEachFileX>'
+    )
+    folder_xml = (
+        f'<ui:ForEachFolderX {ns} Folder="d"><ui:ForEachFolderX.Filter>'
+        '<InArgument x:TypeArguments="x:String">[f]</InArgument>'
+        '</ui:ForEachFolderX.Filter></ui:ForEachFolderX>'
+    )
+    code = generate_python(_wrap([parse_activity(_et.fromstring(x)) for x in (file_xml, folder_xml)]))
+    assert "# TODO: ForEachFile with Filter ('*.pdf')" in code
+    assert "# TODO: ForEachFolder with Filter ('<element>')" in code
+    assert "os.scandir" not in code
+    _compiles(code)
+
+
 def test_for_each_folder_non_recursive_uses_scandir():
     """知見190: `ui:ForEachFolderX`(GitHub code searchで40件ヒット)。"""
     wf = _wrap(
