@@ -2022,7 +2022,7 @@ class AddDataColumnNode:
     未確認)は常に`# TODO`へ倒す。`MaxLength`は String の列だけに効き
     (知見514)、後の代入で長すぎる値を例外にするが、本トランスパイラは
     文字数制限を課さないので、String の列(型が読めないときも)で`-1`以外
-    (省略・`{x:Null}`は既定の 100)ならTODOへ倒す。"""
+    (省略・`{x:Null}`はプロジェクトの設定か 100)ならTODOへ倒す。"""
 
     display_name: str | None = None
     data_table: Expr = None
