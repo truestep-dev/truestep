@@ -1301,15 +1301,26 @@ def test_chained_call_after_function_call_contains_renders_as_in_operator():
     _compiles(code)
 
 
-def test_split_with_two_args_renders_as_str_split():
+def test_split_with_two_args_renders_as_strings_split():
     """知見126: `Split(expr, delimiter)`(`nkarkare/UDISEAutomation`の
     実機XAML`Split(in_Category, ",")`で発見)。2引数の確認済み形のみ
-    `str.split(delimiter)`へ対応させる。"""
+    `_vb_strings_split` へ対応させる(知見509)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='Split(y, ",")'))])
     code = generate_python(wf)
-    assert "x = (y).split(',')" in code
+    assert "x = _vb_strings_split(y, ',')" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_strings_split_handles_nothing_and_empty_like_vb():
+    """知見509(pwsh):Split(Nothing・"", ",") は {""}、区切りが Nothing・"" なら {式}。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    f = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_strings_split"]
+    assert f(",a,,b,", ",") == ["", "a", "", "b", ""]
+    assert f("a<>b", "<>") == ["a", "b"]
+    assert f(None, ",") == f("", ",") == f(None, "") == [""]
+    assert f("a b", None) == f("a b", "") == ["a b"]
 
 
 def test_convert_todatetime_is_todo_with_clear_message_not_misleading_chain_error():

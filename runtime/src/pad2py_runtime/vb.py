@@ -1188,6 +1188,15 @@ def _vb_split(s: Any, separators: Any, remove_empty: Any) -> list[str]:
     return [x for x in parts if x] if remove_empty else parts
 
 
+def _vb_strings_split(s: Any, delimiter: Any) -> list[str]:
+    # Strings.Split(式, 区切り)(pwsh で確認):式が Nothing・空文字なら {""}、区切りが Nothing・空文字なら {式}
+    if not isinstance(s, (str, type(None))) or not isinstance(delimiter, (str, type(None))):
+        _unresolved_vb_expr("Split of a value that is not a String")
+    if not s:
+        return [""]
+    return s.split(delimiter) if delimiter else [s]
+
+
 def _vb_char_array(s: Any) -> list[str]:
     # String.ToCharArray は UTF-16 の単位の配列。BMP の外の文字は 2 つの単位に分かれるので Python の文字と違い、
     # 単独のサロゲートの区切りは .NET では受け手の BMP の外の文字を割る(レビュー 0b8d067)ので、どちらも止める
@@ -2160,6 +2169,7 @@ dt_element_at = _vb_dt_element_at
 dt_rows = _vb_dt_rows
 dt_clone = _vb_dt_clone
 split = _vb_split
+strings_split = _vb_strings_split
 char_array = _vb_char_array
 scalar = _vb_scalar
 distinct = _vb_distinct
