@@ -166,6 +166,8 @@
           "columnName": {},
           "dataTable": {},
           "defaultValue": {},
+          "maxLength": {},
+          "typeArgument": {},
           "unique": {}
         },
         "additionalProperties": false

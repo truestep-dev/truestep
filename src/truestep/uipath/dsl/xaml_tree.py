@@ -2888,6 +2888,8 @@ def _parse_add_data_column(elem: etree._Element) -> AddDataColumnNode:
         allow_db_null=_attr_or_none(elem, "AllowDBNull"),
         auto_increment=_attr_or_none(elem, "AutoIncrement"),
         unique=_attr_or_none(elem, "Unique"),
+        type_argument=_attr(elem, "TypeArguments", X_NS),
+        max_length=_attr_or_none(elem, "MaxLength"),
     )
 
 
