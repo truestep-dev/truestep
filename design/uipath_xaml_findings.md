@@ -18980,3 +18980,15 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - 残り：.NET Framework・Robot の .NET 10 は測っていない。RegexOptions.ECMAScript は扱っていない（活動の RegexOption は
   IgnoreCase・Compiled だけ）。パターンの方言の差（`[\--x]`・`\_`・`-[`・`{,n}`・`\Z` など、知見416・504）は前のまま
   （コーパスのパターンには無い）。
+
+## 知見506: String.Replace の old の空文字・Nothing と new の Nothing（2026-12-30）
+
+式の `s.Replace(old, new)`（知見146）は Python の `str.replace` にしていた。
+[String.Replace(String, String)](https://learn.microsoft.com/en-us/dotnet/api/system.string.replace) は old が Nothing なら
+ArgumentNullException、空文字なら ArgumentException、new が Nothing なら old を消す（pwsh の .NET 11 で、リフレクションで呼んで
+確かめた）。Python は old の空文字で文字の間ごとに new を挿入し（黙った誤り）、new の None は TypeError。
+
+- 生成コード：runtime `_vb_str_replace(s, old, new)`。上の .NET の挙動に合わせ、s の Nothing は NullReferenceException、
+  String でない値（Char 以外の型など）は止める。コーパスのリテラルの空の old は 0 件（変数が実行時に空になる場合のため）。
+- 残り：.NET Framework の String.Replace は測っていない（.NET 5 以降と同じく序数の比較と文書にある）。VB の `Replace` 関数
+  （Strings.Replace）は別物で、codegen は対応していない。
