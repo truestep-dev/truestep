@@ -25584,3 +25584,39 @@ def test_regex_ismatch_and_match_expressions():
     for vb in ('Regex.Match(s, "x").Index', 'Regex.Match(s, "(?<n>x)").Groups("n").Value'):
         code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=vb))]))
         assert "# TODO" in code
+
+
+def test_interruptible_loops_max_iterations_and_current_index():
+    """知見513: MaxIterations で例外なしに抜ける(0 は無制限、負は 1 回も回らない)、CurrentIndex は 0 始まり。"""
+    from lxml import etree as _et
+    from truestep.uipath.dsl.xaml_tree import parse_activity
+
+    ns = ('xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+          'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+          'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"')
+
+    def gen(tag, attrs, body="<Sequence />"):
+        xml = (f'<ui:{tag} {ns} Condition="[k &lt; 10]" {attrs}><ui:{tag}.Body>{body}</ui:{tag}.Body></ui:{tag}>')
+        code = generate_python(_wrap([parse_activity(_et.fromstring(xml))]))
+        _compiles(code)
+        return [ln.strip() for ln in code.split("def Test")[-1].splitlines()[1:] if ln.strip()]
+
+    assert gen("InterruptibleDoWhile", 'MaxIterations="3" CurrentIndex="[i]"')[:6] == [
+        "_loop_n1 = 0", "while True:", "if _loop_n1 >= 3:", "break", "i = _loop_n1", "_loop_n1 += 1",
+    ]
+    assert gen("InterruptibleWhile", 'MaxIterations="0" CurrentIndex="{x:Null}"')[0].startswith("while _vb_bool(")
+    assert gen("InterruptibleWhile", 'MaxIterations="-1"')[2] == "if _loop_n1 >= -1:"
+    todo = gen("InterruptibleWhile", 'MaxIterations="[m]"')
+    assert "non-literal MaxIterations" in todo[0] and todo[1].startswith("_unresolved_vb_expr(")
+    todo = gen("InterruptibleDoWhile", "", "<Sequence><If Condition=\"True\"><If.Then><ui:Continue /></If.Then></If></Sequence>")
+    assert "Continue inside Do While" in todo[0] and todo[1].startswith("_unresolved_vb_expr(")
+    elem = gen("InterruptibleWhile", "", "<Sequence /></ui:InterruptibleWhile.Body><ui:InterruptibleWhile.CurrentIndex>"
+               '<OutArgument x:TypeArguments="x:Int32">[i]</OutArgument></ui:InterruptibleWhile.CurrentIndex>'
+               "<ui:InterruptibleWhile.Body><Sequence />")
+    assert elem[2] == "i = _loop_n1"
+    nested = gen("InterruptibleWhile", 'MaxIterations="2"', '<ui:InterruptibleDoWhile Condition="True" MaxIterations="4">'
+                 '<ui:InterruptibleDoWhile.Body><Sequence /></ui:InterruptibleDoWhile.Body></ui:InterruptibleDoWhile>')
+    assert "_loop_n2 = 0" in nested and "if _loop_n2 >= 4:" in nested
+    # 内側のループの Continue はその内側のループのもの
+    assert gen("InterruptibleDoWhile", "", '<ui:InterruptibleWhile Condition="True"><ui:InterruptibleWhile.Body>'
+               '<ui:Continue /></ui:InterruptibleWhile.Body></ui:InterruptibleWhile>')[0] == "while True:"

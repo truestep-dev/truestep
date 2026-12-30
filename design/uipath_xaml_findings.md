@@ -19055,3 +19055,20 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - パーサー：`Filter`（属性か `<X.Filter>` 要素。要素なら `"<element>"`）を ForEachFileNode・ForEachFolderNode の `filter` に読む。ForEachFolderX はコーパスに 0 件だが、同じ形の属性を読み捨てない向きで同じに扱う。
 - 生成コード：`filter` があれば（空の文字列も）TODO。.NET のワイルドカードの規則（.NET Framework の Directory.GetFiles では `*.pdf` が 8.3 名の都合で `.pdfx` にも当たりうる。ForEachFileX が内部で使う API は未確認。`?` の扱い、大文字小文字を区別しない）を確かめていないので fnmatch には写さない。
 - コーパス：Filter のある 5 件のうち 4 件が TODO に（残る 1 件 Process.xaml は外側の TryCatch が先に TODO）。
+
+## 知見513: Interruptible(Do)While の MaxIterations・CurrentIndex、Do While の中の Continue（2026-12-30）
+
+- 前はパーサーが ui:InterruptibleWhile・InterruptibleDoWhile をただの While・DoWhile として読み、`MaxIterations`（コーパスに 7 件、全部 `3`）と
+  `CurrentIndex`（`[index]` が 1 件）を読み捨てていた。回数で抜けないこと・添字の変数が変わらないことが黙った誤りだった。
+- UiPath.System.Activities 25.12.2 を逆コンパイルして確かめた（InterruptibleLoopBase・InterruptibleWhile・InterruptibleDoWhile の StartLoop）。
+  21.10.6 にはこの属性が無い（新しい版だけ）。
+  - 回の初めに `MaxIterations`（省略は 0）を読み、`0 または MaxIterations > 回数` のときだけ回す。達したら例外なしで抜ける。負なら 1 回も回らない（Do While でも本体を 1 回も走らせない）。
+  - `CurrentIndex` は 0 始まりの回数。While では条件を評価する前に入るので、最後に条件が偽になった回の番号も入る。
+- 生成コード：`MaxIterations` が整数のリテラルなら `_loop_n{字下げ}` を数えて `if _loop_n >= M: break`（0 は数えない）、`CurrentIndex` は代入先として描く。
+  式の `MaxIterations` は（回ごとに評価し直すので）TODO。どちらも無ければ今までの形のまま。
+- Continue：UiPath の Continue は子を止め（CancelChildren）、Do While は本体が終わった後に条件を評価する。Python の `continue` は条件を飛ばすので、
+  Do While の本体（内側のループの中は除く）に Continue があれば TODO（コーパスは 0 件、前からの潜在的な誤り）。
+- flow（uipath2flow）：flow の `max` は超えると LoopLimitExceeded なので、MaxIterations・CurrentIndex があれば unsupported。flow の do-while の continue は条件を評価する（program.md）ので Continue は止めない。
+- 新しい TODO（式の MaxIterations・描けない CurrentIndex・Do While の中の Continue）は `_unresolved_vb_expr` を呼んで実行時に止める（ループを黙って消さない）。
+- 残り（未対応）：Break の後も UiPath の Do While は条件を一度評価する（副作用があるとき、条件が例外を投げるときに違う。codegen・flow とも）。
+  上限か添字のある While は本体に `if not cond: break` が入るので、大きな本体の関数への分割（C901）が効かない（動きは同じ）。ui:ForEach の MaxIterations は未調査（コーパス 0 件）。

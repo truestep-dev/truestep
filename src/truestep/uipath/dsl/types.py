@@ -349,6 +349,9 @@ class WhileNode:
 
     condition: Expr
     body: list["Node"] = field(default_factory=list)
+    # 知見513: ui:Interruptible(Do)While だけ。MaxIterations は属性の文字列(要素なら "<element>")
+    max_iterations: str | None = None
+    current_index: Expr = None
 
 
 @dataclass
@@ -357,6 +360,9 @@ class DoWhileNode:
 
     condition: Expr
     body: list["Node"] = field(default_factory=list)
+    # 知見513: ui:Interruptible(Do)While だけ。MaxIterations は属性の文字列(要素なら "<element>")
+    max_iterations: str | None = None
+    current_index: Expr = None
 
 
 @dataclass

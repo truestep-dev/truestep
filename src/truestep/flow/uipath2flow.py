@@ -1155,12 +1155,16 @@ class UiPathConverter:
         return [st]
 
     def n_WhileNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        if n.max_iterations is not None or n.current_index is not None:  # 知見513: UiPath は上限で例外なしに抜ける
+            raise Unsupported("loop with MaxIterations or CurrentIndex is not modeled")
         cond = self.cond(n.condition, path)
         st = self.stmt("while", path, "While", cond=cond, max=self.max_for(path, "While"), body=self.block(n.body, f"{path}/body"))
         self.done(n, path, "while")
         return [st]
 
     def n_DoWhileNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        if n.max_iterations is not None or n.current_index is not None:  # 知見513: UiPath は上限で例外なしに抜ける
+            raise Unsupported("loop with MaxIterations or CurrentIndex is not modeled")
         cond = self.cond(n.condition, path)
         st = self.stmt("while", path, "DoWhile", cond=cond, testAfter=True, max=self.max_for(path, "DoWhile"), body=self.block(n.body, f"{path}/body"))
         self.done(n, path, "while")

@@ -2998,12 +2998,61 @@ def _generate_while(
     # `While`の条件も`If`と同じBoolean変換規則に従う(知見61)。
     lines: list[str] = []
     cond = _render_control_or_todo(node.condition, prefix, lines)
+    head = _interruptible_loop_head(node, indent, lines)
+    if head is None:
+        return lines
+    if head:
+        lines.append(f"{prefix}while True:")
+        lines.extend(head)
+        lines.append(f"{INDENT * (indent + 1)}if not ({VB_BOOL_HELPER_NAME}({cond})):")
+        lines.append(f"{INDENT * (indent + 2)}break")
+        lines.extend(_generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver))
+        return lines
     lines.append(f"{prefix}while {VB_BOOL_HELPER_NAME}({cond}):")
     body = _ensure_nonempty_suite(
         _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
     )
     lines.extend(body)
     return lines
+
+
+_LOOP_OPAQUE = (
+    UnknownActivityNode, CommentOutNode, FlowchartNode, WhileNode, DoWhileNode,
+    ForEachNode, ParallelForEachNode, ForEachFileNode, ForEachFolderNode, RepeatNumberOfTimesXNode,
+)
+
+
+def _interruptible_loop_head(node: WhileNode | DoWhileNode, indent: int, lines: list[str]) -> list[str] | None:
+    """知見513: ui:Interruptible(Do)While の MaxIterations・CurrentIndex を回の初めの行に(UiPath.System.Activities
+    25.12.2 の StartLoop：回数が MaxIterations に達したら例外なしで抜ける、0 は無制限、CurrentIndex は 0 始まり)。
+    どちらも無ければ []、描けなければ lines に TODO を足して None。"""
+    prefix = INDENT * indent
+    inner = INDENT * (indent + 1)
+    max_it = node.max_iterations
+    if max_it is not None and not re.fullmatch(r"-?\d+", max_it.strip()):
+        # shortcut: 式の MaxIterations は回ごとに評価し直すので止める。コーパスはリテラルだけ
+        lines += [f"{prefix}# TODO: loop with non-literal MaxIterations ({max_it!r}) — refusing to guess",
+                  f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('loop with non-literal MaxIterations')"]
+        return None
+    limit = None if max_it is None or int(max_it) == 0 else int(max_it)
+    if limit is None and node.current_index is None:
+        return []
+    target = None
+    if node.current_index is not None:
+        todo: list[str] = []
+        target = _render_target_or_todo(node.current_index, prefix, todo)
+        if todo:
+            lines += [*todo, f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('loop with unsupported CurrentIndex')"]
+            return None
+    counter = f"_loop_n{indent}"
+    lines.append(f"{prefix}{counter} = 0")
+    head = []
+    if limit is not None:
+        head += [f"{inner}if {counter} >= {limit}:", f"{inner}{INDENT}break"]
+    if target is not None:
+        head.append(f"{inner}{target} = {counter}")
+    head.append(f"{inner}{counter} += 1")
+    return head
 
 
 def _generate_do_while(
@@ -3019,10 +3068,18 @@ def _generate_do_while(
         return [f"{prefix}# TODO: Do While with no Condition set — intent unclear",
                 f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Do While with no Condition')"]
     # `DoWhile`の条件も`If`/`While`と同じBoolean変換規則に従う(知見61)。
+    # 知見513: UiPath の Continue は本体を止めて条件を評価する。Python の continue は条件を飛ばす
+    if any(isinstance(n, ContinueNode) for n in _iter_descendants(node.body, _LOOP_OPAQUE)):
+        return [f"{prefix}# TODO: Continue inside Do While — UiPath evaluates the Condition after Continue, "
+                "Python continue skips it, refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Continue inside Do While')"]
     lines: list[str] = []
     cond = _render_control_or_todo(node.condition, prefix, lines)
+    head = _interruptible_loop_head(node, indent, lines)
+    if head is None:
+        return lines
     lines.append(f"{prefix}while True:")
-    body = _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
+    body = head + _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver)
     body.append(f"{INDENT * (indent + 1)}if not ({VB_BOOL_HELPER_NAME}({cond})):")
     body.append(f"{INDENT * (indent + 2)}break")
     lines.extend(_ensure_nonempty_suite(body, indent + 1))
@@ -3548,14 +3605,10 @@ def _generate_flowchart(
 
     # ディスパッチ用の while が break / continue を捕まえてしまう。
     # 内側のループには独自の飛び先があり、別の Flowchart は生成時に個別に判定する。
-    opaque = (
-        UnknownActivityNode, CommentOutNode, FlowchartNode, WhileNode, DoWhileNode,
-        ForEachNode, ParallelForEachNode, ForEachFileNode, ForEachFolderNode, RepeatNumberOfTimesXNode,
-    )
     if any(
         isinstance(child, (BreakNode, ContinueNode))
         for step in order if isinstance(step, FlowStepNode)
-        for child in _iter_descendants(step.body, opaque)
+        for child in _iter_descendants(step.body, _LOOP_OPAQUE)
     ):
         return [f"{prefix}# TODO: Break/Continue inside a Flowchart — the target loop is not confirmed via real capture, refusing to guess"]
 

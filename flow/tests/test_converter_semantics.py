@@ -1804,3 +1804,10 @@ def test_uipath_culture_sensitive_string_search_is_approximated(tmp_path, expr, 
     _, r = _ui(tmp_path, f'<ui:LogMessage Message="[{expr}.ToString]" Level="Info" />')
     it = next(i for i in r["items"] if i["action"] == "LogMessage")
     assert it["status"] == status, it
+
+
+@pytest.mark.parametrize("attrs", ['MaxIterations="3"', 'CurrentIndex="[i]"'])
+def test_uipath_interruptible_loop_max_iterations_is_unsupported(tmp_path, attrs):
+    """知見513: UiPath は MaxIterations で例外なしに抜ける(flow の max は LoopLimitExceeded)。"""
+    _, r = _ui(tmp_path, f'<ui:InterruptibleWhile Condition="True" {attrs}><Sequence /></ui:InterruptibleWhile>')
+    assert any("MaxIterations or CurrentIndex" in x.get("reason", "") for x in r["items"]), r["items"]
