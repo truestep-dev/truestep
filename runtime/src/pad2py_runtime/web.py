@@ -411,7 +411,7 @@ def _web_deadline(timeout: _web_Any):
 def _web_first_action_deadline(deadline: _web_Any, grace: _web_Any = 1.0):
     """知見297: 1 ms では IPC やフレーム待ちだけで期限切れになる。
 
-    最初の操作の期限は、残り時間と1,000 msの長い方を採用する。
+    最初の操作の期限は、残り時間と grace(既定 1,000 ms)の長い方を採用する。
     150 ms では読み込み直後のページへの最初のクリックが間に合わない環境があった
     (Linux の headless Chromium で約 300 ms。2 回目以降は約 50 ms)。
     そのため TimeoutMS が 1,000 未満の操作は、要素が無いと約 1 秒で失敗する(UiPath との差は未確認)。

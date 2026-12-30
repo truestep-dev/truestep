@@ -267,6 +267,23 @@ def test_unconfirmed_selector_constraints_never_broaden_search(suffix, reason):
     assert reason in result.warnings[-1]
 
 
+def test_web_wait_keeps_the_short_grace():
+    from types import SimpleNamespace
+
+    env = {}
+    exec(WEB_HELPER_SOURCE, env)
+    now = 0.0
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    env["_web_time"] = SimpleNamespace(monotonic=lambda: now, sleep=sleep)
+    missing = SimpleNamespace(first=SimpleNamespace(count=lambda: 0))
+    # 待つだけの活動は操作の 1 秒の猶予を使わない(TimeoutMS=0 で 150 ms 後に False)
+    assert env["_web_wait"](lambda deadline: missing, "attached", timeout=0) is False
+    assert now == pytest.approx(0.150)
+
 def test_web_typing_spends_one_deadline():
     from types import SimpleNamespace
 
