@@ -1236,3 +1236,7 @@ cameronmcnz__uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuess
 
 `re.IGNORECASE` を使う 5 つの活動で、.NET の IgnoreCase と同一視が違いうる文字が入力・パターンにあれば実行時に止める（`_vb_re_args`・`_vb_re_ignorecase`）。
 生成コードが変わるだけで、done の数は変わらない（未測定）。
+
+## 知見514 AddDataColumn の String の列の MaxLength
+
+String の列で MaxLength が `-1` 以外なら TODO（後の代入で長すぎる値を .NET は例外にする）。新しい TODO は 4 単位で、どれもほかの TODO が残るので done は変わらない（未測定、単位ごとに確認）。

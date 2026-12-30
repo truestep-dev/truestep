@@ -6906,6 +6906,7 @@ def test_add_data_column_adds_key_to_dict_rows():
             AddDataColumnNode(
                 data_table=VbExpr(text="dt"),
                 column_name=Literal(value="C"),
+                type_argument="x:Object",
             )
         ]
     )
@@ -6931,12 +6932,32 @@ def test_add_data_column_with_default_value_uses_it():
                 data_table=VbExpr(text="dt"),
                 column_name=Literal(value="C"),
                 default_value=Literal(value="x"),
+                type_argument="x:String",
+                max_length="-1",
             )
         ]
     )
     code = generate_python(wf)
     assert "_row['C'] = 'x'" in code
     _compiles(code)
+
+
+def test_add_data_column_of_string_with_max_length_is_todo_not_guessed():
+    """知見514: String の列の MaxLength は後の代入で長すぎる値を例外にする。省略・{x:Null} は既定の 100。"""
+    for type_argument, max_length in [("x:String", "100"), ("x:String", None), (None, "-5"), ("s:String", "32768")]:
+        code = generate_python(_wrap([AddDataColumnNode(
+            data_table=VbExpr(text="dt"), column_name=Literal(value="C"),
+            type_argument=type_argument, max_length=max_length,
+        )]))
+        assert "# TODO: AddDataColumn of String with MaxLength=" in code
+        assert "_row['C']" not in code
+        _compiles(code)
+    # String でない列には MaxLength は効かない
+    code = generate_python(_wrap([AddDataColumnNode(
+        data_table=VbExpr(text="dt"), column_name=Literal(value="C"), type_argument="x:Object", max_length="100",
+    )]))
+    assert "_row['C'] = None" in code
+    assert "# TODO" not in code
 
 
 def test_add_data_column_display_name_becomes_a_comment():

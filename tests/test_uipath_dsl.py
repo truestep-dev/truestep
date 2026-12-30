@@ -3185,6 +3185,8 @@ def test_add_data_column_properties():
     assert node.unique == "False"
     assert node.column is None
     assert node.default_value is None
+    assert node.type_argument == "x:Object"
+    assert node.max_length == "100"
 
 
 def test_remove_data_column_properties():

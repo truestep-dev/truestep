@@ -19072,3 +19072,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 新しい TODO（式の MaxIterations・描けない CurrentIndex・Do While の中の Continue）は `_unresolved_vb_expr` を呼んで実行時に止める（ループを黙って消さない）。
 - 残り（未対応）：Break の後も UiPath の Do While は条件を一度評価する（副作用があるとき、条件が例外を投げるときに違う。codegen・flow とも）。
   上限か添字のある While は本体に `if not cond: break` が入るので、大きな本体の関数への分割（C901）が効かない（動きは同じ）。ui:ForEach の MaxIterations は未調査（コーパス 0 件）。
+
+## 知見514: AddDataColumn の MaxLength は String の列で止める（2026-12-30）
+
+- UiPath.System.Activities 24.2.0-preview・22.4.5 を逆コンパイルして確認：`AddDataColumn<T>` は `typeof(T) == typeof(string)` のときだけ `DataColumn.MaxLength` を設定する。MaxLength は `[ArgumentSetting("AddDataColumn", "MaxLength", 100)]`（式が無ければプロジェクトの設定か 100）。古い版（UiPath.Core.Activities）は `int MaxLength`、コンストラクターで 100
+- .NET の DataColumn は MaxLength を超える文字列の代入を例外にする。生成コードの表（辞書行）は文字数を制限しないので、前は黙って通していた
+- String の列（型が読めないときも）で MaxLength が `-1` 以外（省略・`{x:Null}` は既定の 100 として）なら TODO。String でない列（`x:Object`・`x:Double`）は MaxLength が効かないので従来どおり
+- コーパス：String の列の AddDataColumn 15 件のうち `-1` が 10 件。新しい TODO は 4 単位（AndreiBarbuOz update-spreadsheet、Rotomator Dictionary2DT、allenlooplee RPABook の Demo4/Main・Demo2 SQLiteProcess）。どれもほかの TODO が残るので done は変わらない。`{x:Null}` の 1 件（MalikaRPA）は CommentOut の中
+- 限界：ExcelApplicationScope の ExistingWorkbook（35 件）は全部 WorkbookPath が `{x:Null}` で、すでに「scope with no file path」の TODO（変更なし）
