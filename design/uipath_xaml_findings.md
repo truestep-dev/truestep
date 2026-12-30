@@ -19020,3 +19020,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 生成コード：`.Length`・`.Count` と `Len(…)` を runtime `_vb_str_len(値, vb_len=False)` に。String は UTF-16 の単位で数え、
   ほかの値は `len()`。`vb_len=True`（`Len`）のときだけ Nothing を 0 にする。リストの式（`[` で始まる）は `len()` のまま。
 - コーパス（~/flowir-corpus/uipath）の `.Length` は 66 か所、多くは String の変数。
+
+## 知見509: Strings.Split(式, 区切り) の Nothing と空文字（2026-12-30）
+
+- pwsh（Microsoft.VisualBasic.Strings.Split）で確認：式が Nothing・空文字なら `{""}`、区切りが Nothing・空文字なら
+  `{式}`（1 件）。Python の `str.split` は区切りの空文字で ValueError、None で空白の区切り（黙って違う結果）、
+  式の None で例外になる。
+- 生成コード：`Split(式, 区切り)` を runtime `_vb_strings_split(式, 区切り)` に。String でも Nothing でもない値は止める。
+- `s.Split(","c)` などのメソッドの形は String.Split で、知見126・既存の `_vb_split` のまま。

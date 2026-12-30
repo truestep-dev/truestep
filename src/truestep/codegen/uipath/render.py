@@ -1965,18 +1965,15 @@ def _render_func_call(node: FuncCall) -> str:
         # (半角スペース)・`Limit`(Pythonの`str.split(sep, maxsplit)`は
         # 「分割回数」、VBの`Limit`は「返す要素数」で算術的に1つずれる)・
         # `Compare`(大文字小文字無視分割)付きの3引数・4引数形は未確認
-        # のため見送る。2引数形は`str.split(delimiter)`に素直に対応する
-        # (既知の限界: `Delimiter`が空文字列`""`の場合、VBは元の文字列
-        # 1件だけの配列を返すが、Pythonの`str.split("")`は`ValueError`
-        # になる——リテラル空文字列の実機データにまだ遭遇していないため
-        # 対応は見送る、知見42と同種の食い違い)。
+        # のため見送る。2引数形は _vb_strings_split に描く(知見509: 式・区切りの Nothing と空文字が
+        # str.split と違う)。完全名の`Strings.Split`・`Microsoft.VisualBasic.Strings.Split`はここに来ず TODO のまま。
         if len(args) != 2:
             raise NotImplementedError(
                 "Split with argument count != 2 (bare single-arg default "
                 "delimiter, or Limit/Compare overloads) is not confirmed — "
                 "refusing to guess"
             )
-        return f"({args[0]}).split({args[1]})"
+        return f"_vb_strings_split({args[0]}, {args[1]})"
     if key == "if" and len(args) == 3:
         # 三項演算子`If(cond, whenTrue, whenFalse)`(知見36)。`cond`は
         # `If...Then`文と同じく「True/Falseに評価できるか、暗黙的に
@@ -2267,6 +2264,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_rows": runtime_block("vb", "_vb_dt_rows"),
     "_vb_dt_clone": runtime_block("vb", "_vb_dt_clone"),
     "_vb_split": runtime_block("vb", "_vb_split"),
+    "_vb_strings_split": runtime_block("vb", "_vb_strings_split"),
     "_vb_char_array": runtime_block("vb", "_vb_char_array"),
     "_vb_string_format": runtime_block("vb", "_vb_string_format"),
     "_vb_scalar": runtime_block("vb", "_vb_scalar"),
