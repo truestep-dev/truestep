@@ -25441,10 +25441,13 @@ def test_regex_ismatch_and_match_expressions():
         "d": 'Regex.Match(s, "(x)(y)?").Groups(2).Value',
         "e": 'Regex.Match(s, "(x)").Groups(5).Value',
         "f": 'Regex.Match(s, "z").Success',
+        "g": 'System.Text.RegularExpressions.Regex.Replace(s, "(x)", "y")',
+        "h": 'Regex.Match(s, "(x)").Groups(1).Value.Substring(0, 1)',
     }
     code = generate_python(_wrap([AssignNode(target=VbExpr(text=k), value=VbExpr(text=v)) for k, v in exprs.items()]))
     assert "# TODO" not in code
     assert "e = _vb_regex_match(s, '(x)', 5)" in code
+    assert "g = _vb_regex_replace(s, '(x)', 'y')" in code and "h = _vb_substring(_vb_regex_match(s, '(x)', 1), 0, 1)" in code
     namespace: dict = {}
     exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
     ismatch, match = namespace["_vb_regex_ismatch"], namespace["_vb_regex_match"]
@@ -25452,9 +25455,16 @@ def test_regex_ismatch_and_match_expressions():
     assert match("done in 15 ms", r"in (\d+) ms", 1) == "15"
     assert match("rate is 80%", r"(?<=rate is )\d+%") == "80%"
     assert match("x", "(x)(y)?", 2) == "" and match("x", "(x)", 5) == "" and match("q", "x") == ""
-    for pattern, text in ((r"\w+", "cafe\u0301"), (r"a\Z", "a\n"), ("a{,2}", "a")):
-        with pytest.raises(namespace["UnresolvedVbExpression"]):
-            match(text, pattern)
+    assert "a = _vb_regex_ismatch(s, '\\\\d{2}/\\\\d{2}')" in code and "f = _vb_regex_ismatch(s, 'z')" in code
+    assert "c = (_vb_regex_match(s, '(?<=rate is )\\\\d+%')).rstrip('%')" in code
+    # レビュー:(?i) の同一視(ſ と s)、.NET だけのクラスの引き算、.NET が例外にする a++・\_ も止める
+    stops = ((r"\w+", "cafe\u0301"), (r"a\Z", "a\n"), ("a{,2}", "a"), ("(?i)s", "\u017f"), ("[a-z-[aeiou]]", "b"),
+             ("a++", "aa"), (r"\_", "_"))
+    for pattern, text in stops:
+        for f in (match, ismatch, namespace["_vb_regex_replace"]):
+            with pytest.raises(namespace["UnresolvedVbExpression"]):
+                f(text, pattern, *(("x",) if f is namespace["_vb_regex_replace"] else ()))
+    assert match("aab", "a+?b") == "aab"  # 遅延の量指定子は止めない
     for vb in ('Regex.Match(s, "x").Index', 'Regex.Match(s, "(?<n>x)").Groups("n").Value'):
         code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=vb))]))
         assert "# TODO" in code

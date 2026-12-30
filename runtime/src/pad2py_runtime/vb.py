@@ -997,6 +997,9 @@ def _vb_re_classes(pattern: Any, text: Any):
     bare = re.sub(r"\\.", "", pattern, flags=re.S)
     if uses & set("UN") or "(?P" in bare or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・\N・(?P・(?a) などは .NET が例外(Python は動く)
         _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
+    # [a-z-[aeiou]] は .NET だけクラスの引き算、a++・a{2}+ と \_ は .NET が例外(Python は動く)(レビュー、pwsh で確認)
+    if "-[" in bare or re.search(r"[*+?}]\+", bare) or "_" in uses:
+        _unresolved_vb_expr("a regex with a .NET-only class subtraction, a possessive quantifier or \\_")
     if "Z" in uses or "{," in bare:  # Python の \Z は .NET の \z、a{,3} は Python だけ量指定子(.NET は文字どおり、pwsh で確認)
         _unresolved_vb_expr("a regex with \\Z or {,n}, which .NET reads differently")
     if "B" in uses and text == "" and sys.version_info < (3, 14):  # 空の入力の \B は .NET と 3.14 から一致する(レビュー)
@@ -1322,14 +1325,14 @@ def _vb_regex_replace(text: Any, pattern: Any, replacement: Any):
     # 式の Regex.Replace(入力, パターン, 置換)(知見144)。置換は知見417、\w・\s などの文字の範囲は知見505
     import re
 
-    return re.sub(pattern, _vb_regex_replacement(replacement), _vb_re_classes(pattern, text))
+    return re.sub(pattern, _vb_regex_replacement(replacement), _vb_re_args(pattern, text, False)[1])
 
 
 def _vb_regex_ismatch(text: Any, pattern: Any):
     # 式の Regex.IsMatch(入力, パターン)。文字の範囲は知見505
     import re
 
-    return re.search(pattern, _vb_re_classes(pattern, text)) is not None
+    return re.search(pattern, _vb_re_args(pattern, text, False)[1]) is not None
 
 
 def _vb_regex_match(text: Any, pattern: Any, group: int = 0):
@@ -1337,7 +1340,7 @@ def _vb_regex_match(text: Any, pattern: Any, group: int = 0):
     # グループの Value は .NET では空文字(pwsh で確認)。Python は None か IndexError
     import re
 
-    m = re.search(pattern, _vb_re_classes(pattern, text))
+    m = re.search(pattern, _vb_re_args(pattern, text, False)[1])
     if m is None or not 0 <= group <= m.re.groups:
         return ""
     return m.group(group) or ""
