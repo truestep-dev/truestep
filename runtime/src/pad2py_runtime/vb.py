@@ -1322,6 +1322,15 @@ def _vb_str_chars(s: Any, i: Any):
     return s[i]
 
 
+def _vb_str_len(x: Any, vb_len: Any = False):
+    # .NET の String.Length は UTF-16 の単位の数(BMP の外の文字は 2)。Strings.Len(Nothing) は 0(Microsoft Learn)
+    if vb_len and x is None:
+        return 0
+    if isinstance(x, str):
+        return len(x.encode("utf-16-le", "surrogatepass")) // 2
+    return len(x)
+
+
 def _vb_regex_matches(pattern: str, s: Any):
     # Regex.Matches(s, pattern) の一致の Value の遅延の列(知見416)。.NET は UTF-16 の単位で照合するので、
     # BMP の外の文字(サロゲートペア)があると `.`・`\D`・`[^…]` などの一致が Python と違う
@@ -2164,6 +2173,7 @@ str_replace = _vb_str_replace
 str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars
+str_len = _vb_str_len
 regex_matches = _vb_regex_matches
 regex_replace = _vb_regex_replace
 regex_ismatch = _vb_regex_ismatch

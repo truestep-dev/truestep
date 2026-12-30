@@ -19011,3 +19011,12 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   も短い形と同じに描く。
 - 残り：RegexOptions を取る 3 引数の形、名前つきグループ（.NET の `(?<n>…)` は Python 3.13〜3.15 でコンパイルできず
   例外）、可変長の後読み（Python は例外）は未対応。.NET Framework・Robot の .NET 10 は測っていない。
+
+## 知見508: String.Length・Len は UTF-16 の単位で数える（2026-12-30）
+
+- .NET の `String.Length` と `Strings.Len` は UTF-16 の単位の数で、BMP の外の文字（絵文字など）は 2 と数える。
+  Python の `len()` は文字（コードポイント）の数なので 1 少なくなる（pwsh：`"a😀b".Length` は 4、`Len("a😀")` は 3）。
+  `Len(Nothing)` は 0（pwsh で確認。Python の `len(None)` は例外）。
+- 生成コード：`.Length`・`.Count` と `Len(…)` を runtime `_vb_str_len(値, vb_len=False)` に。String は UTF-16 の単位で数え、
+  ほかの値は `len()`。`vb_len=True`（`Len`）のときだけ Nothing を 0 にする。リストの式（`[` で始まる）は `len()` のまま。
+- コーパス（~/flowir-corpus/uipath）の `.Length` は 66 か所、多くは String の変数。

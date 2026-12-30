@@ -1143,18 +1143,9 @@ def _apply_chained_property(base: str, member: str) -> str:
         # ディレクトリ部分を除く)は`os.path.basename()`に対応する。
         return f"os.path.basename({base})"
     if member_lower in ("length", "count"):
-        # 知見133: `Directory.GetFiles(path).Length`(`dexbob/RPA_Example`
-        # の実機XAML、`.Length`は括弧省略形)。配列(`String()`等)・文字列
-        # (`String.Length`)いずれも.NETでは文字数/要素数を返す`Length`
-        # プロパティで、Pythonの`len()`に同じ意味論で直接対応する
-        # ——型による分岐は不要。
-        # 知見241: `.Count`(`ICollection`系——`JArray`/`List<T>`/
-        # `Dictionary<K,V>`等——の要素数、`base64ai/uipath-samples`の
-        # 実機XAML`formattedJson("matches").Count`で発見)も`.Length`と
-        # 同じ`len()`に対応する——`Length`は配列、`Count`はジェネリック
-        # コレクションという.NET側の呼び分けの違いはあるが、いずれも
-        # Pythonの`len()`が持つ単一の「要素数」概念に集約される。
-        return f"len({base})"
+        # 知見133・241: 配列・文字列の`.Length`、コレクションの`.Count`は要素数。
+        # 知見508: 文字列は UTF-16 の単位で数えるので _vb_str_len を通す(ほかの値は len)
+        return f"len({base})" if base.startswith("[") else f"_vb_str_len({base})"
     if member_lower == "message":
         # `.Message` は例外型と分かっている変数だけ。Python の例外は `str(e)` がメッセージ。
         scope = _ACTIVE_SCOPE.get()
@@ -1960,16 +1951,12 @@ def _render_func_call(node: FuncCall) -> str:
     if key == "len":
         # 知見127: `Microsoft.VisualBasic.Strings.Len(Expression)`
         # (`LowyShin/lwrpa-uip-moveoldfiles`の実機XAML`Len(sRstHttp)`で
-        # 発見)。文字列に対しては文字数を返し、Python`len(str)`と直接
-        # 対応する——実機で見つかった引数名(`sRstHttp`等、文字列を示す
-        # Hungarian記法)はいずれも文字列用途だった。既知の限界: VBの
+        # 発見)。文字列は UTF-16 の単位の数、Nothing は 0(知見508)。既知の限界: VBの
         # `Len`は非文字列(構造体等)には「バイトサイズ」を返す別の意味論
-        # があり、Pythonの`len()`は文字列・リスト・辞書等のコレクションの
-        # 要素数を返す——文字列以外の型に対する実機確認はまだ無いため、
-        # 文字列用法のみを想定した直接マッピングとする。
+        # があるが、実機確認が無いので文字列用法のみを想定する。
         if len(args) != 1:
             raise NotImplementedError("Len expects exactly 1 argument")
-        return f"len({args[0]})"
+        return f"_vb_str_len({args[0]}, vb_len=True)"
     if key == "split":
         # 知見126: `Microsoft.VisualBasic.Strings.Split(Expression,
         # Delimiter, Limit, Compare)`の実機確認済みの形は`nkarkare/
@@ -2299,6 +2286,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # Kelvin 記号(U+212A)のように正準分解で ASCII になる文字。BMP の外の文字は .NET の位置(UTF-16)がずれる
     # 実機 run 55(Convert.ToDouble(String) は NumberStyles.Float と桁区切り。ja-JP と Invariant で同じ書き方だけ)
     "_vb_str_chars": runtime_block("vb", "_vb_str_chars"),
+    "_vb_str_len": runtime_block("vb", "_vb_str_len"),
     "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
     "_vb_regex_replacement": runtime_block("vb", "_vb_regex_replacement"),
     "_vb_regex_replace": runtime_block("vb", "_vb_regex_replace"),
