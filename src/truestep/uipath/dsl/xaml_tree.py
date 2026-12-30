@@ -1374,17 +1374,29 @@ def _parse_wf_loop(elem: etree._Element) -> Node:
     return SequenceNode(variables=variables, body=[node]) if variables else node
 
 
+def _interruptible_loop_attrs(elem: etree._Element) -> dict:
+    """知見513: ui:InterruptibleWhile・DoWhile の MaxIterations・CurrentIndex(読み捨てると回数・添字が黙って違う)。"""
+    max_iterations = "<element>" if _find_property_element(elem, "MaxIterations") is not None else _attr_or_none(
+        elem, "MaxIterations")
+    return {
+        "max_iterations": max_iterations,
+        "current_index": _attr_expr(elem, "CurrentIndex") or _in_argument_property_expr(elem, "CurrentIndex"),
+    }
+
+
 def _parse_while(elem: etree._Element) -> WhileNode:
     body_elem = _find_property_element(elem, "Body")
     return WhileNode(
-        condition=_condition_expr(elem, "Condition"), body=_unwrap_body_sequence(body_elem)
+        condition=_condition_expr(elem, "Condition"), body=_unwrap_body_sequence(body_elem),
+        **_interruptible_loop_attrs(elem),
     )
 
 
 def _parse_do_while(elem: etree._Element) -> DoWhileNode:
     body_elem = _find_property_element(elem, "Body")
     return DoWhileNode(
-        condition=_condition_expr(elem, "Condition"), body=_unwrap_body_sequence(body_elem)
+        condition=_condition_expr(elem, "Condition"), body=_unwrap_body_sequence(body_elem),
+        **_interruptible_loop_attrs(elem),
     )
 
 
