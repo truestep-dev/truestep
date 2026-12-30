@@ -25429,3 +25429,32 @@ def test_regex_replace_expression_stops_on_combining_mark():
     assert namespace["_vb_regex_replace"]("ab-1", "\\w+", "*") == "*-*"
     with pytest.raises(namespace["UnresolvedVbExpression"]):
         namespace["_vb_regex_replace"]("cafe\u0301", "\\w+", "*")
+
+
+def test_regex_ismatch_and_match_expressions():
+    """式の Regex.IsMatch・Regex.Match(…).Value・.Success・.Groups(n).Value。一致しないとき・範囲の外の番号・
+    参加しなかったグループは .NET では空文字(pwsh で確認)。文字の範囲の違いは _vb_re_classes が止める(知見505)。"""
+    exprs = {
+        "a": 'Regex.IsMatch(s, "\\d{2}/\\d{2}")',
+        "b": 'System.Text.RegularExpressions.Regex.Match(s, "in (\\d+) ms").Groups(1).Value',
+        "c": 'Regex.Match(s, "(?<=rate is )\\d+%").Value.TrimEnd("%"c)',
+        "d": 'Regex.Match(s, "(x)(y)?").Groups(2).Value',
+        "e": 'Regex.Match(s, "(x)").Groups(5).Value',
+        "f": 'Regex.Match(s, "z").Success',
+    }
+    code = generate_python(_wrap([AssignNode(target=VbExpr(text=k), value=VbExpr(text=v)) for k, v in exprs.items()]))
+    assert "# TODO" not in code
+    assert "e = _vb_regex_match(s, '(x)', 5)" in code
+    namespace: dict = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    ismatch, match = namespace["_vb_regex_ismatch"], namespace["_vb_regex_match"]
+    assert ismatch("01/02", r"\d{2}/\d{2}") and not ismatch("1/2", r"\d{2}/\d{2}")
+    assert match("done in 15 ms", r"in (\d+) ms", 1) == "15"
+    assert match("rate is 80%", r"(?<=rate is )\d+%") == "80%"
+    assert match("x", "(x)(y)?", 2) == "" and match("x", "(x)", 5) == "" and match("q", "x") == ""
+    for pattern, text in ((r"\w+", "cafe\u0301"), (r"a\Z", "a\n"), ("a{,2}", "a")):
+        with pytest.raises(namespace["UnresolvedVbExpression"]):
+            match(text, pattern)
+    for vb in ('Regex.Match(s, "x").Index', 'Regex.Match(s, "(?<n>x)").Groups("n").Value'):
+        code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=vb))]))
+        assert "# TODO" in code

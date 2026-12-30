@@ -941,6 +941,9 @@ def _render_chained_access(node: ChainedAccess) -> str:
     credential = _render_network_credential_password(node)
     if credential is not None:
         return credential
+    regex_match = _render_regex_match(node)
+    if regex_match is not None:
+        return regex_match
     target = node.target
     if (isinstance(target, NewObject) and target.class_name.lower() in ("random", "system.random") and not target.args
             and not target.type_args and target.from_items is None and len(node.members) == 1 and node.members[0].lower() == "next"
@@ -978,6 +981,32 @@ def _str_literal_value(rendered: str) -> str | None:
 
 
 _STR_SEARCH_METHODS = {"indexof": "IndexOf", "lastindexof": "LastIndexOf", "startswith": "StartsWith", "endswith": "EndsWith"}
+
+
+def _render_regex_match(node: ChainedAccess) -> str | None:
+    """`Regex.Match(入力, パターン)` の `.Value`・`.Success`・`.Groups(番号).Value`。ほかの形は None。"""
+    steps = []
+    while isinstance(node, ChainedAccess):
+        steps[:0] = [(m.lower(), None) for m in node.members[:-1]] + [(node.members[-1].lower(), node.args)]
+        node = node.target
+    if not (isinstance(node, FuncCall) and len(node.args) == 2
+            and node.name.lower().removeprefix("system.text.regularexpressions.") == "regex.match"):
+        return None
+    text, pattern = (_render_node(a) for a in node.args)
+    if steps == [("success", None)]:
+        return f"_vb_regex_ismatch({text}, {pattern})"
+    if steps[:1] == [("value", None)]:
+        base, rest = f"_vb_regex_match({text}, {pattern})", steps[1:]
+    elif (steps[1:2] == [("value", None)] and steps[0][0] == "groups" and steps[0][1] is not None
+            and len(steps[0][1]) == 1 and isinstance(steps[0][1][0], NumberLiteral)
+            and type(steps[0][1][0].value) is int and not steps[0][1][0].type_char):
+        base, rest = f"_vb_regex_match({text}, {pattern}, {steps[0][1][0].value})", steps[2:]
+    else:
+        raise NotImplementedError("Regex.Match result used other than .Value, .Success or .Groups(number).Value")
+    for member, args in rest:  # Value の String に続くメンバーは _render_chained_access と同じ描き方
+        rendered = [_render_node(a) for a in args or ()]
+        base = _apply_chained_call(base, member, rendered) if rendered else _apply_chained_property(base, member)
+    return base
 
 
 def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
@@ -1620,6 +1649,7 @@ def _render_func_call(node: FuncCall) -> str:
                     return f"_vb_timespan_format({_canonical_name(name)}.Elapsed.TotalSeconds, {tokens!r})"
             raise NotImplementedError("unsupported Stopwatch.Elapsed format")
     # `System.IO.File.Exists` / `System.Convert.ToInt32` を短縮形と同じ表で引く。
+    key = key.removeprefix("system.text.regularexpressions.")
     for qualifier in ("system.io.", "system."):
         if key.startswith(qualifier) and key[len(qualifier):].split(".")[0] in (
             "file", "directory", "path", "convert", "timespan", "char", "int16", "int32", "int64"
@@ -1819,6 +1849,9 @@ def _render_func_call(node: FuncCall) -> str:
         # 「そのまま渡す」は置換文字列については古い。Nothing・$ の置換は実行時に止める)
         # 知見505: \w・\s などの文字の範囲の違いは _vb_regex_replace が実行時に確かめる(引数は .NET と同じ順に評価する)
         return f"_vb_regex_replace({args[0]}, {args[1]}, {args[2]})"
+    if key == "regex.ismatch" and len(args) == 2:
+        # 式の Regex.IsMatch(入力, パターン)。文字の範囲などは _vb_re_classes が実行時に確かめる(知見505)
+        return f"_vb_regex_ismatch({args[0]}, {args[1]})"
     if key == "convert.todatetime":
         # 知見143: `Convert.ToDateTime(value)`(`KeerthikaBaskar/
         # 220701126-RPA-LAB`の実機XAML`Convert.ToDateTime(str_Date).
@@ -2269,6 +2302,8 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
     "_vb_regex_replacement": runtime_block("vb", "_vb_regex_replacement"),
     "_vb_regex_replace": runtime_block("vb", "_vb_regex_replace"),
+    "_vb_regex_ismatch": runtime_block("vb", "_vb_regex_ismatch"),
+    "_vb_regex_match": runtime_block("vb", "_vb_regex_match"),
     # 実機 run 56: .NET 10(Unicode 16)の Char.IsX は UnicodeCategory どおり。Python の unicodedata と違うのは、片方で
     # 未割り当ての文字(Python 3.13 は Unicode 15.1)と Unicode 17 で変わった文字(下の集合)だけだった
     "_net_char_is": runtime_block("vb", "_net_char_is"),

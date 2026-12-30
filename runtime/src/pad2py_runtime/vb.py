@@ -997,6 +997,8 @@ def _vb_re_classes(pattern: Any, text: Any):
     bare = re.sub(r"\\.", "", pattern, flags=re.S)
     if uses & set("UN") or "(?P" in bare or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・\N・(?P・(?a) などは .NET が例外(Python は動く)
         _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
+    if "Z" in uses or "{," in bare:  # Python の \Z は .NET の \z、a{,3} は Python だけ量指定子(.NET は文字どおり、pwsh で確認)
+        _unresolved_vb_expr("a regex with \\Z or {,n}, which .NET reads differently")
     if "B" in uses and text == "" and sys.version_info < (3, 14):  # 空の入力の \B は .NET と 3.14 から一致する(レビュー)
         _unresolved_vb_expr("a regex \\B over an empty string")
     # \uD83D などのサロゲートのエスケープは .NET が UTF-16 の半分に当て、Python は対でない文字に当てる(レビュー)
@@ -1321,6 +1323,24 @@ def _vb_regex_replace(text: Any, pattern: Any, replacement: Any):
     import re
 
     return re.sub(pattern, _vb_regex_replacement(replacement), _vb_re_classes(pattern, text))
+
+
+def _vb_regex_ismatch(text: Any, pattern: Any):
+    # 式の Regex.IsMatch(入力, パターン)。文字の範囲は知見505
+    import re
+
+    return re.search(pattern, _vb_re_classes(pattern, text)) is not None
+
+
+def _vb_regex_match(text: Any, pattern: Any, group: int = 0):
+    # 式の Regex.Match(入力, パターン).Value・.Groups(n).Value。一致しないとき・範囲の外の番号・参加しなかった
+    # グループの Value は .NET では空文字(pwsh で確認)。Python は None か IndexError
+    import re
+
+    m = re.search(pattern, _vb_re_classes(pattern, text))
+    if m is None or not 0 <= group <= m.re.groups:
+        return ""
+    return m.group(group) or ""
 
 
 def _vb_regex_replacement(replacement: Any):
@@ -2133,6 +2153,8 @@ str_range = _vb_str_range
 str_chars = _vb_str_chars
 regex_matches = _vb_regex_matches
 regex_replace = _vb_regex_replace
+regex_ismatch = _vb_regex_ismatch
+regex_match = _vb_regex_match
 regex_replacement = _vb_regex_replacement
 net_char_is = _net_char_is
 dt_add_row = _vb_dt_add_row
