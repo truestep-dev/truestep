@@ -1534,6 +1534,9 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     ("InArgument(scg:Dictionary(x:String, x:Object))", "", {"p": None}),  # 参照型は Nothing
     ("InArgument(s:DateTime)", "", None),  # 既定値は DateTime.MinValue(知見352)。flow の any では null になる
     ("InArgument(s:TimeSpan)", "", None),
+    ("InArgument(sd:Image)", "", {"p": None}),  # System.Drawing.Image はクラス
+    ("InArgument(ui:Image)", "", None),  # 接頭辞で名前空間を見る。UiPath の Image が参照型かは確かめていない
+    ("InArgument(sd1:Bitmap)", "", None),  # 宣言の無い接頭辞
 ])
 def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, default, expected):
     """知見350(実機): 渡さない In・InOut は呼ばれる側の既定値、無ければ型の既定値。flow の実行器は null にするので明示する。"""
@@ -1541,7 +1544,9 @@ def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, d
         f'<Activity x:Class="Main" {_UI_NS}><Sequence><ui:InvokeWorkflowFile WorkflowFileName="Sub.xaml" />'
         '</Sequence></Activity>', encoding="utf-8")
     (tmp_path / "Sub.xaml").write_text(
-        f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" {_UI_NS}>'
+        f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" {_UI_NS} '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
+        'xmlns:sd="clr-namespace:System.Drawing;assembly=System.Drawing">'
         f'<x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
     program, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")
@@ -1575,6 +1580,7 @@ def test_uipath_out_argument_starts_at_the_type_default(tmp_path, ptype, default
         '</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile></Sequence></Activity>', encoding="utf-8")
     (tmp_path / "Sub.xaml").write_text(
         f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" xmlns:s="clr-namespace:System;assembly=mscorlib" '
+        'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
         f'{_UI_NS}><x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
     program, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")

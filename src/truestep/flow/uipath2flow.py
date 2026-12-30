@@ -25,7 +25,7 @@ from .convert_common import (
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
-from truestep.uipath.dsl.xaml_tree import _parse_expr, activity_settings_mention
+from truestep.uipath.dsl.xaml_tree import UI_NS, X_NS, _parse_expr, activity_settings_mention
 from truestep.uipath import expr as vb
 
 TOOL = "uipath"
@@ -141,16 +141,29 @@ def type_default(ty: str) -> Any:
     return {"int": lit_int(0), "decimal": lit_int(0), "bool": False}.get(ty)
 
 
-_REFERENCE_TYPES = frozenset({"object", "jobject", "jarray", "jtoken", "bitmap", "image", "fileinfo", "directoryinfo",
-                              "securestring", "mailmessage", "exception", "dataset", "xdocument",
-                              "queueitem"})  # QueueItem は UiPath.Core のクラス(UiPath.System.Activities 22.4.5 の逆コンパイル)
+_REFERENCE_TYPES = frozenset({
+    "System.Object", "System.Exception", "System.IO.FileInfo", "System.IO.DirectoryInfo", "System.Security.SecureString",
+    "System.Net.Mail.MailMessage", "System.Data.DataSet", "System.Drawing.Bitmap", "System.Drawing.Image",
+    "System.Xml.Linq.XDocument", "Newtonsoft.Json.Linq.JObject", "Newtonsoft.Json.Linq.JArray", "Newtonsoft.Json.Linq.JToken",
+    "ui:QueueItem"})  # QueueItem は UiPath.Core のクラス(UiPath.System.Activities 22.4.5 の逆コンパイル)
+_REFERENCE_GENERICS = tuple(f"System.Collections.Generic.{g}(" for g in ("Dictionary", "IDictionary", "IEnumerable", "Queue"))
 
 
-def any_default_is_null(net: str) -> bool:
+def any_default_is_null(net: str, xmlns: dict[str, str]) -> bool:
     """flow の型が any の .NET の型 ``net`` の既定値が null か。any には DateTime・TimeSpan などの値型も入る(既定値は
-    MinValue など、知見352)ので、分かっている参照型のほかは False(参照型も止めすぎる側)。"""
-    t = _net_type(net)
-    return t in _REFERENCE_TYPES or t.startswith(("dictionary(", "idictionary(", "ienumerable(", "queue("))
+    MinValue など、知見352)ので、分かっている参照型のほかは False(参照型も止めすぎる側)。接頭辞はファイルの ``xmlns``
+    で名前空間に解決する(同じ名前の別の名前空間の型、たとえば ``ui:Image`` を System.Drawing.Image とみなさない)。"""
+    prefix, sep, rest = net.replace(" ", "").partition(":")
+    ns = xmlns.get(prefix, "") if sep and "(" not in prefix else ""
+    if ns == X_NS:  # x:Object などは XAML の組み込みで System の型
+        full = "System." + rest
+    elif ns == UI_NS:
+        full = "ui:" + rest
+    elif ns.startswith("clr-namespace:"):
+        full = ns[len("clr-namespace:"):].split(";")[0] + "." + rest
+    else:
+        return False
+    return full in _REFERENCE_TYPES or full.startswith(_REFERENCE_GENERICS)
 
 
 CSHARP_NOTE = " (the workflow writes expressions in C#, which the converter does not read)"
@@ -251,7 +264,7 @@ class UiPathConverter:
             if direction in ("Out", "InOut"):
                 outputs[fname] = dict(decl)
             if (direction == "Out" or rel == self.entry_rel) and "init" not in decl and (
-                    argname in wf.argument_defaults or (ftype == "any" and not any_default_is_null(inner))):
+                    argname in wf.argument_defaults or (ftype == "any" and not any_default_is_null(inner, wf.xmlns))):
                 # 呼ばれるフローの In・InOut は Invoke の側で扱う(渡さないものは args に明示する)
                 start = ("its declared default value" + (f" (not measured for {direction})" if direction != "In" else "")
                          if argname in wf.argument_defaults else f"the default value of {inner}")
@@ -1375,7 +1388,7 @@ class UiPathConverter:
                 if direction == "Out" and k in self.parsed[target].argument_defaults:
                     # 知見342 は Out の既定値(this:X.o)を測っていない
                     raise Unsupported(f"argument {k}: the callee declares a default value for the Out argument (not measured)")
-                if direction == "Out" and ptype == "any" and not any_default_is_null(declared):
+                if direction == "Out" and ptype == "any" and not any_default_is_null(declared, self.parsed[target].xmlns):
                     self.approx(f"argument {k}: if the callee does not assign it, UiPath writes back the default value of {declared}, flow null")
                 if loc.ty in self._SCALAR and (ptype != loc.ty or self.net.get(loc.name, net_short(declared)) != net_short(declared)):
                     # 広げる変換も Out の場所の式で通るか確かめていない。flow の int・decimal は .NET の型を畳むので名前でも比べる
@@ -1390,7 +1403,7 @@ class UiPathConverter:
             if k in self.parsed[target].argument_defaults:
                 raise Unsupported(f"argument {k} is not passed: UiPath uses the callee's default value (not read)")
             declared = re.sub(r"^\w+Argument\((.*)\)$", r"\1", self.parsed[target].arguments[k])
-            if ptype == "any" and not any_default_is_null(declared):
+            if ptype == "any" and not any_default_is_null(declared, self.parsed[target].xmlns):
                 # any には DateTime・TimeSpan などの値型も入る(既定値は MinValue など、知見352)。参照型か見分けないので止める
                 raise Unsupported(f"argument {k} is not passed: the default value of {declared} is not modelled")
             args[safe_name(k)] = type_default(ptype)
