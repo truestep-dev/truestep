@@ -954,14 +954,35 @@ def _vb_trim_start(s: Any):
 
 def _vb_case(s: Any, upper: Any):
     # String.ToUpper・ToLower(Invariant も)は 1 文字ずつの単純な対応(Robot の CurrentCulture は Invariant、知見361)。
-    # Python は完全な対応(ß→SS、語末の Σ→ς)なので 1 文字ずつ写し、結果が 1 文字にならない文字と ı・İ は止める(知見503)
+    # Python は完全な対応(ß→SS、語末の Σ→ς)なので 1 文字ずつ写し、.NET と違いうる文字は止める(知見503)
     if s is None:  # Nothing のメンバーは NullReferenceException(Catch に捕まる)
         raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
+    if not isinstance(s, str):
+        _unresolved_vb_expr("ToUpper or ToLower of a value that is not a String")
     out = [c.upper() if upper else c.lower() for c in s]
-    # shortcut: BMP の外の文字は ICU の版(.NET Framework は NLS)で違いうるので止める。測ってから広げる
-    if any(len(m) != 1 or c in "\u0130\u0131" or c > "\uffff" for c, m in zip(s, out)):
-        _unresolved_vb_expr("String." + ("ToUpper" if upper else "ToLower") + " of a character that .NET maps differently")
+    if not all(_vb_case_char_safe(c, m, upper) for c, m in zip(s, out)):
+        _unresolved_vb_expr("String." + ("ToUpper" if upper else "ToLower") + " of a character that .NET may map differently")
     return "".join(out)
+
+
+def _vb_case_char_safe(c: Any, m: Any, upper: Any):
+    import unicodedata
+
+    if c < "\x80":
+        return True
+    # 対応は Unicode の版で足される(ƛ→U+A7DC は 16.0)。Python 3.10 の Unicode 13・Windows の ICU・.NET Framework の NLS
+    # のどれの版でも同じになるよう、Unicode 3.2 にある文字どうしの対応と、対応を持たない向きの文字(小文字を大文字に
+    # するとき小文字のまま)でないものだけ通す。
+    # shortcut: 3.2 の文字どうしに後の版で足された対応は見ていない。BMP の外・Robot の .NET 10 は測ってから広げる
+    old = unicodedata.ucd_3_2_0
+    return (
+        len(m) == 1
+        and c <= "\uffff"
+        and c not in "\u0130\u0131"
+        and old.category(c) != "Cn"
+        and old.category(m) != "Cn"
+        and not (m == c and unicodedata.category(c) == ("Ll" if upper else "Lu"))
+    )
 
 
 def _vb_to_datetime(x: Any):
@@ -1953,6 +1974,7 @@ trim = _vb_trim
 trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 case = _vb_case
+case_char_safe = _vb_case_char_safe
 to_datetime = _vb_to_datetime
 add_days = _vb_add_days
 array_index = _vb_array_index

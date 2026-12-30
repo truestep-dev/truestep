@@ -824,20 +824,14 @@ def _render_network_credential_password(node: ChainedAccess) -> str | None:
 # `_render_value_or_todo`/条件式の失敗伝播のいずれか)へ倒す——他の
 # `_render_*`関数と同じ「でっち上げ回避」方針。`ToString`は`CStr`と同じ
 # `VB_CSTR_HELPER_NAME`ヘルパーへ(design/uipath_vb_expression_mapping.md
-# で`CStr`/`.ToString`を実質同等と整理済み)、`ToUpper`/`ToLower`/`Trim`は
-# Python文字列メソッドへの直接の名前変換(いずれも.NET `String`型の
-# 標準メソッドでPython `str`の対応メソッドと同じ意味論、Microsoft Learn/
-# Python公式ドキュメントで確認済み)。`Equals(arg)`(1引数)は`==`比較へ
+# で`CStr`/`.ToString`を実質同等と整理済み)、`ToUpper`/`ToLower`は
+# runtime の`_vb_case`、`Trim`は`_vb_trim`(知見503・実機 run 47)。`Equals(arg)`(1引数)は`==`比較へ
 # (文字列同士の`Equals`はPythonの`==`と同じ値比較になる、.NET `String.
 # Equals`の既定の序数比較とPythonの文字列`==`はいずれも単純な文字列値比較
 # で一致——カルチャ依存の比較オーバーロードは未確認のため対象外)。
-# 知見139(対応の意味論は知見503で訂正): `ToUpperInvariant`/`ToLowerInvariant`(`R1zzabh/signalforge`
-# の実機XAML`method.ToUpperInvariant`で発見)も同じ`upper`/`lower`へ
-# 対応する——「Invariant」(カルチャ非依存)の呼称が示す違いは、トルコ語の
-# `i`/`İ`のような一部言語でのカルチャ依存の大小文字変換を避ける点だが、
-# Pythonの`str.upper()`/`str.lower()`はそもそもロケールを一切参照しない
-# (Unicode標準の単純な大小文字マッピングのみ)仕様のため、`ToUpper`/
-# `ToLower`と全く同じ変換先で意味論上の食い違いが無い。
+# 知見139: `ToUpperInvariant`/`ToLowerInvariant`(`R1zzabh/signalforge`
+# の実機XAML`method.ToUpperInvariant`で発見)も`ToUpper`/`ToLower`と同じ
+# 変換先(Robot の CurrentCulture は Invariant、知見361)。
 #
 # 知見146: VB.NETは識別子の大文字小文字を区別しない言語——`.Length`/
 # `.length`/`.LENGTH`はいずれも同じメンバを指す(`johnowino/
@@ -849,8 +843,8 @@ def _render_network_credential_password(node: ChainedAccess) -> str | None:
 # 名(`key = node.name.lower()`)は既にこの方針で実装済みだったが、
 # チェーンメンバアクセス側だけ大文字小文字を区別する比較のまま取り
 # 残されていた、一貫性の欠落だった。
-# 知見503: 上の「Pythonは単純な大小文字マッピングのみ」は誤り(Python は ß→SS などの完全な対応)。
-# ToUpper・ToLower は runtime の `_vb_case` で 1 文字ずつ写し、.NET と違う文字は実行時に止める。
+# 知見503: ToUpper・ToLower は runtime の `_vb_case` で 1 文字ずつ写し、.NET と違いうる文字は実行時に止める
+# (Python の upper・lower は ß→SS などの完全な対応)。
 _CASE_MEMBERS = {"toupper", "toupperinvariant", "tolower", "tolowerinvariant"}
 _CHAINED_PROPERTY_TRANSLATIONS = {
     **dict.fromkeys(_CASE_MEMBERS, None),  # `_apply_chained_property` が `_vb_case` で描く
@@ -2243,7 +2237,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 演算子の部品(_vb_cmp・_vb_add・_vb_div・_vb_mod)が共に使う
     **{name: runtime_block("vb", name) for name in ("_vb_s2f", "_vb_from_bool", "_vb_arith_operand")},
     "_vb_equals": runtime_block("vb", "_vb_equals"),
-    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case")},
+    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case", "_vb_case_char_safe")},
     "_vb_to_datetime": runtime_block("vb", "_vb_to_datetime"),
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
     "_vb_array_index": runtime_block("vb", "_vb_array_index"),

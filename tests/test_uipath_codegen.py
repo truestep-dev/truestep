@@ -1205,8 +1205,7 @@ def test_unrelated_variable_currentdirectory_member_is_left_unchanged():
 
 def test_bare_variable_dotted_toupperinvariant_renders_as_upper():
     """知見139: `method.ToUpperInvariant`(`R1zzabh/signalforge`の実機
-    XAMLで発見、括弧省略形)。Pythonの`str.upper()`はロケールを参照
-    しないため、`ToUpper`と同じ変換先で意味論上の食い違いが無い。"""
+    XAMLで発見、括弧省略形)。`ToUpper`と同じ`_vb_case`で描く(知見503)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="method.ToUpperInvariant"))])
     code = generate_python(wf)
     assert "x = _vb_case(method, True)" in code
@@ -1223,7 +1222,9 @@ def test_case_mapping_is_simple_like_dotnet():
     assert case("Abc é Ω 漢", True) == "ABC É Ω 漢"
     assert case("ΟΔΟΣ", False) == "οδοσ"  # Python の "ΟΔΟΣ".lower() は "οδος"
     assert case("", True) == ""
-    for s, upper in (("straße", True), ("ﬁ", True), ("ᾳ", True), ("ı", True), ("İ", False), ("\U00010428", True)):
+    # ƛ・ɤ は Unicode 14・16 で大文字が足された(.NET 11 は写す、Python 3.11 は写さない)
+    for s, upper in (("straße", True), ("ﬁ", True), ("ᾳ", True), ("ı", True), ("İ", False), ("\U00010428", True),
+                     ("ƛ", True), ("ɤ", True), ("Ɐ", False), (["a"], True)):
         with pytest.raises(vb["UnresolvedVbExpression"]):
             case(s, upper)
     with pytest.raises(AttributeError):  # Nothing.ToUpper は NullReferenceException
@@ -18797,7 +18798,7 @@ def test_modify_text_applies_children_in_order():
     assert "re.sub(" in code
     assert "flags=re.IGNORECASE" in code
     assert ".strip()" in code
-    assert ".lower()" in code
+    assert "= _vb_case(" in code and ", False)" in code
     assert "# TODO" not in code
     _compiles(code)
     code2 = code.replace("def Test():", "def Test(Raw):")

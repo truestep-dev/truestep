@@ -4302,9 +4302,9 @@ def _generate_to_upper_lower_text_modification_line(
     node: ToUpperLowerTextModificationNode, var_name: str, prefix: str
 ) -> list[str] | None:
     if node.modification_type == "Lowercase":
-        return [f"{prefix}{var_name} = {var_name}.lower()"]
+        return [f"{prefix}{var_name} = _vb_case({var_name}, False)"]  # 知見503
     if node.modification_type == "Uppercase":
-        return [f"{prefix}{var_name} = {var_name}.upper()"]
+        return [f"{prefix}{var_name} = _vb_case({var_name}, True)"]
     return None
 
 
