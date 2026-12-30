@@ -987,13 +987,21 @@ def _vb_re_classes(pattern: Any, text: Any):
     # BMP の外の文字を含むパターン(量指定子が下位サロゲートにかかる)は止める
     # shortcut: .NET 11 で測っただけ。.NET Framework・Robot の .NET 10 は測っていない
     import re
+    import sys
     import unicodedata
 
     if not isinstance(pattern, str) or not isinstance(text, str):
         return text
-    uses = {t[1] for t in re.findall(r"\\.", pattern, re.S)}
+    escapes = re.findall(r"\\u[0-9a-fA-F]{4}|\\.", pattern, re.S)
+    uses = {t[1] for t in escapes}
     bare = re.sub(r"\\.", "", pattern, flags=re.S)
-    if any(c > "\uffff" for c in pattern) or any(c > "\uffff" for c in text) and (
+    if "U" in uses or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・(?a) などは .NET が例外(Python は動く)
+        _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
+    if "B" in uses and text == "" and sys.version_info < (3, 14):  # 空の入力の \B は .NET と 3.14 から一致する(レビュー)
+        _unresolved_vb_expr("a regex \\B over an empty string")
+    # \uD83D などのサロゲートのエスケープは .NET が UTF-16 の半分に当て、Python は対でない文字に当てる(レビュー)
+    surrogate = any(len(t) == 6 and "\ud800" <= chr(int(t[2:], 16)) <= "\udfff" for t in escapes)
+    if surrogate or any(c > "\uffff" for c in pattern) or any(c > "\uffff" for c in text) and (
         uses & set("dDwWsSbBpP") or "." in bare or "[" in bare
     ):
         _unresolved_vb_expr("a regex over a string with characters outside the BMP")
