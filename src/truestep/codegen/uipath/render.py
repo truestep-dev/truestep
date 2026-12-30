@@ -1154,7 +1154,8 @@ def _apply_chained_property(base: str, member: str) -> str:
         # 同じ`len()`に対応する——`Length`は配列、`Count`はジェネリック
         # コレクションという.NET側の呼び分けの違いはあるが、いずれも
         # Pythonの`len()`が持つ単一の「要素数」概念に集約される。
-        return f"len({base})"
+        # .NET の String.Length は UTF-16 の単位で数えるので、文字列は _vb_str_len を通す
+        return f"len({base})" if base.startswith("[") else f"_vb_str_len({base})"
     if member_lower == "message":
         # `.Message` は例外型と分かっている変数だけ。Python の例外は `str(e)` がメッセージ。
         scope = _ACTIVE_SCOPE.get()
@@ -1969,7 +1970,7 @@ def _render_func_call(node: FuncCall) -> str:
         # 文字列用法のみを想定した直接マッピングとする。
         if len(args) != 1:
             raise NotImplementedError("Len expects exactly 1 argument")
-        return f"len({args[0]})"
+        return f"_vb_str_len({args[0]}, True)"
     if key == "split":
         # 知見126: `Microsoft.VisualBasic.Strings.Split(Expression,
         # Delimiter, Limit, Compare)`の実機確認済みの形は`nkarkare/
@@ -2299,6 +2300,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # Kelvin 記号(U+212A)のように正準分解で ASCII になる文字。BMP の外の文字は .NET の位置(UTF-16)がずれる
     # 実機 run 55(Convert.ToDouble(String) は NumberStyles.Float と桁区切り。ja-JP と Invariant で同じ書き方だけ)
     "_vb_str_chars": runtime_block("vb", "_vb_str_chars"),
+    "_vb_str_len": runtime_block("vb", "_vb_str_len"),
     "_vb_regex_matches": runtime_block("vb", "_vb_regex_matches"),
     "_vb_regex_replacement": runtime_block("vb", "_vb_regex_replacement"),
     "_vb_regex_replace": runtime_block("vb", "_vb_regex_replace"),

@@ -644,7 +644,7 @@ def test_datetime_now_tostring_with_empty_parens_renders_like_now_tostring():
     code = generate_python(
         _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="DateTime.Now.ToString().Length"))])
     )
-    assert "x = len(_vb_cstr(datetime.datetime.now(), g=True))" in code
+    assert "x = _vb_str_len(_vb_cstr(datetime.datetime.now(), g=True))" in code
 
 
 def test_directory_getfiles_with_search_pattern_renders_as_glob():
@@ -908,7 +908,7 @@ def test_chained_call_result_dotted_length_renders_as_len():
 def test_bare_variable_dotted_length_without_call_renders_as_len():
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="arr.Length"))])
     code = generate_python(wf)
-    assert "x = len(arr)" in code
+    assert "x = _vb_str_len(arr)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -921,7 +921,7 @@ def test_bare_variable_dotted_member_access_is_case_insensitive():
     `# TODO`へ倒れてしまっていた)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="strInput.length"))])
     code = generate_python(wf)
-    assert "x = len(strInput)" in code
+    assert "x = _vb_str_len(strInput)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1122,12 +1122,26 @@ def test_bare_subscript_without_data_row_scope_still_declines():
     _compiles(code)
 
 
+def test_str_len_counts_utf16_units_like_dotnet():
+    """String.Length・Len は UTF-16 の単位の数(pwsh:"a😀b".Length は 4)。Len(Nothing) は 0、String でない値は len。"""
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+
+    f = runpy.run_path(str(RUNTIME_DIR / "vb.py"))["_vb_str_len"]
+    assert f("a\U0001F600b") == 4
+    assert f("abc") == 3
+    assert f("\ud83d") == 1
+    assert f(["a", "b"]) == 2
+    assert f(None, True) == 0
+    with pytest.raises(TypeError):
+        f(None)  # s.Length の Nothing は NullReferenceException
+
+
 def test_len_renders_as_python_len():
     """知見127: `Len(expr)`(`LowyShin/lwrpa-uip-moveoldfiles`の実機XAML
     `Len(sRstHttp)`で発見)。文字列用法のみ想定し`len(expr)`へ対応する。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="Len(y)"))])
     code = generate_python(wf)
-    assert "x = len(y)" in code
+    assert "x = _vb_str_len(y, True)" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -1401,7 +1415,7 @@ def test_string_empty_is_empty_string():
     assert any(line.strip() == "x = _vb_add('a', '')" for line in code.splitlines())
     _compiles(code)
     code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="String.Empty.Length"))]))
-    assert any(line.strip() == "x = len('')" for line in code.splitlines())
+    assert any(line.strip() == "x = _vb_str_len('')" for line in code.splitlines())
     # 確かめていない表記は変換しない。
     code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="System.String.Empty"))]))
     assert any(line.strip() == "# TODO: unresolved VB expression: unsupported static member: System.String.Empty — in VB: System.String.Empty" for line in code.splitlines())
@@ -17341,7 +17355,7 @@ def test_deserialize_json_jobject_exec():
     code = generate_python(wf)
     assert "import json" in code
     assert "formattedJson = json.loads(base64aiResponse)" in code
-    assert "result = _vb_cstr(len(formattedJson['matches']), g=True)" in code
+    assert "result = _vb_cstr(_vb_str_len(formattedJson['matches']), g=True)" in code
     assert "# TODO" not in code
     _compiles(code)
     import json as _json
@@ -17503,7 +17517,7 @@ def test_json_object_vars_count_chain_on_bare_identifier():
         ]
     )
     code = generate_python(wf)
-    assert "result = _vb_cstr(len(formattedJson), g=True)" in code
+    assert "result = _vb_cstr(_vb_str_len(formattedJson), g=True)" in code
     assert "# TODO" not in code
     _compiles(code)
 
