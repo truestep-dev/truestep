@@ -25394,7 +25394,7 @@ def test_regex_class_guard_matches_dotnet_table():
             vb["_vb_re_classes"](pattern, text)
     assert vb["_vb_re_classes"]("is", "is \U0001f600") == "is \U0001f600"  # 文字だけのパターンは止めない
     # レビュー:サロゲートのエスケープ(pwsh で "\\uD83D\\uDE00" は "a😀" に一致)、Python だけの \\U・(?a)、空の入力の \\B
-    stops = [(r"\uD83D\uDE00", "a\U0001f600"), (r"\U0001F600", "x"), (r"(?a)\w", "\xe9")]
+    stops = [(r"\uD83D\uDE00", "a\U0001f600"), (r"\U0001F600", "x"), (r"(?a)\w", "\xe9"), (r"\N{LATIN SMALL LETTER A}", "a"), ("(?P<x>a)", "a")]
     if sys.version_info < (3, 14):
         stops.append((r"\B", ""))
     for pattern, text in stops:

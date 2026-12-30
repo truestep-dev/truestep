@@ -995,7 +995,7 @@ def _vb_re_classes(pattern: Any, text: Any):
     escapes = re.findall(r"\\u[0-9a-fA-F]{4}|\\.", pattern, re.S)
     uses = {t[1] for t in escapes}
     bare = re.sub(r"\\.", "", pattern, flags=re.S)
-    if "U" in uses or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・(?a) などは .NET が例外(Python は動く)
+    if uses & set("UN") or "(?P" in bare or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・\N・(?P・(?a) などは .NET が例外(Python は動く)
         _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
     if "B" in uses and text == "" and sys.version_info < (3, 14):  # 空の入力の \B は .NET と 3.14 から一致する(レビュー)
         _unresolved_vb_expr("a regex \\B over an empty string")
