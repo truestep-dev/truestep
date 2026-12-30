@@ -19005,5 +19005,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   `.Groups("名前")`・`.Index` などほかのメンバーは TODO。
 - `_vb_re_classes` に追加：`\Z`（Python は .NET の `\z`。.NET の `\Z` は最後の改行の前にも一致し、pwsh で
   `a\Z` は `"a\n"` に一致）と `{,`（Python だけ `a{,2}` を量指定子にする。.NET は文字どおり）は止める。
-- 残り：RegexOptions を取る 3 引数の形、名前つきグループ（.NET の `(?<n>…)` は Python 3.13 までコンパイルできず
+- 残り：RegexOptions を取る 3 引数の形、名前つきグループ（.NET の `(?<n>…)` は Python 3.13〜3.15 でコンパイルできず
   例外）、可変長の後読み（Python は例外）は未対応。.NET Framework・Robot の .NET 10 は測っていない。
