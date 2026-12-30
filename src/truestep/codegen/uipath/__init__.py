@@ -2913,6 +2913,10 @@ def _generate_for_each(
         return [*lines, f"{prefix}# TODO: For Each with Condition — refusing to guess",
                 f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('For Each with Condition')"]
     # 知見515: MaxIterations・CurrentIndex は Interruptible(Do)While と同じ InterruptibleLoopBase の規則
+    if not node.body and (node.current_index is not None or node.max_iterations is not None):
+        # UiPath は Body(の Handler)が無いと 1 回も回さず CurrentIndex も入れない。空の Sequence とは区別できない
+        return [*lines, f"{prefix}# TODO: For Each with CurrentIndex or MaxIterations and an empty body — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('For Each with an empty body')"]
     head = _interruptible_loop_head(node, indent, lines)
     if head is None:
         return lines

@@ -19080,4 +19080,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - codegen は知見513 の `_interruptible_loop_head` をそのまま使う（`_loop_n{字下げ}` を数え、本体の初めに上限の判定と代入）。Condition（要素、コーパス 1 件）があれば TODO＋実行時に止める。System.Activities の ForEach<T>（kind "wf"）はこの属性を持たないので読まない
 - flow（uipath2flow）は MaxIterations・CurrentIndex・Condition があれば Unsupported（知見513 と同じ理由）
 - コーパス：変数の CurrentIndex 25 件はどれも単純な名前で、新しい TODO は無い。Condition の 1 件（spritlesoftware Document Understanding/Main.xaml）・要素形の CurrentIndex の 1 件（yashbrahmbhatt、C#）はほかの TODO が残る単位
-- 限界：ForEachBase は Values を `OfType<T>()` で回す（型の合わない項目を黙って飛ばす）が、codegen は型で絞らない（前から、今回は変えていない）
+- Condition は属性形・要素形の両方を見る（コーパスの属性形は 0 件）。本体が空で CurrentIndex か MaxIterations があれば TODO（UiPath は Body の Handler が無いと回さないが、空の Sequence と区別できない）
+- 限界：MaxIterations は UiPath では次の項目を取る前に判定するが、生成コードは項目を取ってから抜ける（項目の変数が 1 つ先になる）。`--layout package` で分割されると `_loop_n` が欄になり basedpyright の警告が出る（知見513 から、動きは同じ）

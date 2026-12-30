@@ -1813,7 +1813,7 @@ def test_uipath_interruptible_loop_max_iterations_is_unsupported(tmp_path, attrs
     assert any("MaxIterations or CurrentIndex" in x.get("reason", "") for x in r["items"]), r["items"]
 
 
-@pytest.mark.parametrize("attrs", ['MaxIterations="3"', 'CurrentIndex="[i]"'])
+@pytest.mark.parametrize("attrs", ['MaxIterations="3"', 'CurrentIndex="[i]"', 'Condition="[True]"'])
 def test_uipath_for_each_current_index_is_unsupported(tmp_path, attrs):
     """知見515: ui:ForEach の MaxIterations・CurrentIndex は flow の forEach に無い。"""
     _, r = _ui(tmp_path, f'<ui:ForEach x:TypeArguments="x:Object" Values="[New List(Of Object)]" {attrs}><ui:ForEach.Body>'

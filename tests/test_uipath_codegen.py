@@ -25661,8 +25661,13 @@ def test_for_each_current_index_max_iterations_and_condition():
     assert "i = _loop_n1" in elem
     cond = gen("", '<ui:ForEach.Condition><Literal x:TypeArguments="x:Boolean" Value="True" /></ui:ForEach.Condition>')
     assert "# TODO: For Each with Condition" in cond and "for item in" not in cond
+    assert "# TODO: For Each with Condition" in gen('Condition="[x &gt; 0]"')  # 属性形(レビュー)
+    assert "# TODO" not in gen('Condition="{x:Null}" CurrentIndex="{x:Null}"')
+    empty = generate_python(_wrap([parse_activity(_et.fromstring(
+        f'<ui:ForEach x:TypeArguments="x:Object" {ns} Values="[xs]" CurrentIndex="[i]" />'))]))
+    assert "# TODO: For Each with CurrentIndex or MaxIterations and an empty body" in empty
     row = parse_activity(_et.fromstring(
         f'<ui:ForEachRow {ns} DataTable="[dt]" CurrentIndex="[r]"><ui:ForEachRow.Body><ActivityAction x:TypeArguments="x:Object">'
-        '<Sequence /></ActivityAction></ui:ForEachRow.Body></ui:ForEachRow>'))
+        '<WriteLine Text="x" /></ActivityAction></ui:ForEachRow.Body></ui:ForEachRow>'))
     assert row.current_index == VbExpr(text="r")
     assert "r = _loop_n1" in generate_python(_wrap([row]))

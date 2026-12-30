@@ -1235,7 +1235,8 @@ def _parse_for_each_row(elem: etree._Element) -> ForEachNode:
 
 def _for_each_loop_attrs(elem: etree._Element) -> dict:
     """知見515: ui:ForEach・ForEachRow も InterruptibleLoopBase で、MaxIterations・CurrentIndex・Condition を持つ。"""
-    return {**_interruptible_loop_attrs(elem), "has_condition": _find_property_element(elem, "Condition") is not None}
+    return {**_interruptible_loop_attrs(elem), "has_condition": _condition_expr(elem, "Condition") is not None
+            or _find_property_element(elem, "Condition") is not None}
 
 
 def _qualified_type_name(elem: etree._Element, name: str) -> str:
