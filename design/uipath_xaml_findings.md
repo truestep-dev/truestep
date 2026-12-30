@@ -18990,5 +18990,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 - 生成コード：runtime `_vb_str_replace(s, old, new)`。上の .NET の挙動に合わせ、s の Nothing は NullReferenceException、
   String でない値（Char 以外の型など）は止める。コーパスのリテラルの空の old は 0 件（変数が実行時に空になる場合のため）。
-- 残り：.NET Framework の String.Replace は測っていない（.NET 5 以降と同じく序数の比較と文書にある）。VB の `Replace` 関数
+- 残り：.NET Framework・Robot の .NET 10 の String.Replace は測っていない。VB の `Replace` 関数
   （Strings.Replace）は別物で、codegen は対応していない。
