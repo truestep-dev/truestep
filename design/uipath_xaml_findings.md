@@ -19028,3 +19028,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   式の None で例外になる。
 - 生成コード：`Split(式, 区切り)` を runtime `_vb_strings_split(式, 区切り)` に。String でも Nothing でもない値は止める。
 - `s.Split(","c)` などのメソッドの形は String.Split で、知見126・既存の `_vb_split` のまま。
+
+## 知見510: String.PadLeft・PadRight の幅は UTF-16 の単位（2026-12-30）
+
+- pwsh で確認：`"a😀".PadLeft(4, "0"c)` は `"0a😀"`（幅は UTF-16 の単位。Python の `rjust(4, "0")` は `"00a😀"`）、
+  負の幅は ArgumentOutOfRangeException（Python は黙って元の文字列）、幅が長さ以下なら元の文字列。
+- 生成コード：`s.PadLeft(幅[, 文字])`・`PadRight` を runtime `_vb_str_pad(s, 幅, 文字, left)` に。埋める文字は
+  Char のリテラル（省略は空白）だけ。String でない値・Integer でない幅は止める。コーパスは `n.ToString.PadLeft(3, "0"c)` の 2 件。
+- 完全名の `Strings.Split`・`Microsoft.VisualBasic.Strings.*` はコーパスに 0 件なので見送り（ラウンド 122）。
