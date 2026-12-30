@@ -540,12 +540,13 @@ def test_never_card_waits_for_page_until_timeout(tmp_path, monkeypatch, timeout,
                     "<script>setTimeout(() => document.title = 'Late', 1500)</script>", encoding="utf-8")
     target = _classic_target("GetText", "<html/><webctrl tag='P' id='result'/>")
     attr = "" if timeout is None else f' Timeout="{timeout}"'
+    late_selector = quoteattr("<html title='Late'/>")
     code = _workflow(tmp_path, (
         '<uix:NApplicationCard OpenMode="Always" CloseMode="Never">'
         f'<uix:NApplicationCard.TargetApp><uix:TargetApp Url={quoteattr(late.as_uri())}/></uix:NApplicationCard.TargetApp>'
         '</uix:NApplicationCard>'
         f'<uix:NApplicationCard OpenMode="Never" CloseMode="Never"{attr}>'
-        f'<uix:NApplicationCard.TargetApp><uix:TargetApp Selector={quoteattr("<html title=\'Late\'/>")}/></uix:NApplicationCard.TargetApp>'
+        f'<uix:NApplicationCard.TargetApp><uix:TargetApp Selector={late_selector}/></uix:NApplicationCard.TargetApp>'
         '<uix:NApplicationCard.Body><ActivityAction><Sequence>'
         f'<ui:GetText Text="[result]">{target}</ui:GetText><WriteLine Text="[result]"/>'
         '</Sequence></ActivityAction></uix:NApplicationCard.Body>'
@@ -587,6 +588,7 @@ def test_card_after_click_finds_page_whose_title_is_still_loading(tmp_path, monk
 def test_loading_tab_does_not_delay_card_that_matches_another_page(tmp_path, monkeypatch, demo_origin):
     """知見363 のレビュー: 題の空のページを待つのは、どのページも一致しないときだけ(期限まで)。"""
     selector = quoteattr("<html title='Home'/>")
+    no_page = quoteattr("<html title='None'/>")
     target = _classic_target("GetText", "<html/><webctrl tag='P' id='result'/>")
     code = _workflow(tmp_path, (
         '<uix:NApplicationCard OpenMode="Always" CloseMode="Never">'
@@ -599,7 +601,7 @@ def test_loading_tab_does_not_delay_card_that_matches_another_page(tmp_path, mon
         '</Sequence></ActivityAction></uix:NApplicationCard.Body>'
         '</uix:NApplicationCard>'
         '<uix:NApplicationCard OpenMode="Never" CloseMode="Never" Timeout="1">'
-        f'<uix:NApplicationCard.TargetApp><uix:TargetApp Selector={quoteattr("<html title=\'None\'/>")}/></uix:NApplicationCard.TargetApp>'
+        f'<uix:NApplicationCard.TargetApp><uix:TargetApp Selector={no_page}/></uix:NApplicationCard.TargetApp>'
         '</uix:NApplicationCard>'
     ))
     run = _run_chromium(tmp_path, monkeypatch, code, entry=f"""import time
@@ -2676,8 +2678,8 @@ def test_find_element_waits_for_the_dom_and_matches_the_robot(tmp_path, monkeypa
     def find(el, extra="", timeout=2000):
         return (f'<ui:WaitUiElementAppear WaitVisible="False" WaitActive="True"{extra}>'
                 f"{_classic_target('WaitUiElementAppear', f'<webctrl id={el!r} />', timeout)}</ui:WaitUiElementAppear>")
-    unset = (f'<ui:WaitUiElementAppear WaitVisible="{{x:Null}}">'
-             f"{_classic_target('WaitUiElementAppear', '<webctrl id=\'hid\' />')}</ui:WaitUiElementAppear>")
+    hid = _classic_target("WaitUiElementAppear", "<webctrl id='hid' />")
+    unset = f'<ui:WaitUiElementAppear WaitVisible="{{x:Null}}">{hid}</ui:WaitUiElementAppear>'
     body = (find("late") + '<WriteLine Text="late"/>' + find("hid") + unset + '<WriteLine Text="hid"/>'
             + find("nosuch", ' ContinueOnError="True"', 300) + '<WriteLine Text="swallowed"/>'
             + find("nosuch", "", 300) + '<WriteLine Text="unexpected"/>')
@@ -2689,8 +2691,8 @@ def test_find_element_waits_for_the_dom_and_matches_the_robot(tmp_path, monkeypa
 
 
 def test_find_element_wait_visible_stays_todo(tmp_path):
-    body = (f'<ui:WaitUiElementAppear WaitVisible="True">'
-            f"{_classic_target('WaitUiElementAppear', '<webctrl id=\"x\" />')}</ui:WaitUiElementAppear>")
+    target = _classic_target("WaitUiElementAppear", '<webctrl id="x" />')
+    body = f'<ui:WaitUiElementAppear WaitVisible="True">{target}</ui:WaitUiElementAppear>'
     code = _workflow(tmp_path, _open("http://127.0.0.1/", body))
     assert "# TODO: Find Element with unsupported options (WaitVisible" in code
 

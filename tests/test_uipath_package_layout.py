@@ -7,6 +7,8 @@ import runpy
 import subprocess
 import sys
 
+import pytest
+
 from truestep.codegen.uipath import (
     _python_type,
     _split_workflow,
@@ -264,7 +266,13 @@ def test_package_layout_reads_the_runtime_under_another_name_when_a_variable_sha
 
 def test_package_layout_renames_runtime_names_inside_f_strings(tmp_path):
     body = '<ui:KillProcess AppliesTo="{x:Null}" Process="{x:Null}" ProcessName="msedge" />'
-    source = generate_project_package(_two_workflows(tmp_path / "p", "Report", body), "pkg")["pkg/Report.py"]
+    project = _two_workflows(tmp_path / "p", "Report", body)
+    if sys.version_info < (3, 12):
+        # 3.11 までの tokenize は f 文字列の中の名前を分けないので、書き換えずに止める
+        with pytest.raises(AssertionError, match="Python 3.12"):
+            generate_project_package(project, "pkg")
+        return
+    source = generate_project_package(project, "pkg")["pkg/Report.py"]
     assert "f\"{vb.cstr('msedge')}.exe\"" in source and "_vb_" not in source
 
 
