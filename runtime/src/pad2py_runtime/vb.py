@@ -1282,6 +1282,18 @@ def _vb_str_replace(s: Any, old: Any, new: Any):
     return s.replace(old, new or "")
 
 
+def _vb_str_pad(s: Any, width: Any, fill: Any, left: Any):
+    # String.PadLeft・PadRight(知見510)。幅は UTF-16 の単位(Python の rjust は文字の数)、負の幅は例外(pwsh で確かめた)
+    if s is None:
+        raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
+    if not isinstance(s, str) or type(width) is not int:
+        _unresolved_vb_expr("String.PadLeft/PadRight of a value that is not a String or a width that is not an Integer")
+    if width < 0:
+        raise ValueError("Non-negative number required. (Parameter 'totalWidth') (ArgumentOutOfRangeException in .NET)")
+    pad = fill * max(0, width - _vb_str_len(s))
+    return pad + s if left else s + pad
+
+
 def _vb_str_insert(s: Any, start: Any, value: Any):
     if s is not None and value is None:  # .NET は値の Nothing を位置より先に調べる
         raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
@@ -2180,6 +2192,7 @@ last = _vb_last
 substring = _vb_substring
 str_remove = _vb_str_remove
 str_replace = _vb_str_replace
+str_pad = _vb_str_pad
 str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars

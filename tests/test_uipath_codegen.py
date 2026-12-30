@@ -717,6 +717,30 @@ def test_bare_variable_replace_renders():
     _compiles(code)
 
 
+def test_string_pad_counts_utf16_and_rejects_negative_width():
+    """知見510: String.PadLeft・PadRight の幅は UTF-16 の単位(rjust は文字の数)、負の幅は ArgumentOutOfRangeException
+    (pwsh で確かめた)。埋める文字が Char のリテラルでない形は TODO のまま。"""
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='n.ToString.PadLeft(3, "0"c)'))])
+    code = generate_python(wf)
+    assert "x = _vb_str_pad(_vb_cstr(n, g=True), 3, '0', True)" in code
+    namespace: dict = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    pad = namespace["_vb_str_pad"]
+    assert pad("7", 3, "0", True) == "007"
+    assert pad("a\U0001F600", 4, "0", True) == "0a\U0001F600"
+    assert pad("ab", 5, " ", False) == "ab   "
+    assert pad("abc", 1, " ", True) == "abc"
+    with pytest.raises(ValueError, match="ArgumentOutOfRangeException"):
+        pad("a", -1, " ", True)
+    with pytest.raises(AttributeError, match="NullReferenceException"):
+        pad(None, 3, " ", True)
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='s.PadRight(3, "0")'))])
+    assert "x = _vb_str_pad(s, 3, '0', False)" in generate_python(wf)
+    for text in ('s.PadLeft(3, t)', 's.PadLeft(3, "\U0001F600")'):  # BMP の外の文字は .NET で上位サロゲートだけになる
+        wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))])
+        assert "# TODO" in generate_python(wf)
+
+
 def test_string_replace_follows_dotnet_on_empty_and_nothing():
     """知見506: old の空文字は ArgumentException(Python の replace は文字の間に挿入)、Nothing は ArgumentNullException、
     new の Nothing は空文字として消す(pwsh で確かめた)。"""
@@ -2096,10 +2120,10 @@ def test_assign_chained_equals_call_renders_as_comparison():
 def test_assign_chained_access_with_unsupported_member_falls_back_to_todo():
     """`uipath_codegen`レベルでは値の変換失敗は`# TODO`へ(条件式の
     伝播とは違う失敗モード、モジュールdocstring参照)——未確認の.NET
-    メンバ(`PadLeft`等)はでっち上げず`# TODO`へ倒す。知見144で
+    メンバ(`Normalize`等)はでっち上げず`# TODO`へ倒す。知見144で
     `Substring`を確認済みメンバへ追加したため、本テストはそれとは別の
-    未確認メンバへ差し替えた。"""
-    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="CStr(y).PadLeft(1)"))])
+    未確認メンバへ差し替えた(知見510 で PadLeft も対応したので Normalize に)。"""
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text="CStr(y).Normalize()"))])
     code = generate_python(wf)
     assert "# TODO" in code
     _compiles(code)
