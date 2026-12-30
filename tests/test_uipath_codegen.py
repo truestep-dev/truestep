@@ -734,8 +734,11 @@ def test_string_pad_counts_utf16_and_rejects_negative_width():
         pad("a", -1, " ", True)
     with pytest.raises(AttributeError, match="NullReferenceException"):
         pad(None, 3, " ", True)
-    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='s.PadLeft(3, t)'))])
-    assert "# TODO" in generate_python(wf)
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='s.PadRight(3, "0")'))])
+    assert "x = _vb_str_pad(s, 3, '0', False)" in generate_python(wf)
+    for text in ('s.PadLeft(3, t)', 's.PadLeft(3, "\U0001F600")'):  # BMP の外の文字は .NET で上位サロゲートだけになる
+        wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=text))])
+        assert "# TODO" in generate_python(wf)
 
 
 def test_string_replace_follows_dotnet_on_empty_and_nothing():

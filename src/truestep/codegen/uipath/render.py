@@ -1064,8 +1064,10 @@ def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
         # の全置換、正規表現ではない——`Regex.Replace`は知見144で別途
         # 対応済み)。知見506: old の空文字・Nothing、new の Nothing は .NET と違うので _vb_str_replace を通す
         return f"_vb_str_replace({base}, {args[0]}, {args[1]})"
-    if last_lower in ("padleft", "padright") and (len(args) == 1 or (len(args) == 2 and _is_single_char_literal(args[1]))):
-        # 知見510: 幅は UTF-16 の単位、負の幅は ArgumentOutOfRangeException。埋める文字は Char のリテラルだけ
+    if last_lower in ("padleft", "padright") and (len(args) == 1 or (len(args) == 2 and _is_single_char_literal(args[1])
+                                                         and ord(ast.literal_eval(args[1])) <= 0xFFFF)):
+        # 知見510: 幅は UTF-16 の単位、負の幅は ArgumentOutOfRangeException。埋める文字は BMP の Char のリテラルだけ
+        # (BMP の外の文字は .NET では上位サロゲートだけになる)
         fill = args[1] if len(args) == 2 else "' '"
         return f"_vb_str_pad({base}, {args[0]}, {fill}, {last_lower == 'padleft'})"
     if last_lower == "containskey" and len(args) == 1:
