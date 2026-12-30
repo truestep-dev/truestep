@@ -712,9 +712,26 @@ def test_bare_variable_replace_renders():
     (正規表現ではない、`Regex.Replace`は知見144で別途対応済み)。"""
     wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='y.Replace("a", "b")'))])
     code = generate_python(wf)
-    assert "x = (y).replace('a', 'b')" in code
+    assert "x = _vb_str_replace(y, 'a', 'b')" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_string_replace_follows_dotnet_on_empty_and_nothing():
+    """知見506: old の空文字は ArgumentException(Python の replace は文字の間に挿入)、Nothing は ArgumentNullException、
+    new の Nothing は空文字として消す(pwsh で確かめた)。"""
+    wf = _wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='y.Replace("a", "b")'))])
+    namespace: dict = {}
+    exec(generate_python(wf), namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    replace = namespace["_vb_str_replace"]
+    assert replace("abca", "a", "xy") == "xybcxy"
+    assert replace("abc", "b", None) == "ac"
+    with pytest.raises(ValueError, match="ArgumentException"):
+        replace("abc", "", "x")
+    with pytest.raises(TypeError, match="ArgumentNullException"):
+        replace("abc", None, "x")
+    with pytest.raises(AttributeError, match="NullReferenceException"):
+        replace(None, "a", "b")
 
 
 def test_string_concat_renders():

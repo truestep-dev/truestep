@@ -1245,6 +1245,20 @@ def _vb_str_remove(s: Any, start: Any, count: Any = ...):
     return s[:start] + s[start + count :]
 
 
+def _vb_str_replace(s: Any, old: Any, new: Any):
+    # String.Replace(String, String)(知見146・506)。old の Nothing は ArgumentNullException、空文字は ArgumentException
+    # (Python の replace は文字の間に挿入する)、new の Nothing は空文字として消す(pwsh で確かめた)
+    if s is None:
+        raise AttributeError("Object reference not set to an instance of an object. (NullReferenceException in .NET)")
+    if not (isinstance(s, str) and isinstance(old, (str, type(None))) and isinstance(new, (str, type(None)))):
+        _unresolved_vb_expr("String.Replace of a value that is not a String")
+    if old is None:
+        raise TypeError("Value cannot be null. (Parameter 'oldValue') (ArgumentNullException in .NET)")
+    if old == "":
+        raise ValueError("The value cannot be an empty string. (Parameter 'oldValue') (ArgumentException in .NET)")
+    return s.replace(old, new or "")
+
+
 def _vb_str_insert(s: Any, start: Any, value: Any):
     if s is not None and value is None:  # .NET は値の Nothing を位置より先に調べる
         raise TypeError("Value cannot be null. (ArgumentNullException in .NET)")
@@ -2113,6 +2127,7 @@ element_at = _vb_element_at
 last = _vb_last
 substring = _vb_substring
 str_remove = _vb_str_remove
+str_replace = _vb_str_replace
 str_insert = _vb_str_insert
 str_range = _vb_str_range
 str_chars = _vb_str_chars

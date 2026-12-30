@@ -1033,8 +1033,8 @@ def _apply_chained_call(base: str, last: str, args: list[str]) -> str:
         # `StrInput4.Replace("BluePrism","UIPath")`で発見)はPythonの
         # `str.replace(old, new)`と直接対応する(いずれも単純な部分文字列
         # の全置換、正規表現ではない——`Regex.Replace`は知見144で別途
-        # 対応済み)。
-        return f"({base}).replace({args[0]}, {args[1]})"
+        # 対応済み)。知見506: old の空文字・Nothing、new の Nothing は .NET と違うので _vb_str_replace を通す
+        return f"_vb_str_replace({base}, {args[0]}, {args[1]})"
     if last_lower == "containskey" and len(args) == 1:
         # `Dictionary.ContainsKey(key)` はキーの有無だけを返す。Python の `in` と同じ。
         return f"({args[0]}) in ({base})"
@@ -2259,6 +2259,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_substring": runtime_block("vb", "_vb_substring"),
     "_vb_str_remove": runtime_block("vb", "_vb_str_remove"),
     "_vb_str_insert": runtime_block("vb", "_vb_str_insert"),
+    "_vb_str_replace": runtime_block("vb", "_vb_str_replace"),
     "_vb_str_range": runtime_block("vb", "_vb_str_range"),
     # 知見361: カルチャの規則の比較(.NET 10・ICU、Invariant と ja-JP を実機で測った)が文字コードの比較と同じになる場合だけ変換する。
     # 違いが出たのは: ja-JP の全角と半角(Ａ と A)、無視される文字(U+00AD・制御文字・U+200B など)、結合文字、
