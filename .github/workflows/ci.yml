@@ -115,6 +115,7 @@ jobs:
   browser:
     # 生成した Web 活動を Chromium で実行するテスト。ほかのジョブは Chromium が無いので skip する
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -133,4 +134,5 @@ jobs:
         run: uv run --no-sync pytest -q -rfE -p no:cacheprovider tests/test_uipath_probe_runs.py
 
       - name: Run Web activity tests
-        run: uv run --no-sync --with pytest-xdist pytest -q -rfE -p no:cacheprovider -n 4 tests/test_uipath_web_playwright.py
+        if: ${{ !cancelled() }}
+        run: uv run --no-sync pytest -q -rfE -p no:cacheprovider -n 4 tests/test_uipath_web_playwright.py

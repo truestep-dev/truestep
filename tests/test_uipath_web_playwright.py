@@ -1,6 +1,7 @@
 """知見297: Web W1 の生成とローカル Chromium での実行。"""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+import functools
 import time
 import json
 import subprocess
@@ -44,11 +45,20 @@ def _open(url, body=""):
     )
 
 
+@functools.cache
+def _chromium_missing():
+    # driver の起動に約 1 秒かかるので、Chromium の無い CI のジョブでは 1 プロセスで 1 回だけ確かめる
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return "playwright is not installed"
+    with sync_playwright() as driver:
+        return None if Path(driver.chromium.executable_path).is_file() else "playwright install chromium is required"
+
+
 def _run_chromium(tmp_path, monkeypatch, code, *, entry="Web()"):
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as driver:
-        if not Path(driver.chromium.executable_path).is_file():
-            pytest.skip("playwright install chromium is required")
+    if reason := _chromium_missing():
+        pytest.skip(reason)
     monkeypatch.setenv("PAD2PY_WEB_HEADLESS", "1")
     monkeypatch.setenv("PAD2PY_WEB_PROFILE", str(tmp_path / "profile"))
     monkeypatch.delenv("PAD2PY_WEB_CDP_ENDPOINT", raising=False)
@@ -413,7 +423,7 @@ def test_short_element_timeout_attempts_click(tmp_path, monkeypatch, present, ti
         assert run.stdout.strip() == "Clicked"
     else:
         assert run.returncode != 0
-        assert "Locator.click: Timeout 1000ms exceeded" in run.stderr or "waiting for locator" in run.stderr
+        assert "waiting for locator" in run.stderr
 
 
 def test_unsupported_modern_browser_launch_keeps_body_executable(tmp_path, capsys):
