@@ -9471,6 +9471,13 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
         '<InArgument x:TypeArguments="x:String">[f]</InArgument>'
         '</ui:ForEachFolderX.Filter></ui:ForEachFolderX>'
     )
+    file_elem_xml = (
+        f'<ui:ForEachFileX {ns} Folder="d"><ui:ForEachFileX.Filter>'
+        '<InArgument x:TypeArguments="x:String">[f]</InArgument></ui:ForEachFileX.Filter></ui:ForEachFileX>'
+    )
+    null_xml = f'<ui:ForEachFileX {ns} Folder="d" Filter="{{x:Null}}" />'
+    assert parse_activity(_et.fromstring(file_elem_xml)).filter == "<element>"
+    assert parse_activity(_et.fromstring(null_xml)).filter is None
     code = generate_python(_wrap([parse_activity(_et.fromstring(x)) for x in (file_xml, folder_xml)]))
     assert "# TODO: ForEachFile with Filter ('*.pdf')" in code
     assert "# TODO: ForEachFolder with Filter ('<element>')" in code

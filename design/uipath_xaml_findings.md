@@ -19053,5 +19053,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 - 前はパーサーが ForEachFileX の `Filter` 属性（`*.pdf`・`*LRE*.pdf` など）を読み捨て、生成コードはフォルダーの全ファイルを回す黙った誤りだった（知見511 のレビューで発見）。
 - パーサー：`Filter`（属性か `<X.Filter>` 要素。要素なら `"<element>"`）を ForEachFileNode・ForEachFolderNode の `filter` に読む。ForEachFolderX はコーパスに 0 件だが、同じ形の属性を読み捨てない向きで同じに扱う。
-- 生成コード：`filter` があれば（空の文字列も）TODO。.NET のワイルドカードの規則（`*.pdf` が 8.3 名の都合で `.pdfx` にも当たる、`?` の扱い、大文字小文字を区別しない）を確かめていないので fnmatch には写さない。
+- 生成コード：`filter` があれば（空の文字列も）TODO。.NET のワイルドカードの規則（.NET Framework の Directory.GetFiles では `*.pdf` が 8.3 名の都合で `.pdfx` にも当たりうる。ForEachFileX が内部で使う API は未確認。`?` の扱い、大文字小文字を区別しない）を確かめていないので fnmatch には写さない。
 - コーパス：Filter のある 5 件のうち 4 件が TODO に（残る 1 件 Process.xaml は外側の TryCatch が先に TODO）。
