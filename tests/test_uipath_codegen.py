@@ -9403,6 +9403,23 @@ def test_for_each_file_current_file_is_file_info_not_path_string():
     assert "# TODO: unresolved VB expression: FileInfo.Length of a variable" in code
     assert "_vb_path_ext(_net_fi(CurrentFile), info=True)" in log_of("CurrentFile.Extension")
     assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("CurrentFile.Name")
+    assert "FileInfo CurrentFile used as a value" in log_of("CurrentFile")  # 列挙した FileInfo の ToString は未確認
+    # 項目は Folder とファイル名をつないだだけ(相対のこともある)なので、DirectoryName は止める
+    assert "FileInfo.DirectoryName of a ForEachFile item" in log_of("CurrentFile.DirectoryName")
+    # 大文字小文字の違う参照もループの変数の名前で描く
+    assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("Currentfile.Name")
+
+
+def test_for_each_file_named_item_is_file_info_and_lambda_parameter_hides_it():
+    loop = ForEachFileNode(folder=Literal(value="d"), order_by="NameAscFirst", item_var="f", body=[
+        LogMessageNode(message=VbExpr(text="f.Length"), level="Info"),
+        AssignNode(target=VbExpr(text="n"), value=VbExpr(text="in_s.Where(Function(f) f.Length > 1).Count")),
+    ])
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_s": "InArgument(s:String[])"},
+                                        root=SequenceNode(variables=[VariableDecl(name="n", type_arguments="x:Int32")],
+                                                          body=[loop])))
+    assert "# TODO: unresolved VB expression: FileInfo.Length of a variable" in code
+    assert "(f for f in in_s if _vb_bool((lambda _t: _t[0] > _t[1])(_vb_cmp(_vb_str_len(f), 1))))" in code  # ラムダの f は String
 
 
 def test_for_each_file_with_unconfirmed_order_by_is_todo_not_guessed():

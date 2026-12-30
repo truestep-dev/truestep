@@ -19039,10 +19039,12 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 ## 知見511: ForEachFile の項目は FileInfo の変数として扱う（2026-12-30）
 
-- 前は ForEachFile の項目（`CurrentFile`、絶対パスの文字列で持つ）が型の無いループの変数で、`CurrentFile.Length`
-  （.NET ではファイルの大きさ）が `_vb_str_len(CurrentFile)`（パスの長さ）になる黙った誤りだった。
-- 生成コード：項目の名前を file_info_vars に入れ、知見368 の FileInfo の経路に乗せる。`.Length` は変数の形なので止める
-  （.NET は最初に読んだ大きさを持ち続ける）、`.Name`・`.DirectoryName`・`.Extension` は Windows のパスの規則の関数に、
-  素の `CurrentFile`（ToString）は止める（列挙した FileInfo の ToString がフルパスかは未確認）。
-- コーパス：`CurrentFile.Length`・素の `CurrentFile` は 0 件。`.FullName` 18・`.Name` 11 件は今まで通り変換される
-  （`.Name` は `os.path.basename` から `_vb_path_filename` に）。ForEachFolder の項目（DirectoryInfo）は変えていない。
+- 前は ForEachFile の項目（`CurrentFile`。生成コードでは Folder とファイル名をつないだ文字列で、Folder が相対なら相対のまま、知見368）
+  が型の無いループの変数で、`CurrentFile.Length`（.NET ではファイルの大きさ）が `_vb_str_len(CurrentFile)`（パスの長さ）になる黙った誤りだった。
+- 生成コード：項目の名前を file_info_vars（と for_each_file_vars）に入れ、知見368 の FileInfo の経路に乗せる。`.Length` は変数の形なので止める
+  （.NET は最初に読んだ大きさを持ち続ける）。`.Name`・`.Extension` は Windows のパスの規則の関数に。`.DirectoryName` は止める
+  （パスを絶対にしていないので、相対の Folder で .NET と違う。前も TODO）。素の `CurrentFile`（ToString）は止める（列挙した FileInfo の ToString がフルパスかは未確認）。
+- 名前はワークフロー全体で 1 つの集合なので、同じ名前のほかの変数（String の ForEach の項目など）も FileInfo として止まる（安全な向き。コーパスで衝突は 0 件）。
+- コーパス：`CurrentFile.Length`・`.DirectoryName`・素の `CurrentFile` は 0 件。`.FullName` 18・`.Name` 11 件は今まで通り変換される
+  （`.Name` は `os.path.basename` から `_vb_path_filename` に、大文字小文字の違う `Currentfile` も NameError にならない）。ForEachFolder の項目（DirectoryInfo）は変えていない。
+- 前からの黙った誤り（未対応、レビューで発見）：ForEachFileX の `Filter` 属性（`*.pdf` など、コーパスに複数）をパーサーが読み捨て、全ファイルを回す。
