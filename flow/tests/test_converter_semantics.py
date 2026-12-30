@@ -1789,3 +1789,18 @@ def test_uipath_same_double_assumption_is_recorded_once_per_flow(tmp_path):
     assert [(a["path"], a["detail"]) for a in r["assumptions"] if a["code"] == "double-as-decimal"] == [
         ("Main", "Double mapped to decimal (open-questions 7)"),
         ("Main/root", "Double mapped to decimal (open-questions 7)")]
+
+
+@pytest.mark.parametrize("expr, status", [
+    ("srv.StartsWith(&quot;a&quot;)", "approximated"),  # String の版は現在のカルチャで比べる(.NET の公式ドキュメント)
+    ("srv.EndsWith(&quot;a&quot;)", "approximated"),
+    ("srv.IndexOf(&quot;a&quot;).ToString", "approximated"),
+    ("srv.StartsWith(&quot;a&quot;c)", "converted"),  # Char の版は序数
+    ("srv.IndexOf(&quot; &quot;c).ToString", "converted"),
+    ("srv.Contains(&quot;a&quot;)", "converted"),  # Contains(String) は序数
+])
+def test_uipath_culture_sensitive_string_search_is_approximated(tmp_path, expr, status):
+    """flow の text.startsWith・endsWith・indexOf は序数。.NET の String の版は U+00AD などを無視しうる。"""
+    _, r = _ui(tmp_path, f'<ui:LogMessage Message="[{expr}.ToString]" Level="Info" />')
+    it = next(i for i in r["items"] if i["action"] == "LogMessage")
+    assert it["status"] == status, it

@@ -570,6 +570,11 @@ class UiPathConverter:
                 return op("text.lower", e), "string"
             if ml == "trim" and not a:
                 return op("text.trim", e), "string"
+            if ml in ("startswith", "endswith", "indexof") and len(a) == 1 and not (
+                    isinstance(args[0], vb.StringLiteral) and args[0].char):
+                # .NET の StartsWith・EndsWith・IndexOf(String) は現在のカルチャで比べる(公式ドキュメント。Char の版と
+                # Contains は序数)。U+00AD などの無視される文字や、ICU での "\r\n" の中の "\n" で結果が違う
+                self.approx(f"String.{m}(String) compares with the current culture in .NET, flow compares ordinally")
             if ml in ("contains", "startswith", "endswith") and len(a) == 1:
                 return op({"contains": "text.contains", "startswith": "text.startsWith", "endswith": "text.endsWith"}[ml], e, a[0][0]), "bool"
             if ml == "replace" and len(a) == 2:
