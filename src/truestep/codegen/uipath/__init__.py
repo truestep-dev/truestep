@@ -3970,6 +3970,11 @@ def _generate_compress_files_body(node: CompressFilesNode, indent: int) -> list[
 _REGEX_ALLOWED_OPTIONS = {"IgnoreCase", "Compiled"}
 
 
+def _re_ic(code: str, ignore_case: bool) -> str:
+    # re.IGNORECASE は .NET の IgnoreCase より同じとみなす文字が広いので、違いうる文字があれば実行時に止める(知見504)
+    return f"_vb_re_ignorecase({code})" if ignore_case else code
+
+
 def _generate_is_match(node: IsMatchNode, indent: int) -> list[str]:
     prefix = INDENT * indent
     lines = _generate_is_match_body(node, indent)
@@ -3999,10 +4004,11 @@ def _generate_is_match_body(node: IsMatchNode, indent: int) -> list[str]:
     result = _render_target_or_todo(node.result, prefix, todo)
     if todo:
         return todo
-    flags = ", re.IGNORECASE" if "IgnoreCase" in options else ""
+    ic = "IgnoreCase" in options
+    flags = ", re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{result} = bool(re.search({pattern}, "
-        f"{VB_CSTR_HELPER_NAME}({input_}){flags}))"
+        f"{prefix}{result} = bool(re.search({_re_ic(pattern, ic)}, "
+        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags}))"
     ]
 
 
@@ -4040,11 +4046,12 @@ def _generate_replace_body(node: ReplaceNode, indent: int) -> list[str]:
     result = _render_target_or_todo(node.result, prefix, todo)
     if todo:
         return todo
-    flags = ", flags=re.IGNORECASE" if "IgnoreCase" in options else ""
+    ic = "IgnoreCase" in options
+    flags = ", flags=re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{result} = re.sub({pattern}, "
+        f"{prefix}{result} = re.sub({_re_ic(pattern, ic)}, "
         f"_vb_regex_replacement({VB_CSTR_HELPER_NAME}({replacement})), "
-        f"{VB_CSTR_HELPER_NAME}({input_}){flags})"
+        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags})"
     ]
 
 
@@ -4085,10 +4092,11 @@ def _generate_matches_body(node: MatchesNode, indent: int) -> list[str]:
     first_match = _render_value_or_todo(node.first_match, prefix, todo)
     if todo:
         return todo
-    flags = ", re.IGNORECASE" if "IgnoreCase" in options else ""
+    ic = "IgnoreCase" in options
+    flags = ", re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}_mch = re.search({pattern}, "
-        f"{VB_CSTR_HELPER_NAME}({input_}){flags})",
+        f"{prefix}_mch = re.search({_re_ic(pattern, ic)}, "
+        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags})",
         f"{prefix}{first_match} = _mch.group(0) if _mch else \"\"",
     ]
 
@@ -4291,10 +4299,11 @@ def _generate_find_and_replace_text_modification_line(
     replace = _render_value_or_todo(node.replace_text, prefix, todo)
     if todo:
         return None
-    flags = "" if node.match_case == "True" else ", flags=re.IGNORECASE"
+    ic = node.match_case != "True"
+    flags = ", flags=re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{var_name} = re.sub(re.escape({VB_CSTR_HELPER_NAME}({search})), "
-        f"lambda _m: {VB_CSTR_HELPER_NAME}({replace}), {var_name}{flags})"
+        f"{prefix}{var_name} = re.sub(re.escape({_re_ic(f'{VB_CSTR_HELPER_NAME}({search})', ic)}), "
+        f"lambda _m: {VB_CSTR_HELPER_NAME}({replace}), {_re_ic(var_name, ic)}{flags})"
     ]
 
 
@@ -9928,11 +9937,12 @@ def _generate_find_and_replace_body(node: FindAndReplaceNode, indent: int) -> li
     target = _render_target_or_todo(node.result, prefix, todo)
     if todo:
         return todo
-    flags = "" if node.match_case == "True" else ", flags=re.IGNORECASE"
+    ic = node.match_case != "True"
+    flags = ", flags=re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{target} = re.sub(re.escape({VB_CSTR_HELPER_NAME}({value_to_find})), "
+        f"{prefix}{target} = re.sub(re.escape({_re_ic(f'{VB_CSTR_HELPER_NAME}({value_to_find})', ic)}), "
         f"lambda _m: {VB_CSTR_HELPER_NAME}({replace_with}), "
-        f"{VB_CSTR_HELPER_NAME}({source}){flags})"
+        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({source})', ic)}{flags})"
     ]
 
 

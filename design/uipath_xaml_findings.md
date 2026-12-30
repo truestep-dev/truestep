@@ -18944,3 +18944,10 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - コーパスの使用は `.ToLower` 100・`.ToLowerInvariant` 16・`.ToUpper` 14。生成コードが変わるだけで done の数は変わらない
 - flow の `text.upper`・`text.lower`（spec は UTF-16 の単位ごとの単純な対応、U+0130・U+0131 は変えない）は BMP で .NET の Invariant と一致する。BMP の外の文字は flow が変えず .NET 11 は写す（残り、spec の変更が要る）
 - 残り：BMP の外の文字と、Unicode 3.2 の文字どうしに後の版で足された対応は見ていない。Robot の .NET 10・.NET Framework で実測していない。Modify Text の Trim は `.strip()` のまま（`_vb_trim` と違う、前から）
+
+## 知見504: Regex の IgnoreCase は Python の re.IGNORECASE より同一視が狭い（2026-12-30）
+- 測り方：BMP の全文字（サロゲートを除く）を 1 本の文字列にし、各文字を `Regex.Escape` したパターンで IgnoreCase（.NET 11.0.1・pwsh 7.7.1、CultureInvariant）と `re.escape`・`re.IGNORECASE`（Python 3.10・3.11・3.15）で探し、当たった文字の組を比べた（design/evidence/uipath_regex_ignorecase_probe/）
+- Python 3.15 と .NET 11 の違いは 79 文字で、すべて Python の方が広い：`i`・`I` が `İ`（U+0130）・`ı`（U+0131）に、`s`・`S` が `ſ`（U+017F）に、`Σ`・`σ` が `ς` に、`µ` が `Μ`・`μ` に、ギリシャの記号の字形（ϐ・ϑ・ϕ など）、キリルの字形の異体（U+1C80〜U+1C88）、`ﬅ`・`ﬆ` など。Python 3.10・3.11 は Unicode が古いので逆に .NET の方が広い文字もある（`ɤ`・U+A7C0〜 など）。3 つの版の違いの和は ASCII 以外で 95 文字
+- 生成コードの re.IGNORECASE（ui:IsMatch・ui:Replace・ui:Matches・uast:FindAndReplace・Modify Text の Find and Replace）は、入力とパターン（Find and Replace は探す文字列）を runtime `_vb_re_ignorecase` に通す。ASCII 以外で、上の 95 文字か `_vb_case_char_safe(c, c.lower(), False)` が通さない文字（BMP の外・Unicode 3.2 に無い・小文字が 2 文字以上など）があれば止める。ASCII のパターンでも入力の `İ`・`ſ` で黙って当たっていた
+- コーパスの使用は IgnoreCase の RegexOption 16 件（IsMatch 6・Matches 7・Replace 3 のうち）。uast:FindAndReplace・Modify Text の内部の比較（Regex か OrdinalIgnoreCase か）は未確認
+- 残り：.NET Framework（NLS）・Robot の .NET 10 は測っていない。CultureInvariant を付けない IgnoreCase（en-US）は Invariant と `I`・`i`・`İ` の 3 文字だけ違い（`İ` も同じとみなす）、これも Python より狭く、止める文字に入っている。式の中の `Regex.IsMatch(…, RegexOptions.IgnoreCase)` は codegen が対応していない（TODO）。BMP の外の文字は IgnoreCase に限らず `.` の 1 文字が .NET では UTF-16 の単位（前から）

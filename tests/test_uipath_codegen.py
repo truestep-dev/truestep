@@ -25266,3 +25266,39 @@ def test_extract_text_case_insensitive_keeps_positions_with_length_changing_lowe
     assert namespace["Test"]("Größe CHECK NUMBER 7 check date") == "7 "
     with pytest.raises(namespace["UnresolvedVbExpression"], match="may map differently"):
         namespace["Test"]("\u0130 Check Number 12 Check Date")
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        IsMatchNode(input=VbExpr(text="x"), pattern=Literal(value="is"), regex_option="IgnoreCase", result=VbExpr(text="r")),
+        ReplaceNode(input=VbExpr(text="x"), pattern=Literal(value="is"), replacement=Literal(value="-"),
+                    regex_option="IgnoreCase, Compiled", result=VbExpr(text="r")),
+        MatchesNode(input=VbExpr(text="x"), pattern=Literal(value="is"), regex_option="IgnoreCase", first_match=VbExpr(text="r")),
+        FindAndReplaceNode(source=VbExpr(text="x"), value_to_find=Literal(value="is"), replace_with=Literal(value="-"),
+                           match_case="False", result=VbExpr(text="r")),
+        ModifyTextNode(source_text=VbExpr(text="x"), output_text=VbExpr(text="r"),
+                       body=[FindAndReplaceTextModificationNode(search_text=Literal(value="is"), replace_text=Literal(value="-"))]),
+    ],
+)
+def test_ignore_case_match_stops_on_characters_dotnet_matches_differently(node):
+    """知見504: Python の re.IGNORECASE は i を İ・ı に、s を ſ に当てるが、.NET の IgnoreCase は当てない。
+    入力かパターンにそうした文字があれば実行時に止め、ASCII・ほかの文字(é・日本語)はそのまま動く。"""
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    code2 = code.replace("def Test():", "def Test(x):\n    r = None") + "\n    return r"
+    namespace: dict[str, object] = {}
+    exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    assert namespace["Test"]("THIS é 日本") not in (None, "THIS é 日本")
+    for text in ("TH\u0130S", "THıS", "THIſ", "\u1fbe"):
+        with pytest.raises(namespace["UnresolvedVbExpression"], match="may match differently"):
+            namespace["Test"](text)
+
+
+def test_ignore_case_guard_covers_measured_characters():
+    """知見504: .NET 11 と Python 3.10・3.11・3.15 で re の同一視が違った ASCII 以外の 95 文字。"""
+    vb = runpy.run_path(str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"))
+    for c in "\u0130\u0131\u017f\u03c2\u1fbe\u1fd3\u1fe3\u0264\ufb05\U00010428":
+        with pytest.raises(vb["UnresolvedVbExpression"]):
+            vb["_vb_re_ignorecase"](c)
+    assert vb["_vb_re_ignorecase"]("Straße Éé ÄÖÜ 日本語") == "Straße Éé ÄÖÜ 日本語"
