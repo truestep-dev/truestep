@@ -797,6 +797,8 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                     untyped_names.add(loop_name)
                 if not (isinstance(obj, ForEachNode) and attr == "item_var" and _is_key_value_pair_type(obj.type_arguments)):
                     other_loop_names.add(loop_name)
+        if isinstance(obj, ForEachFileNode):  # 知見511: 項目は FileInfo(.Length をパスの長さにしない)
+            file_info_vars.add((obj.item_var or "CurrentFile").lower())
         if isinstance(obj, VariableDecl):
             register_name(obj.name)
             variable_names.add(obj.name.lower())

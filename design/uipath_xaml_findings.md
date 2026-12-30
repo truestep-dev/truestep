@@ -19036,3 +19036,13 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 生成コード：`s.PadLeft(幅[, 文字])`・`PadRight` を runtime `_vb_str_pad(s, 幅, 文字, left)` に。埋める文字は
   Char のリテラル（省略は空白）だけ。String でない値・Integer でない幅は止める。コーパスは `n.ToString.PadLeft(3, "0"c)` の 2 件。
 - 完全名の `Strings.Split`・`Microsoft.VisualBasic.Strings.*` はコーパスに 0 件なので見送り（ラウンド 122）。
+
+## 知見511: ForEachFile の項目は FileInfo の変数として扱う（2026-12-30）
+
+- 前は ForEachFile の項目（`CurrentFile`、絶対パスの文字列で持つ）が型の無いループの変数で、`CurrentFile.Length`
+  （.NET ではファイルの大きさ）が `_vb_str_len(CurrentFile)`（パスの長さ）になる黙った誤りだった。
+- 生成コード：項目の名前を file_info_vars に入れ、知見368 の FileInfo の経路に乗せる。`.Length` は変数の形なので止める
+  （.NET は最初に読んだ大きさを持ち続ける）、`.Name`・`.DirectoryName`・`.Extension` は Windows のパスの規則の関数に、
+  素の `CurrentFile`（ToString）は止める（列挙した FileInfo の ToString がフルパスかは未確認）。
+- コーパス：`CurrentFile.Length`・素の `CurrentFile` は 0 件。`.FullName` 18・`.Name` 11 件は今まで通り変換される
+  （`.Name` は `os.path.basename` から `_vb_path_filename` に）。ForEachFolder の項目（DirectoryInfo）は変えていない。
