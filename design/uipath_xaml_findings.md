@@ -18953,3 +18953,27 @@ VB の Assign（Option Strict Off）は、値を変数の型へ暗黙に変換�
 - `_vb_re_ignorecase` の止める文字：違った組（3 つの版の和）の片側を覆う 16 文字（`µ ſ ͅ ς ϐ ϑ ϕ ϖ ϰ ϱ ϵ ẛ ι ΐ ΰ ﬆ`、字形の異体・互換の重複の側を選ぶ）と、大文字・小文字を持つ文字のうち `_vb_case_char_safe(c, c.lower(), False)` が通さないもの（BMP の外・Unicode 3.2 に無い・İ・ı など）と、走らせている Python の知らない文字（Cn）。大文字・小文字を持たない文字（日本語・絵文字・後の版の漢字）と、普通のキリル・ギリシャ（`σ`・`в` など）は通す。各版の表のどの違う組もどちらかが止まることを design/evidence/uipath_regex_ignorecase_probe/check_cover.py で確認（BMP で止めるのは 3.15 で 2,474 文字、3.10 で 2,665 文字）。テストも同じ確認を走らせている版の表で行う（表の無い Python 3.12〜3.14 では skip し、Unicode 3.2 に無い文字を止める仕組みだけに頼る）
 - コーパスの使用は IgnoreCase の RegexOption 16 件（IsMatch 6・Matches 7・Replace 3 のうち）
 - 残り：.NET Framework（NLS）・Robot の .NET 10 は測っていない。CultureInvariant を付けない IgnoreCase（en-US）は Invariant と `I`・`i`・`İ` の 3 文字だけ違い（`İ` も同じとみなす）、これも Python より狭く、止める文字に入っている。tr-TR のカルチャでは `i` と `I` を同じとみなさない（レビューで pwsh 確認。Robot のカルチャは Invariant、知見361）。uast:FindAndReplace・Modify Text の内部の比較（Regex か、CurrentCultureIgnoreCase などの String の比較か）は未確認で、カルチャの比較なら結合文字（`cafe\u0301` と `café`）なども違う（前から）。.NET の Regex に無い `\U`・`\N` は .NET では構文の誤り（`\N` は止める、`\U` は戻した文字で確かめるだけ）。`(?-i)` も IgnoreCase とみなす（止めすぎる向き）。式の中の `Regex.IsMatch(…, RegexOptions.IgnoreCase)` は codegen が対応していない（TODO）。BMP の外の文字は IgnoreCase に限らず `.` の 1 文字が .NET では UTF-16 の単位（前から）。IgnoreCase と関係なくパターンの方言が違うもの（レビューで pwsh 確認、前から）：`[\--x]` は Python が `-` から `x` までの範囲とし .NET は範囲にしない（`[\--\u008F]` と `U` は .NET False・Python True）、`\_` は .NET で構文の誤り・Python は `_`
+
+## 知見505: Regex の \w・\b・\s の文字の範囲と BMP の外の文字（2026-12-30）
+
+コーパスの Regex のパターン（ui:IsMatch・ui:Matches・ui:Replace の Pattern、式の Regex.Replace など）は `\s`・`\S`・`\w`・`\d` を多く使う。
+[.NET の文字クラス](https://learn.microsoft.com/en-us/dotnet/standard/base-types/character-classes-in-regular-expressions)
+と Python の re（str のパターン）は Unicode の範囲が違う。
+
+- 測り方：BMP の全文字（サロゲートを除く）について `^\w$`・`^\s$`・`^\d$` の一致と、`"a" + 文字` の `a\b` の不一致（語の文字か）を
+  .NET 11.0.1（pwsh 7.7.1）で表にした（design/evidence/uipath_regex_class_probe/ の net_class.ps1・net11.txt）。
+- 違い（Python 3.10・3.11・3.15）：`\w` は .NET が `[\p{L}\p{Mn}\p{Nd}\p{Pc}]`（Mn 約 1,060・`_` 以外の Pc 9 が .NET だけ）、
+  Python が isalnum と `_`（Nl 65・No 300 が Python だけ）。どちらも Mc は含まない。`\b` の語の文字は .NET が `\w` に ZWNJ・ZWJ
+  （U+200C・U+200D）を足したもの。`\s` は Python だけ `\x1c`〜`\x1f` を含む。`\d` は BMP で同じ。Python の版の Unicode が .NET と違う
+  文字（Python で Cn、3.15 で新しい文字 U+088F など 8 字）も違う。
+- BMP の外：.NET は UTF-16 の単位で照合する（pwsh：`"😀+"` は `"😀😀"` の 2 単位＝1 文字目だけに、`"^.$"` は `"😀"` に一致しない）。
+- 生成コード：runtime `_vb_re_classes(pattern, text)`（ui:IsMatch・ui:Matches・ui:Replace の `_vb_re_args` と、式の Regex.Replace の
+  `_vb_regex_replace(入力, パターン, 置換)` から呼ぶ。式は .NET と同じく入力・パターン・置換の順に評価する）。パターンのエスケープ
+  （`\\` は文字の `\`）を見て、`\s`・`\S` を使い入力に `\x1c`〜`\x1f` があれば止める。`\w`・`\W`・`\b`・`\B` を使い、入力の ASCII でない
+  文字が Cn・上の 8 字・ZWNJ・ZWJ・isalnum と .NET の分類（L・Mn・Nd・Pc）の食い違う文字なら止める。パターンに BMP の外の文字が
+  あるか、入力に BMP の外の文字がありパターンが `.`・`[`・`\d` などのクラスのエスケープを使えば止める（文字だけのパターンは通す）。
+  テストは表と走らせている Python の re を BMP の全文字で比べ、止めない文字の結果が一致することを確かめる（3.10〜3.15 で一致、
+  止める文字は約 2,900。日本語の通常の文字・キリル・ギリシャは止めない。濁点の結合文字 U+3099 は Mn なので止める）。
+- 残り：.NET Framework・Robot の .NET 10 は測っていない。RegexOptions.ECMAScript は扱っていない（活動の RegexOption は
+  IgnoreCase・Compiled だけ）。パターンの方言の差（`[\--x]`・`\_`・`-[`・`{,n}`・`\Z` など、知見416・504）は前のまま
+  （コーパスのパターンには無い）。

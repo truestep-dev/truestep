@@ -745,8 +745,8 @@ def test_regex_replace_renders_as_re_sub():
         ]
     )
     code = generate_python(wf)
-    assert "x = re.sub(pattern, _vb_regex_replacement('***'), input)" in code
-    assert "import re" in code
+    assert "x = _vb_regex_replace(input, pattern, '***')" in code
+    assert "def _vb_regex_replacement(" in code
     assert "# TODO" not in code
     _compiles(code)
 
@@ -25360,3 +25360,47 @@ def test_ignore_case_guard_covers_every_measured_pair():
             capture_output=True, text=True, check=True,
         ).stdout
         assert "uncovered []" in out, out
+
+
+def test_regex_class_guard_matches_dotnet_table():
+    """知見505: .NET 11 の \\w・\\s・\\d・\\b の表(BMP の全文字)と比べ、止めない文字は Python の re が同じ結果になる。"""
+    import re
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    lines = (Path(__file__).parents[1] / "design/evidence/uipath_regex_class_probe/net11.txt").read_text().splitlines()
+    net = {}
+    for line in lines[1:]:
+        key, *ranges = line.split()
+        net[key] = {i for r in ranges for i in range(int(r[:4], 16), int(r[5:], 16) + 1)}
+    tests = {"w": (r"\w", lambda c: re.fullmatch(r"\w", c)), "s": (r"\s", lambda c: re.fullmatch(r"\s", c)),
+             "d": (r"\d", lambda c: re.fullmatch(r"\d", c)), "b": (r"a\b", lambda c: not re.search(r"a\b", "a" + c))}
+    for key, (pattern, py) in tests.items():
+        wrong = []
+        for i in range(0x10000):
+            if 0xD800 <= i <= 0xDFFF:
+                continue
+            c = chr(i)
+            try:
+                vb["_vb_re_classes"](pattern, "a" + c)
+            except vb["UnresolvedVbExpression"]:
+                continue
+            if bool(py(c)) != (i in net[key]):
+                wrong.append(hex(i))
+        assert wrong == [], (key, wrong[:20])
+    # BMP の外の文字(.NET は UTF-16 の単位で照合する。pwsh で "😀+" は "😀😀" の 1 文字目だけ、"^.$" は "😀" に一致しない)
+    for pattern, text in ((r"\d", "1\U0001d7ce"), ("^.$", "\U0001f600"), ("[^a]", "\U0001f600"), ("\U0001f600+", "x")):
+        with pytest.raises(vb["UnresolvedVbExpression"]):
+            vb["_vb_re_classes"](pattern, text)
+    assert vb["_vb_re_classes"]("is", "is \U0001f600") == "is \U0001f600"  # 文字だけのパターンは止めない
+    assert vb["_vb_re_classes"](r"\\w\.", "\u0301\x1c") == "\u0301\x1c"  # \\w は文字の \\ と w
+
+
+def test_regex_replace_expression_stops_on_combining_mark():
+    """知見505: 式の Regex.Replace は \\w の範囲の違う文字(結合文字は .NET だけ語の文字)で止まる。"""
+    code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text='Regex.Replace(input, "\\w+", "*")'))]))
+    namespace: dict = {}
+    exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    assert namespace["_vb_regex_replace"]("ab-1", "\\w+", "*") == "*-*"
+    with pytest.raises(namespace["UnresolvedVbExpression"]):
+        namespace["_vb_regex_replace"]("cafe\u0301", "\\w+", "*")
