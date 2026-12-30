@@ -965,6 +965,74 @@ def _vb_case(s: Any, upper: Any):
     return "".join(out)
 
 
+def _vb_re_args(pattern: Any, text: Any, ignore_case: Any):
+    # Regex の活動のパターンと入力。IgnoreCase(パターンの (?i) も)なら、パターンと入力を確かめる(知見504)
+    import re
+
+    if isinstance(pattern, str) and re.search(r"\(\?[a-zA-Z-]*i", pattern):
+        ignore_case = True
+    if ignore_case and isinstance(pattern, str):
+        _vb_re_pattern_check(pattern)
+    if ignore_case:
+        _vb_re_ignorecase(text)
+    return pattern, text
+
+
+def _vb_re_pattern_check(pattern: Any, _checked: set = set()):  # noqa: B006 - 確かめたパターンを覚える
+    # エスケープ(\u0131 など)を文字に戻して確かめる。文字クラスの中の a-b はその間の文字もすべて確かめる
+    # ([À-ɏ] は ſ を含み s に当たる)。\N{…} は止める
+    import re
+
+    if pattern in _checked:
+        return
+    if "\\N{" in pattern:
+        _unresolved_vb_expr("a case-insensitive regex with a named character")
+    escape = r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))"
+
+    def char(m: Any) -> str:
+        return chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16))
+
+    # 字句は (元の字句, 戻した文字)。クラスの区切りは元の字句で見る(\x5d は ] でもクラスを閉じない)
+    tokens = [(m.group(0), char(m) if m.lastindex else m.group(0)) for m in re.finditer(escape + r"|\\.|.", pattern, re.S)]
+    _vb_re_ignorecase("".join(c for _, c in tokens))
+    in_class = None  # 文字クラスの中の字句(\d・\- などのエスケープは 2 文字のまま)。None はクラスの外
+    for raw, c in tokens:
+        if in_class is None:
+            in_class = [] if raw == "[" else None
+        elif raw == "]" and [r for r, _ in in_class] not in ([], ["^"]):
+            for (_, lo), (dash, _), (_, hi) in zip(in_class, in_class[1:], in_class[2:]):
+                # 端の \. \] などは記号そのもの、\t などは制御文字、\d などは最も広くとる(止めすぎる向き)
+                lo, hi = (x if len(x) == 1 else x[1] if not (x[1].isascii() and x[1].isalnum())
+                          else {"t": "\t", "n": "\n", "r": "\r", "f": "\f", "v": "\v", "a": "\a"}.get(x[1], d)
+                          for x, d in ((lo, "\x00"), (hi, "\U0010ffff")))
+                if dash == "-" and lo <= hi and not (lo + hi).isascii():
+                    _vb_re_ignorecase("".join(map(chr, range(ord(lo), ord(hi) + 1))))
+            in_class = None
+        else:
+            in_class.append((raw, c))
+    _checked.add(pattern)
+
+
+def _vb_re_ignorecase(s: Any):
+    # Regex の IgnoreCase は Python の re.IGNORECASE より同じとみなす文字が狭い(i と İ・ı、s と ſ、σ と ς など)。
+    # .NET 11 と Python 3.10・3.11・3.15 で BMP の全文字の組を比べ、違った組の片側(ASCII でない、字形の異体の側)の
+    # 16 文字と、版で違いうる文字(大文字・小文字を持ち _vb_case_char_safe が通さないもの、Python の知らない文字)を止める。
+    # 大文字・小文字を持たない文字(日本語・絵文字など)は通す(知見504)
+    # shortcut: .NET Framework・Robot の .NET 10 は測っていない。測ったら止める文字を見直す
+    import unicodedata
+
+    if not isinstance(s, str) or s.isascii():
+        return s
+    differ = "\xb5\u017f\u0345\u03c2\u03d0\u03d1\u03d5\u03d6\u03f0\u03f1\u03f5\u1e9b\u1fbe\u1fd3\u1fe3\ufb06"
+    for c in set(s):
+        if c < "\x80":
+            continue
+        caseless = c.lower() == c == c.upper() and unicodedata.category(c) not in ("Lu", "Ll", "Lt", "Cn")
+        if c in differ or not (caseless or _vb_case_char_safe(c, c.lower(), False)):
+            _unresolved_vb_expr("a case-insensitive match over a character .NET may match differently")
+    return s
+
+
 def _vb_case_char_safe(c: Any, m: Any, upper: Any):
     import unicodedata
 
@@ -1974,6 +2042,9 @@ trim = _vb_trim
 trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 case = _vb_case
+re_args = _vb_re_args
+re_pattern_check = _vb_re_pattern_check
+re_ignorecase = _vb_re_ignorecase
 case_char_safe = _vb_case_char_safe
 to_datetime = _vb_to_datetime
 add_days = _vb_add_days
