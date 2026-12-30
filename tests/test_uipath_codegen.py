@@ -25606,8 +25606,17 @@ def test_interruptible_loops_max_iterations_and_current_index():
     ]
     assert gen("InterruptibleWhile", 'MaxIterations="0" CurrentIndex="{x:Null}"')[0].startswith("while _vb_bool(")
     assert gen("InterruptibleWhile", 'MaxIterations="-1"')[2] == "if _loop_n1 >= -1:"
-    assert "non-literal MaxIterations" in gen("InterruptibleWhile", 'MaxIterations="[m]"')[0]
-    assert "Continue inside Do While" in gen("InterruptibleDoWhile", "", "<Sequence><ui:Continue /></Sequence>")[0]
+    todo = gen("InterruptibleWhile", 'MaxIterations="[m]"')
+    assert "non-literal MaxIterations" in todo[0] and todo[1].startswith("_unresolved_vb_expr(")
+    todo = gen("InterruptibleDoWhile", "", "<Sequence><If Condition=\"True\"><If.Then><ui:Continue /></If.Then></If></Sequence>")
+    assert "Continue inside Do While" in todo[0] and todo[1].startswith("_unresolved_vb_expr(")
+    elem = gen("InterruptibleWhile", "", "<Sequence /></ui:InterruptibleWhile.Body><ui:InterruptibleWhile.CurrentIndex>"
+               '<OutArgument x:TypeArguments="x:Int32">[i]</OutArgument></ui:InterruptibleWhile.CurrentIndex>'
+               "<ui:InterruptibleWhile.Body><Sequence />")
+    assert elem[2] == "i = _loop_n1"
+    nested = gen("InterruptibleWhile", 'MaxIterations="2"', '<ui:InterruptibleDoWhile Condition="True" MaxIterations="4">'
+                 '<ui:InterruptibleDoWhile.Body><Sequence /></ui:InterruptibleDoWhile.Body></ui:InterruptibleDoWhile>')
+    assert "_loop_n2 = 0" in nested and "if _loop_n2 >= 4:" in nested
     # 内側のループの Continue はその内側のループのもの
     assert gen("InterruptibleDoWhile", "", '<ui:InterruptibleWhile Condition="True"><ui:InterruptibleWhile.Body>'
                '<ui:Continue /></ui:InterruptibleWhile.Body></ui:InterruptibleWhile>')[0] == "while True:"

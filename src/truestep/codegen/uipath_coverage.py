@@ -145,9 +145,9 @@ def _strip_children(node: Node) -> Node:
             arms=[SwitchArm(key=a.key, body=[]) for a in node.arms],
         )
     if isinstance(node, WhileNode):
-        return WhileNode(condition=node.condition, body=[])
+        return replace(node, body=[])
     if isinstance(node, DoWhileNode):
-        return DoWhileNode(condition=node.condition, body=[])
+        return replace(node, body=[])
     if isinstance(node, ParallelNode):
         return ParallelNode(branches=[])
     if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode, ExcelApplicationScopeNode)):

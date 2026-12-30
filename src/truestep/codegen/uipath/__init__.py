@@ -3031,7 +3031,8 @@ def _interruptible_loop_head(node: WhileNode | DoWhileNode, indent: int, lines: 
     max_it = node.max_iterations
     if max_it is not None and not re.fullmatch(r"-?\d+", max_it.strip()):
         # shortcut: 式の MaxIterations は回ごとに評価し直すので止める。コーパスはリテラルだけ
-        lines.append(f"{prefix}# TODO: loop with non-literal MaxIterations ({max_it!r}) — refusing to guess")
+        lines += [f"{prefix}# TODO: loop with non-literal MaxIterations ({max_it!r}) — refusing to guess",
+                  f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('loop with non-literal MaxIterations')"]
         return None
     limit = None if max_it is None or int(max_it) == 0 else int(max_it)
     if limit is None and node.current_index is None:
@@ -3041,7 +3042,7 @@ def _interruptible_loop_head(node: WhileNode | DoWhileNode, indent: int, lines: 
         todo: list[str] = []
         target = _render_target_or_todo(node.current_index, prefix, todo)
         if todo:
-            lines.extend(todo)
+            lines += [*todo, f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('loop with unsupported CurrentIndex')"]
             return None
     counter = f"_loop_n{indent}"
     lines.append(f"{prefix}{counter} = 0")
@@ -3070,7 +3071,8 @@ def _generate_do_while(
     # 知見513: UiPath の Continue は本体を止めて条件を評価する。Python の continue は条件を飛ばす
     if any(isinstance(n, ContinueNode) for n in _iter_descendants(node.body, _LOOP_OPAQUE)):
         return [f"{prefix}# TODO: Continue inside Do While — UiPath evaluates the Condition after Continue, "
-                "Python continue skips it, refusing to guess"]
+                "Python continue skips it, refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Continue inside Do While')"]
     lines: list[str] = []
     cond = _render_control_or_todo(node.condition, prefix, lines)
     head = _interruptible_loop_head(node, indent, lines)
