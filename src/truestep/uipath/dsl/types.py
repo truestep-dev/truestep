@@ -2796,6 +2796,7 @@ class ForEachFileNode:
     include_sub_directories: str | None = None
     order_by: str | None = None
     skip_without_permission: str | None = None
+    filter: str | None = None  # 知見512: 未モデル化(codegen は TODO)
     item_var: str = ""
     index_var: str = ""
     body: list["Node"] = field(default_factory=list)
@@ -2817,6 +2818,7 @@ class ForEachFolderNode:
     include_sub_folders: str | None = None
     order_by: str | None = None
     skip_without_permission: str | None = None
+    filter: str | None = None  # 知見512: 未モデル化(codegen は TODO)
     item_var: str = ""
     index_var: str = ""
     body: list["Node"] = field(default_factory=list)

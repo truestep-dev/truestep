@@ -3248,6 +3248,13 @@ def _parse_two_arg_delegate_vars(action: etree._Element | None) -> tuple[str, st
     return item_var, index_var
 
 
+def _filter_attr(elem: etree._Element) -> str | None:
+    """知見512: `Filter`(属性か`<X.Filter>`要素)。読み捨てると全ファイルを回す黙った誤りになる。"""
+    if _find_property_element(elem, "Filter") is not None:
+        return "<element>"
+    return _attr_or_none(elem, "Filter")
+
+
 def _parse_for_each_file(elem: etree._Element) -> ForEachFileNode:
     body_elem = _find_property_element(elem, "Body")
     action = _find_activity_action(body_elem) if body_elem is not None else None
@@ -3258,6 +3265,7 @@ def _parse_for_each_file(elem: etree._Element) -> ForEachFileNode:
         include_sub_directories=_attr_or_none(elem, "IncludeSubDirectories"),
         order_by=_attr_or_none(elem, "OrderBy"),
         skip_without_permission=_attr_or_none(elem, "SkipFolderWithoutPermission"),
+        filter=_filter_attr(elem),
         item_var=item_var,
         index_var=index_var,
         body=body,
@@ -3275,6 +3283,7 @@ def _parse_for_each_folder(elem: etree._Element) -> ForEachFolderNode:
         include_sub_folders=_attr_or_none(elem, "IncludeSubFolders"),
         order_by=_attr_or_none(elem, "OrderBy"),
         skip_without_permission=_attr_or_none(elem, "SkipFoldersWithoutPermission"),
+        filter=_filter_attr(elem),
         item_var=item_var,
         index_var=index_var,
         body=body,

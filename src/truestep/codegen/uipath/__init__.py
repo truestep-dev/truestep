@@ -11043,7 +11043,7 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 # (非再帰)/`os.walk()`(再帰)はいずれもPython標準の確認済みAPI。
 # `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順)のみ対応し、
 # `SkipFolderWithoutPermission="True"`(権限エラーを握り潰す動作、
-# 未モデル化)は`# TODO`へ倒す。
+# 未モデル化)・`Filter`(知見512)は`# TODO`へ倒す。
 def _generate_for_each_file(
     node: ForEachFileNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -11060,6 +11060,11 @@ def _generate_for_each_file(
             f"{prefix}# TODO: ForEachFile with SkipFolderWithoutPermission "
             "set — permission-error suppression not modeled, refusing to "
             "guess"
+        ]
+    if node.filter is not None:  # 知見512: .NET のワイルドカードの規則は未確認
+        return [
+            f"{prefix}# TODO: ForEachFile with Filter ({node.filter!r}) — "
+            ".NET wildcard matching not modeled, refusing to guess"
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
@@ -11102,6 +11107,11 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with SkipFoldersWithoutPermission "
             "set — permission-error suppression not modeled, refusing to "
             "guess"
+        ]
+    if node.filter is not None:  # 知見512: .NET のワイルドカードの規則は未確認
+        return [
+            f"{prefix}# TODO: ForEachFolder with Filter ({node.filter!r}) — "
+            ".NET wildcard matching not modeled, refusing to guess"
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
