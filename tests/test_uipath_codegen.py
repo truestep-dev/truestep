@@ -25320,6 +25320,24 @@ def test_ignore_case_regex_pattern_with_differing_characters_stops(pattern, opti
         namespace["Test"](text)
 
 
+@pytest.mark.parametrize(
+    ("pattern", "text", "expected"),
+    [
+        ("^[ぁ-んァ-ヶー一-龠]+$", "山田テスト", True),  # 大文字・小文字を持たない文字の範囲は止めない(レビュー)
+        ("[А-Яа-яЁё]+", "Москва", True),
+        ("株式会社-\\d+", "株式会社-12", True),
+        ("café-bar", "CAFÉ-BAR", True),
+        ("[ａ-ｚ]", "Ａ", True),
+    ],
+)
+def test_ignore_case_regex_with_caseless_or_safe_ranges_runs(pattern, text, expected):
+    namespace = _ignore_case_runner(
+        IsMatchNode(input=VbExpr(text="x"), pattern=Literal(value=pattern), regex_option="IgnoreCase, Compiled",
+                    result=VbExpr(text="r"))
+    )
+    assert namespace["Test"](text) is expected
+
+
 def test_ignore_case_guard_covers_every_measured_pair():
     """知見504: .NET 11 と、走らせている Python の版で測った re の同一視の表で、違う組のどちらかが必ず止まる。"""
     evidence = Path(__file__).parents[1] / "design/evidence/uipath_regex_ignorecase_probe"

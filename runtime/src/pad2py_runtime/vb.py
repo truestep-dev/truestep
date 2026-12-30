@@ -966,24 +966,37 @@ def _vb_case(s: Any, upper: Any):
 
 
 def _vb_re_args(pattern: Any, text: Any, ignore_case: Any):
-    # Regex の活動のパターンと入力。IgnoreCase(パターンの (?i) も)なら、パターンのエスケープ(\u0131 など)を文字に戻して
-    # _vb_re_ignorecase で確かめる。ASCII でない文字を端に持つ範囲([À-ɏ] は ſ を含み s に当たる)と \N{…} は止める(知見504)
+    # Regex の活動のパターンと入力。IgnoreCase(パターンの (?i) も)なら、パターンと入力を確かめる(知見504)
     import re
 
     if isinstance(pattern, str) and re.search(r"\(\?[a-zA-Z-]*i", pattern):
         ignore_case = True
     if ignore_case and isinstance(pattern, str):
-        decoded = re.sub(
-            r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))",
-            lambda m: chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16)),
-            pattern,
-        )
-        if "\\N{" in pattern or re.search(r"[^\x00-\x7f]-|-[^\x00-\x7f]", decoded):
-            _unresolved_vb_expr("a case-insensitive regex with a named character or a range of characters beyond ASCII")
-        _vb_re_ignorecase(decoded)
+        _vb_re_pattern_check(pattern)
     if ignore_case:
         _vb_re_ignorecase(text)
     return pattern, text
+
+
+def _vb_re_pattern_check(pattern: Any, _checked: set = set()):  # noqa: B006 - 確かめたパターンを覚える
+    # エスケープ(\u0131 など)を文字に戻し、a-b の形はその間の文字もすべて確かめる([À-ɏ] は ſ を含み s に当たる)。
+    # \N{…} は止める。範囲の外の - も範囲とみなす(止めすぎる向き)
+    import re
+
+    if pattern in _checked:
+        return
+    if "\\N{" in pattern:
+        _unresolved_vb_expr("a case-insensitive regex with a named character")
+    decoded = re.sub(
+        r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))",
+        lambda m: chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16)),
+        pattern,
+    )
+    _vb_re_ignorecase(decoded)
+    for lo, hi in re.findall(r"(?=(.)-(.))", decoded, re.S):
+        if lo <= hi and not (lo + hi).isascii():
+            _vb_re_ignorecase("".join(map(chr, range(ord(lo), ord(hi) + 1))))
+    _checked.add(pattern)
 
 
 def _vb_re_ignorecase(s: Any):
@@ -2016,6 +2029,7 @@ trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 case = _vb_case
 re_args = _vb_re_args
+re_pattern_check = _vb_re_pattern_check
 re_ignorecase = _vb_re_ignorecase
 case_char_safe = _vb_case_char_safe
 to_datetime = _vb_to_datetime
