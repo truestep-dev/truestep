@@ -18797,7 +18797,7 @@ def test_modify_text_applies_children_in_order():
     code = generate_python(wf)
     assert "re.sub(" in code
     assert "flags=re.IGNORECASE" in code
-    assert ".strip()" in code
+    assert "_vb_trim(" in code
     assert "= _vb_case(" in code and ", False)" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -18806,6 +18806,7 @@ def test_modify_text_applies_children_in_order():
     namespace: dict[str, object] = {}
     exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
     assert namespace["Test"]("  HELLO%WORLD  ") == "hello_world"
+    assert namespace["Test"]("\x1cA\u3000") == "\x1ca"  # .NET の Trim は \x1c を消さない(str.strip は消す)
 
 
 def test_modify_text_find_and_replace_match_case_true_is_case_sensitive():

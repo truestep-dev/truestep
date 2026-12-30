@@ -4316,7 +4316,7 @@ def _generate_modify_text_child_lines(
             child, var_name, prefix
         )
     if isinstance(child, TrimTextModificationNode):
-        return [f"{prefix}{var_name} = {var_name}.strip()"]
+        return [f"{prefix}{var_name} = _vb_trim({var_name})"]  # String.Trim() の空白(実機 run 47)
     if isinstance(child, ToUpperLowerTextModificationNode):
         return _generate_to_upper_lower_text_modification_line(child, var_name, prefix)
     return None
