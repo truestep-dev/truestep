@@ -270,20 +270,20 @@ def test_web_typing_spends_one_deadline():
     def action(*args, timeout, **kwargs):
         nonlocal now
         timeouts.append(timeout)
-        now += 0.045
+        now += 0.45
 
     def find(deadline):
         nonlocal now
-        assert deadline == 0.180
-        now += 0.015
+        assert deadline == 1.8
+        now += 0.15
         # evaluate は消去前に要素の種類を確かめる(TEXTAREA は知見309 で拒否)。
         return SimpleNamespace(click=action, press=action, press_sequentially=action,
                                evaluate=lambda *args, timeout: action(timeout=timeout) or "INPUT")
 
     env["_web_time"] = SimpleNamespace(monotonic=lambda: now)
     with pytest.raises(TimeoutError, match="deadline expired"):
-        env["_web_type_into"](find, "test", click_before=True, clear=True, timeout=180)
-    assert timeouts == pytest.approx([165, 120, 75, 30])
+        env["_web_type_into"](find, "test", click_before=True, clear=True, timeout=1800)
+    assert timeouts == pytest.approx([1650, 1200, 750, 300])
 
 
 @pytest.fixture
@@ -383,12 +383,12 @@ def test_web_first_action_timeout_is_monotonic():
     env = {}
     exec(WEB_HELPER_SOURCE, env)
     budgets = []
-    for timeout in (-1, 0, 1, 19, 25, 40, 150, 300):
+    for timeout in (-1, 0, 1, 19, 25, 40, 150, 2000):
         env["_web_time"] = SimpleNamespace(monotonic=lambda: 0)
         deadline = env["_web_deadline"](timeout)
         env["_web_time"] = SimpleNamespace(monotonic=lambda: 0.004)
         budgets.append(env["_web_remaining"](env["_web_first_action_deadline"](deadline)))
-    assert budgets == pytest.approx([150] * 7 + [296])
+    assert budgets == pytest.approx([1000] * 7 + [1996])
     assert budgets == sorted(budgets)
 
 
@@ -413,7 +413,7 @@ def test_short_element_timeout_attempts_click(tmp_path, monkeypatch, present, ti
         assert run.stdout.strip() == "Clicked"
     else:
         assert run.returncode != 0
-        assert "Locator.click: Timeout 150ms exceeded" in run.stderr or "waiting for locator" in run.stderr
+        assert "Locator.click: Timeout 1000ms exceeded" in run.stderr or "waiting for locator" in run.stderr
 
 
 def test_unsupported_modern_browser_launch_keeps_body_executable(tmp_path, capsys):
@@ -929,17 +929,19 @@ def test_w3_extract_dictionary_rows_and_generic_attribute(tmp_path, monkeypatch)
         f'FullSelectorArgument={label_selector}/>'
         '</uix:NGetAttributeGeneric.Target></uix:NGetAttributeGeneric>'
     )
-    code = _workflow(tmp_path, _open(
-        page.as_uri(), generic + '<WriteLine Text="[label]"/>' + _w3_table_activity() + '<WriteLine Text="[data]"/>',
+    # 表を CStr すると止まるので(VB の InvalidCast)、DataTable と宣言してセルを読む
+    code = _workflow(tmp_path, '<Sequence.Variables><Variable x:TypeArguments="sd:DataTable" Name="data" '
+                     'xmlns:sd="clr-namespace:System.Data;assembly=System.Data"/></Sequence.Variables>' + _open(
+        page.as_uri(), generic + '<WriteLine Text="[label]"/>' + _w3_table_activity() + '<WriteLine Text=' + quoteattr(
+            '[data.Rows(0).Item("Item").ToString & "," & data.Rows(0).Item("Price").ToString & ";" & '
+            'data.Rows(1).Item("Item").ToString & "," & data.Rows(1).Item("Price").ToString & ";" & data.Rows.Count.ToString]'
+        ) + '/>',
     ))
     assert "label = _web_action(" in code
     assert "data = _web_extract_table(" in code
     run = _run_chromium(tmp_path, monkeypatch, code)
     assert run.returncode == 0, run.stderr
-    import ast
-    label, data = run.stdout.splitlines()
-    assert label == "Ready"
-    assert ast.literal_eval(data) == [{"Item": "Tea", "Price": "100"}, {"Item": "Coffee", "Price": "200"}]
+    assert run.stdout.splitlines() == ["Ready", "Tea,100;Coffee,200;2"]
 
 
 def test_w3_wildcards_match_whole_values_case_sensitively(tmp_path, monkeypatch):

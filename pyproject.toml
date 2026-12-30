@@ -48,7 +48,7 @@ truestep-pywinauto = { workspace = true }
 [dependency-groups]
 dev = [
     "pytest>=8.0.0",
-    "truestep-actions[desktop-input]",
+    "truestep-actions[desktop-input,web]",
     "truestep-pywinauto",
     "pillow>=10.0.0",
     # tools/(配布しない): 制御 dump のデーモンと、その試験

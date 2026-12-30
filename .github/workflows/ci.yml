@@ -111,3 +111,26 @@ jobs:
 
       - name: Run tests
         run: uv run --no-sync pytest -q -rA -p no:cacheprovider
+
+  browser:
+    # 生成した Web 活動を Chromium で実行するテスト。ほかのジョブは Chromium が無いので skip する
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies and Chromium
+        run: |
+          uv sync --locked --all-groups
+          uv run --no-sync playwright install --with-deps chromium
+
+      # probe は自分で 8 本を並べて実行する。Web のテストは 1 本ずつ Chromium を起動するので xdist で並べる
+      - name: Run probe tests
+        run: uv run --no-sync pytest -q -rfE -p no:cacheprovider tests/test_uipath_probe_runs.py
+
+      - name: Run Web activity tests
+        run: uv run --no-sync --with pytest-xdist pytest -q -rfE -p no:cacheprovider -n 4 tests/test_uipath_web_playwright.py

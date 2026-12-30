@@ -14489,6 +14489,10 @@ W1 に残ったセレクタ TODO は `type` 7件、`href` 1件、ワイルドカ
   猶予を確保する。後続の操作は同じ期限を使う。Playwright の無制限待ちを
   指定する `timeout=0` は渡さない。0 ms と2 ms それぞれで要素の有無を
   Chromium で検証した。
+  (ラウンド 115 で 150 ms → 1,000 ms。Linux の headless Chromium では
+  読み込み直後のページへの最初のクリックに約 300 ms かかり、0 ms の
+  Click が要素があっても失敗していた。CI がブラウザのテストを skip して
+  いたため気づかなかった)
   [Playwright Locator API](https://playwright.dev/python/docs/api/class-locator)。
 - UiPath の Use Application/Browser の Options にある If not open の説明は
   “Open a new browser window, if none matches the selector and the URL.”

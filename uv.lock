@@ -2887,7 +2887,7 @@ dev = [
     { name = "reportlab" },
     { name = "requests" },
     { name = "ruff" },
-    { name = "truestep-actions", extra = ["desktop-input"] },
+    { name = "truestep-actions", extra = ["desktop-input", "web"] },
     { name = "truestep-pywinauto" },
     { name = "uvicorn" },
 ]
@@ -2915,7 +2915,7 @@ dev = [
     { name = "reportlab", specifier = ">=5.1.0" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "ruff", specifier = ">=0.17" },
-    { name = "truestep-actions", extras = ["desktop-input"], editable = "packages/truestep-actions" },
+    { name = "truestep-actions", extras = ["desktop-input", "web"], editable = "packages/truestep-actions" },
     { name = "truestep-pywinauto", editable = "packages/truestep-pywinauto" },
     { name = "uvicorn", specifier = ">=0.30.0" },
 ]

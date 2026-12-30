@@ -411,13 +411,14 @@ def _web_deadline(timeout: _web_Any):
 def _web_first_action_deadline(deadline: _web_Any):
     """知見297: 1 ms では IPC やフレーム待ちだけで期限切れになる。
 
-    最初の操作の期限は、残り時間と150 msの長い方を採用する。
-    150 ms は Chromium で IPC・描画フレームをまたぐ初回試行を確認した下限。
+    最初の操作の期限は、残り時間と1,000 msの長い方を採用する。
+    150 ms では読み込み直後のページへの最初のクリックが間に合わない環境があった
+    (Linux の headless Chromium で約 300 ms。2 回目以降は約 50 ms)。
     この猶予は一度だけで、複数ステップの操作も同じ期限を使う。
     Playwright の timeout=0 は無制限なので渡さない。
     """
     now = _web_time.monotonic()
-    return max(deadline, now + 0.150)
+    return max(deadline, now + 1.0)
 
 
 def _web_remaining(deadline: _web_Any):
