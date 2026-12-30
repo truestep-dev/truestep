@@ -1965,8 +1965,8 @@ def _render_func_call(node: FuncCall) -> str:
         # (半角スペース)・`Limit`(Pythonの`str.split(sep, maxsplit)`は
         # 「分割回数」、VBの`Limit`は「返す要素数」で算術的に1つずれる)・
         # `Compare`(大文字小文字無視分割)付きの3引数・4引数形は未確認
-        # のため見送る。2引数形は`str.split(delimiter)`に対応する。知見509: 式・区切りの
-        # Nothing と空文字は str.split と違う(空文字の区切りは ValueError)ので _vb_strings_split を通す。
+        # のため見送る。2引数形は _vb_strings_split に描く(知見509: 式・区切りの Nothing と空文字が
+        # str.split と違う)。完全名の`Strings.Split`・`Microsoft.VisualBasic.Strings.Split`はここに来ず TODO のまま。
         if len(args) != 2:
             raise NotImplementedError(
                 "Split with argument count != 2 (bare single-arg default "

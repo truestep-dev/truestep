@@ -1321,6 +1321,9 @@ def test_strings_split_handles_nothing_and_empty_like_vb():
     assert f("a<>b", "<>") == ["a", "b"]
     assert f(None, ",") == f("", ",") == f(None, "") == [""]
     assert f("a b", None) == f("a b", "") == ["a b"]
+    for args in ((1, ","), ("a", 1)):
+        with pytest.raises(BaseException, match="Split of a value"):
+            f(*args)
 
 
 def test_convert_todatetime_is_todo_with_clear_message_not_misleading_chain_error():
