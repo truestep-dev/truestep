@@ -1001,7 +1001,11 @@ def _vb_re_pattern_check(pattern: Any, _checked: set = set()):  # noqa: B006 - �
             in_class = [] if raw == "[" else None
         elif raw == "]" and [r for r, _ in in_class] not in ([], ["^"]):
             for (_, lo), (dash, _), (_, hi) in zip(in_class, in_class[1:], in_class[2:]):
-                if dash == "-" and len(lo) == len(hi) == 1 and lo <= hi and not (lo + hi).isascii():
+                # 端の \. \] などは記号そのもの、\t などは制御文字、\d などは最も広くとる(止めすぎる向き)
+                lo, hi = (x if len(x) == 1 else x[1] if not (x[1].isascii() and x[1].isalnum())
+                          else {"t": "\t", "n": "\n", "r": "\r", "f": "\f", "v": "\v", "a": "\a"}.get(x[1], d)
+                          for x, d in ((lo, "\x00"), (hi, "\U0010ffff")))
+                if dash == "-" and lo <= hi and not (lo + hi).isascii():
                     _vb_re_ignorecase("".join(map(chr, range(ord(lo), ord(hi) + 1))))
             in_class = None
         else:

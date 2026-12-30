@@ -25312,6 +25312,9 @@ def test_ignore_case_match_stops_on_characters_dotnet_matches_differently(node):
         ("[a\\x5dÀ-ɏ]", "IgnoreCase", "s"),  # \x5d はクラスを閉じない
         ("\\\\[À-ɏ]", "IgnoreCase", "\\s"),  # \\ の後のクラス
         ("[\\u0041-\\u024F]", "IgnoreCase", "s"),
+        ("[\\.-ÿ]", "IgnoreCase", "\u03bc"),  # 端がエスケープした記号(範囲が µ を含む。レビュー)
+        ("[\\]-ÿ]", "IgnoreCase, Compiled", "\u03bc"),
+        ("[\\t-ÿ]", "IgnoreCase", "\u03bc"),
     ],
 )
 def test_ignore_case_regex_pattern_with_differing_characters_stops(pattern, option, text):
