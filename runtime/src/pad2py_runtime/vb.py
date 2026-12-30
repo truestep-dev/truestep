@@ -998,7 +998,9 @@ def _vb_re_classes(pattern: Any, text: Any):
     if uses & set("UN") or "(?P" in bare or re.search(r"\(\?[a-zA-Z-]*[aLu]", bare):  # .NET に無い \U・\N・(?P・(?a) などは .NET が例外(Python は動く)
         _unresolved_vb_expr("a regex with a Python-only escape or inline flag")
     # [a-z-[aeiou]] は .NET だけクラスの引き算、a++・a{2}+ と \_ は .NET が例外(Python は動く)(レビュー、pwsh で確認)
-    if "-[" in bare or re.search(r"[*+?}]\+", bare) or "_" in uses:
+    # \é など ASCII でない語の文字のエスケープも .NET は例外。クラスの中の [*+]+ は量指定子でないのでクラスを除いて見る(レビュー)
+    outside = re.sub(r"\[\^?\]?[^\]]*\]", "", bare)
+    if re.search(r"\[[^\]]*-\[", bare) or re.search(r"[*+?}]\+", outside) or any(u == "_" or u.isalnum() and not u.isascii() for u in uses):
         _unresolved_vb_expr("a regex with a .NET-only class subtraction, a possessive quantifier or \\_")
     if "Z" in uses or "{," in bare:  # Python の \Z は .NET の \z、a{,3} は Python だけ量指定子(.NET は文字どおり、pwsh で確認)
         _unresolved_vb_expr("a regex with \\Z or {,n}, which .NET reads differently")

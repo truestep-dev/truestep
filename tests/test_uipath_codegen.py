@@ -25459,12 +25459,13 @@ def test_regex_ismatch_and_match_expressions():
     assert "c = (_vb_regex_match(s, '(?<=rate is )\\\\d+%')).rstrip('%')" in code
     # レビュー:(?i) の同一視(ſ と s)、.NET だけのクラスの引き算、.NET が例外にする a++・\_ も止める
     stops = ((r"\w+", "cafe\u0301"), (r"a\Z", "a\n"), ("a{,2}", "a"), ("(?i)s", "\u017f"), ("[a-z-[aeiou]]", "b"),
-             ("a++", "aa"), (r"\_", "_"))
+             ("a++", "aa"), (r"\_", "_"), ("\\\xe9", "\xe9"))
     for pattern, text in stops:
         for f in (match, ismatch, namespace["_vb_regex_replace"]):
             with pytest.raises(namespace["UnresolvedVbExpression"]):
                 f(text, pattern, *(("x",) if f is namespace["_vb_regex_replace"] else ()))
     assert match("aab", "a+?b") == "aab"  # 遅延の量指定子は止めない
+    assert match("123-4567", "[0-9]{3}-[0-9]{4}") == "123-4567" and ismatch("+", "[*+]+")  # クラスの外の -[ は止めない
     for vb in ('Regex.Match(s, "x").Index', 'Regex.Match(s, "(?<n>x)").Groups("n").Value'):
         code = generate_python(_wrap([AssignNode(target=VbExpr(text="x"), value=VbExpr(text=vb))]))
         assert "# TODO" in code
