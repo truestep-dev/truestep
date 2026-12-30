@@ -2271,7 +2271,7 @@ VB_NET_HELPERS: dict[str, str] = {
     # 演算子の部品(_vb_cmp・_vb_add・_vb_div・_vb_mod)が共に使う
     **{name: runtime_block("vb", name) for name in ("_vb_s2f", "_vb_from_bool", "_vb_arith_operand")},
     "_vb_equals": runtime_block("vb", "_vb_equals"),
-    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case", "_vb_re_args", "_vb_re_classes", "_vb_re_pattern_check", "_vb_re_ignorecase", "_vb_case_char_safe")},
+    **{name: runtime_block("vb", name) for name in ("_vb_trim", "_vb_trim_end", "_vb_trim_start", "_vb_case", "_vb_re_args", "_vb_re_classes", "_vb_re_syntax", "_vb_re_pattern_check", "_vb_re_ignorecase", "_vb_case_char_safe")},
     "_vb_to_datetime": runtime_block("vb", "_vb_to_datetime"),
     "_vb_add_days": runtime_block("vb", "_vb_add_days"),
     "_vb_array_index": runtime_block("vb", "_vb_array_index"),
