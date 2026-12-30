@@ -1861,7 +1861,7 @@ def test_isnullorempty_of_a_string_or_char_for_each_item(item_type, other, todo)
                                         root=SequenceNode(variables=variables, body=[
                                             AssignNode(target=VbExpr(text="n"), value=VbExpr(text="0")), *body,
                                             AssignNode(target=VbExpr(text="out_n"), value=VbExpr(text="n"))])))
-    assert ("of a value not known to be String" in code) == todo
+    assert ("of a value not known to be String" in code or "FileInfo item used as a value" in code) == todo
     if not todo:
         ns = {"__name__": "generated"}
         exec(code, ns)  # noqa: S102
@@ -9341,7 +9341,7 @@ def test_for_each_file_non_recursive_uses_scandir():
                 order_by="NameAscFirst",
                 item_var="CurrentFile",
                 index_var="CurrentIndex",
-                body=[LogMessageNode(message=VbExpr(text="CurrentFile"), level="Info")],
+                body=[LogMessageNode(message=VbExpr(text="CurrentFile.FullName"), level="Info")],
             )
         ]
     )
@@ -9361,7 +9361,7 @@ def test_for_each_file_recursive_uses_os_walk():
                 folder=Literal(value="d"),
                 include_sub_directories="True",
                 order_by="NameAscFirst",
-                body=[LogMessageNode(message=VbExpr(text="CurrentFile"), level="Info")],
+                body=[LogMessageNode(message=VbExpr(text="CurrentFile.FullName"), level="Info")],
             )
         ]
     )
@@ -9386,9 +9386,40 @@ def test_for_each_file_current_file_full_name_returns_path_itself():
         ]
     )
     code = generate_python(wf)
-    assert "logging.info(_vb_cstr(CurrentFile, g=True))" in code
+    assert "logging.info(_vb_cstr(_net_fi(CurrentFile), g=True))" in code
     assert "# TODO" not in code
     _compiles(code)
+
+
+def test_for_each_file_current_file_is_file_info_not_path_string():
+    """知見511: ForEachFile の項目は FileInfo。`.Length` はファイルの大きさなので、パスの長さ(_vb_str_len)にしない。"""
+    def log_of(text: str) -> str:
+        wf = _wrap([ForEachFileNode(folder=Literal(value="d"), order_by="NameAscFirst",
+                                    body=[LogMessageNode(message=VbExpr(text=text), level="Info")])])
+        return generate_python(wf)
+
+    code = log_of("CurrentFile.Length")
+    assert "_vb_str_len" not in code
+    assert "# TODO: unresolved VB expression: FileInfo.Length of a variable" in code
+    assert "_vb_path_ext(_net_fi(CurrentFile), info=True)" in log_of("CurrentFile.Extension")
+    assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("CurrentFile.Name")
+    assert "FileInfo CurrentFile used as a value" in log_of("CurrentFile")  # 列挙した FileInfo の ToString は未確認
+    # 項目は Folder とファイル名をつないだだけ(相対のこともある)なので、DirectoryName は止める
+    assert "FileInfo.DirectoryName of a ForEachFile item" in log_of("CurrentFile.DirectoryName")
+    # 大文字小文字の違う参照もループの変数の名前で描く
+    assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("Currentfile.Name")
+
+
+def test_for_each_file_named_item_is_file_info_and_lambda_parameter_hides_it():
+    loop = ForEachFileNode(folder=Literal(value="d"), order_by="NameAscFirst", item_var="f", body=[
+        LogMessageNode(message=VbExpr(text="f.Length"), level="Info"),
+        AssignNode(target=VbExpr(text="n"), value=VbExpr(text="in_s.Where(Function(f) f.Length > 1).Count")),
+    ])
+    code = generate_python(WorkflowFile(class_name="T", arguments={"in_s": "InArgument(s:String[])"},
+                                        root=SequenceNode(variables=[VariableDecl(name="n", type_arguments="x:Int32")],
+                                                          body=[loop])))
+    assert "# TODO: unresolved VB expression: FileInfo.Length of a variable" in code
+    assert "(f for f in in_s if _vb_bool((lambda _t: _t[0] > _t[1])(_vb_cmp(_vb_str_len(f), 1))))" in code  # ラムダの f は String
 
 
 def test_for_each_file_with_unconfirmed_order_by_is_todo_not_guessed():

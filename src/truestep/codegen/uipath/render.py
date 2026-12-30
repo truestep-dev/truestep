@@ -123,6 +123,8 @@ class ScopeInfo:
     data_row_sequence_vars: frozenset[str] = frozenset()
     # 宣言型が FileInfo の変数・引数(小文字)。FileInfo は FullName の文字列で持つ(知見368)。
     file_info_vars: frozenset[str] = frozenset()
+    # そのうち ForEachFile の項目。パスを絶対にしていないので DirectoryName は止める(知見511)
+    for_each_file_vars: frozenset[str] = frozenset()
     # 宣言型が QueueItem だけの変数・引数。
     queue_item_vars: frozenset[str] = frozenset()
     # 宣言型が KeyValuePair だけの ForEach の項目。生成コードではキーと値の tuple(知見452)。
@@ -2425,8 +2427,8 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
             elif scope is not None and lower in scope.data_row_vars:  # ほかの種類と重なる名前は前の扱い(レビュー)
                 kind = "row"
             elif scope is not None and lower in scope.file_info_vars:
-                kind = "fileinfo"
-            code = f"_net_fi({_canonical_name(head.name)})" if kind == "fileinfo" else _render_node(head)
+                kind = "fileinfo_loop" if lower in scope.for_each_file_vars else "fileinfo"
+            code = f"_net_fi({_canonical_name(head.name)})" if kind.startswith("fileinfo") else _render_node(head)
     elif isinstance(head, FuncCall) and head.name.lower() in ("datetime.parseexact", "system.datetime.parseexact"):
         code = _render_node(head)
         kind = "datetime"
@@ -2442,8 +2444,8 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
     try:
         for step, (member, args) in enumerate(steps[i:], i):
             m = member.lower()
-            if kind in ("fileinfo", "fileinfo_new"):
-                code, kind, special = _file_info_member(code, member, args, kind == "fileinfo_new"), "other", True
+            if kind.startswith("fileinfo"):
+                code, kind, special = _file_info_member(code, member, args, kind), "other", True
             elif kind == "table" and m == "rows" and args is not None and len(args) == 1:
                 kind, code, special = "row", f"_vb_dt_row({code}, {_render_node(args[0])})", True
             elif (kind == "table" and m == "rows" and args is None and step + 1 < len(steps)
@@ -2632,7 +2634,7 @@ def _render_regex_matches_query(query: Query) -> str:
     return f"_vb_regex_matches({_render_node(pattern)}, {_render_node(source.args[0])})"
 
 
-def _file_info_member(code: str, member: str, args, new: bool) -> str:
+def _file_info_member(code: str, member: str, args, kind: str) -> str:
     """FileInfo(FullName の文字列)のメンバー。実機 run 57 で .NET 10 と同じと確かめたものだけ(知見368)。"""
     m = member.lower()
     if args:
@@ -2641,11 +2643,14 @@ def _file_info_member(code: str, member: str, args, new: bool) -> str:
         return code
     if m == "name":
         return f"_vb_path_filename({code})"
+    if m == "directoryname" and kind == "fileinfo_loop":
+        # ForEachFile の項目は Folder とファイル名をつないだだけで、相対のフォルダーなら .NET の FullName と違う
+        raise _SpecialFormError("FileInfo.DirectoryName of a ForEachFile item (the path is not made absolute)")
     if m == "directoryname":
         return f"_vb_path_dirname({code})"
     if m == "extension":
         return f"_vb_path_ext({code}, info=True)"
-    if m == "length" and new:
+    if m == "length" and kind == "fileinfo_new":
         return f"_net_file_length({code})"
     if m == "length":
         # .NET は最初に読んだときの大きさを Refresh まで持ち続ける。変数を何度も読む形は測っていない

@@ -740,6 +740,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
     sequence_vars: set[str] = set()
     data_row_sequence_vars: set[str] = set()
     file_info_vars: set[str] = set()
+    for_each_file_vars: set[str] = set()
     loop_names: set[str] = set()
     other_loop_names: set[str] = set()  # KeyValuePair の ForEach 以外のループの変数
     declared_types: dict[str, set[str]] = {}  # 小文字の名前 → 宣言型(小文字、In/OutArgument を外したもの)
@@ -797,6 +798,10 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
                     untyped_names.add(loop_name)
                 if not (isinstance(obj, ForEachNode) and attr == "item_var" and _is_key_value_pair_type(obj.type_arguments)):
                     other_loop_names.add(loop_name)
+        if isinstance(obj, ForEachFileNode):  # 知見511: 項目は FileInfo(.Length をパスの長さにしない)
+            register_name(obj.item_var or "CurrentFile")
+            file_info_vars.add((obj.item_var or "CurrentFile").lower())
+            for_each_file_vars.add((obj.item_var or "CurrentFile").lower())
         if isinstance(obj, VariableDecl):
             register_name(obj.name)
             variable_names.add(obj.name.lower())
@@ -931,6 +936,7 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         sequence_vars=frozenset(sequence_vars),
         data_row_sequence_vars=frozenset(data_row_sequence_vars),
         file_info_vars=frozenset(file_info_vars),
+        for_each_file_vars=frozenset(for_each_file_vars),
         queue_item_vars=frozenset(
             name for name, types in declared_types.items()
             if types <= {"ui:queueitem", "queueitem"} and name not in other_declared_names
