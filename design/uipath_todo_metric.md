@@ -1234,5 +1234,5 @@ cameronmcnz__uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuess
 
 ## 知見504 Regex の IgnoreCase の同一視
 
-`re.IGNORECASE` を使う 5 つの活動で、.NET の IgnoreCase と同一視が違いうる文字が入力・パターンにあれば実行時に止める `_vb_re_ignorecase` を通すようにした。
+`re.IGNORECASE` を使う 5 つの活動で、.NET の IgnoreCase と同一視が違いうる文字が入力・パターンにあれば実行時に止める（`_vb_re_args`・`_vb_re_ignorecase`）。
 生成コードが変わるだけで、done の数は変わらない（未測定）。

@@ -965,23 +965,44 @@ def _vb_case(s: Any, upper: Any):
     return "".join(out)
 
 
+def _vb_re_args(pattern: Any, text: Any, ignore_case: Any):
+    # Regex の活動のパターンと入力。IgnoreCase(パターンの (?i) も)なら、パターンのエスケープ(\u0131 など)を文字に戻して
+    # _vb_re_ignorecase で確かめる。ASCII でない文字を端に持つ範囲([À-ɏ] は ſ を含み s に当たる)と \N{…} は止める(知見504)
+    import re
+
+    if isinstance(pattern, str) and re.search(r"\(\?[a-zA-Z-]*i", pattern):
+        ignore_case = True
+    if ignore_case and isinstance(pattern, str):
+        decoded = re.sub(
+            r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2})|([0-7]{3}|0[0-7]{0,2}))",
+            lambda m: chr(int(m.group(4), 8) if m.group(4) else int(m.group(1) or m.group(2) or m.group(3), 16)),
+            pattern,
+        )
+        if "\\N{" in pattern or re.search(r"[^\x00-\x7f]-|-[^\x00-\x7f]", decoded):
+            _unresolved_vb_expr("a case-insensitive regex with a named character or a range of characters beyond ASCII")
+        _vb_re_ignorecase(decoded)
+    if ignore_case:
+        _vb_re_ignorecase(text)
+    return pattern, text
+
+
 def _vb_re_ignorecase(s: Any):
-    # Regex の IgnoreCase は Python の re.IGNORECASE より同じとみなす文字が狭い(i と İ・ı、s と ſ、Σ と ς など)。
-    # .NET 11 と Python 3.10・3.11・3.15 で BMP の全文字の組を比べて違った文字(ASCII 以外の 95 文字)と、
-    # 版で違いうる文字(_vb_case_char_safe が通さない文字)が入力かパターンにあれば止める(知見504)。
-    # shortcut: .NET Framework・Robot の .NET 10 は測っていない。BMP の外は止める
-    differ = (
-        "\xb5\u0130\u0131\u017f\u019b\u0264\u0345\u0390\u0392\u0395\u0398\u0399\u039a\u039c\u03a0\u03a1"
-        "\u03a3\u03a6\u03b0\u03b2\u03b5\u03b8\u03b9\u03ba\u03bc\u03c0\u03c1\u03c2\u03c3\u03c6\u03d0\u03d1"
-        "\u03d5\u03d6\u03f0\u03f1\u03f4\u03f5\u0412\u0414\u041e\u0421\u0422\u042a\u0432\u0434\u043e\u0441"
-        "\u0442\u044a\u0462\u0463\u1c80\u1c81\u1c82\u1c83\u1c84\u1c85\u1c86\u1c87\u1c88\u1c89\u1c8a\u1e60"
-        "\u1e61\u1e9b\u1fbe\u1fd3\u1fe3\u2c2f\u2c5f\ua64a\ua64b\ua7c0\ua7c1\ua7cb\ua7cc\ua7cd\ua7ce\ua7cf"
-        "\ua7d0\ua7d1\ua7d2\ua7d3\ua7d4\ua7d5\ua7d6\ua7d7\ua7d8\ua7d9\ua7da\ua7db\ua7dc\ufb05\ufb06"
-    )
-    if isinstance(s, str) and not all(
-        c < "\x80" or (c not in differ and _vb_case_char_safe(c, c.lower(), False)) for c in s
-    ):
-        _unresolved_vb_expr("a case-insensitive match over a character .NET may match differently")
+    # Regex の IgnoreCase は Python の re.IGNORECASE より同じとみなす文字が狭い(i と İ・ı、s と ſ、σ と ς など)。
+    # .NET 11 と Python 3.10・3.11・3.15 で BMP の全文字の組を比べ、違った組の片側(ASCII でない、字形の異体の側)の
+    # 16 文字と、版で違いうる文字(大文字・小文字を持ち _vb_case_char_safe が通さないもの、Python の知らない文字)を止める。
+    # 大文字・小文字を持たない文字(日本語・絵文字など)は通す(知見504)
+    # shortcut: .NET Framework・Robot の .NET 10 は測っていない。測ったら止める文字を見直す
+    import unicodedata
+
+    if not isinstance(s, str) or s.isascii():
+        return s
+    differ = "\xb5\u017f\u0345\u03c2\u03d0\u03d1\u03d5\u03d6\u03f0\u03f1\u03f5\u1e9b\u1fbe\u1fd3\u1fe3\ufb06"
+    for c in set(s):
+        if c < "\x80":
+            continue
+        caseless = c.lower() == c == c.upper() and unicodedata.category(c) not in ("Lu", "Ll", "Lt", "Cn")
+        if c in differ or not (caseless or _vb_case_char_safe(c, c.lower(), False)):
+            _unresolved_vb_expr("a case-insensitive match over a character .NET may match differently")
     return s
 
 
@@ -1994,6 +2015,7 @@ trim = _vb_trim
 trim_end = _vb_trim_end
 trim_start = _vb_trim_start
 case = _vb_case
+re_args = _vb_re_args
 re_ignorecase = _vb_re_ignorecase
 case_char_safe = _vb_case_char_safe
 to_datetime = _vb_to_datetime

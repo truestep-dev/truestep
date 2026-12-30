@@ -3970,6 +3970,11 @@ def _generate_compress_files_body(node: CompressFilesNode, indent: int) -> list[
 _REGEX_ALLOWED_OPTIONS = {"IgnoreCase", "Compiled"}
 
 
+def _re_args(pattern: str, input_: str, ignore_case: bool) -> str:
+    # パターンの (?i) と IgnoreCase の違いうる文字を実行時に確かめる(知見504)
+    return f"_vb_re_args({pattern}, {VB_CSTR_HELPER_NAME}({input_}), {ignore_case})"
+
+
 def _re_ic(code: str, ignore_case: bool) -> str:
     # re.IGNORECASE は .NET の IgnoreCase より同じとみなす文字が広いので、違いうる文字があれば実行時に止める(知見504)
     return f"_vb_re_ignorecase({code})" if ignore_case else code
@@ -4007,8 +4012,7 @@ def _generate_is_match_body(node: IsMatchNode, indent: int) -> list[str]:
     ic = "IgnoreCase" in options
     flags = ", re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{result} = bool(re.search({_re_ic(pattern, ic)}, "
-        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags}))"
+        f"{prefix}{result} = bool(re.search(*{_re_args(pattern, input_, ic)}{flags}))"
     ]
 
 
@@ -4049,9 +4053,9 @@ def _generate_replace_body(node: ReplaceNode, indent: int) -> list[str]:
     ic = "IgnoreCase" in options
     flags = ", flags=re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}{result} = re.sub({_re_ic(pattern, ic)}, "
-        f"_vb_regex_replacement({VB_CSTR_HELPER_NAME}({replacement})), "
-        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags})"
+        f"{prefix}_re_p, _re_t = {_re_args(pattern, input_, ic)}",
+        f"{prefix}{result} = re.sub(_re_p, "
+        f"_vb_regex_replacement({VB_CSTR_HELPER_NAME}({replacement})), _re_t{flags})",
     ]
 
 
@@ -4095,8 +4099,7 @@ def _generate_matches_body(node: MatchesNode, indent: int) -> list[str]:
     ic = "IgnoreCase" in options
     flags = ", re.IGNORECASE" if ic else ""
     return [
-        f"{prefix}_mch = re.search({_re_ic(pattern, ic)}, "
-        f"{_re_ic(f'{VB_CSTR_HELPER_NAME}({input_})', ic)}{flags})",
+        f"{prefix}_mch = re.search(*{_re_args(pattern, input_, ic)}{flags})",
         f"{prefix}{first_match} = _mch.group(0) if _mch else \"\"",
     ]
 

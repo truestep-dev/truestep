@@ -25268,6 +25268,14 @@ def test_extract_text_case_insensitive_keeps_positions_with_length_changing_lowe
         namespace["Test"]("\u0130 Check Number 12 Check Date")
 
 
+def _ignore_case_runner(node):
+    code = generate_python(_wrap([node]))
+    assert "# TODO" not in code
+    namespace: dict[str, object] = {}
+    exec(code.replace("def Test():", "def Test(x):\n    r = None") + "\n    return r", namespace)  # noqa: S102
+    return namespace
+
+
 @pytest.mark.parametrize(
     "node",
     [
@@ -25283,22 +25291,45 @@ def test_extract_text_case_insensitive_keeps_positions_with_length_changing_lowe
 )
 def test_ignore_case_match_stops_on_characters_dotnet_matches_differently(node):
     """知見504: Python の re.IGNORECASE は i を İ・ı に、s を ſ に当てるが、.NET の IgnoreCase は当てない。
-    入力かパターンにそうした文字があれば実行時に止め、ASCII・ほかの文字(é・日本語)はそのまま動く。"""
-    code = generate_python(_wrap([node]))
-    assert "# TODO" not in code
-    code2 = code.replace("def Test():", "def Test(x):\n    r = None") + "\n    return r"
-    namespace: dict[str, object] = {}
-    exec(code2, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+    入力にそうした文字があれば実行時に止め、ASCII・ほかの文字(é・キリル・ギリシャ・日本語・絵文字)はそのまま動く。"""
+    namespace = _ignore_case_runner(node)
     assert namespace["Test"]("THIS é 日本") not in (None, "THIS é 日本")
-    for text in ("TH\u0130S", "THıS", "THIſ", "\u1fbe"):
+    namespace["Test"]("Москва Αθήνα σ \U0001f600 \U00020bb7 \u32ff")  # 止めない
+    for text in ("TH\u0130S", "THıS", "THIſ", "\u1fbe", "λόγος", "\U00010428"):
         with pytest.raises(namespace["UnresolvedVbExpression"], match="may match differently"):
             namespace["Test"](text)
 
 
-def test_ignore_case_guard_covers_measured_characters():
-    """知見504: .NET 11 と Python 3.10・3.11・3.15 で re の同一視が違った ASCII 以外の 95 文字。"""
-    vb = runpy.run_path(str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"))
-    for c in "\u0130\u0131\u017f\u03c2\u1fbe\u1fd3\u1fe3\u0264\ufb05\U00010428":
-        with pytest.raises(vb["UnresolvedVbExpression"]):
-            vb["_vb_re_ignorecase"](c)
-    assert vb["_vb_re_ignorecase"]("Straße Éé ÄÖÜ 日本語") == "Straße Éé ÄÖÜ 日本語"
+@pytest.mark.parametrize(
+    ("pattern", "option", "text"),
+    [
+        ("\\u0131", "IgnoreCase", "I"),  # エスケープで書いた ı
+        ("\\xb5", "IgnoreCase", "\u03bc"),  # \xb5 は µ(Python は μ と同じとみなす)
+        ("^[\\u00C0-\\u024F]+$", "IgnoreCase", "s"),  # 範囲が ſ を含む
+        ("^[À-ɏ]+$", "IgnoreCase", "s"),
+        ("(?i)s", "Compiled", "\u017f"),  # パターンの中の (?i)
+        ("\\N{LATIN SMALL LETTER LONG S}", "IgnoreCase", "s"),
+    ],
+)
+def test_ignore_case_regex_pattern_with_differing_characters_stops(pattern, option, text):
+    """知見504・レビュー: パターンのエスケープ・範囲・(?i) で .NET と違う文字に当たる形も止める。"""
+    namespace = _ignore_case_runner(
+        IsMatchNode(input=VbExpr(text="x"), pattern=Literal(value=pattern), regex_option=option, result=VbExpr(text="r"))
+    )
+    with pytest.raises(namespace["UnresolvedVbExpression"]):
+        namespace["Test"](text)
+
+
+def test_ignore_case_guard_covers_every_measured_pair():
+    """知見504: .NET 11 と、走らせている Python の版で測った re の同一視の表で、違う組のどちらかが必ず止まる。"""
+    evidence = Path(__file__).parents[1] / "design/evidence/uipath_regex_ignorecase_probe"
+    table = {(3, 10): "py3.10.txt", (3, 11): "py3.11.txt", (3, 15): "py3.15.txt"}.get(sys.version_info[:2])
+    if table is None:
+        pytest.skip("no measured table for this Python")
+    for net in ("net11_invariant.txt", "net11_en-US.txt"):
+        out = subprocess.run(
+            [sys.executable, str(evidence / "check_cover.py"),
+             str(Path(__file__).parents[1] / "runtime/src/pad2py_runtime/vb.py"), str(evidence / net), str(evidence / table)],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        assert "uncovered []" in out, out
