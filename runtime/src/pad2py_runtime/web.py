@@ -408,16 +408,19 @@ def _web_deadline(timeout: _web_Any):
     return _web_time.monotonic() + max(1, 30000 if timeout is None else timeout) / 1000
 
 
-def _web_first_action_deadline(deadline: _web_Any):
+def _web_first_action_deadline(deadline: _web_Any, grace: _web_Any = 1.0):
     """知見297: 1 ms では IPC やフレーム待ちだけで期限切れになる。
 
-    最初の操作の期限は、残り時間と150 msの長い方を採用する。
-    150 ms は Chromium で IPC・描画フレームをまたぐ初回試行を確認した下限。
+    最初の操作の期限は、残り時間と grace(既定 1,000 ms)の長い方を採用する。
+    150 ms では読み込み直後のページへの最初のクリックが間に合わない環境があった
+    (Linux の headless Chromium で約 300 ms。2 回目以降は約 50 ms)。
+    そのため TimeoutMS が 1,000 未満の操作は、要素が無いと約 1 秒で失敗する(UiPath との差は未確認)。
+    待つだけの活動(_web_wait)は操作の時間が要らないので、従来の 150 ms を渡す。
     この猶予は一度だけで、複数ステップの操作も同じ期限を使う。
     Playwright の timeout=0 は無制限なので渡さない。
     """
     now = _web_time.monotonic()
-    return max(deadline, now + 0.150)
+    return max(deadline, now + grace)
 
 
 def _web_remaining(deadline: _web_Any):
@@ -1136,7 +1139,7 @@ def _web_wait(find: _web_Find, state: _web_Any, *, timeout: _web_Any = None):
     first は有無の判定にだけ使い、要素を操作しない。毎回ページから検索し、
     遷移後に HTML 条件が外れた場合も対象全体の消滅として扱う。
     """
-    deadline = _web_first_action_deadline(_web_deadline(timeout))
+    deadline = _web_first_action_deadline(_web_deadline(timeout), 0.150)
     expected = state in ("attached", "visible")
     while True:
         try:
