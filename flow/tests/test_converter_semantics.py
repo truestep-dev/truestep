@@ -1535,7 +1535,11 @@ def test_uipath_invoke_nothing_uses_the_callee_default(tmp_path, value, status):
     ("InArgument(s:DateTime)", "", None),  # 既定値は DateTime.MinValue(知見352)。flow の any では null になる
     ("InArgument(s:TimeSpan)", "", None),
     ("InArgument(sd:Image)", "", {"p": None}),  # System.Drawing.Image はクラス
-    ("InArgument(ui:Image)", "", None),  # 接頭辞で名前空間を見る。UiPath の Image が参照型かは確かめていない
+    ("InArgument(ui:Image)", "", {"p": None}),  # UiPath.Core.Image もクラス
+    ("InArgument(ui:Browser)", "", {"p": None}),
+    ("InArgument(du:ExtractionResult)", "", {"p": None}),  # clr-namespace でない xmlns も名前空間に解決する
+    ("InArgument(du:Taxonomy)", "", None),  # 一覧に無い型は止める
+    ("InArgument(upamt:TaskData)", "", {"p": None}),
     ("InArgument(sd1:Bitmap)", "", None),  # 宣言の無い接頭辞
 ])
 def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, default, expected):
@@ -1546,7 +1550,9 @@ def test_uipath_invoke_without_an_argument_passes_the_default(tmp_path, ptype, d
     (tmp_path / "Sub.xaml").write_text(
         f'<Activity x:Class="Sub"{default} xmlns:this="clr-namespace:" {_UI_NS} '
         'xmlns:scg="clr-namespace:System.Collections.Generic;assembly=mscorlib" '
-        'xmlns:sd="clr-namespace:System.Drawing;assembly=System.Drawing">'
+        'xmlns:sd="clr-namespace:System.Drawing;assembly=System.Drawing" '
+        'xmlns:du="http://schemas.uipath.com/workflow/activities/document-processing-contracts/results" '
+        'xmlns:upamt="clr-namespace:UiPath.Persistence.Activities.Model.Task;assembly=UiPath.Persistence.Activities">'
         f'<x:Members><x:Property Name="p" Type="{ptype}" /></x:Members><Sequence /></Activity>', encoding="utf-8")
     program, r = uipath2flow.convert_path(tmp_path)
     it = next(i for i in r["items"] if i["action"] == "InvokeWorkflowFile")

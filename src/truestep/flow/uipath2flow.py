@@ -145,7 +145,16 @@ _REFERENCE_TYPES = frozenset({
     "System.Object", "System.Exception", "System.IO.FileInfo", "System.IO.DirectoryInfo", "System.Security.SecureString",
     "System.Net.Mail.MailMessage", "System.Data.DataSet", "System.Drawing.Bitmap", "System.Drawing.Image",
     "System.Xml.Linq.XDocument", "Newtonsoft.Json.Linq.JObject", "Newtonsoft.Json.Linq.JArray", "Newtonsoft.Json.Linq.JToken",
-    "ui:QueueItem"})  # QueueItem は UiPath.Core のクラス(UiPath.System.Activities 22.4.5 の逆コンパイル)
+    "ui:QueueItem",  # QueueItem は UiPath.Core のクラス(UiPath.System.Activities 22.4.5 の逆コンパイル)
+    # UiPath.Core のクラス(UiPath.UIAutomation.Activities.Runtime 26.10.12 の UiPath.UiAutomation.Activities.dll)
+    "ui:Browser", "ui:Window", "ui:Image",
+    # UiPath.DocumentProcessing.Contracts 2.6.0・UiPath.Persistence.Activities 1.13.0 のクラス
+    "UiPath.DocumentProcessing.Contracts.Results.ExtractionResult", "UiPath.DocumentProcessing.Contracts.Dom.Document",
+    "UiPath.Persistence.Activities.Model.Task.TaskData"})
+# clr-namespace でない xmlns の CLR の名前空間(UiPath.DocumentProcessing.Contracts 2.6.0 の XmlnsDefinition)
+_DU_NS = "http://schemas.uipath.com/workflow/activities/document-processing-contracts/"
+_XMLNS_CLR = {_DU_NS + "results": "UiPath.DocumentProcessing.Contracts.Results",
+              _DU_NS + "dom": "UiPath.DocumentProcessing.Contracts.Dom"}
 _REFERENCE_GENERICS = tuple(f"System.Collections.Generic.{g}(" for g in ("Dictionary", "IDictionary", "IEnumerable", "Queue"))
 
 
@@ -161,6 +170,8 @@ def any_default_is_null(net: str, xmlns: dict[str, str]) -> bool:
         full = "ui:" + rest
     elif ns.startswith("clr-namespace:"):
         full = ns[len("clr-namespace:"):].split(";")[0] + "." + rest
+    elif ns in _XMLNS_CLR:
+        full = _XMLNS_CLR[ns] + "." + rest
     else:
         return False
     return full in _REFERENCE_TYPES or full.startswith(_REFERENCE_GENERICS)
