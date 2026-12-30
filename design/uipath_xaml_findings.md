@@ -18992,3 +18992,22 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   String でない値（Char 以外の型など）は止める。コーパスのリテラルの空の old は 0 件（変数が実行時に空になる場合のため）。
 - 残り：.NET Framework・Robot の .NET 10 の String.Replace は測っていない。VB の `Replace` 関数
   （Strings.Replace）は別物で、codegen は対応していない。
+
+## 知見507: 式の Regex.IsMatch・Regex.Match（2026-12-30）
+
+式の `Regex.IsMatch(入力, パターン)` と `Regex.Match(入力, パターン)` の `.Value`・`.Success`・`.Groups(番号).Value`
+（`System.Text.RegularExpressions.` つきも）は codegen が TODO だった（コーパスで約 25 式）。pwsh の .NET 11 で、
+一致しないときの `Match.Value`、参加しなかったグループ、範囲の外の番号（`Groups(5)`・`Groups(-1)`）の `Value` は
+空文字（Success は False）。Python の `re.search` は None・`m.group(n)` は None か IndexError。
+
+- 生成コード：runtime `_vb_regex_ismatch(入力, パターン)`・`_vb_regex_match(入力, パターン, 番号=0)`。どちらも
+  `_vb_re_classes`（知見505）を通す。`.Value` の後に続くメンバー（`.TrimEnd("%"c)` など）は String として描く。
+  `.Groups("名前")`・`.Index` などほかのメンバーは TODO。
+- `_vb_re_classes` に追加：`\Z`（Python は .NET の `\z`。.NET の `\Z` は最後の改行の前にも一致し、pwsh で
+  `a\Z` は `"a\n"` に一致）と `{,`（Python だけ `a{,2}` を量指定子にする。.NET は文字どおり）は止める。
+- レビュー：3 つの関数（Regex.Replace も）は `_vb_re_args(…, False)` を通し、パターンの `(?i)` で知見504 の確かめをする
+  （`(?i)s` は .NET では `ſ` に一致しない）。`_vb_re_classes` は .NET だけのクラスの引き算 `[a-z-[aeiou]]`（`-[`）、
+  .NET が例外にする所有量指定子 `a++`・`a{2}+` と `\_` も止める（pwsh で確認）。`System.Text.RegularExpressions.Regex.Replace`
+  も短い形と同じに描く。
+- 残り：RegexOptions を取る 3 引数の形、名前つきグループ（.NET の `(?<n>…)` は Python 3.13〜3.15 でコンパイルできず
+  例外）、可変長の後読み（Python は例外）は未対応。.NET Framework・Robot の .NET 10 は測っていない。
