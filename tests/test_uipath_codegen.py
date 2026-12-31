@@ -26122,7 +26122,8 @@ def test_nested_list_index_renders_both_subscripts():
 def test_single_list_index_checks_negative_like_vb():
     from truestep.codegen.uipath.render import ScopeInfo, render_expr, use_scope
 
-    types = {"l": "scg:list(x:string)", "arr": "x:int32[]", "d": "scg:dictionary(x:int32, x:string)"}
+    types = {"l": "scg:list(x:string)", "arr": "x:int32[]", "d": "scg:dictionary(x:int32, x:string)",
+             "s1": "scg1:list(x:string)", "da": "scg:dictionary(x:int32, x:string[])"}
     with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
                              indexable_vars=frozenset({*types, "u"}), single_declared_types=types)):
         assert render_expr(VbExpr("l(i)")) == "l[_vb_array_index(i)]"
@@ -26133,3 +26134,5 @@ def test_single_list_index_checks_negative_like_vb():
         # Dictionary は負のキーも引ける。宣言型が 1 つに決まらない名前は前のまま
         assert "_vb_array_index" not in render_expr(VbExpr("d(-1)"))
         assert render_expr(VbExpr("u(i)")) == "u[i]"
+        assert render_expr(VbExpr("s1(i)")) == "s1[_vb_array_index(i)]"
+        assert "_vb_array_index" not in render_expr(VbExpr("da(-1)"))  # 値が配列の Dictionary は拾わない
