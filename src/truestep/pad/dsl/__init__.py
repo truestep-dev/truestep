@@ -20,7 +20,7 @@ import re
 from truestep.pad.control_repository import _split_control_repository
 from truestep.pad.clipboard_syntax import _CLIPBOARD_TOKEN_RE
 from .block_tree import build_block_tree
-from .line_parser import _parse_line
+from .line_parser import _AT_METADATA_RE, _parse_line
 from .tokens import (
     _IMAGE_REPOSITORY_REF_RE,
     _UI_ELEMENT_SEGMENT_RE,
@@ -157,11 +157,18 @@ def parse_dsl(text: str) -> list[Record]:
     masked = _CLIPBOARD_TOKEN_RE.sub(_stash_token, text)
 
     records: list[Record] = []
+    meta_indent: int | None = None
     for raw_line in masked.split("\n"):
         if not raw_line.strip():
             continue
         stripped = raw_line.lstrip(" ")
         indent = (len(raw_line) - len(stripped)) // 4
+        # PAD's export indents only the first `@@` line of an action: the later `@@` lines and
+        # the action itself come at column 0, so they take the first `@@` line's depth.
+        if meta_indent is not None and indent == 0:
+            indent = meta_indent
+        is_meta = _AT_METADATA_RE.match(stripped) is not None
+        meta_indent = (indent if meta_indent is None else meta_indent) if is_meta else None
         records.append(_parse_line(stripped.rstrip(), placeholders, indent))
     return records
 

@@ -2020,6 +2020,13 @@ def test_at_metadata_lines_are_ignored() -> None:
     ]
 
 
+def test_metadata_lines_after_the_first_take_its_indent() -> None:
+    # PADの書き出しは2行目以降の`@@`行とアクション本体を0桁目に置く(コーパスの実例)。
+    # 1行目の`@@`の深さを引き継がないと、アクションがブロックの外へ出てENDが迷子になる。
+    dsl = "IF A = 1 THEN\n    @@a: '1'\n@@b: '2'\nSET B TO 2\n    SET C TO 3\nEND\nSET D TO 4"
+    assert [r.indent for r in parse_dsl(dsl)] == [0, 1, 1, 1, 1, 0, 0]
+
+
 def test_triple_at_is_not_metadata() -> None:
     (rec,) = parse_dsl("@@@ plain line\n")
     assert isinstance(rec, RawRecord)
