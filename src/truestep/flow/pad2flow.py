@@ -48,7 +48,16 @@ INPLACE_UNSUPPORTED = {
     "Variables.DeleteDuplicateRowsFromDataTable", "Variables.DeleteEmptyRowsFromDataTable",
     "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem", "Variables.SortDataTable.SortWithColumnName",
     "Variables.SortList.SortList", "Variables.ReverseList", "Variables.ShuffleList",
-    "Variables.RemoveDuplicateItemsFromList",
+    "Variables.RemoveDuplicateItemsFromList", "Variables.AddColumnToDataTable.InsertColumnToDataTable",
+    "Variables.DeleteColumnFromDataTable.DeleteColumnWithIndex", "Variables.SortDataTable.SortWithColumnIndex",
+    "Variables.AddRowToDataTable.InsertItemToDataTable",
+}
+# In-place table actions that change rows only: a row's column names, read from the table, stay the same.
+_ROWS_ONLY = {
+    "Variables.AddRowToDataTable.AppendRowToDataTable", "Variables.DeleteDuplicateRowsFromDataTable",
+    "Variables.DeleteEmptyRowsFromDataTable", "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem",
+    "Variables.SortDataTable.SortWithColumnName", "Variables.SortDataTable.SortWithColumnIndex",
+    "Variables.AddRowToDataTable.InsertItemToDataTable",
 }
 
 # UI actions (spec/ui.md section 4): the source catalog flags generated from these (source_catalog.py).
@@ -153,7 +162,8 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
                 put(r.params["List"].name, "list")
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
-                table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
+                if r.action_id not in _ROWS_ONLY:
+                    table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
@@ -174,7 +184,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
         types = new
     sources: dict[str, set[str | None]] = {}
     for item, coll in foreach:
-        if types.get(item) == "row" and table_writes.get(coll) == 1:
+        if types.get(item) == "row" and table_writes.get(coll, 0) <= 1:   # 0: only updated in place (an input table)
             sources.setdefault(item, set()).add(coll)
     return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}
 
