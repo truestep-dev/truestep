@@ -17208,7 +17208,7 @@ C# では呼び出しの括弧を省けないので、`RowCount` はプロパテ
 
 `Split(s, ":")(i)`、`s.Split("|")(i)`は、内側の呼び出しが既に変換でき、添字が一つの場合に限る。
 `indexable_vars` の直接の添字には辞書のキーもあるため、そこには一律の負数検査を加えない。
-配列を返す上記の呼び出しに限り、非負の整数リテラル以外は `_vb_array_index` を通す。
+配列を返す上記の呼び出しに限り、非負の0 以上の整数リテラル以外は `_vb_array_index` を通す（小数のリテラルは split と同じく変換時に止める）。
 負数は IndexError で止め、上限は Python のリストに検査させる。
 
 `dt.Rows(i)(col)` は従来の連鎖処理が `data_table_vars` だけでも受け付けていた。
@@ -19204,3 +19204,9 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 知見527 では最初に違う文字が「_」だと止めていた。「_」は ICU（CLDR root。空白 < `_` < `-` < … < `.` < 数字 < 英字）でも NLS（空白 < `!` … `.` … `_` … < 数字 < 英字。記号の並びは文書による。Explorer は StrCmpLogicalW で比較子が違うが、記号の位置の傍証にはなる）でも、空白の後・数字と英字の前で一致する。文字コードの順（0x5F）は数字・大文字の後なので、並べるときは「!」に置き換えて比べる。
 - 「_」と「.」は ICU では「_」が先、NLS では「.」が先で食い違うので、隣どうしで最初に違う文字がこの 2 つなら止める。ほかの記号（`-`・`!` など）は前と同じく止める。
 - 残り：NLS の記号の順は文書からの推測で、実機では確かめていない（.NET Framework で `OrderBy(n => n)` を `a b, a_x, a.x, a1, aB` に掛ければ確かめられる）。U+212A（K）のように小文字が ASCII になる非 ASCII 文字が共通の先頭にあると止めない（ICU は K と同じ、NLS は未確認。前からある）。ja-JP の照合でも ASCII の記号は root と同じと見ている。
+
+## 知見529: 宣言型が List・配列の List・配列の `x(i)(j)` を添字 2 つとして読む（2026-12-31）
+
+- `cristinegulescu__startUiPathFromSalesforce` の `ListOfYou(idx1)(idx)`（`List(Of List(Of String))`）が「call of a call result」で止まっていた。宣言型が 1 つだけ（`single_declared_types`）で、`List(Of List(…))`・`List(Of T())`・`T()()` のときだけ `x[i][j]` にする。VB の List・配列の添字は Integer で負なら例外なので、0 以上の整数リテラル以外は `_vb_array_index` を通す（小数のリテラルは split と同じく変換時に止める）。
+- 要素が Dictionary・String（Chars）のもの、DataTable の `Rows(i)(j)`（知見357）は前のまま止める。
+- 残り：一段の `x(i)`（indexable_vars）は前から素の `x[i]` なので、負の添字で VB は例外、Python は後ろから数える。二段だけ `_vb_array_index` で揃えていない。

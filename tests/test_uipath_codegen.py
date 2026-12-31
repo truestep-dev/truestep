@@ -26098,3 +26098,22 @@ def test_extract_files_runtime_stops_where_uipath_differs(tmp_path):
     # EnsureValidPath: \\ の後ろの部分に / や : があれば例外
     with pytest.raises(ValueError, match="invalid file name"):
         _vb_extract_files(str(archive), "C:\\work/out", False, True)
+
+
+def test_nested_list_index_renders_both_subscripts():
+    from truestep.codegen.uipath.render import ScopeInfo, render_expr, use_scope
+
+    types = {"lol": "scg:list(scg:list(x:string))", "jag": "x:string[][]", "la": "scg:list(x:string[])",
+             "ld": "scg:list(scg:dictionary(x:string, x:string))", "l": "scg:list(x:string)"}
+    with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
+                             indexable_vars=frozenset(types), single_declared_types=types)):
+        assert render_expr(VbExpr('"u/" + lol(i)(j)')) == "_vb_add('u/', lol[_vb_array_index(i)][_vb_array_index(j)])"
+        assert render_expr(VbExpr("jag(0)(1)")) == "jag[0][1]"
+        assert render_expr(VbExpr("la(i)(2)")) == "la[_vb_array_index(i)][2]"
+        assert render_expr(VbExpr("lol(-1)(0)")).startswith("lol[_vb_array_index(-")  # 負は実行時に例外
+        with pytest.raises(NotImplementedError, match="floating-point"):
+            render_expr(VbExpr("lol(1.5)(0)"))
+        # 要素が Dictionary・String(Chars)のもの、型の分からない名前は止める
+        for text in ('ld(0)("k")', "l(0)(1)", "other(0)(1)"):
+            with pytest.raises(NotImplementedError, match="call of a call result"):
+                render_expr(VbExpr(text))
