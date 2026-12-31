@@ -9584,12 +9584,15 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     # 知見522: ForEachFolderX の本物の絞り込みは FilterByName(.NET の Regex)。空文字は全部
     by_name = f'<ui:ForEachFolderX {ns} Folder="d" FilterByName="^a"><ui:ForEachFolderX.Body><ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFolderX.Body></ui:ForEachFolderX>'
     code = generate_python(_wrap([parse_activity(_et.fromstring(by_name))]))
-    assert "# TODO: ForEachFolder with FilterByName ('^a')" in code and "_vb_walk" not in code
+    assert "_vb_folders('d', False, '^a')" in code and "TODO" not in code
+    _compiles(code)
+    for value in ('"[p]"', '"{}{a}"'):  # 式・マークアップ拡張は止める
+        assert "# TODO: ForEachFolder with FilterByName" in generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
     for value in ('""', '"{x:Null}"'):
         empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
         assert "_vb_walk" in empty and "TODO" not in empty
     space = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', '" "')))]))
-    assert "# TODO: ForEachFolder with FilterByName (' ')" in space  # Regex(" ") は空白を含む名前だけ
+    assert "_vb_folders('d', False, ' ')" in space  # Regex(" ") は空白を含む名前だけ
     element = by_name.replace(' FilterByName="^a">', '><ui:ForEachFolderX.FilterByName><InArgument x:TypeArguments="x:String">[p]</InArgument></ui:ForEachFolderX.FilterByName>')
     assert parse_activity(_et.fromstring(element)).filter_by_name == "<element>"
 
@@ -9701,6 +9704,28 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
         with pytest.raises(FileNotFoundError):
             eval(expr, {**scope, "root": str(tmp_path / "missing")})
         assert eval(expr, {**scope, "root": " "}) == []  # UiPath は空白だけのフォルダーなら 1 回も回らない
+
+
+def test_for_each_folder_filter_by_name_descends_only_into_matches(tmp_path):
+    """知見522: FilterByName は名前に Regex の部分一致。再帰でも合ったフォルダーにだけ潜る(合わない x の下の ab は回らない)。"""
+    for d in ("ab/ac", "ab/z", "x/ab", "Ab"):
+        (tmp_path / d).mkdir(parents=True)
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    scope = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    body = [LogMessageNode(message=Literal(value="x"), level="Info")]
+    for recursive, want in (("True", ["ab", "ab/ac"]), ("False", ["ab"])):  # オプションなしなので大文字小文字を区別する
+        node = ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders=recursive, filter_by_name="a", body=body)
+        code = generate_python(_wrap([node]))
+        _compiles(code)
+        line = next(x for x in code.splitlines() if "in enumerate(_vb_sort_by_name(" in x)
+        got = eval(line.split("in enumerate(", 1)[1].removesuffix("):"), {**scope, "root": str(tmp_path)})
+        assert [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in got] == want
+    with pytest.raises(scope["UnresolvedVbExpression"]):
+        scope["_vb_folders"](str(tmp_path), False, r"a++")  # .NET は所有格の量指定子で例外(_vb_re_syntax が止める)
+    with pytest.raises(scope["UnresolvedVbExpression"]):
+        scope["_vb_folders"](str(tmp_path), False, "[[:alpha:]]")
+    node = ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="[flag]", filter_by_name="a", body=body)
+    assert "# TODO: ForEachFolder with IncludeSubFolders ('[flag]')" in generate_python(_wrap([node]))
 
 
 def test_for_each_relative_folder_lists_full_paths(tmp_path, monkeypatch):

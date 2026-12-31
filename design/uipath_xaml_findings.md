@@ -19155,6 +19155,8 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - IncludeSubFolders が True のとき、合ったフォルダーにだけ潜る（RecursiveBuildDirectoryList）。合わないフォルダーの下にある、合うフォルダーは回らない。
 - 前のパーサーは無い `Filter` を読み（知見512）、本物の `FilterByName` を読み捨てていた。生成コードは全部のフォルダーを回していた（コーパス 0 件の潜在的な誤り）。
 - `FilterByName` を ForEachFolderNode の `filter_by_name` に読む（属性か要素、要素なら `"<element>"`）。空文字・`{x:Null}`・属性なし（どれも `.*` と同じ）以外は TODO にした。Regex の照合（知見504・505 の `_vb_re_*`）と潜る範囲を写せば変換できるが、コーパス 0 件なので見送った。
+- 追記（ラウンド 133）：属性に書いたリテラルのパターンは変換する。実行時の `_vb_folders(フォルダー, 再帰, パターン)` が `_vb_walk` の os.walk の子を `re.search(*_vb_re_args(パターン, 名前, False))` で絞り（.NET と読み方の違う構文・文字は `_vb_re_*` が止める）、再帰でも合ったフォルダーにだけ潜る。順は前と同じ前順を `_vb_sort_by_name` で並べる。式（`[…]`）・要素・`{` で始まる値は TODO のまま。
+- Opus レビュー：Major なし。IncludeSubFolders・IncludeSubDirectories が式（`[flag]`）だと黙って False にしていた（前から）ので TODO にした。文字クラスの中の `[:name:]`（`[[:alpha:]]`）は Python と .NET で読み方が違いうるので `_vb_re_syntax` で止める（.NET の読み方は未確認）。残り：`\d` の Unicode の版の違いは確かめていない（`\w` などと違い止めない）。同じ名前のフォルダーの前後は OS の列挙順しだい（前から）。
 
 ## 知見523: ForEachFile・ForEachFolder の再帰は前順で、読めないフォルダーは例外（2026-12-31）
 - UiPath.System.Activities の 3 つの版（22.4.5・24.2・24.10.6 の逆コンパイル、UiPath.Core.Activities/ForEachFileX.cs・ForEachFolderX.cs の RecursiveBuildFileList・RecursiveBuildDirectoryList。どの版も同じ）は、`Directory.EnumerateFiles`・`Directory.GetDirectories` で深さ優先の前順の一覧を作ってから、`OrderBy`（NameAscFirst は LINQ の安定ソート、キーは Name）で並べる。DirectoryNotFoundException などは捕まえず、UnauthorizedAccessException は SkipFolder(s)WithoutPermission が False なら投げ直す。リンク・ジャンクションのフォルダーにも潜る。

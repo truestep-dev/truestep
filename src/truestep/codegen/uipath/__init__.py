@@ -1507,7 +1507,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (
                 "os.path.", "os.getcwd(", "os.remove(", "os.rmdir(", "os.scandir(",
                 "os.walk(", "os.rename(", "os.environ.", "os.environ[",
-                "os.listdir(", "os.makedirs(", "os.linesep", "_vb_walk(",  # 知見523
+                "os.listdir(", "os.makedirs(", "os.linesep", "_vb_walk(", "_vb_folders(",  # 知見522・523
             ),
             "import os",
         ),
@@ -11169,6 +11169,8 @@ def _generate_for_each_file(
             f"({node.order_by!r}) — only NameAscFirst is confirmed, "
             "refusing to guess"
         ]
+    if node.include_sub_directories not in (None, "True", "False"):  # 式は実行時の値しだい
+        return [f"{prefix}# TODO: ForEachFile with IncludeSubDirectories ({node.include_sub_directories!r}) — refusing to guess"]
     if node.skip_without_permission == "True":
         return [
             f"{prefix}# TODO: ForEachFile with SkipFolderWithoutPermission "
@@ -11212,6 +11214,8 @@ def _generate_for_each_folder(
             f"({node.order_by!r}) — only NameAscFirst is confirmed, "
             "refusing to guess"
         ]
+    if node.include_sub_folders not in (None, "True", "False"):  # 式は実行時の値しだい
+        return [f"{prefix}# TODO: ForEachFolder with IncludeSubFolders ({node.include_sub_folders!r}) — refusing to guess"]
     if node.skip_without_permission == "True":
         return [
             f"{prefix}# TODO: ForEachFolder with SkipFoldersWithoutPermission "
@@ -11223,14 +11227,17 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with Filter ({node.filter!r}) — "
             ".NET wildcard matching not modeled, refusing to guess"
         ]
-    if node.filter_by_name not in (None, ""):  # 知見522: 空文字は .* と同じ(全部)
+    by_name = node.filter_by_name or None  # 知見522: 空文字は .* と同じ(全部)
+    if by_name is not None and (by_name == "<element>" or by_name[0] in "[{"):  # 式・要素・マークアップ拡張は未対応
         return [
-            f"{prefix}# TODO: ForEachFolder with FilterByName ({node.filter_by_name!r}) — "
-            ".NET regex filter (only matching folders are descended into) not modeled, refusing to guess"
+            f"{prefix}# TODO: ForEachFolder with FilterByName ({by_name!r}) — "
+            "a non-literal regex filter is not modeled, refusing to guess"
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
-    if node.include_sub_folders == "True":
+    if by_name is not None:  # 知見522: 名前に合ったフォルダーだけ、再帰でも合ったフォルダーにだけ潜る
+        entries_expr = f"_vb_sort_by_name(_vb_folders({folder}, {node.include_sub_folders == 'True'}, {by_name!r}))"
+    elif node.include_sub_folders == "True":
         entries_expr = (
             # 知見523: UiPath は前順の一覧を名前で安定ソートする。os.walk の dirpath(根を除く)が前順
             f"_vb_sort_by_name([_dp for _dp, _dns, _fns in _vb_walk({folder})][1:])"
