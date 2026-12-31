@@ -19097,3 +19097,9 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 限界：String の式（`s.Trim`・`row("x").ToString` など）を回すものは前のまま符号位置ごとに回る（BMP の外の文字で違う、コーパス 0 件）。本体が空でも BMP の外の文字で止まる（UiPath は何もせず終わる）
 - flow（uipath2flow）は String を回さない（forEach はリストと表だけ、実行時の TypeMismatch）ので変更なし
 - 調べたこと：ui:ForEach の `x:TypeArguments` と Values の変数の宣言型の組をコーパスで数えると、型の分かる組はどれも要素の型と一致（項目のキャストの失敗は 0 件、知見515 のレビューの残りは効果なし）。Char で String を回すのは 2 件（Uipathtutorials の GetEachCharCountFromString・PercentageOfDataMatched）で、どちらも新しい形になる
+
+## 知見517: Parallel・ParallelForEach の CompletionCondition（2026-12-31）
+- System.Activities の Parallel・ParallelForEach<T> の `CompletionCondition`（Activity<bool>）は、枝（回）が終わるたびに評価され、True なら残りの枝を取り消す（CoreWF の src/UiPath.Workflow.Runtime/Statements/Parallel.cs の `OnBranchComplete`・`OnConditionComplete` → `context.CancelChildren()`、ParallelForEach.cs も同じ）
+- パーサーは読み捨てていたので、生成コードは全部の枝を順に実行していた（黙った誤り）。属性形・要素形（`<Parallel.CompletionCondition>`）の有無を ParallelNode・ParallelForEachNode の `has_completion_condition` に読み（xaml_tree.py `_has_completion_condition`）、codegen は TODO＋実行時に止める。flow（uipath2flow）は Parallel・ParallelForEach をもともと Unsupported
+- コーパス：Parallel の 2 件（bogdanripa__Microsoft-auto-sign-in/Main.xaml の `[signedIn]`、Uipathtutorials__Usecases/Test_Parallel.xaml の要素形の Literal True）。ParallelForEach は 0 件
+- 調べて変更なし（attrs.py の 200 位までの残り）：PathExists の `Result`（1 件、AI の生成例。24.2.0-preview の PathExists は Exists・Resource だけで、このプロパティは無い）、ExcelApplicationScope の AutoSave（5 件とも False、前から読んでいる）、NTypeInto の IsPassword・NClick の ActivateBefore（読んでいる、attrs.py の偽陽性）、MessageBox の TopMost・CloseWindow の WaitForReady・GetRobotAsset の CacheStrategy（値の意味に影響しない）、WordReplaceText の ReplaceAll（1 件で True）、InvokeWorkflowFile の Timeout・SendMail の Result・DeserializeJson の Settings・WordAddImage の Bookmark など（全部 x:Null）

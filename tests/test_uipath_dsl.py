@@ -7037,3 +7037,20 @@ def test_log_message_reads_vb_property_element_message_and_level():
     assert log('<VisualBasicValue x:TypeArguments="ui:LogLevel" '
                'ExpressionText="UiPath.Core.Activities.LogLevel.Error" />').level == "Error"
     assert log('<Literal x:TypeArguments="ui:LogLevel" Value="Warn" />').level == "(property element)"
+
+
+@pytest.mark.parametrize("tag", ["Parallel", "ParallelForEach"])
+@pytest.mark.parametrize("form", ["none", "attr", "element"])
+def test_parallel_completion_condition_is_read(tag, form):
+    """知見517: CompletionCondition は属性形・要素形のどちらも有無を読む。要素は枝として読まない。"""
+    attr = ' CompletionCondition="[done]"' if form == "attr" else ""
+    element = (f'<{tag}.CompletionCondition><Literal x:TypeArguments="x:Boolean" Value="True" />'
+               f'</{tag}.CompletionCondition>') if form == "element" else ""
+    inner = ('<ActivityAction x:TypeArguments="x:Int32"><ActivityAction.Argument>'
+             '<DelegateInArgument x:TypeArguments="x:Int32" Name="i" /></ActivityAction.Argument>'
+             '<WriteLine Text="a" /></ActivityAction>') if tag == "ParallelForEach" else '<WriteLine Text="a" />'
+    targs = ' x:TypeArguments="x:Int32" Values="[{1}]"' if tag == "ParallelForEach" else ""
+    node = parse_activity(etree.fromstring(f"<{tag} {_UI_XMLNS}{targs}{attr}>{element}{inner}</{tag}>"))
+    assert node.has_completion_condition == (form != "none")
+    if tag == "Parallel":
+        assert len(node.branches) == 1

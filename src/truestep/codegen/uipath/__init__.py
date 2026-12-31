@@ -2965,6 +2965,9 @@ def _generate_parallel_for_each(
         return [f"{prefix}# TODO: ParallelForEach of KeyValuePair"]
     if _contains_node(node.body, lambda obj: isinstance(obj, DelayNode)):  # Parallel と同じ(知見335)
         return [f"{prefix}# TODO: ParallelForEach with a Delay in the body — iterations run sequentially here, order would change"]
+    if node.has_completion_condition:  # 知見517
+        return [f"{prefix}# TODO: ParallelForEach with CompletionCondition — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('ParallelForEach with CompletionCondition')"]
     lines: list[str] = []
     values = _string_loop_values(node, _render_control_or_todo(node.values, prefix, lines))
     if values is None:
@@ -3761,6 +3764,10 @@ def _generate_parallel(
     # Delay で枝が止まると他の枝が先に進むので、順に実行すると順序が変わる(知見335)。
     if _contains_node(node.branches, lambda obj: isinstance(obj, DelayNode)):
         return [f"{prefix}# TODO: Parallel with a Delay in a branch — branches run sequentially here, order would change"]
+    if node.has_completion_condition:
+        # 知見517: UiPath は枝が終わるたびに CompletionCondition を評価し、True なら残りの枝を取り消す
+        return [f"{prefix}# TODO: Parallel with CompletionCondition — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Parallel with CompletionCondition')"]
     lines = [f"{prefix}# NOTE: source used Parallel; branches run sequentially here"]
     for branch in node.branches:
         lines.extend(_generate_node(branch, indent, invoke_resolver, out_arg_resolver))

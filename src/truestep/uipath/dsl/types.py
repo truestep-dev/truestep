@@ -271,6 +271,7 @@ class ParallelForEachNode:
     values: Expr
     body: list["Node"] = field(default_factory=list)
     type_arguments: str = "x:Object"
+    has_completion_condition: bool = False
 
 
 @dataclass
@@ -709,6 +710,7 @@ class ParallelNode:
     `SequenceNode`かどうかを見て判断する)。"""
 
     branches: list["Node"] = field(default_factory=list)
+    has_completion_condition: bool = False
 
 
 @dataclass
