@@ -2833,7 +2833,9 @@ class ForEachFolderNode:
     include_sub_folders: str | None = None
     order_by: str | None = None
     skip_without_permission: str | None = None
-    filter: str | None = None  # 知見512: 未モデル化(codegen は TODO)
+    filter: str | None = None  # 知見512・522: ForEachFolderX には無い属性。書かれていたら TODO
+    # 知見522: 本物の絞り込みは FilterByName(.NET の Regex を名前に IsMatch、合ったフォルダーにだけ潜る)。codegen は TODO
+    filter_by_name: str | None = None
     item_var: str = ""
     index_var: str = ""
     body: list["Node"] = field(default_factory=list)
