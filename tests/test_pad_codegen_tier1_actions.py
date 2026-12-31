@@ -344,7 +344,7 @@ def test_datatable_literal_unsafe_shapes_stay_todo() -> None:
 
 
 def test_keyword_variable_stays_todo() -> None:
-    for item in ("class", "%class%", "$'''a%class%b'''"):
+    for item in ("class", "$'''a%class%b'''", "$'''%True%'''"):
         code = generate_python(build_block_tree(parse_dsl(f"Variables.AddItemToList List: L Item: {item}\n")))
         compile(code, "<generated>", "exec")
         assert _todo("Variables.AddItemToList") in code
