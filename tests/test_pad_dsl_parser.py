@@ -2356,6 +2356,21 @@ def test_parse_dsl_keeps_a_multiline_power_fx_value_on_one_line() -> None:
     assert isinstance(records[0], IfRecord)
 
 
+def test_parse_dsl_reads_plain_power_fx_values_as_classic_ones() -> None:
+    # Power Fx のフローの `$fx'text'`・`$fx'=x'`・`$fx'=1'` 等は従来の値と同じに読む(AfternoonMatcha・
+    # Dariuszho・potaedaus)。式・`${..}`・`\`・`%` を含むものは読まない。
+    [r] = parse_dsl(
+        "A.B.C T: $fx'a b' X: $fx'=x' P: $fx'=o.p' N: $fx'=1.5' Z: $fx'=-2' S: $fx'=\"q r\"' F: $fx'=false'"
+        " E: $fx''"
+    )
+    assert r.params == {
+        "T": "a b", "X": VarRef("x"), "P": VarRef("o.p"), "N": 1.5, "Z": -2, "S": "q r", "F": False, "E": "",
+    }
+    for kept in ("=Int(x)", "a${x}", "C:\\\\a", "50%", "=a.b.c", "=\"a%\"", "=x + 1", "549", "True", "=\"a${x}\""):
+        [r] = parse_dsl(f"A.B.C T: $fx'{kept}'")
+        assert isinstance(r.params["T"], VarRef) and r.params["T"].name.startswith("$fx'"), kept
+
+
 def test_block_and_label_names_quoted_with_spaces() -> None:
     # コーパス(omprakashsingh364…Main・aamanbhagat…automate)の`BLOCK 'Flow Error'`・`LABEL 'a b'`。
     records = parse_dsl("BLOCK 'Flow Error'\nEND\nLABEL 'create account'\nGOTO 'create account'\nBLOCK 'broken")
