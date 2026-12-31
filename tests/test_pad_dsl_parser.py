@@ -2020,6 +2020,23 @@ def test_at_metadata_lines_are_ignored() -> None:
     ]
 
 
+def test_metadata_lines_after_the_first_take_its_indent() -> None:
+    # PADの書き出しは2行目以降の`@@`行とアクション本体を0桁目に置く(コーパスの実例)。
+    # 1行目の`@@`の深さを引き継がないと、アクションがブロックの外へ出てENDが迷子になる。
+    dsl = "IF A = 1 THEN\n    @@a: '1'\n@@b: '2'\nSET B TO 2\n    SET C TO 3\nEND\nSET D TO 4"
+    assert [r.indent for r in parse_dsl(dsl)] == [0, 1, 1, 1, 1, 0, 0]
+
+
+def test_single_metadata_line_passes_its_indent_to_the_action() -> None:
+    dsl = "LOOP x FROM 1 TO 2 STEP 1\n    @@a: '1'\nWAIT 2\nEND"
+    assert [r.indent for r in parse_dsl(dsl)] == [0, 1, 1, 0]
+
+
+def test_annotated_block_header_takes_the_indent_but_its_body_keeps_its_own() -> None:
+    dsl = "IF A = 1 THEN\n    @@a: '1'\nLOOP FOREACH x IN y\n        SET B TO 2\n    END\nEND"
+    assert [r.indent for r in parse_dsl(dsl)] == [0, 1, 1, 2, 1, 0]
+
+
 def test_triple_at_is_not_metadata() -> None:
     (rec,) = parse_dsl("@@@ plain line\n")
     assert isinstance(rec, RawRecord)
@@ -2220,3 +2237,30 @@ def test_build_block_tree_reads_handler_first_block_with_arms_two_levels_shallow
     [guarded] = arm[1]
     assert isinstance(guarded, GuardedNode)
     assert [n.var_name for n in guarded.node.body] == ["B"]
+
+
+def test_build_block_tree_column0_on_error_guards_the_deep_statement_before_it() -> None:
+    # 書き出しはアクションの ON ERROR を深さに関わらず 0 桁目に置く(コーパスの実例)。
+    # 外側のブロックを守ったり、後ろの END が迷子になったりしないこと。
+    dsl = (
+        "LOOP FOREACH F IN Fs\n    IF A = 1 THEN\n        SET B TO 2\nON ERROR\n    SET E TO 1\nEND\n"
+        "        SET C TO 3\n    END\nEND\nSET D TO 4"
+    )
+    tree = build_block_tree(parse_dsl(dsl))
+    assert len(tree) == 2 and tree[1].var_name == "D"
+    [(_, arm_body)] = tree[0].body[0].arms
+    assert isinstance(arm_body[0], GuardedNode) and arm_body[0].node.var_name == "B"
+    [(_, handler_body)] = arm_body[0].on_error.arms
+    assert [n.var_name for n in handler_body] == ["E"]
+    assert arm_body[1].var_name == "C"
+
+
+def test_build_block_tree_column0_on_error_arms_with_bodies_stay_siblings() -> None:
+    dsl = (
+        "LOOP x FROM 1 TO 2 STEP 1\n    SET A TO 1\nON ERROR ErrX\n    SET E TO 1\nON ERROR\n    SET F TO 1\nEND\n"
+        "    SET B TO 2\nEND"
+    )
+    [loop] = build_block_tree(parse_dsl(dsl))
+    guarded, after = loop.body
+    assert guarded.node.var_name == "A" and after.var_name == "B"
+    assert [[n.var_name for n in arm_body] for _, arm_body in guarded.on_error.arms] == [["E"], ["F"]]
