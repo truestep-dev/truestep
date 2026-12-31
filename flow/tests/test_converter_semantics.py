@@ -2019,3 +2019,25 @@ def test_get_last_error_is_unsupported_with_its_own_reason(line):
     _, r = pad2flow.convert_text(line + "\n", "t.txt")
     [item] = r["items"]
     assert item["status"] == "unsupported" and "Get last error" in item["reason"]
+
+
+def test_pad_row_column_name_with_spaces():
+    """`linha['Valor NF']` の列名の空白で切らずに record.get にする（コーパスの registrar-liquidacao）。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH linha IN T\n"
+                                 "    Text.FromNumber Number: linha['Valor NF'] DecimalPlaces: 2 FormattedNumber=> v\nEND\n",
+                                 "t.txt")
+    assert p["flows"]["main"]["body"][1]["body"][0]["args"]["Number"] == {
+        "op": "record.get", "args": [{"var": "linha"}, "Valor NF"]}
+    validator("program.schema.json").validate(p)
+    assert [i["status"] for i in r["items"] if i["action"] == "Text.FromNumber"] == ["approximated"]
+
+
+def test_pad_longer_if_and_loop_while_conditions_are_not_cut():
+    """`IF a = 1 AND b = 2 THEN` を最初の比較だけにしない。条件全体を式として変換する。"""
+    p, _ = pad2flow.convert_text("SET a TO 1\nSET b TO 2\nIF a = 1 AND b = 2 THEN\n    SET c TO 1\nEND\n"
+                                 "LOOP WHILE (a) <= (b - 1)\n    SET a TO a + 1\nEND\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    a1, b2 = ({"op": "pad.eq", "args": [{"var": v}, {"$int": n}]} for v, n in (("a", "1"), ("b", "2")))
+    assert body[2]["cond"] == {"op": "and", "args": [a1, b2]}
+    assert body[3]["cond"] == {"op": "le", "args": [{"var": "a"}, {"op": "sub", "args": [{"var": "b"}, {"$int": "1"}]}]}
+    validator("program.schema.json").validate(p)

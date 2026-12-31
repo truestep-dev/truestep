@@ -2332,3 +2332,33 @@ def test_block_and_label_names_quoted_with_spaces() -> None:
     assert parse_dsl("BLOCK x")[0] == BlockRecord(name="x", indent=0)
     assert not isinstance(parse_dsl("BLOCK x y")[0], BlockRecord)
     assert parse_dsl("\tBLOCK 'a b'")[0].name == "a b"
+
+
+def test_index_with_a_quoted_column_name_keeps_its_spaces() -> None:
+    # コーパス(automatizacoes-seplag…registrar-liquidacao)の`linha['Valor NF']`: 列名の空白でトークンを切らない。
+    action = parse_dsl("Text.FromNumber Number: linha['Valor NF'] DecimalPlaces: 2 FormattedNumber=> v")[0]
+    assert action.params == {"Number": VarRef("linha['Valor NF']"), "DecimalPlaces": 2}
+    assert action.output_vars == {"FormattedNumber": "v"}
+    wait = parse_dsl("WAIT (UIAutomation.WaitForWindow.ToOpen Window: w['a b'] FocusWindow: False)")[0]
+    assert wait.params["Window"] == VarRef("w['a b']")
+    assert parse_dsl("SET x TO o['a b']['c d']")[0].value == VarRef("o['a b']['c d']")
+
+
+def test_quoted_index_only_after_a_name_or_bracket_and_in_call_arguments() -> None:
+    # `'['`・`']'`の引数やリストの`['a b']`は 1 トークンにまとめない(レビューの指摘)。
+    action = parse_dsl("Text.Replace Text: s TextToFind: '[' IsRegEx: False ReplaceWith: ']'")[0]
+    assert action.params["IsRegEx"] is False and action.params["ReplaceWith"] == VarRef("']'")
+    assert isinstance(parse_dsl("SET L TO ['a b']")[0].value, RawExpr)
+    assert parse_dsl("CALL Sub In: r['a b']")[0].params == {"In": VarRef("r['a b']")}
+    assert parse_dsl("LOOP FOREACH x IN o['a b']")[0].collection == VarRef("o['a b']")
+
+
+def test_longer_if_and_loop_while_conditions_are_kept_whole() -> None:
+    # 以前は最初の比較だけを読み、`AND b = 2`を黙って捨てていた(レビューの指摘)。
+    for line, cls in (("IF a = 1 AND r['x y'] = 2 THEN", IfRecord), ("ELSE IF a = 1 AND r['x y'] = 2 THEN", ElseIfRecord)):
+        record = parse_dsl(line)[0]
+        assert isinstance(record, cls) and (record.operator, record.operand2) == ("", None)
+        assert record.operand1.text == "a = 1 AND r['x y'] = 2" and record.operand1.tree is not None
+    loop = parse_dsl("LOOP WHILE (a) <= (b - 1)")[0]
+    assert isinstance(loop, LoopWhileRecord) and loop.operator == "" and loop.operand1.text == "(a) <= (b - 1)"
+    assert parse_dsl("IF a = 1 THEN")[0] == IfRecord(VarRef("a"), "=", 1)

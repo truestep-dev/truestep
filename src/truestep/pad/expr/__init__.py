@@ -94,7 +94,8 @@ _XOR.1: /XOR\b/
 _NOT.1: /NOT\b/
 _MOD.1: /mod\b/
 IN.1: /IN\b/
-VALUE.0: /[^\s(),]+/
+// A `['...']` index after a name or `]` keeps its spaces and commas (`row['Valor NF']`, as in line_parser).
+VALUE.0: /(?:(?<=[\w\]])\['[^'\n]*'\]|[^\s(),])+/
 
 %import common.WS
 %ignore WS

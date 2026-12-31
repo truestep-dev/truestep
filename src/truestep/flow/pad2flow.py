@@ -744,6 +744,11 @@ class PadConverter:
             return "number"
         return None
 
+    def comparison(self, h: IfRecord | ElseIfRecord | LoopWhileRecord, path: str) -> Any:
+        if h.operator == "":   # the parser keeps a longer condition (`a = 1 AND b = 2`) whole in operand1
+            return self.value(h.operand1, path)
+        return self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+
     def compare(self, operator: str, a: Any, b: Any) -> Any:
         name = _CMP.get(operator)
         if name is None:
@@ -1333,7 +1338,7 @@ class PadConverter:
     # ---- conditions
     def header_cond(self, h: Any, path: str) -> tuple[list[dict[str, Any]], Any]:
         if isinstance(h, (IfRecord, ElseIfRecord)):
-            return [], self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+            return [], self.comparison(h, path)
         if isinstance(h, (IfFunctionRecord, ElseIfFunctionRecord)):
             return [], self.func_cond(h, path)
         if isinstance(h, (IfActionRecord, ElseIfActionRecord)):
@@ -1428,7 +1433,7 @@ class PadConverter:
             body = self.block(n.body, bp)
             st = self.stmt("forEach", path, "LOOP FOREACH", var=self.write(h.item_var), **{"in": coll}, max=mx, body=body)
         elif isinstance(h, LoopWhileRecord):
-            cond = self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+            cond = self.comparison(h, path)
             mx = self.bound(path, "LOOP WHILE", None)
             body = self.block(n.body, bp)
             st = self.stmt("while", path, "LOOP WHILE", cond=cond, max=mx, body=body)
