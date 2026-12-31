@@ -237,3 +237,15 @@ def test_pad_label_goto_becomes_while_loops_that_run():
     r = Runner(prog, binding(), Fake(), RID)
     res = asyncio.run(r.run({}))
     assert res.outcome == "succeeded" and res.variables["n"] == 3 and res.variables["log"] == "x"
+
+
+def test_pad_goto_to_the_label_after_a_goto_loop_leaves_it_and_comments_stay_before_the_label():
+    from truestep.flow import pad2flow
+    text = ("SET n TO 0\nIF n = 1 THEN\n    GOTO L\nEND\nSET x TO 1\n# section L\nLABEL L\nSET n TO n + 1\n"
+            "IF n > 5 THEN\n    GOTO E\nEND\nIF n < 100 THEN\n    GOTO L\nEND\n# end\nLABEL E\n")
+    prog, report = pad2flow.convert_text(text, "t.txt")
+    body = prog["flows"]["main"]["body"]
+    assert report["summary"]["unsupported"] == 0 and [s["kind"] for s in body] == ["assign", "while", "while"]
+    assert "note" not in body[1]["body"][1] and body[2]["note"] == "section L\nend"
+    res = asyncio.run(Runner(prog, binding(), Fake(), RID).run({}))
+    assert res.outcome == "succeeded" and res.variables["n"] == 6

@@ -23,14 +23,16 @@ meanwhile.
    `GOTO` up to the `LABEL` become a `while` with `max` 1 ending in `break` (the `GOTO` is a
    `break`), the statements after the `LABEL` up to its last backward `GOTO` a `while` with the
    condition `true` ending in `break` (the `GOTO` is a `continue`; `max` is the converter's
-   `--loop-max`, reported as `loop-max-default`); then the next such `LABEL` after them. A `GOTO`
+   `--loop-max`, reported as `loop-max-default`; a `GOTO` to a `LABEL` right after this `while`
+   is a `break`); then the next such `LABEL` after them. A `GOTO`
    across a loop or into a block, a `GOTO` to another label inside such a `while`, and `EXIT LOOP` /
    `NEXT LOOP` directly inside one (the `while` would take them) stay `unsupported`; a `LABEL`
    is a report item with no statement. In a corpus of public GitHub sources (collected 2026-11: 44 UiPath
    repositories, 308 PAD flows), 76 of 1035 `.xaml` files hold 82 flowcharts, nested ones
    included: 53 tree-shaped (37 convert, 16 are unsupported for other reasons), 17 whose
    branches join, and 12 (in 6 repositories) with a loop. 36 PAD flows (from 21 repositories)
-   contain `LABEL`, 33 of them also `GOTO`. Of their 70 `GOTO`s, 51 are structured (2026-12).
+   contain `LABEL`, 33 of them also `GOTO`. Of their 70 `GOTO`s, 49 convert (2026-12); of the other 21, 10 sit in a
+   statement that is unsupported for another reason.
 3. **Catching `MaybeAfterEffect`.** v0 requires an explicit per-arm opt-in. Should the opt-in also
    require a reconcile step (call a read capability) before continuing? Not specified.
 4. **Loop limit defaults.** *Decided:* every loop keeps its own literal `max` (program.md §3);

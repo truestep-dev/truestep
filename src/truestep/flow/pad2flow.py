@@ -902,9 +902,13 @@ class PadConverter:
             label, j, k, m = (x if isinstance(x, str) else x + i0 for x in plan)
             items += [(start + i, nodes[i]) for i in range(i0, j)]
             if j < k:
-                items.append((start + j, lambda j=j, k=k, label=label: [self.stmt(
+                e = k   # the comments just before the LABEL stay outside: the note of the statement after it
+                while isinstance(nodes[e - 1], CommentRecord):
+                    e -= 1
+                items.append((start + j, lambda j=j, e=e, label=label: [self.stmt(
                     "while", f"{path}/{start + j}", f"GOTO {label}"[:80], cond=True, max=1,
-                    body=self.goto_region(nodes[j:k], path, start + j, label, "break"))]))
+                    body=self.goto_region(nodes[j:e], path, start + j, {label: "break"}))]))
+                items += [(start + i, nodes[i]) for i in range(e, k)]
             items.append((start + k, lambda k=k, m=m, label=label: self.label_loop(nodes, path, start, label, k, m)))
             i0 = max(k, m) + 1
         items += [(start + i, nodes[i]) for i in range(i0, len(nodes))]
@@ -915,8 +919,12 @@ class PadConverter:
         kind, action = self.classify(nodes[k])
         out = []
         if m > k:
+            targets = {label: "continue"}
+            after = next((n for n in nodes[m + 1:] if not isinstance(n, CommentRecord)), None)
+            if isinstance(after, KeywordRecord) and after.name == "LABEL" and len(after.args) == 1:
+                targets.setdefault(after.args[0], "break")   # a LABEL right after the loop: its GOTO leaves it
             out.append(self.stmt("while", lp, action, cond=True, max=self.bound(lp, "LABEL/GOTO loop", None),
-                                 body=self.goto_region(nodes[k + 1:m + 1], path, start + k + 1, label, "continue")))
+                                 body=self.goto_region(nodes[k + 1:m + 1], path, start + k + 1, targets)))
         self.report.item(lp, action, kind, "converted", "while" if m > k else "none", notes=[
             "LABEL: a backward GOTO is the continue of a while true from the LABEL to the last such GOTO"
             if m > k else "LABEL: a forward GOTO is the break of a while run once that ends at the LABEL"])
@@ -940,13 +948,13 @@ class PadConverter:
             return set()
         return set().union(*(self._gotos(c) for c, _ in self.children(n, "")))
 
-    def goto_region(self, nodes: list[Any], path: str, start: int, label: str, kind: str) -> list[dict[str, Any]]:
-        saved, self.gotos = self.gotos, {label: kind}
+    def goto_region(self, nodes: list[Any], path: str, start: int, targets: dict[str, str]) -> list[dict[str, Any]]:
+        saved, self.gotos = self.gotos, targets
         try:
             body = self.block(nodes, path, start)
         finally:
             self.gotos = saved
-        return [*body, self.stmt("break", f"{path}/{start}", f"GOTO {label}"[:80])]
+        return [*body, self.stmt("break", f"{path}/{start}", "GOTO")]
 
     def _seq(self, items: list[tuple[int, Any]], path: str) -> list[dict[str, Any]]:
         """Comments become the ``note`` of the next statement of the block (else the last one)."""
