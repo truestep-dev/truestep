@@ -128,6 +128,17 @@ _ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of unknown type, then ['name']
 _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
+_DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
+# shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
+# documentation (text, datetime, file, folder, list, datatable, error, mail); add any found in a flow.
+_BUILTIN_PROPS = frozenset({
+    "length", "isempty", "tolower", "toupper", "trimmed", "isnumber", "tonumber", "todatetime", "count", "rowscount",
+    "columns", "columnheadersrow", "year", "month", "day", "dayofweek", "dayofyear", "hour", "minute", "second", "timeofday",
+    "millisecond", "fullname", "name", "namewithoutextension", "extension", "directory", "rootpath", "parent",
+    "size", "creationtime", "lastaccessed", "lastmodified", "ishidden", "issystem", "isreadonly", "isarchive",
+    "exists", "filescount", "folderscount", "message", "location", "details", "errordetails", "actionname",
+    "subject", "bodytext", "from", "to", "cc", "date", "attachments", "mailfolder", "uid",
+})
 _PATH_ACCESS = re.compile(r"^(.+)\.(FullName|Name|NameWithoutExtension|Extension|Directory)$")   # a file or folder
 _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExtension",
              "Extension": "path.extension", "Directory": "path.directory"}
@@ -736,6 +747,15 @@ class PadConverter:
                             "column name ignoring case) and fails on any other value (TypeMismatch, or NullValue for null); an empty "
                             "cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", base, m.group(2))
+        m = _DOT_FIELD.match(name)
+        if m and m.group(2).lower() not in _BUILTIN_PROPS and self.var_types.get(m.group(1)) is None:
+            base = self.read(m.group(1))
+            if isinstance(base, dict) and (str(base.get("op", "")).startswith("table.") or base.get("op") == "list.count"):
+                raise Unsupported(f"'{m.group(1)}' is a datatable row, cell or count, which has no property {m.group(2)}")
+            self.ctx.approx(f"'{m.group(1)}' is taken to be a custom object: '{name}' is read with record.get, which "
+                            "matches the property name exactly (PAD may match it ignoring case) and fails on any other "
+                            "value (TypeMismatch, or NullValue for null), also on a value with a PAD property of this name")
+            return op("record.get", base, m.group(2))
         m = _COUNT_ACCESS.match(name) or _PATH_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))
@@ -841,6 +861,11 @@ class PadConverter:
             raise Unsupported(f"text interpolation %{inner}% is not an expression the converter can parse")
         return self.tree(tree)
 
+    def expr_value(self, v: Any, where: str = "") -> Any:
+        # the parser reads a bare `X.Y.Z` as an enum; outside action parameters PAD has no enum value, so it is
+        # a property access
+        return self.value(VarRef(v.value) if isinstance(v, EnumRef) else v, where)
+
     def value(self, v: Any, where: str = "") -> Any:
         if isinstance(v, bool):
             return v
@@ -887,8 +912,8 @@ class PadConverter:
         self.in_cond = True   # text tests only in conditions: no PAD capture has them in a SET expression
         try:
             if h.operator == "":   # the parser keeps a longer condition (`a = 1 AND b = 2`) whole in operand1
-                return self.value(h.operand1, path)
-            return self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+                return self.expr_value(h.operand1, path)
+            return self.compare(h.operator, self.expr_value(h.operand1, path), self.expr_value(h.operand2, path))
         finally:
             self.in_cond = False
 
@@ -909,7 +934,8 @@ class PadConverter:
 
     def tree(self, n: Any) -> Any:
         if isinstance(n, Atom):
-            return self.value(n.value)
+            # the parser reads a bare `X.Y.Z` as an enum; an expression has no enum value, so it is a property access
+            return self.expr_value(n.value)
         if isinstance(n, Paren):
             return self.tree(n.inner)
         if isinstance(n, UnaryOp):
@@ -1169,9 +1195,7 @@ class PadConverter:
         if isinstance(n, WaitActionRecord):
             return self.wait_action(n, path)
         if isinstance(n, SetVariableRecord):
-            # the parser reads a bare `X.Y.Z` as an enum; PAD has no enum value in SET, so it is a property access
-            v = VarRef(n.value.value) if isinstance(n.value, EnumRef) else n.value
-            st = self.stmt("assign", path, "SET", var=self.write(n.var_name), value=self.value(v, path))
+            st = self.stmt("assign", path, "SET", var=self.write(n.var_name), value=self.expr_value(n.value, path))
             self.done(n, path, "assign")
             return [st]
         if isinstance(n, KeywordRecord):
@@ -1633,7 +1657,7 @@ class PadConverter:
         raise Unsupported(f"condition {type(h).__name__}")
 
     def func_cond(self, h: Any, path: str) -> Any:
-        return self.text_test(h.function_name, [self.value(x, path) for x in h.args], "condition function")
+        return self.text_test(h.function_name, [self.expr_value(x, path) for x in h.args], "condition function")
 
     def text_test(self, name: str, a: list[Any], what: str, where: str = "") -> Any:
         """`Contains`/`StartsWith`/`EndsWith` and their `Not` forms (PAD's 'does not contain' operators), `IsEmpty`/`IsNotEmpty`."""
@@ -1672,7 +1696,7 @@ class PadConverter:
         return stmts
 
     def switch(self, n: SwitchNode, path: str) -> list[dict[str, Any]]:
-        subject = self.value(n.expression, path)
+        subject = self.expr_value(n.expression, path)
         arms = n.arms
 
         def build(k: int) -> list[dict[str, Any]]:
@@ -1682,7 +1706,7 @@ class PadConverter:
             ap = f"{path}/case{k}"
             if isinstance(h, CaseDefaultRecord):
                 return self.block(body, ap)
-            cond = self.compare(h.operator or "=", subject, self.value(h.value, ap))
+            cond = self.compare(h.operator or "=", subject, self.expr_value(h.value, ap))
             st = self.stmt("if", path, "CASE", cond=cond, then=self.block(body, ap))
             rest = build(k + 1)
             if rest:
@@ -1720,7 +1744,7 @@ class PadConverter:
             self.done(n, path, "inline", ["BLOCK has no flow equivalent: its statements are inlined"])
             return body
         if isinstance(h, LoopRecord):
-            start, end, step = (self.value(x, path) for x in (h.start, h.end, h.step))
+            start, end, step = (self.expr_value(x, path) for x in (h.start, h.end, h.step))
             if isinstance(h.step, int) and h.step == 0:
                 raise Unsupported("LOOP with step 0")
             requested = None
@@ -1733,7 +1757,7 @@ class PadConverter:
             st = self.stmt("forRange", path, "LOOP", var=self.write(h.loop_var), **{"from": start, "to": end},
                            step=step, max=mx, body=body)
         elif isinstance(h, LoopForeachRecord):
-            coll = self.value(h.collection, path)
+            coll = self.expr_value(h.collection, path)
             mx = self.bound(path, "LOOP FOREACH", None)
             body = self.loop_body(n.body, bp)
             st = self.stmt("forEach", path, "LOOP FOREACH", var=self.write(h.item_var), **{"in": coll}, max=mx, body=body)

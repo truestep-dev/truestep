@@ -1896,6 +1896,41 @@ def test_pad_field_access_chains_and_stays_unsupported_on_a_list_or_table():
         {"op": "list.item", "args": [{"var": "L"}, {"$int": "0"}]}, "a"]}
 
 
+def test_pad_dot_property_of_a_custom_object_is_a_record_get():
+    """X.name（小文字で始まる名前）は custom object のプロパティとして record.get（approximated）。PAD の組み込みの
+    プロパティ名（大文字小文字を問わない）や、リスト・表・行と分かっている変数のものは unsupported のまま。"""
+    p, r = pad2flow.convert_text("SET A TO Confirm.orderNo\nSET B TO $'''%J.data.items%'''\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["value"] == {"op": "record.get", "args": [{"var": "Confirm"}, "orderNo"]}
+    assert body[1]["value"] == {"op": "text", "args": [{"op": "record.get", "args": [
+        {"op": "record.get", "args": [{"var": "J"}, "data"]}, "items"]}]}
+    assert all(i["status"] == "approximated" and any("taken to be a custom object" in n for n in i["notes"])
+               for i in r["items"]), r["items"]
+    validator("program.schema.json").validate(p)
+    for text in ("SET A TO X.length\n", "SET A TO X.year\n", "SET A TO X.timeOfDay\n", "SET A TO X.Year\n",
+"Variables.CreateNewList List=> X\nSET A TO X.a\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0].a\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert r["items"][-1]["status"] == "unsupported", (text, r["items"])
+
+
+@pytest.mark.parametrize("text", ["IF J.a.b = 1 THEN\nEND\n", "SET A TO J.a.b + 1\n", "LOOP FOREACH O IN J.a.b\nEND\n",
+                                  "SET A TO $'''%J.a.b%'''\n", "IF Contains(J.a.b, $'''x''', False) THEN\nEND\n",
+                                  "LOOP i FROM 0 TO J.a.b STEP 1\nEND\n", "SWITCH J.a.b\n    CASE = 1\nEND\n",
+                                  "SWITCH X\n    CASE = J.a.b\nEND\n"])
+def test_pad_three_part_dotted_name_in_an_expression_is_a_property_access_not_an_enum(text):
+    """式の中の X.Y.Z はパーサーが enum と読むが、式に enum は無いのでプロパティの参照（以前は "b" という文字列だった）。"""
+    p, _ = pad2flow.convert_text(text, "t.txt")
+    get = {"op": "record.get", "args": [{"op": "record.get", "args": [{"var": "J"}, "a"]}, "b"]}
+    assert json.dumps(get) in json.dumps(p), p
+
+
+def test_pad_three_part_dotted_name_in_an_action_parameter_stays_an_enum():
+    """アクションの引数の X.Y.Z は enum のまま（最後の名前の文字列）。"""
+    p, _ = pad2flow.convert_text("Logging.LogMessage Message: $'''m''' Level: Logging.LogLevel.WarningLevel\n", "t.txt")
+    assert '"WarningLevel"' in json.dumps(p), p
+
+
 def test_pad_count_of_a_value_of_unknown_type():
     """型の分からない値の X.Count は list.count、X.RowsCount は table.rowCount（approximated）。
     リストと分かっている変数の .RowsCount、行の .Count は unsupported のまま。"""
