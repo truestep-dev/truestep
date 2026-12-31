@@ -6820,17 +6820,17 @@ def test_compress_files_legacy_enumerates_depth_first(tmp_path):
     import os
 
     src = tmp_path / "src"
-    (src / "a" / "x" / "e").mkdir(parents=True)
-    (src / "b" / "e").mkdir(parents=True)
-    (src / "a" / "x" / "f1").write_text("1")
-    (src / "b" / "f3").write_text("3")
+    for d in ("a/x", "b/y", "b/y/e"):
+        (src / d).mkdir(parents=True)
+    for f in ("a/f2", "a/x/f1", "b/f3", "b/y/f4"):
+        (src / f).write_text(f)
     first, second = (e.name for e in os.scandir(src))
-    files, empty = {"a": "a/x/f1", "b": "b/f3"}, {"a": "a/x/e/", "b": "b/e/"}
+    # 深さ優先と幅優先は兄弟の順によらず違う(tmpfs は b が先)
+    tree = {"a": (["a/f2"], ["a/x/f1"]), "b": (["b/f3"], ["b/y/f4"])}
     legacy = _compress(tmp_path, src, framework="Legacy")[0]
-    assert legacy == [files[first], files[second], empty[first], empty[second]]
+    assert legacy == [*tree[first][0], *tree[first][1], *tree[second][0], *tree[second][1], "b/y/e/"]
     assert _compress(tmp_path, src, framework=None)[0] == legacy
-    # 幅優先は兄弟の順によらない
-    assert _compress(tmp_path, src)[0] == ["b/f3", "a/x/f1", "b/e/", "a/x/e/"]
+    assert _compress(tmp_path, src)[0] == [*tree[first][0], *tree[second][0], *tree[first][1], *tree[second][1], "b/y/e/"]
     (tmp_path / "名前.txt").write_text("N")
     assert _compress(tmp_path, tmp_path / "名前.txt")[0] == ["名前.txt"]
     with pytest.raises(BaseException, match="non-ASCII entry name"):

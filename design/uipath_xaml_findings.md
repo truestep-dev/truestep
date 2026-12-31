@@ -19183,7 +19183,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 ## 知見526: CompressFiles の Legacy（.NET Framework）は深さ優先で列挙し、名前を ANSI で書く（2026-12-31）
 
-- 名前の文字コード：ZipCreator は `ZipStrings.CodePage = Encoding.Default.CodePage`（CodePage="Default"）にしてから `new ZipEntry(名前)` する。SharpZipLib の ZipStrings.UseUnicode は `CodePage == 65001` で、ZipEntry はそれを IsUnicodeText（フラグ 0x800）にする。.NET 6+（Windows・Portable）は Encoding.Default が UTF-8 なので UTF-8 の印つきで、Python の zipfile と同じ（知見525 の「印なし」は誤り）。Legacy は ANSI（例 cp932）の印なしなので、非 ASCII の名前があれば止める。
+- 名前の文字コード：ZipCreator は `ZipStrings.CodePage = Encoding.Default.CodePage`（CodePage="Default"）にしてから `new ZipEntry(名前)` する。SharpZipLib の ZipStrings.UseUnicode は `CodePage == 65001` で、ZipEntry はそれを IsUnicodeText（フラグ 0x800）にする。.NET 6+（Windows・Portable）は Encoding.Default が UTF-8 なので UTF-8 の印つき（全部の項目に付く。Python の zipfile は非 ASCII の名前だけに付けるが、読み手には同じ。知見525 の「印なし」は誤り）。Legacy は ANSI（例 cp932）の印なしなので、非 ASCII の名前があれば止める。
 - 列挙の順：.NET Framework の FileSystemEnumerableIterator（referencesource mscorlib/system/io/filesystemenumerable.cs）は searchStack[0] を取り出し、子のフォルダーを `searchStack.Insert(incr++, …)` で順を保って先頭に積む深さ優先。フォルダーの中のファイルはそのフォルダーを取り出したときに、EnumerateDirectories のフォルダーは親を調べたときに返る。.NET 6+ は Queue の幅優先（知見525）。
 - `_vb_compress_files(名前, [項目], net_core)`：生成時に `_target_framework` が Windows・Portable なら True。分からないときは ExtractFiles（知見521）と同じく Legacy として扱う。
-- 残り：Legacy の UiPath.System.Activities が使う SharpZipLib の版は確かめていない（ZipStrings の作りが同じと仮定）。重複が複数あるとき報告する名前は順に従う。
+- 残り：Legacy の UiPath.System.Activities が使う SharpZipLib の版は確かめていない（ZipStrings の作りが同じと仮定）。重複が複数あるとき報告する名前は順に従う。Legacy で止めるときも既存の zip は先に消える。非 ASCII の停止は重複の例外より先。ACP が 65001 の Windows では Legacy も UTF-8 の印つきになるが止める（安全側）。

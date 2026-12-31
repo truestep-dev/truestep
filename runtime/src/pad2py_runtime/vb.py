@@ -1934,7 +1934,7 @@ def _vb_compress_files(archive: Any, contents: Any, net_core: bool):
     # CompressFiles(CodePage=Default・Normal・パスワードなし・重複を許さない)。知見525: UiPath.System.Activities 22.4.5・24.2・
     # 24.10.6 の ZipNamesService・ZipNamesForDirectoryService・CompressBuilder。フォルダーが 1 つだけでファイルが無いときだけ
     # フォルダー名を付けない。空のフォルダーは「名前/」で入れ、同じ名前の項目は例外。net_core=False(Legacy)は深さ優先で列挙し、
-    # 名前を ANSI・UTF-8 の印なしで書く(.NET 6+ は Encoding.Default が UTF-8 なので SharpZipLib が印を付け、zipfile と同じ)
+    # 名前を ANSI・UTF-8 の印なしで書く(.NET 6+ は Encoding.Default が UTF-8 で SharpZipLib が全部に印を付ける。zipfile は非 ASCII だけに付けるが名前は同じ)
     import os
     import zipfile
     from collections import Counter
