@@ -280,11 +280,21 @@ def _cells(body: str, placeholders: dict[str, str | tuple[str, ...]]) -> tuple[A
     """The comma-separated cells of a datatable row or a list literal (between `[` and `]`); `None` if one is
     empty or a quoted name it cannot read."""
     cells = _split_top_level(body)
-    if "" in cells:
+    # `[a][0]`・`[[1,2],[3]]`: a cell that starts with `[` or closes a bracket it did not open is not one value
+    if "" in cells or any(c.startswith("[") or _closes_early(c) for c in cells):
         return None
     out = tuple(_quoted_name(c) if c.startswith("'") else _resolve_value(c, placeholders)
                 if len(c.split()) == 1 else _render_raw_expr(c.split(), placeholders) for c in cells)
     return None if None in out else out
+
+
+def _closes_early(s: str) -> bool:
+    depth = 0
+    for c in s:
+        depth += (c == "[") - (c == "]")
+        if depth < 0:
+            return True
+    return False
 
 
 def _quoted_name(cell: str) -> str | None:
@@ -292,7 +302,7 @@ def _quoted_name(cell: str) -> str | None:
     shortcut: 行は空白で分けたトークンを1個の空白でつなぎ直すので、列名の中の連続した空白は1個になる。
     実在のフローに出たら元の行から切り出すこと。"""
     cell = cell.strip()
-    if len(cell) >= 2 and cell[0] == cell[-1] == "'" and "'" not in cell[1:-1]:
+    if len(cell) >= 2 and cell[0] == cell[-1] == "'" and "'" not in cell[1:-1] and "%" not in cell:   # `'%a%'` is not interpolated (unchecked)
         return cell[1:-1]
     return None
 
@@ -537,8 +547,11 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
 
     if first == "SET" and len(tokens) >= 4 and tokens[2] == "TO":
         expr_tokens = tokens[3:]
-        if len(expr_tokens) == 1:
-            value: Any = _resolve_value(expr_tokens[0], placeholders)
+        listed = _resolve_param_token(expr_tokens, 0, placeholders) if expr_tokens[0].startswith("[") else None
+        if listed is not None and isinstance(listed[0], list) and listed[1] == len(expr_tokens):
+            value: Any = listed[0]   # `SET X TO ['a', 'b']`: a whole list literal, read as RowToAdd's
+        elif len(expr_tokens) == 1:
+            value = _resolve_value(expr_tokens[0], placeholders)
         else:
             # design/dsl_format_findings.md 知見53(実機検証済み): `SET ... TO`の右辺は
             # `AND`/`OR`/`XOR`/`NOT`で結合した論理式や`+`/`-`/`*`/`/`/`mod`の算術式のような

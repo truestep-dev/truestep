@@ -124,6 +124,13 @@ def test_generate_python_full_flow_compiles_as_valid_python() -> None:
     compile(code, "<generated>", "exec")  # SyntaxErrorなしでコンパイルできること
 
 
+def test_generate_python_set_to_a_list_literal() -> None:
+    # リストの中の式は描けないので TODO にする(以前は TypeError で落ちた、レビューの指摘)
+    code = generate_python(build_block_tree(parse_dsl("SET L TO [1, 'a']\nSET M TO [a + 1, b]\n")))
+    compile(code, "<generated>", "exec")
+    assert "L = [1, 'a']" in code and "M = None  # unresolved value" in code
+
+
 def test_generate_python_renders_if_elif_else_and_nested_if() -> None:
     # 知見88: `=`は数値を表す文字列と数値を型をまたいで等価と判定するため
     # 専用ヘルパー(expr_runtime.pad_equal)経由になる。

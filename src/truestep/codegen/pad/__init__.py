@@ -207,7 +207,7 @@ def _generate_node(node: Node, indent: int, ctx: CodegenContext) -> list[str]:
             ]
         try:
             return [f"{prefix}{node.var_name} = {render_value(node.value)}"]
-        except ValueError as exc:  # 予約語の変数は Python の名前にできない
+        except (ValueError, TypeError) as exc:  # 予約語の変数は Python の名前にできない; リストの中の式は描けない
             return [f"{prefix}# TODO: {exc}", f"{prefix}{node.var_name} = None  # unresolved value, see TODO above"]
     if isinstance(node, ConditionalNode):
         return _generate_conditional(node, indent, ctx)

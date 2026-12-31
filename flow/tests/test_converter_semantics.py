@@ -1887,6 +1887,19 @@ def test_pad_index_and_count_of_a_list_variable():
     validator("program.schema.json").validate(p)
 
 
+def test_pad_set_to_a_list_literal():
+    """SET X TO [..] は list の assign で、X は list（X.Count は approximated でない list.count）。
+    リストに続く式は unsupported のまま。"""
+    p, r = pad2flow.convert_text("SET L TO ['a', $'''b''', 1]\nSET A TO L.Count\nSET B TO L[0]\nSET C TO [1] + D\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    L = {"var": "L"}
+    assert body[0]["value"] == {"list": ["a", "b", {"$int": "1"}]}
+    assert [s.get("value") for s in body[1:3]] == [{"op": "list.count", "args": [L]},
+                                                   {"op": "list.item", "args": [L, {"$int": "0"}]}]
+    assert [i["status"] for i in r["items"]] == ["converted", "converted", "converted", "unsupported"], r["items"]
+    validator("program.schema.json").validate(p)
+
+
 @pytest.mark.parametrize("action", ["Text.ParseText.RegexParse", "Text.ParseText.Parse", "Text.RegexParse"])
 def test_pad_parse_all_matches_outputs_are_lists(action):
     """知見139・142: 全件の Parse の Matches・OccurrencePositions はリスト（Text.RegexParse は旧い id）。"""
