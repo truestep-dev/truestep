@@ -150,6 +150,9 @@ _BUILTIN_PROPS = frozenset({
     "subject", "bodytext", "from", "to", "cc", "date", "attachments", "mailfolder", "uid",
 })
 _PATH_ACCESS = re.compile(r"^(.+)\.(FullName|Name|NameWithoutExtension|Extension|Directory)$")   # a file or folder
+# Text properties; any case, as PAD's own properties are also written in lower case (sistema.toLower).
+_TEXT_ACCESS = re.compile(r"^(.+)\.(?i:(Length|Trimmed|ToLower|ToUpper))$")
+_TEXT_OPS = {"length": "text.length", "trimmed": "text.trim", "tolower": "text.lower", "toupper": "text.upper"}
 _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExtension",
              "Extension": "path.extension", "Directory": "path.directory"}
 
@@ -776,13 +779,22 @@ class PadConverter:
                             "matches the property name exactly (PAD may match it ignoring case) and fails on any other "
                             "value (TypeMismatch, or NullValue for null), also on a value with a PAD property of this name")
             return op("record.get", base, m.group(2))
-        m = _COUNT_ACCESS.match(name) or _PATH_ACCESS.match(name)
+        m = _COUNT_ACCESS.match(name) or _PATH_ACCESS.match(name) or _TEXT_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))
-            if isinstance(base, dict) and (base.get("op") in ("table.row", "table.cell", "list.count", "table.rowCount")
-                                           or base.get("op") == "record.get"
-                                           and self.var_types.get(base["args"][0].get("var")) == "row"):
+            is_cell = isinstance(base, dict) and (base.get("op") == "table.cell" or base.get("op") == "record.get"
+                                                  and self.var_types.get(base["args"][0].get("var")) == "row")
+            if isinstance(base, dict) and base.get("op") in ("table.row", "list.count", "table.rowCount") or (
+                    is_cell and m.re is not _TEXT_ACCESS):
                 raise Unsupported(f"'{m.group(1)}' is a datatable row, cell or count, which has no {m.group(2)}")
+            if m.re is _TEXT_ACCESS:
+                fn = _TEXT_OPS[m.group(2).lower()]
+                self.ctx.approx(f"'{m.group(1)}' is taken to be text: '{name}' is read with {fn}, which fails on any "
+                                "other value (TypeMismatch, or NullValue for null, also for an empty datatable cell), also "
+                                f"on a custom object with a property named {m.group(2)}"
+                                + ("; PAD's ToLower/ToUpper may follow the culture (Turkish dotted I), text.lower/upper "
+                                   "do not" if fn in ("text.lower", "text.upper") else ""))
+                return op(fn, base)
             if m.re is _PATH_ACCESS:
                 fn = _PATH_OPS.get(m.group(2))
                 self.ctx.approx(f"'{m.group(1)}' is taken to be a file or folder, held as its path text (PAD reads a file "

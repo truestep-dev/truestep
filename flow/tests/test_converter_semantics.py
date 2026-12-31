@@ -1932,7 +1932,7 @@ def test_pad_dot_property_of_a_custom_object_is_a_record_get():
     assert all(i["status"] == "approximated" and any("taken to be a custom object" in n for n in i["notes"])
                for i in r["items"]), r["items"]
     validator("program.schema.json").validate(p)
-    for text in ("SET A TO X.length\n", "SET A TO X.year\n", "SET A TO X.timeOfDay\n", "SET A TO X.Year\n",
+    for text in ("SET A TO X.isEmpty\n", "SET A TO X.year\n", "SET A TO X.timeOfDay\n", "SET A TO X.Year\n",
 "Variables.CreateNewList List=> X\nSET A TO X.a\n",
                  "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0].a\n"):
         _, r = pad2flow.convert_text(text, "t.txt")
@@ -2003,6 +2003,29 @@ def test_pad_file_properties():
                  "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Name\nEND\n",
                  "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0]['a'].Extension\n",
                  "Variables.IncreaseVariable Value: F.Name IncrementValue: 1\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any(i["status"] == "unsupported" for i in r["items"]), (text, r["items"])
+
+
+def test_pad_text_properties():
+    """型の分からない値・表のセルの .Length・.Trimmed・.ToLower・.ToUpper（大文字小文字は問わない）は text.*
+    （テキストとみなす。approximated）。リスト・行・行数のプロパティは unsupported。"""
+    p, r = pad2flow.convert_text("SET A TO X.Length\nSET B TO X.Trimmed\nSET C TO X.toLower\nSET D TO X.ToUpper\n"
+                                 "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n"
+                                 "    SET E TO R['a'].Length\nEND\nSET F TO T[0]['a'].Trimmed\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert [s["value"] for s in body[:4]] == [{"op": fn, "args": [{"var": "X"}]}
+                                              for fn in ("text.length", "text.trim", "text.lower", "text.upper")]
+    assert body[5]["body"][0]["value"] == {"op": "text.length", "args": [
+        {"op": "record.get", "args": [{"var": "R"}, "a"]}]}
+    assert body[6]["value"]["op"] == "text.trim" and body[6]["value"]["args"][0]["op"] == "table.cell"
+    notes = [n for i in r["items"] for n in i.get("notes", [])]
+    assert any("taken to be text" in n and "text.lower" in n and "culture" in n for n in notes), notes
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> L\nSET A TO L.Length\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Length\nEND\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0].Trimmed\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T.RowsCount.Length\n"):
         _, r = pad2flow.convert_text(text, "t.txt")
         assert any(i["status"] == "unsupported" for i in r["items"]), (text, r["items"])
 
