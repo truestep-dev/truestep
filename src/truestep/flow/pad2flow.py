@@ -1576,9 +1576,12 @@ class PadConverter:
             return [st]
         if aid == "Variables.RemoveDuplicateItemsFromList":
             name = self.target_var(r, "List")
+            if set(r.output_vars.values()) - {name}:
+                raise Unsupported("RemoveDuplicateItemsFromList with an output variable: the PAD reference documents none")
             self.ctx.approx("RemoveDuplicateItemsFromList: the first occurrence of each item is kept, in order, and items are "
-                            "compared with eq (text case folded per code unit when IgnoreCase); PAD documents neither")
-            st = self.stmt("assign", path, aid, var=self.write(r.output_vars.get("NewList", name)),
+                            "compared with eq (IgnoreCase folds case per code unit, only when every item is text); PAD "
+                            "documents neither; a list of records or lists stops with TypeMismatch")
+            st = self.stmt("assign", path, aid, var=self.write(name),
                            value=op("list.distinct", self.read(name), self.value(p.get("IgnoreCase", False), path)))
             self.done(r, path, "assign")
             return [st]

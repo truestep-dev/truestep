@@ -384,10 +384,11 @@ and evalOp (cul: CultureInfo) (name: string) (argNodes: JsonNode list) : obj =
         box (List.take (int i) l @ List.skip (int i + 1) l)
     | "list.reverse", [ l ] -> box (List.rev (asList l))
     | "list.distinct", [ l; c ] ->
-        let c = asBool c
+        let l = asList l
+        let c = asBool c && l |> List.forall (fun x -> x :? string)
         let dup (a: obj) (b: obj) =
             eqv a b || (c && (match a, b with :? string as x, (:? string as y) -> String.map upperUnit x = String.map upperUnit y | _ -> false))
-        box (asList l |> List.fold (fun acc x -> if List.exists (dup x) acc then acc else acc @ [ x ]) [])
+        box (l |> List.fold (fun acc x -> if List.exists (dup x) acc then acc else acc @ [ x ]) [])
     | "list.contains", [ l; x ] -> box (asList l |> List.exists (fun y -> eqv x y))
     | "list.filter", [ l; c; v ] -> let c = asStr c in box (asList l |> List.filter (fun x -> cmpBy c x v))
     | "record.get", [ r; f ] -> (match (asRec r).TryFind(asStr f) with Some v -> v | None -> err "KeyNotFound")
@@ -828,6 +829,7 @@ let cases = [
     case "list.reverse.empty" (op "list.count" [ op "list.reverse" [ list [] ] ])
     case "list.distinct.keepsFirst" (joinPipe (op "list.distinct" [ list [ S "b"; S "a"; S "b"; S "A" ]; L false ]))
     case "list.distinct.ignoreCase" (joinPipe (op "list.distinct" [ list [ S "b"; S "a"; S "B"; S "A" ]; L true ]))
+    case "list.distinct.ignoreCaseOnlyAllText" (op "list.count" [ op "list.distinct" [ list [ S "a"; S "A"; I 1L; I 1L ]; L true ] ])
     case "list.distinct.byEq" (op "list.count" [ op "list.distinct" [ list [ I 1L; op "mul" [ L (d "0.5"); I 2L ]; S "1" ]; L true ] ])
     case "list.distinct.notBool" (op "list.distinct" [ list []; S "true" ])
     case "list.contains.byEq" (op "list.contains" [ list [ I 1L; S "x" ]; op "mul" [ L (d "0.5"); I 2L ] ])

@@ -2091,6 +2091,8 @@ def test_pad_remove_duplicate_items_assigns_list_distinct():
     assert body[1]["value"]["args"][1] is False
     assert [i["status"] for i in r["items"]] == ["approximated", "approximated"]
     validator("program.schema.json").validate(p)
+    _, r = pad2flow.convert_text("Variables.RemoveDuplicateItemsFromList List: L IgnoreCase: False NewList=> M\n", "t.txt")
+    assert r["items"][0]["status"] == "unsupported"
 
 
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():

@@ -5232,6 +5232,38 @@
       }
     },
     {
+      "id": "list.distinct.ignoreCaseOnlyAllText",
+      "expr": {
+        "op": "list.count",
+        "args": [
+          {
+            "op": "list.distinct",
+            "args": [
+              {
+                "list": [
+                  "a",
+                  "A",
+                  {
+                    "$int": "1"
+                  },
+                  {
+                    "$int": "1"
+                  }
+                ]
+              },
+              true
+            ]
+          }
+        ]
+      },
+      "bcl": "list.count",
+      "expect": {
+        "result": {
+          "$int": "3"
+        }
+      }
+    },
+    {
       "id": "list.distinct.byEq",
       "expr": {
         "op": "list.count",

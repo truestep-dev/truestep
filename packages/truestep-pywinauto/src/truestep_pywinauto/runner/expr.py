@@ -444,6 +444,7 @@ def _idx(i, n, upper_inclusive=False):
 
 
 def _distinct(lst, ignore_case):
+    ignore_case = ignore_case and all(isinstance(x, str) for x in lst)
     def dup(a, b):
         return _eq(a, b) or (ignore_case and isinstance(a, str) and isinstance(b, str) and _case("upper", a) == _case("upper", b))
     out = []
