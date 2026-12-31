@@ -1804,6 +1804,24 @@ def test_datatable_indexed_like_a_function_is_element_at_or_default():
     assert "unsupported function call" in generate("InArgument(x:Object)")
     assert "ToString of dt(i)" in generate(value="in_dt(in_i).ToString")  # 範囲の外は VB が NullReferenceException
     assert "ToString of dt(i)" in generate(value="(in_dt(in_i)).ToString")
+    # 知見531: dt(i)("列") は行の列。範囲の外の Nothing(VB は NullReferenceException)は _vb_dt_cell が止める
+    cell = generate(value='in_dt(in_i)("a").ToString')
+    assert "row = _vb_cstr(_vb_dt_cell(_vb_dt_element_at(in_dt, in_i), 'a'), g=True)" in cell
+    assert "call of a call result" in generate(value="in_dt(in_i)(0)")  # 列の番号は Rows(i)(j) と同じく変換しない
+    assert "call of a call result" in generate("InArgument(x:Object)", 'in_dt(in_i)("a")')
+    def generate_string(target, value):
+        return generate_python(WorkflowFile(
+            class_name="Test", arguments={"in_dt": "InArgument(sd:DataTable)", "in_i": "InArgument(x:Int32)"},
+            root=SequenceNode(variables=[VariableDecl(name="s", type_arguments="x:String")],
+                              body=[AssignNode(target=VbExpr(text=target), value=VbExpr(text=value))])))
+    assert ("s = _vb_cstr(_vb_dt_cell(_vb_dt_element_at(in_dt, in_i), 'a'), cell=True)"
+            in generate_string("s", 'in_dt(in_i)("a")'))  # セルの DBNull は CStr で例外(cell=True)
+    assert ("_vb_dt_column(_vb_dt_element_at(in_dt, in_i), 'a').value = s"
+            in generate_string('in_dt(in_i)("a")', "s"))  # 左辺も元の表の行を書き換える
+    ns = {"__name__": "generated"}
+    exec(cell, ns)  # noqa: S102
+    with pytest.raises(ns["UnresolvedVbExpression"]):
+        ns["_vb_dt_cell"](ns["_vb_dt_element_at"]([{"a": "x"}], 1), "a")
     ns = {"__name__": "generated"}
     exec(code, ns)  # noqa: S102
     element_at = ns["_vb_dt_element_at"]
