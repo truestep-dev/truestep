@@ -112,16 +112,20 @@ _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za
 _TABLE_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]"
                            r"(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\['([^'%]+)'\])?|\.(RowsCount))$")
 _ROW_OF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[(?:[0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")
+_ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 
 
-def _var_types(records: list[Any]) -> dict[str, str]:
+def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
     """``list``, ``table`` or ``row`` for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
-    arguments, other outputs, a FOREACH over anything else) or a mention in an unparsed line rules the variable out."""
+    arguments, other outputs, a FOREACH over anything else) or a mention in an unparsed line rules the variable out.
+    Also returns the table each row variable comes from, for the rows that come from one table variable only,
+    written by one action only (its columns then cannot change between taking a row and reading it by position)."""
     kinds: dict[str, set[str]] = {}
+    table_writes: dict[str, int] = {}
     foreach: list[tuple[str, str | None]] = []
 
     def put(name: str, kind: str) -> None:
@@ -149,9 +153,11 @@ def _var_types(records: list[Any]) -> dict[str, str]:
                 put(r.params["List"].name, "list")
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
+                table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
+            table_writes[v] = table_writes.get(v, 0) + 1
     def settle(ks: dict[str, set[str]]) -> dict[str, str]:
         return {n: next(iter(k)) for n, k in ks.items() if len(k) == 1 and k != {"other"}}
 
@@ -166,7 +172,11 @@ def _var_types(records: list[Any]) -> dict[str, str]:
         if new == types:
             break
         types = new
-    return types
+    sources: dict[str, set[str | None]] = {}
+    for item, coll in foreach:
+        if types.get(item) == "row" and table_writes.get(coll) == 1:
+            sources.setdefault(item, set()).add(coll)
+    return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}
 
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
@@ -250,6 +260,7 @@ class PadConverter:
         self.synthetic_names: set[str] = set()           # synthetic screen names (never match a launch)
         self.subflows: dict[str, str] = {}               # FUNCTION name -> flow key (CALL resolution)
         self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
+        self.row_tables: dict[str, str] = {}             # row variable -> the table variable it comes from
 
     # ------------------------------------------------------------ entry
     def convert(self, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -261,7 +272,7 @@ class PadConverter:
                              "UIA selectors; UI elements in calls are {\"$ui\": \"Screen/Control\"} references); "
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
-        self.var_types = _var_types(records)
+        self.var_types, self.row_tables = _var_types(records)
         tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
@@ -601,6 +612,14 @@ class PadConverter:
                             "record.get, which matches the column name exactly (PAD may also match it ignoring case), and an "
                             "empty cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", self.read(m.group(1)), m.group(2))
+        m = _ROW_INDEX.match(name)
+        if m and m.group(1) in self.row_tables:
+            table = self.row_tables[m.group(1)]
+            self.ctx.approx(f"'{name}' reads a cell of a row of '{table}' by position: the column name is taken "
+                            f"from the columns '{table}' has when it is read, and an empty cell is null "
+                            "(PAD's DBNull may compare equal to empty text)")
+            return op("record.get", self.read(m.group(1)),
+                      op("list.item", op("table.columns", self.read(table)), lit_int(int(m.group(2)))))
         self.reads.setdefault(self.var_name(name))
         return var(name)
 
