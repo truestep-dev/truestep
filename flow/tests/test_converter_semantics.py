@@ -610,6 +610,10 @@ _UI_NODES = [   # reviewer's shapes: statements that never went through the old 
     '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; + &quot;word=hunter2&quot;]" Level="Info" />',  # split key
     '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; &amp; &quot;word=hunter2&quot;]" Level="Info" />',
     '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; _\n + &quot;word=hunter2&quot;]" Level="Info" />',
+    '<ui:LogMessage Message="[(&quot;Server=s;Pass&quot;) + &quot;word=hunter2&quot;]" Level="Info" />',  # folded
+    '<If Condition="[srv = (&quot;Server=s;Pass&quot;) + &quot;word=hunter2&quot;]"><If.Then><Sequence /></If.Then></If>',
+    '<Throw Exception="[New Exception((&quot;Server=s;Pass&quot;) + &quot;word=hunter2&quot;)]" />',
+    '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; + srv + &quot;word=hunter2&quot;]" Level="Info" />',
 ]
 
 
@@ -2465,3 +2469,9 @@ def test_pad_sibling_of_a_credential_is_not_tainted(sib):
     text = f"IF Contains($'''Server=s;Password=hunter2''', {sib}, False) THEN\nEND\nDisplay.ShowMessage Message: 'pw12'\n"
     p, r = pad2flow.convert_text(text, "t.txt")   # conftest checks the schema
     _no_leak(p, r, "hunter2", "<redacted>")
+
+
+def test_uipath_credential_probe_records_no_assumption(tmp_path):
+    """The folded-key probe converts every field once more: it must not leave its own assumptions behind."""
+    _p, r = _ui(tmp_path, '<Delay Duration="[TimeSpan.FromSeconds(1.5)]" />')
+    assert not [a for a in r["assumptions"] if a["code"] == "double-as-decimal"], r["assumptions"]
