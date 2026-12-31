@@ -1850,3 +1850,22 @@ def test_pad_index_of_a_variable_not_known_to_be_a_list_stays_unsupported(other)
 def test_pad_list_index_beyond_int32_is_unsupported():
     _, r = pad2flow.convert_text("Variables.CreateNewList List=> L\nSET A TO L[2147483648]\n", "t.txt")
     assert any("out of the int32 range" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_column_of_a_foreach_row_over_a_table_variable():
+    """表の変数を回す LOOP FOREACH の行変数の X['列'] は record.get（列名の大文字小文字の扱いが違いうるので approximated）。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n"
+                                 "    SET A TO R['Amount']\n    SET B TO $'''%R['Amount']%'''\nEND\n", "t.txt")
+    loop = p["flows"]["main"]["body"][1]
+    get = {"op": "record.get", "args": [{"var": "R"}, "Amount"]}
+    assert [s["value"] for s in loop["body"]] == [get, {"op": "text", "args": [get]}]
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated", "approximated"]
+    validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("other", ["SET R TO 1", "Variables.CreateNewList List=> T", "LOOP FOREACH R IN Xs\nEND", "",
+                                   "LOOP FOREACH R IN T\nEND\nLOOP FOREACH R IN U\nEND"])
+def test_pad_column_of_a_row_not_known_to_come_from_a_table_stays_unsupported(other):
+    head = "Variables.CreateNewDatatable DataTable=> T\n" if other else ""
+    _, r = pad2flow.convert_text(f"{head}{other}\nLOOP FOREACH R IN T\n    SET A TO R['Amount']\nEND\n", "t.txt")
+    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]

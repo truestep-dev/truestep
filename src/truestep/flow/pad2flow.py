@@ -88,7 +88,8 @@ _BY_INSTANCE_AIDS = frozenset({"MouseAndKeyboard.SendKeys.FocusAndSendKeysByInst
                                "UIAutomation.CloseWindow.CloseByInstanceOrHandle"})
 _LOOP_KINDS = ("forEach", "forRange", "while")
 
-# Type inference for index and Count access (X[i], X.Count): an output that is always a list, by action.
+# Type inference for index, column and Count access (X[i], X.Count, Row['column']): outputs that are always a
+# list or always a table (datatable), by action.
 _LIST_OUTPUT = {
     "Variables.CreateNewList": "List", "Variables.MergeLists": "OutputList", "Variables.SubtractLists": "OutputList",
     "Variables.FindCommonListItems": "OutputList", "Variables.RetrieveDataTableColumnIntoList": "ColumnAsList",
@@ -97,37 +98,59 @@ _LIST_OUTPUT = {
     "File.ReadTextFromFile.ReadTextAsList": "Contents", "Excel.GetAllWorksheets": "Worksheets",
     "File.Copy": "CopiedFiles", "File.Move": "MovedFiles",
 }
+_TABLE_OUTPUT = {
+    "Variables.CreateNewDatatable": "DataTable", "Variables.FilterDataTable": "FilteredDataTable",
+    "File.ReadFromCSVFile.ReadCSV": "CSVTable", "Excel.ReadFromExcel.ReadAllCells": "RangeValue",
+    "Excel.ReadFromExcel.ReadCells": "RangeValue", "Database.ExecuteSqlStatement.Execute": "Result",
+    "Database.ExecuteSqlStatement.ConnectAndExecute": "Result",
+    "WebAutomation.ExtractData.ExtractHtmlTable": "ExtractedData", "WebAutomation.ExtractData.ExtractTable": "ExtractedData",
+}
 # Actions that update their List argument in place (the variable stays a list).
 _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.RemoveItemFromList",
                  "Variables.SortList", "Variables.ReverseList", "Variables.ShuffleList",
                  "Variables.RemoveDuplicateItemsFromList")
 _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\.(Count))$")
+_COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")
 
 
-def _list_vars(records: list[Any]) -> set[str]:
-    """Variables that hold a list wherever they are read: every write in the file (PAD variables are globals
-    shared by all subflows) is a list output or an in-place list update. Any other write (SET, loop variables,
-    CALL arguments, other outputs) or a mention in an unparsed line rules the variable out."""
-    lists: set[str] = set()
-    other: set[str] = set()
+def _var_types(records: list[Any]) -> dict[str, str]:
+    """``list``, ``table`` or ``row`` for the variables that hold that kind of value wherever they are read:
+    every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
+    table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
+    table variable. Any other write (SET, loop counters, CALL arguments, other outputs, a FOREACH over anything
+    else) or a mention in an unparsed line rules the variable out."""
+    kinds: dict[str, set[str]] = {}
+    foreach: list[tuple[str, str | None]] = []
+
+    def put(name: str, kind: str) -> None:
+        kinds.setdefault(name, set()).add(kind)
+
     for r in records:
         if isinstance(r, RawRecord):
-            other.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text))
+            for n in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text):
+                put(n, "other")
         elif isinstance(r, SetVariableRecord):
-            other.add(r.var_name)   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
+            put(r.var_name, "other")   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
         elif isinstance(r, LoopRecord):
-            other.add(r.loop_var)
+            put(r.loop_var, "other")
         elif isinstance(r, LoopForeachRecord):
-            other.add(r.item_var)
+            foreach.append((r.item_var, r.collection.name if isinstance(r.collection, VarRef) else None))
         elif isinstance(r, CallRecord):
-            other.update(r.params)
-        if (isinstance(r, ActionRecord) and r.action_id.startswith(_LIST_INPLACE)
-                and isinstance(r.params.get("List"), VarRef)):
-            lists.add(r.params["List"].name)
+            for n in r.params:
+                put(n, "other")
+        if isinstance(r, ActionRecord):
+            if r.action_id.startswith(_LIST_INPLACE) and isinstance(r.params.get("List"), VarRef):
+                put(r.params["List"].name, "list")
+            if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
+                put(r.params["DataTable"].name, "table")
         for p, v in (getattr(r, "output_vars", None) or {}).items():
-            is_list = isinstance(r, ActionRecord) and _LIST_OUTPUT.get(r.action_id) == p
-            (lists if is_list else other).add(v)
-    return lists - other
+            aid = r.action_id if isinstance(r, ActionRecord) else None
+            put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
+    types = {n: next(iter(k)) for n, k in kinds.items() if len(k) == 1 and k != {"other"}}
+    for item, coll in foreach:
+        put(item, "row" if coll is not None and types.get(coll) == "table" else "other")
+    return {n: next(iter(k)) for n, k in kinds.items() if len(k) == 1 and k != {"other"}}
+
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
 _PCT_ESCAPE = "'%'"          # PAD writes a literal percent sign as %'%'%
@@ -205,7 +228,7 @@ class PadConverter:
         self.synthetic: dict[tuple[str, str], str] = {}  # (Class, Title) -> synthetic screen name (ByTitleClass)
         self.synthetic_names: set[str] = set()           # synthetic screen names (never match a launch)
         self.subflows: dict[str, str] = {}               # FUNCTION name -> flow key (CALL resolution)
-        self.list_vars: set[str] = set()                 # variables known to hold a list (_list_vars)
+        self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
 
     # ------------------------------------------------------------ entry
     def convert(self, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -217,7 +240,7 @@ class PadConverter:
                              "UIA selectors; UI elements in calls are {\"$ui\": \"Screen/Control\"} references); "
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
-        self.list_vars = _list_vars(records)
+        self.var_types = _var_types(records)
         tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
@@ -531,7 +554,7 @@ class PadConverter:
 
     def read(self, name: str) -> Any:
         m = _LIST_ACCESS.match(name)
-        if m and m.group(1) in self.list_vars:
+        if m and self.var_types.get(m.group(1)) == "list":
             base = self.read(m.group(1))
             if m.group(3):
                 return op("list.count", base)
@@ -539,6 +562,11 @@ class PadConverter:
             if i.isdigit() and int(i) >= 2**31:
                 raise Unsupported(f"list index in '{name}' is out of the int32 range")
             return op("list.item", base, lit_int(int(i)) if i.isdigit() else self.read(i))
+        m = _COLUMN_ACCESS.match(name)
+        if m and self.var_types.get(m.group(1)) == "row":
+            self.ctx.approx(f"'{m.group(1)}' is a row of a LOOP FOREACH over a datatable: the column is read with "
+                            "record.get, which matches the column name exactly (PAD may also match it ignoring case)")
+            return op("record.get", self.read(m.group(1)), m.group(2))
         self.reads.setdefault(self.var_name(name))
         return var(name)
 
