@@ -19227,4 +19227,4 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見532: List・配列の宣言型の正規表現を一つにまとめる（2026-12-31）
 
 - 知見530 の Nit。一段（`x(i)`）と二段（`x(i)(j)`）の型判定の正規表現を `render.py` の `_LIST_TYPE` にまとめた。二段は「List・配列の List」か「List・配列の配列」。
-- これで `List(Of String)()`（List の配列）の `x(i)(j)` も二段として読む（前は `.*\[\]\[\]` だけで外れていた）。どちらの段も List・配列なので、負の添字は `_vb_array_index` で例外になる。
+- これで `List(Of String)()`（List の配列）の `x(i)(j)` も二段として読む（前は二段目が配列のときしか当たらなかった）。どちらの段も List・配列なので、負の添字は `_vb_array_index` で例外になる。

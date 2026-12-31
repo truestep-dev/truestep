@@ -26123,7 +26123,7 @@ def test_nested_list_index_renders_both_subscripts():
 
     types = {"lol": "scg:list(scg:list(x:string))", "jag": "x:string[][]", "la": "scg:list(x:string[])",
              "ld": "scg:list(scg:dictionary(x:string, x:string))", "l": "scg:list(x:string)",
-             "al": "scg:list(x:string)[]"}
+             "al": "scg:list(x:string)[]", "da": "scg:dictionary(x:string, x:string)[]"}
     with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
                              indexable_vars=frozenset(types), single_declared_types=types)):
         assert render_expr(VbExpr('"u/" + lol(i)(j)')) == "_vb_add('u/', lol[_vb_array_index(i)][_vb_array_index(j)])"
@@ -26134,7 +26134,7 @@ def test_nested_list_index_renders_both_subscripts():
         with pytest.raises(NotImplementedError, match="floating-point"):
             render_expr(VbExpr("lol(1.5)(0)"))
         # 要素が Dictionary・String(Chars)のもの、型の分からない名前は止める
-        for text in ('ld(0)("k")', "l(0)(1)", "other(0)(1)"):
+        for text in ('ld(0)("k")', 'da(0)("k")', "l(0)(1)", "other(0)(1)"):
             with pytest.raises(NotImplementedError, match="call of a call result"):
                 render_expr(VbExpr(text))
 
