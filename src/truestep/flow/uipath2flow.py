@@ -1596,25 +1596,32 @@ class UiPathConverter:
     def source_text(v: Any) -> str:
         return str(getattr(v, "text", v))
 
+    @classmethod
+    def literal_taint(cls, v: Any) -> list[str]:
+        """The value text, unless it is only a name like 's' or 'pw.Trim()': a name hides no literal, and tainting it
+        would scrub the output's own keys and values. Every other shape (XML, hex, date, curly quotes) is tainted."""
+        t = cls.source_text(v)
+        return [] if re.fullmatch(r"\[?\s*[A-Za-z_]\w*(\.[A-Za-z_]\w*(\(\))?)*\s*\]?", t.strip()) else [t]
+
     def credential_parts(self, v: Any, path: str) -> list[str | None]:
         try:
             return self.literal_parts(self.field_value(v, path))
         except Unsupported:
-            raise Unsupported(INLINE_CREDENTIAL_REASON, [self.source_text(v)])
+            raise Unsupported(INLINE_CREDENTIAL_REASON, self.literal_taint(v))
 
     def credential_computed(self, name: str, v: Any, path: str) -> bool:
         """A password-like value. False: a pure literal (also a concatenation of literals): the caller makes a secret
         reference. True: exactly one variable read, kept with a note. Anything else is unsupported, and the whole
         value text is replaced by ``<redacted>`` everywhere."""
-        if not self.is_computed(v):
-            return False
+        if not self.is_computed(v) or re.fullmatch(r"\[\s*[0-9]+(\.[0-9]+)?\s*\]|[0-9]+(\.[0-9]+)?", self.source_text(v).strip()):
+            return False   # a number is a literal too (a PIN): a secret reference, as in PAD
         parts = self.credential_parts(v, path)
         if all(isinstance(p, str) and OTHER_MARK not in p for p in parts):
             return False
         if parts == [None]:
             self.approx(SECRET_EXPR_NOTE.format(field=name))
             return True
-        raise Unsupported(INLINE_CREDENTIAL_REASON, [self.source_text(v)])
+        raise Unsupported(INLINE_CREDENTIAL_REASON, self.literal_taint(v))
 
     def credentials_bearing(self, v: Any) -> bool:
         """Any source string inside the argument holds a ``key=`` naming pass/password/pwd."""

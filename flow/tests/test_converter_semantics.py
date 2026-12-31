@@ -428,6 +428,27 @@ def test_uipath_credential_other_shapes_are_unsupported_and_fully_redacted(tmp_p
     _no_leak(p, r, "hunter2", "ter2", "hun;", "{hun", "Server=s")
 
 
+@pytest.mark.parametrize("expr", ["[s]", "[s.Trim]"])
+def test_uipath_credential_bare_name_is_unsupported_without_scrubbing_the_output(tmp_path, expr):
+    # a name hides no literal: tainting 's' would scrub every 's' (the report's keys, "source", "items")
+    p, r = _ui(tmp_path, _UI_FIELD.format(e=expr))
+    assert any(i["status"] == "unsupported" and _INLINE in i["reason"] for i in r["items"])
+    assert "<redacted>" not in json.dumps(p) + json.dumps(r)
+
+
+@pytest.mark.parametrize("expr", ["[&lt;p&gt;hunterzz&lt;/p&gt;.Value]", "[&amp;HDEADBEEF.ToString()]"])
+def test_uipath_credential_other_literal_shapes_stay_tainted(tmp_path, expr):
+    # neither quote nor digit, but a literal: the same text in another activity's unparsed reason must not leak
+    p, r = _ui(tmp_path, _UI_FIELD.format(e=expr) + f'<ui:LogMessage Message="{expr}" DisplayName="L" />')
+    _no_leak(p, r, "hunterzz", "DEADBEEF")
+
+
+def test_uipath_credential_number_is_a_secret(tmp_path):
+    p, r = _ui(tmp_path, _UI_FIELD.format(e="[1234]"))
+    assert p["secrets"] and p["truestepFlow"] == "0.1"
+    _no_leak(p, r, "1234")
+
+
 @pytest.mark.parametrize("text", [
     f"Ftp.OpenFTPConnection Host: {_q('h')} Password: {_q('%P + ' + chr(39) + 'ter2' + chr(39) + '%')} Connection=> C\n",
     f"Ftp.OpenFTPConnection Host: {_q('h')} Password: {_q('%' + chr(39) + 'hunter2' + chr(39) + '%')} Connection=> C\n",
