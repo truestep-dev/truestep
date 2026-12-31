@@ -2012,6 +2012,18 @@ def test_pad_reverse_list_and_delete_row_assign_list_reverse_and_table_remove_ro
     validator("program.schema.json").validate(p)
 
 
+@pytest.mark.parametrize("column, converts", [("$'''b'''", True), ("$'''1'''", False), ("$'''1.0'''", False), ("1", False), ("C", False)])
+def test_pad_modify_data_table_item_assigns_table_set_cell_for_a_literal_column_name(column, converts):
+    """ModifyDataTableItem は列名がリテラルの文字列なら table.setCell を代入する。数字や式は列番号かもしれないので変換しない。"""
+    p, r = pad2flow.convert_text(f"Variables.ModifyDataTableItem DataTable: T ColumnNameOrIndex: {column} RowIndex: 1 Value: 9\n",
+                                 "t.txt")
+    assert r["items"][0]["status"] == ("approximated" if converts else "unsupported"), r["items"]
+    if converts:
+        assert p["flows"]["main"]["body"][0]["value"] == {"op": "table.setCell", "args": [
+            {"var": "T"}, {"$int": "1"}, "b", {"$int": "9"}]}
+        validator("program.schema.json").validate(p)
+
+
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"

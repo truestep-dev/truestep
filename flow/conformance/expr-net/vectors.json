@@ -5767,6 +5767,127 @@
       }
     },
     {
+      "id": "table.setCell.ok",
+      "expr": {
+        "op": "text",
+        "args": [
+          {
+            "op": "table.rows",
+            "args": [
+              {
+                "op": "table.setCell",
+                "args": [
+                  {
+                    "$table": {
+                      "columns": [
+                        "a",
+                        "b"
+                      ],
+                      "rows": [
+                        [
+                          {
+                            "$int": "1"
+                          },
+                          "x"
+                        ],
+                        [
+                          {
+                            "$int": "2"
+                          },
+                          "y"
+                        ]
+                      ]
+                    }
+                  },
+                  {
+                    "$int": "1"
+                  },
+                  "b",
+                  {
+                    "$int": "9"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "Int64/Decimal/DateTimeOffset.ToString(InvariantCulture), Convert.ToBase64String; composites formatted by the spec",
+      "expect": {
+        "result": "[{\"a\": 1, \"b\": \"x\"}, {\"a\": 2, \"b\": 9}]"
+      }
+    },
+    {
+      "id": "table.setCell.missingColumn",
+      "expr": {
+        "op": "table.setCell",
+        "args": [
+          {
+            "$table": {
+              "columns": [
+                "a"
+              ],
+              "rows": [
+                [
+                  {
+                    "$int": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "$int": "0"
+          },
+          "z",
+          {
+            "$int": "9"
+          }
+        ]
+      },
+      "bcl": "table.setCell",
+      "expect": {
+        "error": {
+          "code": "KeyNotFound"
+        }
+      }
+    },
+    {
+      "id": "table.setCell.rowOutOfRange",
+      "expr": {
+        "op": "table.setCell",
+        "args": [
+          {
+            "$table": {
+              "columns": [
+                "a"
+              ],
+              "rows": [
+                [
+                  {
+                    "$int": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "$int": "1"
+          },
+          "a",
+          {
+            "$int": "9"
+          }
+        ]
+      },
+      "bcl": "table.setCell",
+      "expect": {
+        "error": {
+          "code": "IndexOutOfRange"
+        }
+      }
+    },
+    {
       "id": "table.addRow.unknownColumn",
       "expr": {
         "op": "table.addRow",

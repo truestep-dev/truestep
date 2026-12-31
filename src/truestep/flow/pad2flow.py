@@ -1327,6 +1327,8 @@ class PadConverter:
             return self.append_row(r, path)
         if aid == "Variables.ClearDataTable":
             return self.clear_table(r, path)
+        if aid == "Variables.ModifyDataTableItem":
+            return self.modify_item(r, path)
         if aid in ("Variables.ReverseList", "Variables.DeleteRowFromDataTable"):   # in INPLACE_UNSUPPORTED for the type inference
             return self.lowered(r, path)
         if aid in INPLACE_UNSUPPORTED:
@@ -1375,6 +1377,23 @@ class PadConverter:
                               "v0 has no table function that drops the rows (open-questions 24)")
         st = self.stmt("assign", path, r.action_id, var=self.write(name),
                        value={"$table": {"columns": list(columns), "rows": []}})
+        self.done(r, path, "assign")
+        return [st]
+
+    def modify_item(self, r: ActionRecord, path: str) -> list[dict[str, Any]]:
+        """ModifyDataTableItem sets one cell: with a column name written as literal text, it assigns table.setCell.
+        A number or an expression may be a column index, which v0 cannot tell from a name when converting."""
+        name = self.target_var(r, "DataTable")
+        column = self.value(r.params.get("ColumnNameOrIndex"), path)
+        if not isinstance(column, str) or re.fullmatch(r"\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*", column):
+            raise Unsupported("ModifyDataTableItem: ColumnNameOrIndex is not a column name written as literal text; "
+                              "a number or an expression may be a column index (open-questions 24)")
+        self.ctx.approx(f"ModifyDataTableItem sets the cell with table.setCell: the column name '{column}' is matched "
+                        "exactly (PAD may also match it ignoring case), the value is stored as it is (PAD may convert it "
+                        "to the column's type), and a row variable taken from the table earlier keeps its old cells")
+        st = self.stmt("assign", path, r.action_id, var=self.write(name),
+                       value=op("table.setCell", self.read(name), self.value(r.params["RowIndex"], path), column,
+                                self.value(r.params["Value"], path)))
         self.done(r, path, "assign")
         return [st]
 

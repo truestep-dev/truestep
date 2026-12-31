@@ -410,6 +410,13 @@ and evalOp (cul: CultureInfo) (name: string) (argNodes: JsonNode list) : obj =
         let i = asInt i
         if i < 0L || i >= int64 t.Rows.Length then err "IndexOutOfRange"
         box { t with Rows = List.take (int i) t.Rows @ List.skip (int i + 1) t.Rows }
+    | "table.setCell", [ t; i; c; v ] ->
+        let t = asTbl t
+        let i = asInt i
+        if i < 0L || i >= int64 t.Rows.Length then err "IndexOutOfRange"
+        (match List.tryFindIndex ((=) (asStr c)) t.Cols with
+         | Some k -> box { t with Rows = t.Rows |> List.mapi (fun j row -> if j = int i then List.updateAt k v row else row) }
+         | None -> err "KeyNotFound")
     | "table.column", [ t; c ] ->
         let t = asTbl t
         (match List.tryFindIndex ((=) (asStr c)) t.Cols with
@@ -833,6 +840,9 @@ let cases = [
     case "table.removeRow.keepsColumns" (joinPipe (op "table.columns" [ op "table.removeRow" [ table [ "a"; "b" ] [ [ I 1L; S "x" ] ]; I 0L ] ]))
     case "table.removeRow.atCount" (op "table.removeRow" [ table [ "a" ] [ [ I 1L ] ]; I 1L ])
     case "table.removeRow.negative" (op "table.removeRow" [ table [ "a" ] [ [ I 1L ] ]; I -1L ])
+    case "table.setCell.ok" (op "text" [ op "table.rows" [ op "table.setCell" [ table [ "a"; "b" ] [ [ I 1L; S "x" ]; [ I 2L; S "y" ] ]; I 1L; S "b"; I 9L ] ] ])
+    case "table.setCell.missingColumn" (op "table.setCell" [ table [ "a" ] [ [ I 1L ] ]; I 0L; S "z"; I 9L ])
+    case "table.setCell.rowOutOfRange" (op "table.setCell" [ table [ "a" ] [ [ I 1L ] ]; I 1L; S "a"; I 9L ])
     case "table.addRow.unknownColumn" (op "table.addRow" [ table [ "a" ] []; record [ "z", I 1L ] ])
     case "table.column.ok" (joinPipe (op "table.column" [ table [ "a"; "b" ] [ [ S "x"; S "1" ]; [ S "y"; S "2" ] ]; S "b" ]))
     case "table.column.missing" (op "table.column" [ table [ "a" ] []; S "z" ])
