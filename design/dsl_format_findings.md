@@ -919,6 +919,8 @@ header_line = f"{prefix}for {header.loop_var} in range({start}, {end}, {step}):"
 
 **教訓**: 知見47で一度は「安全に完結させる確証が持てない」として見送った複数ステップの往復(無効化→挿入→実行→削除→有効化→復元)も、各ステップを慎重に確認しながら進めれば1ティック内で完結でき、かつ実機の生バイト値という最も紛れのない形の証拠が得られた。これまで`pad_codegen.py`に長期間残っていた「未検証の前提」コメントの中でも、プロジェクトのコード生成結果に直接影響する(オフバイワンのバグを生成し続けていた)最も重要な項目が、ついに解消された。
 
+> **追記（2026-12-31）**: 根拠は 1 回の実行だけで、コーパスには `LOOP i FROM 0 TO X.RowsCount - 1` のように終端を含む前提の書き方が多い。flow の forRange は終端を含むので、pad2flow は LOOP を approximated にして注記している。実機で再確認するまで未確定として扱う。
+
 ## 52. 【新発見】「Wait for window」とは別の新アクション「Wait for window content」を発見——`WindowToContainElement`というaction_id、既存の`WAIT (...)`汎用パーサー/codegenのままコード変更無しで対応できた
 
 知見50で「Wait for window」の実機DSLを確認した際、Actionsパネルで"Wait for window"を検索すると「UI automation」カテゴリに**2件**ヒットすることに気づいていなかった。今回検索結果を展開して初めて2件あることを確認し、それぞれのツールチップを確認したところ、全く別のアクションだと判明した:

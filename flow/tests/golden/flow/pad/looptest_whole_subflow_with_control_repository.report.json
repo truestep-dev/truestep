@@ -8,8 +8,8 @@
   "program": "looptest_whole_subflow_with_control_repository",
   "summary": {
     "items": 10,
-    "converted": 7,
-    "approximated": 2,
+    "converted": 6,
+    "approximated": 3,
     "unsupported": 1,
     "ignored": 0,
     "byKind": {
@@ -32,8 +32,8 @@
         "ignored": 0
       },
       "loop": {
-        "converted": 1,
-        "approximated": 0,
+        "converted": 0,
+        "approximated": 1,
         "unsupported": 0,
         "ignored": 0
       },
@@ -135,8 +135,11 @@
       "path": "main/1",
       "action": "LOOP",
       "kind": "loop",
-      "status": "converted",
-      "emits": "forRange"
+      "status": "approximated",
+      "emits": "forRange",
+      "notes": [
+        "the TO bound is treated as inclusive (forRange); one on-machine run (design/dsl_format_findings.md finding 51) saw PAD exclude it: unconfirmed"
+      ]
     }
   ],
   "unsupported": [

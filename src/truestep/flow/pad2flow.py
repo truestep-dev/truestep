@@ -1364,6 +1364,8 @@ class PadConverter:
             if all(isinstance(x, int) and not isinstance(x, bool) for x in (h.start, h.end, h.step)):
                 requested = max(1, (h.end - h.start) // h.step + 1) if h.step else None
             mx = self.bound(path, "LOOP FROM/TO/STEP", requested)
+            self.ctx.approx("the TO bound is treated as inclusive (forRange); one on-machine run "
+                            "(design/dsl_format_findings.md finding 51) saw PAD exclude it: unconfirmed")
             body = self.block(n.body, bp)
             st = self.stmt("forRange", path, "LOOP", var=self.write(h.loop_var), **{"from": start, "to": end},
                            step=step, max=mx, body=body)
