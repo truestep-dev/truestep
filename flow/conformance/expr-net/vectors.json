@@ -5736,6 +5736,37 @@
       }
     },
     {
+      "id": "table.removeRow.negative",
+      "expr": {
+        "op": "table.removeRow",
+        "args": [
+          {
+            "$table": {
+              "columns": [
+                "a"
+              ],
+              "rows": [
+                [
+                  {
+                    "$int": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "$int": "-1"
+          }
+        ]
+      },
+      "bcl": "table.removeRow",
+      "expect": {
+        "error": {
+          "code": "IndexOutOfRange"
+        }
+      }
+    },
+    {
       "id": "table.addRow.unknownColumn",
       "expr": {
         "op": "table.addRow",

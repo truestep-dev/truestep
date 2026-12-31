@@ -832,6 +832,7 @@ let cases = [
     case "table.removeRow.middle" (op "text" [ op "table.column" [ op "table.removeRow" [ table [ "a" ] [ [ I 1L ]; [ I 2L ]; [ I 3L ] ]; I 1L ]; S "a" ] ])
     case "table.removeRow.keepsColumns" (joinPipe (op "table.columns" [ op "table.removeRow" [ table [ "a"; "b" ] [ [ I 1L; S "x" ] ]; I 0L ] ]))
     case "table.removeRow.atCount" (op "table.removeRow" [ table [ "a" ] [ [ I 1L ] ]; I 1L ])
+    case "table.removeRow.negative" (op "table.removeRow" [ table [ "a" ] [ [ I 1L ] ]; I -1L ])
     case "table.addRow.unknownColumn" (op "table.addRow" [ table [ "a" ] []; record [ "z", I 1L ] ])
     case "table.column.ok" (joinPipe (op "table.column" [ table [ "a"; "b" ] [ [ S "x"; S "1" ]; [ S "y"; S "2" ] ]; S "b" ]))
     case "table.column.missing" (op "table.column" [ table [ "a" ] []; S "z" ])
