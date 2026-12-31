@@ -218,7 +218,7 @@ immediately before sending.
 | Strength | `uiContext` | Determined when | The tool checks before it sends |
 |---|---|---|---|
 | element | `{"$ui": "S/C"}` | the nearest preceding call in the same block that has an element target and `setsFocus: true`, with no focus-moving key sent in between (`{Tab}`, `{Enter}`, any combination with `Alt`, `{F6}`; the list is the `movesFocus` flag of [`data/pad-keys.json`](data/pad-keys.json) plus every `Alt` combination) | the element that has the focus matches the target, and its process is the target window's process |
-| screen | `{"$ui": "S"}` | no element is determined, but the preceding screen is. The search goes back in the same block, and from inside a loop may continue in the block before the loop; it never crosses a branch, a sub-flow call or a `try` boundary | the foreground window matches the window selector of the screen, and is of the same process |
+| screen | `{"$ui": "S"}` | no element is determined, but the preceding screen is. The search goes back in the same block, and from inside a loop may continue in the block before the loop; it never crosses a branch, a sub-flow call or a `try` boundary (except §4.4) | the foreground window matches the window selector of the screen, and is of the same process |
 
 - `setsFocus` is a source-catalog flag on calls that move the **text** focus (focus a text
   field). It is not set on `Click`: clicking a button does not move the text focus.
@@ -301,6 +301,24 @@ Synthesized screens carry no `ProcessName` and never match here.)
   resolved to the window S of the launched application; keys are sent only while S is in
   the foreground". The tool's screen-strength check (the foreground match and the same
   process) remains the last gate, unchanged.
+
+### 4.4 The screen after an error-handling statement
+
+The backward search does not look inside a `try`, `retry` or `scope`, but such a statement
+changes what it finds after it. The statement **touches** windows when anything inside it
+(its body, its handlers and its `finally`, nested blocks included) names a screen, launches
+an application, acts on a window by title and class or by instance (§4.1, §4.2), or calls a
+sub-flow. A statement that touches nothing changes nothing. After one that touches:
+
+- when every UI reference inside names **one** screen S, named at least once in the body,
+  and nothing else of the list above happens inside, the screen after the statement is S
+  (the screen strength; whether the body finished or a handler swallowed an error, S is the
+  window the statement worked on);
+- otherwise nothing is determined after it (an earlier screen is not kept: the statement
+  may have left another window in front).
+
+An element is never carried out of the statement. The tool's screen-strength check remains
+the last gate: when S is not in the foreground it sends nothing (`FocusLost`).
 
 ## 5. The generic UI tools
 

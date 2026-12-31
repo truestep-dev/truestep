@@ -91,6 +91,7 @@ UI_BY_INSTANCE = frozenset({"pad.mouseAndKeyboard.sendKeys.focusAndSendKeysByIns
                             "pad.uiAutomation.closeWindow.closeByInstanceOrHandle"})
 UI_BY_TITLE_CLASS = frozenset({"pad.mouseAndKeyboard.sendKeys.focusAndSendKeysByTitleClass",
                                "pad.uiAutomation.closeWindow.closeByTitleClass"})
+_UI_OTHER_WINDOW = UI_BY_INSTANCE | UI_BY_TITLE_CLASS | {UI_RUN_APPLICATION}   # window changes without a $ui screen
 _BY_TITLE_CLASS_AIDS = frozenset({"MouseAndKeyboard.SendKeys.FocusAndSendKeysByTitleClass",
                                   "UIAutomation.CloseWindow.CloseByTitleClass"})
 _BY_INSTANCE_AIDS = frozenset({"MouseAndKeyboard.SendKeys.FocusAndSendKeysByInstanceOrHandle",
@@ -438,6 +439,9 @@ class PadConverter:
                     self.ui_block(arm["body"], None)
                 if st.get("finally"):
                     self.ui_block(st["finally"], None)
+                touched, after = self._try_screen(st)
+                if touched:      # spec/ui.md section 4.4: it names one screen S, or the screen after it is unknown
+                    focus, screen, launched = None, after, None
             elif k == "callFlow":
                 focus = screen = launched = None
 
@@ -446,7 +450,8 @@ class PadConverter:
         item = self.ui_items.get(path)
         if focus is None and screen is None:
             reason = ("ImplicitTargetUnresolved: the keys go to whatever has the focus, and no preceding call in the same "
-                      "block names a UI element or screen (a branch, an error handler or a sub-flow call is not crossed)")
+                      "block names a UI element or screen (a branch or a sub-flow call is not crossed; an error handler only "
+                      "as spec/ui.md section 4.4 says)")
             action = st["origin"]["action"]
             note = st.get("note")
             st.clear()
@@ -526,6 +531,35 @@ class PadConverter:
 
         visit(st)
         return out
+
+    @staticmethod
+    def _try_screen(st: dict[str, Any]) -> tuple[bool, str | None]:
+        """spec/ui.md section 4.4. ``(touched, S)``: touched when anything inside the error-handling statement names a
+        screen, launches an application, acts on a window by title/class or instance, or calls a sub-flow; S is the one
+        screen all of its references name when the body names it and nothing else of those happens inside (else None)."""
+        screens: set[str] = set()
+        other = False
+
+        def visit(block: list[dict[str, Any]]) -> None:
+            nonlocal other
+            for s in block:
+                if s.get("kind") == "callFlow" or s.get("capability") in _UI_OTHER_WINDOW:
+                    other = True
+                if s.get("kind") == "call":
+                    screens.update(r.split("/")[0] for r in PadConverter._ui_refs(s))
+                for key in ("then", "else", "body", "finally"):
+                    if isinstance(s.get(key), list):
+                        visit(s[key])
+                for arm in s.get("catch", []) or []:
+                    visit(arm.get("body", []))
+
+        visit(st["body"])
+        body = set(screens)
+        visit(st.get("finally") or [])
+        for arm in st.get("catch", []) or []:
+            visit(arm.get("body", []))
+        touched = other or bool(screens)
+        return touched, (body.pop() if touched and not other and len(body) == 1 and screens == body else None)
 
     @staticmethod
     def _has_callflow(st: dict[str, Any]) -> bool:
