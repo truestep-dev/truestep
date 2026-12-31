@@ -2185,3 +2185,10 @@ def test_datatable_literal_reads_header_and_rows() -> None:
     for bad in ("{ ^['a', 'b'], [1] }", "{ ^['a'], [] }", "{ ['a'] }", "{ ^['a'], [1]}", "{ ^['a'], ['it''s'] }"):
         (rec,) = parse_dsl(f"Variables.CreateNewDatatable InputTable: {bad} DataTable=> T\n")
         assert rec.params["InputTable"] == VarRef("{"), bad
+
+
+def test_get_last_error_parsed_as_keyword_record() -> None:
+    # 「Get last error」はコーパスに`ERROR => LastError Reset: True`の形で現れる(実機未確認)。
+    assert parse_dsl("ERROR => LastError Reset: True") == [
+        KeywordRecord(name="ERROR", args=["=>", "LastError", "Reset:", "True"], indent=0)
+    ]

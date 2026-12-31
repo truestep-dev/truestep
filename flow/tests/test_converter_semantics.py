@@ -1992,3 +1992,10 @@ def test_pad_datatable_literal_outside_create_new_datatable_stays_unsupported():
                                  "'OPERATOR', 'VALUE'], [$'''Or''', $'''a''', $'''Equal''', 1] } "
                                  "FilteredDataTable=> F\n", "t.txt")
     assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
+
+
+@pytest.mark.parametrize("line", ["ERROR => LastError Reset: True", "ERROR => LastError"])
+def test_get_last_error_is_unsupported_with_its_own_reason(line):
+    _, r = pad2flow.convert_text(line + "\n", "t.txt")
+    [item] = r["items"]
+    assert item["status"] == "unsupported" and "Get last error" in item["reason"]

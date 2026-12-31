@@ -115,7 +115,8 @@ _ACTION_ID_RE = _DOTTED_RE
 # (フロー制御カテゴリ)が`LABEL <名前>`、`ON ERROR`/`ON BLOCK ERROR`の「Exception handling
 # mode」を「Go to label」にすると本体に`GOTO <名前>`が追加される。いずれも2トークンの
 # ベアキーワードで、`REPEAT ACTION`等と同じ`KeywordRecord`機構でそのまま表現できる。
-_KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LABEL", "GOTO"}
+# "ERROR"は「Get last error」の`ERROR => LastError Reset: True`(コーパスにある形、実機未確認)。
+_KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LABEL", "GOTO", "ERROR"}
 
 def _strip_parens(token: str) -> str:
     """`LOOP WHILE`のオペランド(`(LoopIndex)`等)を囲む丸括弧を取り除く。"""
