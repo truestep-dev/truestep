@@ -25906,10 +25906,27 @@ def test_extract_files_runtime_stops_where_uipath_differs(tmp_path):
     _vb_extract_files(str(archive), str(tmp_path / "u"), False, True)
     assert os.listdir(tmp_path / "u") == ["plain.txt"]
 
+    # 印の無い UTF-8 の名前と 0x7075 の組(3.12+ の filename は別名になる)
+    class _NoUtf8Flag(zipfile.ZipInfo):
+        def _encodeFilenameFlags(self):
+            return self.filename.encode("cp437"), self.flag_bits & ~0x800
+
+    raw_name = "日本.txt".encode()
+    archive2 = tmp_path / "u2.zip"
+    with zipfile.ZipFile(archive2, "w") as zf:
+        info = _NoUtf8Flag(raw_name.decode("cp437"))
+        info.extra = struct.pack("<HHBI", 0x7075, 5 + len(alias), 1, binascii.crc32(raw_name)) + alias
+        zf.writestr(info, "x")
+    _vb_extract_files(str(archive2), str(tmp_path / "u2"), False, True)
+    assert os.listdir(tmp_path / "u2") == ["日本.txt"]
+
     # gzip の後ろのごみ・2 つ目のメンバーは比べていないので止める
     gz = tmp_path / "two.gz"
     gz.write_bytes(gzip.compress(b"a") + gzip.compress(b"b"))
     with pytest.raises(UnresolvedVbExpression):
+        _vb_extract_files(str(gz), str(tmp_path / "g"), False, False)
+    gz.write_bytes(gzip.compress(b"abc" * 100)[:-10])  # 途中で切れたものはふつうの例外(Catch で受けられる)
+    with pytest.raises(EOFError):
         _vb_extract_files(str(gz), str(tmp_path / "g"), False, False)
 
     # 拡張子の無い gzip を同じフォルダーに: UiPath は共有違反、元のファイルを消さない

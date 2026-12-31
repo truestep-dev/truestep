@@ -1929,7 +1929,8 @@ def _vb_extract_target(archive: Any, folder: Any, name: str) -> str:
     import os
 
     path = os.path.join(folder, name)
-    if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(archive)):
+    same = os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(archive))
+    if same or (os.path.exists(path) and os.path.samefile(path, archive)):
         raise PermissionError(f"ExtractFiles: '{path}' is the archive being extracted")
     return path
 
@@ -1943,8 +1944,10 @@ def _vb_gunzip(archive: Any, path: str):
         while not d.eof and (chunk := src.read(65536)):
             dst.write(d.decompress(chunk))
         rest = d.unused_data + src.read()
-    if not d.eof or rest:
-        _unresolved_vb_expr("ExtractFiles: gzip with several members, trailing data or truncated")
+    if not d.eof:  # 壊れた入力。UiPath も例外になる(Catch で受けられる例外にする)
+        raise EOFError(f"ExtractFiles: '{archive}' is a truncated gzip file")
+    if rest:
+        _unresolved_vb_expr("ExtractFiles: gzip with several members or trailing data")
 
 
 def _vb_zip_entry_name(info: Any, utf8_names: bool) -> str:

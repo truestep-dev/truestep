@@ -19141,7 +19141,8 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   - ExtractBuilder.EnsureValidPath を写した：`\` で区切った 2 つ目以降の部分に Windows の GetInvalidFileNameChars があれば例外にする。
   - 名前は `orig_filename` から取る。Python 3.12 以降の `filename` は Unicode Path（0x7075）で差し替わり、NUL の前で切られるが、SharpZipLib はどちらもしない。NUL を含む名前は止める。
   - アーカイブ自身へ書く展開は PermissionError で止める。UiPath は FileShare.Read で開いたファイルへの File.Create で共有違反になるが、Windows の Python の open は上書きして元のファイルを消す。
-  - gzip はメンバーが 1 つで後ろに何も無いものだけ展開する（`zlib.decompressobj(31)`）。複数のメンバー・後ろの 0 埋め・ごみは SharpZipLib と比べていないので止める。
+  - gzip はメンバーが 1 つで後ろに何も無いものだけ展開する（`zlib.decompressobj(31)`）。複数のメンバー・後ろの 0 埋め・ごみは SharpZipLib と比べていないので止める。途中で切れたものは EOFError（Catch で受けられる）。
+  - ConflictResolution は属性の形だけ読む（要素の形は黙って Replace になる。DownloadFileFromUrl と同じ慣習）。
   - 版の上位バイト（`reserved`）が 0 でないものは止める。
 - 変えていないもの：
   - 出力の Content・DestinationFolderInfo は TODO のまま。
