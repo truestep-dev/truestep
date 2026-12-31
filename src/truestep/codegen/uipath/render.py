@@ -2212,7 +2212,8 @@ def _render_bin_op(node: BinOp) -> str:
     queue_item = _queue_item_type_test(node.left, node.right) if op in ("is", "isnot") else None
     if queue_item is not None:
         # QueueItem だけで宣言された変数の値は QueueItem か Nothing。Nothing の .GetType は NullReferenceException
-        # (生成コードでは None のメンバーの AttributeError)、それ以外は真
+        # (生成コードでは None のメンバーの AttributeError)、それ以外は真。QueueItem は sealed でないが、
+        # UiPath.System.Activities に派生クラスは無い(知見538)
         return f"({'not ' if op == 'isnot' else ''}(True if {queue_item} is not None else {queue_item}.GetType))"
     left = _render_node(node.left)
     right = _render_node(node.right)

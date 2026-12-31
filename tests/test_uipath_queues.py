@@ -239,6 +239,10 @@ def test_get_type_of_a_queue_item(tmp_path):
     with pytest.raises(AttributeError):
         ns["Main"](None)
     assert out[2:] == ["False"]
+    code = _generate(tmp_path, '''
+        <Sequence.Variables><Variable Name="Item" x:TypeArguments="ui:QueueItem"/></Sequence.Variables>
+        <WriteLine Text="[CStr(ITEM.GetType Is GetType(uipath.core.queueitem))]"/>''')
+    assert "# TODO" not in code and "(True if Item is not None else Item.GetType)" in code
     for expr in ("o.GetType Is GetType(QueueItem)", "in_T.GetType Is GetType(String)"):
         code = _generate(tmp_path, f'<WriteLine Text="[CStr({expr})]"/>',
                          '<x:Members><x:Property Name="in_T" Type="InArgument(ui:QueueItem)"/>'
