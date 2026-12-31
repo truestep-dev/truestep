@@ -135,6 +135,14 @@ def _vb_cstr_timespan(x: Any):
     return s + (f".{frac:07d}" if frac else "")
 
 
+def _vb_cstr_not_convertible(x: Any, g: Any):
+    if not g:  # & と CStr(Conversions.ToString)は IConvertible でない TimeSpan・Exception の Object で InvalidCastException(知見536)
+        raise TypeError("CStr/& of " + ("an Exception" if isinstance(x, BaseException) else "a TimeSpan") + " (InvalidCastException in VB)")
+    if isinstance(x, BaseException):  # .NET の ToString は型の完全な名前・メッセージ・スタックトレース
+        _unresolved_vb_expr("ToString of an exception")
+    return _vb_cstr_timespan(x)  # TimeSpan.ToString() の "c" 形式 [-][d.]hh:mm:ss[.fffffff]
+
+
 def _vb_cstr_double(x: Any):
     if x != x:
         return "NaN"
@@ -157,10 +165,8 @@ def _vb_cstr(x: Any, g: Any = False, nothing: Any = "", cell: Any = False) -> An
 
     if isinstance(x, _dt.date):  # ja-JP の短い日付 yyyy/MM/dd・長い時刻 H:mm:ss(知見349)
         return _vb_cstr_date(x, g)
-    if isinstance(x, _dt.timedelta):  # TimeSpan.ToString() の "c" 形式 [-][d.]hh:mm:ss[.fffffff]
-        if not g:  # & と CStr(Conversions.ToString)は IConvertible でない TimeSpan で InvalidCastException
-            raise TypeError("CStr/& of a TimeSpan (InvalidCastException in VB)")
-        return _vb_cstr_timespan(x)
+    if isinstance(x, (_dt.timedelta, BaseException)):
+        return _vb_cstr_not_convertible(x, g)
     if isinstance(x, float):
         return _vb_cstr_double(x)
     if isinstance(x, (list, tuple, dict, set, bytes, bytearray)):
@@ -2328,6 +2334,7 @@ net_to_int32 = _net_to_int32
 net_to_boolean = _net_to_boolean
 cstr_date = _vb_cstr_date
 cstr_timespan = _vb_cstr_timespan
+cstr_not_convertible = _vb_cstr_not_convertible
 cstr_double = _vb_cstr_double
 cstr = _vb_cstr
 dt_count = _vb_dt_count

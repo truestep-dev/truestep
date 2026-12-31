@@ -24993,6 +24993,26 @@ def test_vb_cstr_of_a_collection(value, cstr):
     assert type(raised.value).__name__ == "UnresolvedVbExpression"
 
 
+@pytest.mark.parametrize(("text", "error"), [
+    # Exception 型のままの & ・CStr は VB ではコンパイルエラーなので、Object にした形
+    ("ex.ToString", "UnresolvedVbExpression"), ('"e: " & o', "TypeError"), ("CStr(o)", "TypeError"),
+])
+def test_string_of_an_exception_variable_stops(text, error):
+    """知見536: .NET の Exception.ToString は型の完全な名前・メッセージ・スタックトレース。CStr・& は InvalidCastException。"""
+    catch = [AssignNode(target=VbExpr(text="o"), value=VbExpr(text="ex")), MessageBoxNode(text=VbExpr(text=text))]
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="o", type_arguments="x:Object")],
+        body=[TryCatchNode(
+            try_body=[ThrowNode(exception=VbExpr(text='New ApplicationException("bad")'))],
+            catches=[CatchArm(exception_type="s:Exception", var_name="ex", body=catch)],
+        )]))
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException) as raised:
+        ns["Test"]()
+    assert type(raised.value).__name__ == error
+
+
 def test_parallel_for_each_key_value_pair_is_todo():
     node = ParallelForEachNode(item_var="kvp", values=VbExpr(text="d"), type_arguments="scg:KeyValuePair(x:String, x:String)")
     assert "# TODO: ParallelForEach of KeyValuePair" in generate_python(_wrap([node]))
