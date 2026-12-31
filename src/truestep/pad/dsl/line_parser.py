@@ -90,7 +90,12 @@ _WAIT_ACTION_RE = re.compile(r"^WAIT \((.+)\)(?: FOR (.+))?$")
 # `IfFunctionRecord`(`Contains(a, b) THEN`、知見18-2)とは異なり、丸括弧が`IF`/`ELSE IF`の
 # 直後(関数名の前)から始まり、中身がPAD関数の位置引数ではなく`ActionRecord`と同じ
 # `<ActionId> <Param>: <Value>`形式になる。
-_IF_ACTION_RE = re.compile(r"^(IF|ELSE IF) \((.+)\) THEN$")
+# Only an action ID with dots, alone or followed by `Name:` params: `IF (IsEmpty(x)) THEN` or
+# `IF (a = 1) AND (b = 2) THEN` is an ordinary condition.
+# Without params the ID needs an `If...` part (`UIAutomation.IfRemoteDesktopIsAvailable`), so `(x.Count)` is a condition.
+_IF_ACTION_RE = re.compile(
+    r"^(IF|ELSE IF) \(([A-Za-z]+(?:\.[A-Za-z]+)+ \w+:.*|[A-Za-z]+(?:\.[A-Za-z]+)*\.If[A-Za-z]*(?:\.[A-Za-z]+)*)\) THEN$"
+)
 # `ON ERROR REPEAT <n> TIMES WAIT <m>` (or `ON BLOCK ERROR REPEAT ...`): integer literals
 # only (that is the only observed shape); anything else falls through to `RawRecord` as before.
 _ON_ERROR_REPEAT_RE = re.compile(r"^ON (BLOCK )?ERROR REPEAT (\d+) TIMES WAIT (\d+)$")
@@ -130,6 +135,11 @@ def _split_tokens(line: str) -> list[str]:
 def _strip_parens(token: str) -> str:
     """`LOOP WHILE`のオペランド(`(LoopIndex)`等)を囲む丸括弧を取り除く。"""
     if token.startswith("(") and token.endswith(")"):
+        depth = 0
+        for ch in token[1:-1]:   # only when the outer pair encloses all of it: not `(a)+(b)`
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth < 0:
+                return token
         return token[1:-1]
     return token
 
@@ -517,26 +527,29 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
 
     # A longer condition (`a = 1 AND b = 2`) is not cut to its first comparison: the whole condition is kept
     # as a RawExpr in operand1, with operator "" (no single comparison) and operand2 None.
-    if first == "ELSE" and len(tokens) > 6 and tokens[1] == "IF" and tokens[-1] == "THEN":
+    # So is any other count, or a token whose parentheses do not balance (`(NumLen = 8)`, `(f(a) AND f(b))`).
+    # Or a logical operator where the comparison operator would be (`(f(a)) AND (f(b))`).
+    unbalanced = any(t.count("(") != t.count(")") for t in tokens) or (len(tokens) > 3 and tokens[-3] in ("AND", "OR", "XOR"))
+    if first == "ELSE" and (len(tokens) != 6 or unbalanced) and tokens[1:2] == ["IF"] and tokens[-1] == "THEN" and len(tokens) > 3:
         return ElseIfRecord(_render_raw_expr(tokens[2:-1], placeholders), "", None, indent=indent)
-    if first == "IF" and len(tokens) > 5 and tokens[-1] == "THEN":
+    if first == "IF" and (len(tokens) != 5 or unbalanced) and tokens[-1] == "THEN" and len(tokens) > 2:
         return IfRecord(_render_raw_expr(tokens[1:-1], placeholders), "", None, indent=indent)
     if first == "LOOP" and len(tokens) > 5 and tokens[1] == "WHILE":
         return LoopWhileRecord(_render_raw_expr(tokens[2:], placeholders), "", None, indent=indent)
 
     if first == "ELSE" and len(tokens) == 6 and tokens[1] == "IF" and tokens[-1] == "THEN":
         return ElseIfRecord(
-            operand1=_resolve_value(tokens[2], placeholders),
+            operand1=_resolve_value(_strip_parens(tokens[2]), placeholders),
             operator=tokens[3],
-            operand2=_resolve_value(tokens[4], placeholders),
+            operand2=_resolve_value(_strip_parens(tokens[4]), placeholders),
             indent=indent,
         )
 
     if first == "IF" and len(tokens) == 5 and tokens[-1] == "THEN":
         return IfRecord(
-            operand1=_resolve_value(tokens[1], placeholders),
+            operand1=_resolve_value(_strip_parens(tokens[1]), placeholders),
             operator=tokens[2],
-            operand2=_resolve_value(tokens[3], placeholders),
+            operand2=_resolve_value(_strip_parens(tokens[3]), placeholders),
             indent=indent,
         )
 

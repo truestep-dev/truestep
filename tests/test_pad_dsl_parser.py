@@ -2362,3 +2362,29 @@ def test_longer_if_and_loop_while_conditions_are_kept_whole() -> None:
     loop = parse_dsl("LOOP WHILE (a) <= (b - 1)")[0]
     assert isinstance(loop, LoopWhileRecord) and loop.operator == "" and loop.operand1.text == "(a) <= (b - 1)"
     assert parse_dsl("IF a = 1 THEN")[0] == IfRecord(VarRef("a"), "=", 1)
+
+
+def test_parenthesised_conditions_are_not_action_conditions() -> None:
+    # 以前は`IF (...) THEN`をすべてアクション条件と読み、`IF (NumLen = 8) THEN`が存在しないアクション
+    # `NumLen`の呼び出しになっていた。アクション条件はドット付きの ID だけ。
+    for line, text in (
+        ("IF (IsEmpty(r['a b'])) THEN", "(IsEmpty(r['a b']))"),
+        ("IF (NumLen = 8) THEN", "(NumLen = 8)"),
+        ("IF (f(a) AND f(b)) THEN", "(f(a) AND f(b))"),
+        ("IF (a < 1) OR (a > 2) THEN", "(a < 1) OR (a > 2)"),
+    ):
+        record = parse_dsl(line)[0]
+        assert isinstance(record, IfRecord) and record.operator == "" and record.operand1.text == text, line
+    assert isinstance(parse_dsl("ELSE IF (IsEmpty(x)) THEN")[0], ElseIfRecord)
+    assert parse_dsl("IF (x.Count) = (0) THEN")[0] == IfRecord(VarRef("x.Count"), "=", 0)
+    action = parse_dsl("IF (File.IfFile.Exists File: f) THEN")[0]
+    assert isinstance(action, IfActionRecord) and action.action_id == "File.IfFile.Exists"
+    assert isinstance(parse_dsl("IF (UIAutomation.IfRemoteDesktopIsAvailable) THEN")[0], IfActionRecord)
+
+
+def test_parenthesised_condition_edge_cases_from_review() -> None:
+    # A dotted variable alone is a condition, not an action; `(a)+(b)` keeps its parentheses; AND is not a comparison.
+    assert isinstance(parse_dsl("IF (x.Count) THEN")[0], IfRecord)
+    assert parse_dsl("IF (a)+(b) = 1 THEN")[0].operand1 == VarRef("(a)+(b)")
+    record = parse_dsl("IF (f(a)) AND (f(b)) THEN")[0]
+    assert record.operator == "" and record.operand1.text == "(f(a)) AND (f(b))"
