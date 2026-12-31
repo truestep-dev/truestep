@@ -1255,4 +1255,4 @@ CompletionCondition のある Parallel・ParallelForEach を TODO にした（�
 
 ## 知見518 Classic の Excel のスコープの AutoSave
 
-AutoSave=False の読むだけのスコープは末尾で保存しなくなった（3 件）。書き込みのある 2 件は TODO（01_Process.xaml、前からほかの TODO がある単位）。done は変わらない（未測定、単位ごとに確認）。
+AutoSave=False の読むだけのスコープは末尾で保存しなくなった（3 件）。読む活動のほかの Excel の活動（別のファイルへの Copy Sheet など）のある 2 件は TODO（01_Process.xaml、前からほかの TODO がある単位）。done は変わらない（未測定、単位ごとに確認）。
