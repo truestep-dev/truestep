@@ -2319,3 +2319,12 @@ def test_parse_dsl_keeps_a_multiline_power_fx_value_on_one_line() -> None:
     assert [type(r) for r in records][1:] == [SetVariableRecord, KeywordRecord, SetVariableRecord]
     assert [r.indent for r in records] == [0, 1, 0, 0]
     assert isinstance(records[0], IfRecord)
+
+
+def test_block_and_label_names_quoted_with_spaces() -> None:
+    # コーパス(omprakashsingh364…Main・aamanbhagat…automate)の`BLOCK 'Flow Error'`・`LABEL 'a b'`。
+    records = parse_dsl("BLOCK 'Flow Error'\nEND\nLABEL 'create account'\nGOTO 'create account'\nBLOCK 'broken")
+    assert records[0] == BlockRecord(name="Flow Error", indent=0)
+    assert records[2] == KeywordRecord(name="LABEL", args=["'create account'"], indent=0)
+    assert records[3] == KeywordRecord(name="GOTO", args=["'create account'"], indent=0)
+    assert not isinstance(records[4], BlockRecord)

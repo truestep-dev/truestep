@@ -595,9 +595,14 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
         # design/dsl_format_findings.md 知見40(実機検証済み、無名BLOCK)。
         return BlockRecord(name=None, indent=indent)
 
-    if first == "BLOCK" and len(tokens) == 2:
-        # 名前付きBLOCKの実機確認はまだ無い(未検証の拡張)。
-        return BlockRecord(name=tokens[1], indent=indent)
+    if first == "BLOCK" and len(tokens) >= 2 and (block_name := _flow_name(line[len("BLOCK") :])) is not None:
+        # 名前付きBLOCKの実機確認はまだ無い(未検証の拡張)。空白を含む名前は`'...'`で囲まれる
+        # (FUNCTIONと同じ形、コーパスの`BLOCK 'Flow Error'`から)。
+        return BlockRecord(name=block_name, indent=indent)
+
+    if first in ("LABEL", "GOTO") and len(tokens) > 2 and _flow_name(line[len(first) :]) is not None:
+        # `LABEL 'a b'`の空白入りの名前を1つの引数にする(引用符は1語の名前と同じく残す)。
+        return KeywordRecord(name=first, args=[line[len(first) :].strip()], indent=indent)
 
     if first in _KNOWN_KEYWORDS:
         return KeywordRecord(name=first, args=tokens[1:], indent=indent)
