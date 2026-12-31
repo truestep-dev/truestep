@@ -273,6 +273,8 @@ class PadConverter:
         self.subflows: dict[str, str] = {}               # FUNCTION name -> flow key (CALL resolution)
         self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
         self.row_tables: dict[str, str] = {}             # row variable -> the table variable it comes from
+        self.loops = 0                                   # PAD loops around the statement being converted
+        self.gotos: dict[str, str] | None = None         # innermost loop is a LABEL/GOTO loop: label -> break/continue
 
     # ------------------------------------------------------------ entry
     def convert(self, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -888,7 +890,65 @@ class PadConverter:
         raise Unsupported(f"expression node {type(n).__name__}")
 
     # ------------------------------------------------------------ blocks
-    def block(self, nodes: list[Any], path: str) -> list[dict[str, Any]]:
+    def block(self, nodes: list[Any], path: str, start: int = 0) -> list[dict[str, Any]]:
+        """A block. The first LABEL of the block that a GOTO of the block reaches (not through a loop)
+        is structured: the statements from its first forward GOTO up to the LABEL become a
+        ``while`` run once (GOTO -> ``break``), the statements after it up to its last backward GOTO
+        a ``while true`` ending in ``break`` (GOTO -> ``continue``); then the next such LABEL after
+        them. Any other GOTO stays unsupported."""
+        items: list[tuple[int, Any]] = []   # (index, node), or (index, callable making the statements)
+        i0 = 0
+        while plan := self.goto_plan(nodes[i0:]):
+            label, j, k, m = (x if isinstance(x, str) else x + i0 for x in plan)
+            items += [(start + i, nodes[i]) for i in range(i0, j)]
+            if j < k:
+                items.append((start + j, lambda j=j, k=k, label=label: [self.stmt(
+                    "while", f"{path}/{start + j}", f"GOTO {label}"[:80], cond=True, max=1,
+                    body=self.goto_region(nodes[j:k], path, start + j, label, "break"))]))
+            items.append((start + k, lambda k=k, m=m, label=label: self.label_loop(nodes, path, start, label, k, m)))
+            i0 = max(k, m) + 1
+        items += [(start + i, nodes[i]) for i in range(i0, len(nodes))]
+        return self._seq(items, path)
+
+    def label_loop(self, nodes: list[Any], path: str, start: int, label: str, k: int, m: int) -> list[dict[str, Any]]:
+        lp = f"{path}/{start + k}"
+        kind, action = self.classify(nodes[k])
+        out = []
+        if m > k:
+            out.append(self.stmt("while", lp, action, cond=True, max=self.bound(lp, "LABEL/GOTO loop", None),
+                                 body=self.goto_region(nodes[k + 1:m + 1], path, start + k + 1, label, "continue")))
+        self.report.item(lp, action, kind, "converted", "while" if m > k else "none", notes=[
+            "LABEL: a backward GOTO is the continue of a while true from the LABEL to the last such GOTO"
+            if m > k else "LABEL: a forward GOTO is the break of a while run once that ends at the LABEL"])
+        return out
+
+    def goto_plan(self, nodes: list[Any]) -> tuple[str, int, int, int] | None:
+        """(label, first forward GOTO index, LABEL index, last backward GOTO index) of the block."""
+        reach = [self._gotos(n) for n in nodes]
+        for k, n in enumerate(nodes):
+            if isinstance(n, KeywordRecord) and n.name == "LABEL" and len(n.args) == 1:
+                at = [i for i, g in enumerate(reach) if n.args[0] in g]
+                if at:
+                    return n.args[0], min([*at, k]), k, max([*at, k])
+        return None
+
+    def _gotos(self, n: Any) -> set[str]:
+        """Labels of the GOTOs inside ``n`` that a ``break``/``continue`` can reach (no loop between)."""
+        if isinstance(n, KeywordRecord):
+            return {n.args[0]} if n.name == "GOTO" and len(n.args) == 1 else set()
+        if isinstance(n, BlockNode) and not isinstance(n.header, BlockRecord):
+            return set()
+        return set().union(*(self._gotos(c) for c, _ in self.children(n, "")))
+
+    def goto_region(self, nodes: list[Any], path: str, start: int, label: str, kind: str) -> list[dict[str, Any]]:
+        saved, self.gotos = self.gotos, {label: kind}
+        try:
+            body = self.block(nodes, path, start)
+        finally:
+            self.gotos = saved
+        return [*body, self.stmt("break", f"{path}/{start}", f"GOTO {label}"[:80])]
+
+    def _seq(self, items: list[tuple[int, Any]], path: str) -> list[dict[str, Any]]:
         """Comments become the ``note`` of the next statement of the block (else the last one)."""
         out: list[dict[str, Any]] = []
         pending: list[tuple[str, dict[str, Any]]] = []
@@ -898,7 +958,7 @@ class PadConverter:
             target["note"] = (target["note"] + "\n" + text) if target.get("note") else text
             pending.clear()
 
-        for i, n in enumerate(nodes):
+        for i, n in items:
             p = f"{path}/{i}"
             if isinstance(n, CommentRecord):
                 it = self.report.item(p, "#", "comment", "converted", "note",
@@ -908,7 +968,7 @@ class PadConverter:
                     it["notes"] = ["comment omitted: contained a credential-like key"]
                 pending.append(("comment omitted: contained a credential-like key" if cred else n.text, it))
                 continue
-            stmts = self.node(n, p)
+            stmts = n() if callable(n) else self.node(n, p)
             if pending and stmts:
                 attach(stmts[0])
             out.extend(stmts)
@@ -1387,7 +1447,17 @@ class PadConverter:
     # ---- keywords
     def keyword(self, r: KeywordRecord, path: str) -> list[dict[str, Any]]:
         name, args = r.name, r.args
-        if name == "EXIT" and args == ["LOOP"]:
+        if name in ("EXIT", "NEXT") and args == ["LOOP"] and self.gotos is not None:
+            raise Unsupported(f"{name} LOOP inside a LABEL/GOTO region: the loop the converter makes for the "
+                              "GOTO would take it")
+        if name in ("EXIT", "NEXT") and args == ["LOOP"] and not self.loops:
+            raise Unsupported(f"{name} LOOP outside a loop (in a subflow, the loop of the caller is not known)")
+        if name == "GOTO" and len(args) == 1 and args[0] in (self.gotos or {}):
+            st = self.stmt(self.gotos[args[0]], path, "GOTO")  # type: ignore[index]
+        elif name == "LABEL" and len(args) == 1:
+            self.done(r, path, "none", ["LABEL without a GOTO that the converter structures: a jump target only"])
+            return []
+        elif name == "EXIT" and args == ["LOOP"]:
             st = self.stmt("break", path, "EXIT LOOP")
         elif name == "NEXT" and args == ["LOOP"]:
             st = self.stmt("continue", path, "NEXT LOOP")
@@ -1411,8 +1481,9 @@ class PadConverter:
             st = self.stmt("wait", path, "WAIT", ms=lit_int(ms))
         elif name == "WAIT":
             raise Unsupported("WAIT with a non-literal duration")
-        elif name in ("LABEL", "GOTO"):
-            raise Unsupported(f"{name}: labels and goto are not in flow v0 (program.md section 3)")
+        elif name == "GOTO":
+            raise Unsupported("GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, "
+                              "with no loop between, is structured (program.md section 3)")
         elif name == "ERROR" and args[:1] == ["=>"]:
             raise Unsupported("Get last error (ERROR =>): flow v0 keeps no last error of the run; a caught error "
                               "is available only through the `as` variable of the catch arm that caught it "
@@ -1509,6 +1580,15 @@ class PadConverter:
                                "(the run ends with a terminal LoopLimitExceeded)", m)
         return m
 
+    def loop_body(self, nodes: list[Any], path: str) -> list[dict[str, Any]]:
+        saved, self.gotos = self.gotos, None   # break/continue in a loop body are the loop's own
+        self.loops += 1
+        try:
+            return self.block(nodes, path)
+        finally:
+            self.gotos = saved
+            self.loops -= 1
+
     def block_node(self, n: BlockNode, path: str) -> list[dict[str, Any]]:
         h = n.header
         bp = f"{path}/body"
@@ -1526,18 +1606,18 @@ class PadConverter:
             mx = self.bound(path, "LOOP FROM/TO/STEP", requested)
             self.ctx.approx("the TO bound is treated as inclusive (forRange); one on-machine run "
                             "(design/dsl_format_findings.md finding 51) saw PAD exclude it: unconfirmed")
-            body = self.block(n.body, bp)
+            body = self.loop_body(n.body, bp)
             st = self.stmt("forRange", path, "LOOP", var=self.write(h.loop_var), **{"from": start, "to": end},
                            step=step, max=mx, body=body)
         elif isinstance(h, LoopForeachRecord):
             coll = self.value(h.collection, path)
             mx = self.bound(path, "LOOP FOREACH", None)
-            body = self.block(n.body, bp)
+            body = self.loop_body(n.body, bp)
             st = self.stmt("forEach", path, "LOOP FOREACH", var=self.write(h.item_var), **{"in": coll}, max=mx, body=body)
         elif isinstance(h, LoopWhileRecord):
             cond = self.comparison(h, path)
             mx = self.bound(path, "LOOP WHILE", None)
-            body = self.block(n.body, bp)
+            body = self.loop_body(n.body, bp)
             st = self.stmt("while", path, "LOOP WHILE", cond=cond, max=mx, body=body)
         else:
             raise Unsupported(f"block header {type(h).__name__}")

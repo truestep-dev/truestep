@@ -220,3 +220,20 @@ def test_inputs_are_provided_to_the_program():
     res = run([{"kind": "assign", "var": "o", "value": {"op": "concat", "args": [{"var": "n"}, "!"]}}],
               globals_=G("o"), inp={"n": {"type": "string"}}, inputs={"n": "hi"})
     assert res.variables["o"] == "hi!"
+
+
+def test_pad_label_goto_becomes_while_loops_that_run():
+    from truestep_pywinauto.runner.check import check
+
+    from truestep.flow import pad2flow
+    text = ("SET n TO 0\nSET log TO $'''x'''\nLABEL Again\nSET n TO n + 1\n"
+            "IF n < 3 THEN\n    GOTO Again\nEND\n"                       # backward: continue
+            "IF n = 3 THEN\n    GOTO Done\nEND\nSET log TO $'''skipped'''\nLABEL Done\n"  # forward: break
+            "IF log = $'''x''' THEN\n    GOTO Fin\nEND\nSET n TO 99\nLABEL Fin\n")
+    prog, report = pad2flow.convert_text(text, "t.txt")
+    assert report["summary"]["unsupported"] == 0
+    assert [s["kind"] for s in prog["flows"]["main"]["body"]] == ["assign", "assign", "while", "while", "while"]
+    assert check(prog, binding()) == ([], [])
+    r = Runner(prog, binding(), Fake(), RID)
+    res = asyncio.run(r.run({}))
+    assert res.outcome == "succeeded" and res.variables["n"] == 3 and res.variables["log"] == "x"

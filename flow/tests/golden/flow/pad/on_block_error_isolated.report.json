@@ -50,7 +50,7 @@
       "kind": "keyword",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)"
+      "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)"
     },
     {
       "path": "main/0/onError",
@@ -68,7 +68,7 @@
     {
       "path": "main/0/onError/arm0/0",
       "action": "GOTO MyLabel",
-      "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)"
+      "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)"
     }
   ],
   "assumptions": [
