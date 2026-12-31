@@ -126,6 +126,9 @@ _ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of unknown type, then ['name']
 _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
+_PATH_ACCESS = re.compile(r"^(.+)\.(FullName|Name|NameWithoutExtension|Extension|Directory)$")   # a file or folder
+_PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExtension",
+             "Extension": "path.extension", "Directory": "path.directory"}
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
@@ -719,13 +722,21 @@ class PadConverter:
                             "column name ignoring case) and fails on any other value (TypeMismatch, or NullValue for null); an empty "
                             "cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", base, m.group(2))
-        m = _COUNT_ACCESS.match(name)
+        m = _COUNT_ACCESS.match(name) or _PATH_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))
             if isinstance(base, dict) and (base.get("op") in ("table.row", "table.cell", "list.count", "table.rowCount")
                                            or base.get("op") == "record.get"
                                            and self.var_types.get(base["args"][0].get("var")) == "row"):
                 raise Unsupported(f"'{m.group(1)}' is a datatable row, cell or count, which has no {m.group(2)}")
+            if m.re is _PATH_ACCESS:
+                fn = _PATH_OPS.get(m.group(2))
+                self.ctx.approx(f"'{m.group(1)}' is taken to be a file or folder, held as its path text (PAD reads a file "
+                                "or folder object, whose path is resolved against the current directory and normalized): "
+                                + (f"'{name}' is read with {fn}, which cuts the text at its last \\ or / and fails on "
+                                   "any other value (TypeMismatch, or NullValue for null)" if fn
+                                   else f"'{name}' is the path text itself, and any other value is used as it is"))
+                return op(fn, base) if fn else base
             kind, fn = ("list", "list.count") if m.group(2) == "Count" else ("datatable", "table.rowCount")
             self.ctx.approx(f"'{m.group(1)}' is taken to be a {kind}: '{name}' is read with {fn}, which fails on "
                             "any other value (TypeMismatch, or NullValue for null), also on a custom object "

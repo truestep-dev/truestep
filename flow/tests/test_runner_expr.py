@@ -67,3 +67,24 @@ def test_pad_add_and_eq():
     assert add(1, "2") == 3 and add("a", "b") == "ab" and add(1, "1e2") == "11e2" and add(1, "1,000") == 1001
     assert expr.ev({"op": "pad.eq", "args": ["1", {"$int": "1"}]}, {}) is True
     assert expr.ev({"op": "pad.eq", "args": ["Apple", "apple"]}, {}) is False
+
+
+@pytest.mark.parametrize("op,arg,want", [
+    ("path.fileName", "C:\\a\\b.txt", "b.txt"), ("path.fileName", "C:b.txt", "b.txt"),
+    ("path.fileName", "C:\\a\\", ""), ("path.fileName", "a/b.txt", "b.txt"), ("path.fileName", "b", "b"),
+    ("path.extension", "C:\\a.d\\b.tar.gz", ".gz"), ("path.extension", "b.", ""), ("path.extension", "C:\\a.d\\b", ""),
+    ("path.withoutExtension", "C:\\a\\b.tar.gz", "b.tar"), ("path.withoutExtension", "b.", "b"),
+    ("path.withoutExtension", "C:\\a.d\\b", "b"),
+    ("path.directory", "C:\\a\\b.txt", "C:\\a"), ("path.directory", "C:\\b.txt", "C:\\"),
+    ("path.directory", "\\b.txt", "\\"), ("path.directory", "C:b.txt", "C:"), ("path.directory", "b.txt", ""),
+    ("path.directory", "C:\\", "C:\\"), ("path.directory", "\\\\srv\\share\\b", "\\\\srv\\share"),
+])
+def test_path_functions(op, arg, want):
+    assert expr.ev({"op": op, "args": [arg]}, {}) == want
+
+
+@pytest.mark.parametrize("arg,code", [(None, "NullValue"), ({"$int": "1"}, "TypeMismatch")])
+def test_path_functions_reject_non_strings(arg, code):
+    with pytest.raises(FlowError) as e:
+        expr.ev({"op": "path.fileName", "args": [arg]}, {})
+    assert e.value.code == code

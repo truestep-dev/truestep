@@ -3,7 +3,7 @@
 Implemented: literals ($int, $number, $base64), var, list, record, arithmetic with the
 decimal model and checked Int64, comparison and logic, text functions on UTF-16 code units
 (case tables from spec/data), text/toString (no format)/parseInt/parseDecimal/toInt, math.*,
-list.*, record.*, bytes.*, pad.add, pad.eq.
+list.*, record.*, bytes.*, path.*, pad.add, pad.eq.
 
 Not implemented (limitations; `supported_ops` tells a loader which ops exist): datetime
 literals and date.*, parseDateTime, custom toString formats, tables, secrets, resources.
@@ -367,6 +367,42 @@ def _split(s, sep):
     return [s] if sep == "" else s.split(sep)
 
 
+def _is_drive(s):
+    return len(s) == 2 and s[1] == ":" and s[0].isascii() and s[0].isalpha()
+
+
+def _path_cut(s):
+    """The path and the index of its last separator (`\\`, `/`, or the `:` of a leading drive), -1 if none."""
+    s = _str(s)
+    i = max(s.rfind("\\"), s.rfind("/"))
+    return s, (1 if i < 0 and _is_drive(s[:2]) else i)
+
+
+def _file_name(s):
+    s, i = _path_cut(s)
+    return s[i + 1:]
+
+
+def _extension(s):
+    n = _file_name(s)
+    k = n.rfind(".")
+    return "" if k < 0 or k == len(n) - 1 else n[k:]
+
+
+def _without_extension(s):
+    n = _file_name(s)
+    k = n.rfind(".")
+    return n if k < 0 else n[:k]
+
+
+def _directory(s):
+    s, i = _path_cut(s)
+    if i < 0:
+        return ""
+    head = s[:i]
+    return s[:i + 1] if s[i] == ":" or head == "" or _is_drive(head) else head
+
+
 def _join(sep, items):
     sep = _str(sep)
     if not isinstance(_chk(items), list):
@@ -493,6 +529,8 @@ OPS = {
     "record.get": _record_get, "record.has": lambda r, k: k in _record(r),
     "record.with": lambda r, k, v: {**_record(r), k: v},
     "bytes.toBase64": lambda b: base64.b64encode(b).decode("ascii"), "bytes.fromBase64": _from_b64,
+    "path.fileName": _file_name, "path.extension": _extension, "path.withoutExtension": _without_extension,
+    "path.directory": _directory,
     "pad.add": _pad_add, "pad.eq": _pad_eq,
 }
 LAZY = {"and", "or", "cond"}
