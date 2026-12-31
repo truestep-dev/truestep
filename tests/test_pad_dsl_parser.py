@@ -2366,7 +2366,7 @@ def test_parse_dsl_reads_plain_power_fx_values_as_classic_ones() -> None:
     assert r.params == {
         "T": "a b", "X": VarRef("x"), "P": VarRef("o.p"), "N": 1.5, "Z": -2, "S": "q r", "F": False, "E": "",
     }
-    for kept in ("=Int(x)", "a${x}", "C:\\\\a", "50%", "=a.b.c", "=\"a%\"", "=x + 1"):
+    for kept in ("=Int(x)", "a${x}", "C:\\\\a", "50%", "=a.b.c", "=\"a%\"", "=x + 1", "549", "True", "=\"a${x}\""):
         [r] = parse_dsl(f"A.B.C T: $fx'{kept}'")
         assert isinstance(r.params["T"], VarRef) and r.params["T"].name.startswith("$fx'"), kept
 

@@ -118,7 +118,8 @@ __all__ = [
 _FX_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 # at most one `.`: `a.b.c` would read as an enum (`Display.Icon.Information`)
 _FX_NAME_RE = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)?")
-_FX_STRING_RE = re.compile(r'"([^"\\%]*)"')
+# `${..}` interpolates inside a `"..."` too
+_FX_STRING_RE = re.compile(r'"([^"\\%$]*)"')
 
 
 def parse_dsl(text: str) -> list[Record]:
@@ -161,8 +162,11 @@ def parse_dsl(text: str) -> list[Record]:
         """The classic token for a Power Fx value that is only a text, `=name`, `=name.prop`, `=number`
         or `="text"`; None for anything else (a formula, `${..}`, a `\\` whose escaping is unsure)."""
         if not body.startswith("="):
-            # Power Fx text has no `%..%`; `${..}` interpolates.
-            return None if any(c in body for c in ("\\", "%", "${")) else _stash_text(body)
+            # Power Fx text has no `%..%`; `${..}` interpolates. PAD before 2.41 read a bare number or
+            # true/false as that value, not a text, so those are not read either.
+            if any(c in body for c in ("\\", "%", "${")) or body.lower() in ("true", "false"):
+                return None
+            return None if _FX_NUMBER_RE.fullmatch(body.strip()) else _stash_text(body)
         expr = body[1:].strip()
         if expr in ("true", "false"):
             return expr.capitalize()
