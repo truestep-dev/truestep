@@ -537,8 +537,11 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
 
     if first == "SET" and len(tokens) >= 4 and tokens[2] == "TO":
         expr_tokens = tokens[3:]
-        if len(expr_tokens) == 1:
-            value: Any = _resolve_value(expr_tokens[0], placeholders)
+        listed = _resolve_param_token(expr_tokens, 0, placeholders) if expr_tokens[0].startswith("[") else None
+        if listed is not None and isinstance(listed[0], list) and listed[1] == len(expr_tokens):
+            value: Any = listed[0]   # `SET X TO ['a', 'b']`: a whole list literal, read as RowToAdd's
+        elif len(expr_tokens) == 1:
+            value = _resolve_value(expr_tokens[0], placeholders)
         else:
             # design/dsl_format_findings.md 知見53(実機検証済み): `SET ... TO`の右辺は
             # `AND`/`OR`/`XOR`/`NOT`で結合した論理式や`+`/`-`/`*`/`/`/`mod`の算術式のような

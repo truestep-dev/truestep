@@ -2239,6 +2239,15 @@ def test_list_literal_parameter_reads_its_items() -> None:
         assert rec.params["A"] == VarRef(first), bad
 
 
+def test_set_variable_to_a_list_literal_reads_its_items() -> None:
+    from truestep.pad.dsl import RawExpr
+
+    (rec,) = parse_dsl("SET L TO ['a', $'''b''', 1]\n")
+    assert rec.value == ["a", "b", 1]
+    (rec,) = parse_dsl("SET L TO [1] + D\n")   # 後ろに続く式は従来どおり RawExpr
+    assert isinstance(rec.value, RawExpr)
+
+
 def test_get_last_error_parsed_as_keyword_record() -> None:
     # 「Get last error」はコーパスに`ERROR => LastError Reset: True`の形で現れる(実機未確認)。
     assert parse_dsl("ERROR => LastError Reset: True") == [
@@ -2372,7 +2381,7 @@ def test_quoted_index_only_after_a_name_or_bracket_and_in_call_arguments() -> No
     # `'['`・`']'`の引数やリストの`['a b']`は 1 トークンにまとめない(レビューの指摘)。
     action = parse_dsl("Text.Replace Text: s TextToFind: '[' IsRegEx: False ReplaceWith: ']'")[0]
     assert action.params["IsRegEx"] is False and action.params["ReplaceWith"] == "]"
-    assert isinstance(parse_dsl("SET L TO ['a b']")[0].value, RawExpr)
+    assert parse_dsl("SET L TO ['a b']")[0].value == ["a b"]   # リストのリテラル(1 要素)として読む
     assert parse_dsl("CALL Sub In: r['a b']")[0].params == {"In": VarRef("r['a b']")}
     assert parse_dsl("LOOP FOREACH x IN o['a b']")[0].collection == VarRef("o['a b']")
 

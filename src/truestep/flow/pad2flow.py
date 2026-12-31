@@ -205,7 +205,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
             if m:
                 foreach.append((r.var_name, m.group(1)))   # a row once m.group(1) settles as a table
             else:
-                put(r.var_name, "other")   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
+                put(r.var_name, "list" if isinstance(r.value, list) else "other")   # `{ }` is a datatable
         elif isinstance(r, LoopRecord):
             put(r.loop_var, "other")
         elif isinstance(r, LoopForeachRecord):
