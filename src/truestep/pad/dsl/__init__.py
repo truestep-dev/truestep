@@ -115,6 +115,12 @@ __all__ = [
 ]
 
 
+_FX_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
+# at most one `.`: `a.b.c` would read as an enum (`Display.Icon.Information`)
+_FX_NAME_RE = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)?")
+_FX_STRING_RE = re.compile(r'"([^"\\%]*)"')
+
+
 def parse_dsl(text: str) -> list[Record]:
     text, _ = _split_control_repository(text)
     placeholders: dict[str, str | tuple[str, ...]] = {}
@@ -146,9 +152,33 @@ def parse_dsl(text: str) -> list[Record]:
         )
         return key
 
+    def _stash_text(text: str) -> str:
+        key = f"\x00STR{len(placeholders)}\x00"
+        placeholders[key] = text
+        return key
+
+    def _power_fx_plain(body: str) -> str | None:
+        """The classic token for a Power Fx value that is only a text, `=name`, `=name.prop`, `=number`
+        or `="text"`; None for anything else (a formula, `${..}`, a `\\` whose escaping is unsure)."""
+        if not body.startswith("="):
+            # Power Fx text has no `%..%`; `${..}` interpolates.
+            return None if any(c in body for c in ("\\", "%", "${")) else _stash_text(body)
+        expr = body[1:].strip()
+        if expr in ("true", "false"):
+            return expr.capitalize()
+        if _FX_NUMBER_RE.fullmatch(expr):
+            return expr
+        if _FX_NAME_RE.fullmatch(expr):
+            return expr  # a whole-variable value is a bare name (`Instance: ExcelInstance`)
+        quoted = _FX_STRING_RE.fullmatch(expr)
+        return _stash_text(quoted.group(1)) if quoted else None
+
     def _stash_token(match: re.Match[str]) -> str:
         if match.group("fx") is not None:
-            # Power Fx (`$fx'...'`) is not supported: only keep a multi-line one on one line so
+            plain = _power_fx_plain(match.group("fx"))
+            if plain is not None:
+                return plain
+            # Other Power Fx is not supported: only keep a multi-line one on one line so
             # its lines are not read as statements (an `IF $fx'...' THEN` would lose its END).
             return match.group(0).replace("\r", " ").replace("\n", " ")
         if match.group("image_list") is not None:
