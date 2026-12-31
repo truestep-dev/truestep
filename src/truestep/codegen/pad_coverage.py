@@ -163,7 +163,9 @@ def _leaf_unit(node: Node, repository: Repository) -> Unit | None:
 
 def _conditional_arm_unit(header, repository: Repository) -> Unit:
     if isinstance(header, (IfRecord, ElseIfRecord)):
-        kind, identity = "condition", f"comparison operator {header.operator!r}"
+        # operator "": the parser kept a longer condition (`a = 1 AND b = 2`) whole
+        kind, identity = "condition", (f"comparison operator {header.operator!r}" if header.operator
+                                       else "compound condition")
     elif isinstance(header, KeywordRecord):  # ELSE
         kind, identity = "condition", "ELSE"
     elif isinstance(header, (IfFunctionRecord, ElseIfFunctionRecord)):

@@ -140,11 +140,11 @@ def render_condition(operand1: object, operator: str, operand2: object) -> str:
     # design/dsl_format_findings.md 知見88(実機確認済み): `=`/`<>`は両辺が数値または
     # 数値を表す文字列なら型をまたいで等価と判定される(`"1" = 1`は真)——Pythonの素直な
     # `==`/`!=`では再現できないため専用ヘルパーに委ねる(知見86の`pad_add`と同じ理由)。
-    if operator == "":  # the parser keeps a longer condition (`a = 1 AND b = 2`) whole as a RawExpr in operand1
-        py = render_expr_as_python(operand1.tree) if operand1.tree is not None else None  # type: ignore[attr-defined]
-        if py is None:
-            raise ValueError(f"PAD condition {operand1.text!r} has no Python mapping yet")  # type: ignore[attr-defined]
-        return py
+    if operator == "":
+        # The parser keeps a longer condition (`a = 1 AND b = 2`) whole as a RawExpr in operand1. Not rendered:
+        # the corpus compares such a condition with text (`(a AND b) = 'True'`), and pad_equal(True, 'True') is
+        # False while PAD's coercion of a boolean to text is not verified on real PAD.
+        raise ValueError(f"PAD condition {operand1.text!r} has no Python mapping yet")  # type: ignore[attr-defined]
     if operator == "=":
         return f"expr_runtime.pad_equal({render_value(operand1)}, {render_value(operand2)})"
     if operator == "<>":
