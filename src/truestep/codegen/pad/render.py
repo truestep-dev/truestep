@@ -33,6 +33,8 @@ _OPERATOR_MAP = {
 
 
 _VAR_MARKER_RE = re.compile(r"%([A-Za-z_][A-Za-z0-9_]*)%")
+# `%'...'%` is a single-quoted text literal in an interpolation (`%''%` is empty text, `%'%'%` a percent sign).
+_TEMPLATE_RE = re.compile(r"%'([^']*)'%|" + _VAR_MARKER_RE.pattern)
 
 
 def iter_conversion_todos(code: str) -> Iterator[tuple[int, str]]:
@@ -51,13 +53,13 @@ def render_text_template(text: str) -> str:
     ダブルクォート・波括弧はf-string内で問題を起こさないようエスケープする。
     """
     if not _VAR_MARKER_RE.search(text):
-        return repr(text)
+        return repr(_TEMPLATE_RE.sub(lambda m: m.group(1), text))
 
     parts: list[str] = []
     pos = 0
-    for m in _VAR_MARKER_RE.finditer(text):
+    for m in _TEMPLATE_RE.finditer(text):
         parts.append(_escape_fstring_literal(text[pos : m.start()]))
-        parts.append("{" + m.group(1) + "}")
+        parts.append(_escape_fstring_literal(m.group(1)) if m.group(2) is None else "{" + m.group(2) + "}")
         pos = m.end()
     parts.append(_escape_fstring_literal(text[pos:]))
     return 'f"""' + "".join(parts) + '"""'

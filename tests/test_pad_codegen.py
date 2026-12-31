@@ -229,6 +229,13 @@ def test_render_text_template_doubles_literal_braces_in_fstring() -> None:
     compile(result, "<test>", "eval")
 
 
+@pytest.mark.parametrize(("template", "want"), [
+    ("%''%", ""), ("50%'%'%", "50%"), ("a%'{x}'%%V%", "a{x}v"),
+])
+def test_render_text_template_reads_quoted_text_literals(template: str, want: str) -> None:
+    assert eval(render_text_template(template), {"V": "v"}) == want
+
+
 @pytest.mark.parametrize("suffix", ['"', '""', '""""', "\r\n", "\x00", '\\"{tail}"'])
 def test_render_text_template_preserves_quoted_and_control_characters(suffix: str) -> None:
     template = 'Label "%Value%' + suffix

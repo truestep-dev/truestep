@@ -130,6 +130,13 @@ def test_interpolation_percent_escape_and_adjacent_markers():
     assert tail[3]["args"][1:3] == [{"op": "text", "args": [{"var": "A"}]}, {"op": "text", "args": [{"var": "B"}]}]
 
 
+
+def test_interpolation_of_a_quoted_text_literal():
+    for text, want in (("%''%", ""), ("a%'x y'%b", "ax yb")):
+        p, r = pad2flow.convert_text(f"SET X TO $'''{text}'''\n", "t.txt")
+        assert [i["status"] for i in r["items"]] == ["converted"]
+        assert p["flows"]["main"]["body"][0]["value"] == want
+
 _SECRET_MARKERS = ("AQAAANCMnd8SYNTHETICCIPHERTEXT", "hunter2-synthetic")
 
 

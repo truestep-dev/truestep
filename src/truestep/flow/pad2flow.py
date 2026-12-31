@@ -673,6 +673,9 @@ class PadConverter:
 
     def interpolation(self, inner: str) -> Any:
         tokens = inner.split()
+        quoted = re.fullmatch(r"\s*'([^']*)'\s*", inner)
+        if quoted:   # a single-quoted text literal, e.g. %''% for empty text
+            return quoted.group(1)
         if len(tokens) == 1 and _PAD_VAR.fullmatch(tokens[0]):
             return self.read(tokens[0])
         tree, _ = parse_expr(tokens, {})
