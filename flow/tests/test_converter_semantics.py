@@ -2057,8 +2057,8 @@ def test_pad_text_test_functions_in_conditions(cond, want):
 
 
 def test_pad_unknown_function_in_an_expression_stays_unsupported():
-    _, r = pad2flow.convert_text("SET a TO 1\nIF a = 1 OR IsEmpty(a) THEN\nEND\n", "t.txt")
-    assert r["items"][1]["status"] == "unsupported" and "IsEmpty()" in r["items"][1]["reason"]
+    _, r = pad2flow.convert_text("SET a TO 1\nIF a = 1 OR Blurgle(a) THEN\nEND\n", "t.txt")
+    assert r["items"][1]["status"] == "unsupported" and "Blurgle()" in r["items"][1]["reason"]
 
 
 def test_pad_text_test_functions_stay_unsupported_outside_conditions():
@@ -2070,3 +2070,23 @@ def test_pad_not_text_test_inside_a_compound_condition():
     p, _ = pad2flow.convert_text("SET a TO $'''q'''\nIF a = $'''x''' OR NotContains(a, $'''y''', False) THEN\nEND\n", "t.txt")
     assert p["flows"]["main"]["body"][1]["cond"]["args"][1] == {
         "op": "not", "args": [{"op": "text.contains", "args": [{"var": "a"}, "y"]}]}
+
+
+_EMPTY = {"op": "or", "args": [{"op": "isNull", "args": [{"var": "a"}]}, {"op": "eq", "args": [{"var": "a"}, ""]}]}
+
+
+@pytest.mark.parametrize("cond, want", [
+    ("IsEmpty(a)", _EMPTY),
+    ("IsNotEmpty(a)", {"op": "not", "args": [_EMPTY]}),
+    ("a = 1 OR IsEmpty(a)", {"op": "or", "args": [{"op": "pad.eq", "args": [{"var": "a"}, {"$int": "1"}]}, _EMPTY]}),
+])
+def test_pad_is_empty_is_null_or_empty_text(cond, want):
+    p, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["cond"] == want
+    assert r["items"][1]["status"] == "approximated"
+
+
+@pytest.mark.parametrize("cond", ["NotIsEmpty(a)", "NotIsNotEmpty(a)", "IsEmpty(a, a)"])
+def test_pad_is_empty_other_spellings_stay_unsupported(cond):
+    _, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
+    assert r["items"][1]["status"] == "unsupported"

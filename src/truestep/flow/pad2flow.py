@@ -1356,7 +1356,12 @@ class PadConverter:
         return self.text_test(h.function_name, [self.value(x, path) for x in h.args], "condition function")
 
     def text_test(self, name: str, a: list[Any], what: str, where: str = "") -> Any:
-        """`Contains`/`StartsWith`/`EndsWith` and their `Not` forms (PAD's 'does not contain' operators)."""
+        """`Contains`/`StartsWith`/`EndsWith` and their `Not` forms (PAD's 'does not contain' operators), `IsEmpty`/`IsNotEmpty`."""
+        if name in ("IsEmpty", "IsNotEmpty") and len(a) == 1:
+            # shortcut: PAD's 'is empty' on lists and tables is not VM-verified; eq raises TypeMismatch on them
+            self.ctx.approx("IsEmpty modelled as null or empty text (a list or table raises TypeMismatch)")
+            e = op("or", op("isNull", a[0]), op("eq", a[0], ""))
+            return e if name == "IsEmpty" else op("not", e)
         base = name.removeprefix("Not")
         if base in ("Contains", "StartsWith", "EndsWith") and len(a) == 3 and isinstance(a[2], bool):
             fn = {"Contains": "text.contains", "StartsWith": "text.startsWith", "EndsWith": "text.endsWith"}[base]

@@ -299,7 +299,7 @@
           "kind": "unsupported",
           "tool": "pad",
           "action": "IF",
-          "reason": "condition function IsEmpty()",
+          "reason": "condition function Blurgle()",
           "origin": {
             "tool": "pad",
             "file": "synth_interpolation.txt",
