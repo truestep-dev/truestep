@@ -2323,6 +2323,9 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_parse_exact": runtime_block("vb", "_vb_parse_exact"),
     # 実機 run 57(知見368)で .NET 10 の Path.GetFileName などと 40 のパスを比べて同じだったもの。
     # 依存するヘルパー(_vb_full_path など)は後ろに置く(後ろのものだけ足される)。
+    # 知見521: ExtractFiles。_vb_zip_entry_name・_vb_path_stem を使うので前に置く
+    "_vb_extract_files": runtime_block("vb", "_vb_extract_files"),
+    "_vb_zip_entry_name": runtime_block("vb", "_vb_zip_entry_name"),
     "_net_fi": runtime_block("vb", "_net_fi"),
     "_net_file_length": runtime_block("vb", "_net_file_length"),
     "_net_file_info": runtime_block("vb", "_net_file_info"),

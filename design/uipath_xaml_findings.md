@@ -19127,3 +19127,14 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   - zip の名前の文字コード：UTF-8 の印の無い名前を SharpZipLib が `Encoding.Default`（Windows のプロジェクトの .NET 6 以降は UTF-8、Legacy は ANSI のコードページ）で読む。Python の zipfile は cp437。日本語の Windows のエクスプローラーで作った zip（CP932、印なし）は両方とも元の名前にならないが、出る名前が違う。
   - DestinationFolder の省略・空は "."、出力の Content（ILocalResource の配列）・DestinationFolderInfo（DirectoryInfo）は TODO のまま。DirectoryInfo を表す値は codegen に無い（CreateDirectory の Output も TODO）。
 - コーパス：MalikaRPA__MGMotors_Process_Cars_and_Cables の 4 件は True と DestinationFolderInfo（書くだけで読まない変数）で TODO のまま。
+
+## 知見521: ExtractFiles を UiPath の展開の手順に合わせる（2026-12-31）
+- 知見520 で調べた差を直した。生成コードは `shutil.unpack_archive` をやめ、実行時の `_vb_extract_files(ファイル, フォルダー, 専用フォルダー, UTF-8 の名前)`（runtime vb.py）に描く。
+- 元にしたもの：UiPath.System.Activities 24.2 の逆コンパイル（ExtractBuilder・ZipExtractor・GZipExtractor）と、依存の SharpZipLib 1.3.3 のソース（ZipStrings.cs・ZipEntry.cs・ZipFile.cs）。
+  - 先頭 2 バイトが `1f 8b` なら gzip として、拡張子を除いた名前の 1 ファイルに展開する。ほかは拡張子に関係なく zip。
+  - ZipExtractor は `ZipStrings.CodePage = Encoding.Default.CodePage` を設定する。そのため UTF-8 の印（0x800）の無い名前も、.NET 6 以降（targetFramework が Windows・Portable）では UTF-8 で読む。Python の zipfile は cp437 で読むので、`encode("cp437").decode("utf-8")` で戻す。Legacy・不明のプロジェクト（ANSI のコードページ）で非 ASCII の名前なら止める。
+  - .NET は不正な UTF-8 を U+FFFD にするが、生成コードは例外で止める。
+  - 名前の検査：`Path.Combine` は根からの名前や `..` で展開先の外へ書くが、生成コードはそれらと `:` を含む名前を止める。DOS の属性の 0x10・0x08 で末尾が `/` でない（IsFile・IsDirectory の判定が Python と違う）、版（CanDecompress は 10・11・20・45・46・51）・圧縮方式（SharpZipLib は Stored・Deflated・BZip2）は、確かめた 0・10・11・20・45 と Stored・Deflated だけを通す。ほかは止める。
+- ExtractToADedicatedFolder の True と省略（既定は True）も変換する。`Path.Combine(DestinationFolder, GetFileNameWithoutExtension(FileToExtract))` を作ってから展開する（`_vb_path_stem`、知見368）。DestinationFolder が空なら "."。
+- 変えていないもの：出力の Content・DestinationFolderInfo は TODO のまま。新しい版の ConflictResolution（コーパス 0 件、パーサーが読まない）。gzip の後ろのごみ・複数のメンバーの扱いは SharpZipLib と比べていない。
+- コーパス：False の 2 件（duyphat2003 ほか）が新しい展開に変わる。True の 4 件（Malika）と assets\Temp\ の 1 件は DestinationFolderInfo の TODO のまま。

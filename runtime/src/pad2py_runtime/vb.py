@@ -1882,6 +1882,58 @@ def _net_file_info(path: Any):
     return full
 
 
+def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bool):
+    # ExtractFiles(CodePage=Default・パスワードなし・SkipUnsupportedFiles=False)。知見521: UiPath.System.Activities 24.2 の
+    # ExtractBuilder・ZipExtractor・GZipExtractor と SharpZipLib 1.3.3。先頭 2 バイトが gzip なら 1 ファイルに、ほかは拡張子に
+    # 関係なく zip として展開する。UTF-8 の印の無い名前は Encoding.Default(.NET 6+ は UTF-8、Legacy は ANSI で未対応)で読む
+    import gzip
+    import os
+    import shutil
+    import zipfile
+
+    if not archive:
+        raise ValueError("ExtractFiles: FileToExtract is required")
+    folder = folder or "."
+    if dedicated:
+        folder = os.path.join(folder, _vb_path_stem(archive))
+    if not os.path.isfile(archive):
+        raise FileNotFoundError(f"Could not find file '{archive}'")
+    os.makedirs(folder, exist_ok=True)
+    with open(archive, "rb") as f:
+        is_gzip = f.read(2) == b"\x1f\x8b"
+    if is_gzip:
+        with gzip.open(archive) as src, open(os.path.join(folder, _vb_path_stem(archive)), "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        return
+    with zipfile.ZipFile(archive) as zf:
+        for info in zf.infolist():
+            name = _vb_zip_entry_name(info, utf8_names)
+            if not name:
+                continue
+            path = os.path.join(folder, name)
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            if name[-1] not in "/\\":
+                with zf.open(info) as src, open(path, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+
+
+def _vb_zip_entry_name(info: Any, utf8_names: bool) -> str:
+    # SharpZipLib の ZipEntry の名前。展開できると確かめた形(外へ出ない名前、DOS の属性・版・圧縮方式)だけ通す
+    name = info.filename
+    if not info.flag_bits & 0x800 and not name.isascii():
+        if not utf8_names:
+            _unresolved_vb_expr("ExtractFiles: non-ASCII entry name in the ANSI code page (Legacy project)")
+        name = name.encode("cp437").decode("utf-8")  # .NET は不正な列を U+FFFD にする。ここは例外で止める
+    if not name:
+        return name
+    if name[0] in "/\\" or ":" in name or ".." in name.replace("\\", "/").split("/"):
+        _unresolved_vb_expr(f"ExtractFiles: entry name {name!r} outside the destination folder")
+    dos_attrs = info.external_attr & 0x18 if info.create_system in (0, 11) else 0
+    if (dos_attrs and name[-1] not in "/\\") or info.extract_version not in (0, 10, 11, 20, 45) or info.compress_type not in (0, 8):
+        _unresolved_vb_expr(f"ExtractFiles: entry {name!r} with DOS attributes, version or method not confirmed")
+    return name
+
+
 def _vb_path_stem(path: Any):
     # Path.GetFileNameWithoutExtension: ファイル名の最後の . より前
     name = _vb_path_filename(path)
@@ -2223,6 +2275,8 @@ parse_exact = _vb_parse_exact
 net_fi = _net_fi
 net_file_length = _net_file_length
 net_file_info = _net_file_info
+extract_files = _vb_extract_files
+zip_entry_name = _vb_zip_entry_name
 path_stem = _vb_path_stem
 path_filename = _vb_path_filename
 path_ext = _vb_path_ext

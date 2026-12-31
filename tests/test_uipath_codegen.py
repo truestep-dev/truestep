@@ -6698,8 +6698,7 @@ def test_extract_files_unpacks_archive_to_destination_folder():
         ]
     )
     code = generate_python(wf)
-    assert f"shutil.unpack_archive({zip_path!r}, {dest_dir!r})" in code
-    assert "import shutil" in code
+    assert f"_vb_extract_files({zip_path!r}, {dest_dir!r}, False, False)" in code
     assert "# TODO" not in code
     _compiles(code)
     namespace: dict[str, object] = {}
@@ -6727,15 +6726,15 @@ def test_extract_files_declines_unconfirmed_options_and_password():
     _compiles(code)
 
     wf2 = _wrap(
-        [ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": "True"})]
+        [ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": "[flag]"})]
     )
     code2 = generate_python(wf2)
-    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder 'True'" in code2
+    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder '[flag]'" in code2
     _compiles(code2)
     # 知見520: 省略は既定の True(UiPath.System.Activities の ExtractFiles の初期値)
-    omitted = generate_python(_wrap([ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": None})]))
-    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder 'omitted (default True)'" in omitted
-    assert "unpack_archive" not in omitted
+    for value in (None, "True"):
+        dedicated = generate_python(_wrap([ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": value})]))
+        assert "_vb_extract_files('in.zip', 'out_dir', True, False)" in dedicated
 
     wf3 = _wrap([ExtractFilesNode(**{**base_kwargs, "code_page": "UTF8"})])
     code3 = generate_python(wf3)
@@ -25836,3 +25835,45 @@ def test_word_replace_text_with_replace_all_other_than_true_is_todo():
     for value in ("False", "[all]"):
         code = generate(value)
         assert "# TODO: Word Replace Text with ReplaceAll" in code and "_unresolved_vb_expr(" in code
+
+
+def test_extract_files_runtime_matches_uipath_extract_builder(tmp_path):
+    """知見521: UiPath の ExtractBuilder(24.2)・SharpZipLib 1.3.3 と同じ展開。gzip は先頭 2 バイトで判定して 1 ファイルに、
+    ほかは拡張子に関係なく zip。UTF-8 の印の無い名前は .NET 6+ では UTF-8 で読み、Legacy の ANSI は止める。"""
+    import gzip
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    _vb_extract_files, UnresolvedVbExpression = vb["_vb_extract_files"], vb["UnresolvedVbExpression"]
+
+    class _NoUtf8Flag(zipfile.ZipInfo):  # Windows の古い道具のように印を付けずに UTF-8 のバイト列を書く
+        def _encodeFilenameFlags(self):
+            return self.filename.encode("cp437"), self.flag_bits & ~0x800
+
+    # 拡張子が .dat の zip、印の無い UTF-8 の名前(Python の zipfile は cp437 として読む)
+    archive = tmp_path / "pack.dat"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr(_NoUtf8Flag("sub/日本.txt".encode().decode("cp437")), "x")
+        zf.writestr("sub/empty/", "")
+    _vb_extract_files(str(archive), str(tmp_path / "out"), False, True)
+    assert (tmp_path / "out/sub/日本.txt").read_text() == "x"
+    assert (tmp_path / "out/sub/empty").is_dir()
+    with pytest.raises(UnresolvedVbExpression):
+        _vb_extract_files(str(archive), str(tmp_path / "legacy"), False, False)
+    # 専用フォルダー: 拡張子を除いた名前のサブフォルダー
+    _vb_extract_files(str(archive), str(tmp_path / "ded"), True, True)
+    assert (tmp_path / "ded/pack/sub/日本.txt").exists()
+
+    # gzip: 拡張子を除いた名前の 1 ファイル(.tar.gz も中の tar をそのまま)
+    gz = tmp_path / "data.tar.gz"
+    gz.write_bytes(gzip.compress(b"payload"))
+    _vb_extract_files(str(gz), str(tmp_path / "g"), False, False)
+    assert (tmp_path / "g/data.tar").read_bytes() == b"payload"
+
+    # 外へ出る名前は止める(.NET の Path.Combine はそのまま外へ書く)
+    evil = tmp_path / "evil.zip"
+    with zipfile.ZipFile(evil, "w") as zf:
+        zf.writestr("../x.txt", "x")
+    with pytest.raises(UnresolvedVbExpression):
+        _vb_extract_files(str(evil), str(tmp_path / "e"), False, True)
+    assert not (tmp_path / "x.txt").exists()
