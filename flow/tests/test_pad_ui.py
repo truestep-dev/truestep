@@ -176,11 +176,16 @@ def test_custom_and_browser_selectors_are_unsupported():
         {"Name": "C", "Selectors": [{"IsCustom": True, "CustomSelector": 'button[Id="b"]', "Elements": [el]}]}]}))
     with pytest.raises(pad_ui.UiRefError, match="CustomSelector"):
         repo.resolve(("S", "C"))
-    repo = pad_ui.read_repository(doc({"Name": "W", "Selectors": [{"Elements": [
-        {"Tag": "domcontainer", "Attributes": []}]}], "Controls": [{"Name": "C", "Selectors": [{"Elements": [el]}]}]}))
-    for ref in (("W",), ("W", "C")):
-        with pytest.raises(pad_ui.UiRefError, match="BrowserSelector"):
-            repo.resolve(ref)
+    # CustomSelector text beside IsCustom false: PAD reads the elements, and so does the converter
+    repo = pad_ui.read_repository(doc({"Name": "S", "Selectors": [{"Elements": [win]}], "Controls": [
+        {"Name": "C", "Selectors": [{"IsCustom": False, "CustomSelector": 'button[Id="a"]', "Elements": [el]}]}]}))
+    assert repo.resolve(("S", "C")) == "S/C"
+    for dom in ({"Tag": "domcontainer", "Attributes": []}, {"Tag": "DomContainer", "Ignore": True, "Attributes": []}):
+        repo = pad_ui.read_repository(doc({"Name": "W", "Selectors": [{"Elements": [dom, el]}],
+                                           "Controls": [{"Name": "C", "Selectors": [{"Elements": [el]}]}]}))
+        for ref in (("W",), ("W", "C")):
+            with pytest.raises(pad_ui.UiRefError, match="BrowserSelector"):
+                repo.resolve(ref)
 
 
 def test_volatile_selector_warning():
