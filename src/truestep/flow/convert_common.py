@@ -79,10 +79,14 @@ INLINE_CREDENTIAL_REASON = ("inline credential in connection string/value; move 
                             "as a secret")
 
 
+_LITERAL_JOIN = re.compile(r'"\s*(?:_\s*)?[+&]\s*(?:_\s*)?"')   # also across a VB line continuation " _
+
+
 def has_cred_key(text: str) -> bool:
     """True when ``text`` (source text of any argument, expressions included) contains a ``key=`` whose key name
-    is a credential key (see ``is_cred_key``). Decides which statements are credential-bearing."""
-    return bool(cred_pairs(text))
+    is a credential key (see ``is_cred_key``). Decides which statements are credential-bearing. A key split over a
+    concatenation of string literals (VB ``"Server=s;Pass" + "word=x"``) counts too."""
+    return bool(cred_pairs(text)) or bool(cred_pairs(_LITERAL_JOIN.sub("", text)))
 
 
 def cred_taint(texts: list[str], v: Any) -> list[str]:
