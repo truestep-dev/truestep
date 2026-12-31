@@ -1879,11 +1879,22 @@ def test_pad_column_of_a_row_not_known_to_come_from_a_table_stays_unsupported(ot
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
-def test_pad_table_from_an_in_place_update_only_and_column_index_stays_unsupported():
+def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
+    """行の R[n] は、行の元の表 T の n 番目の列名で record.get する（approximated）。"""
     p, r = pad2flow.convert_text("Variables.ClearDataTable DataTable: T\nLOOP FOREACH R IN T\n"
                                  "    IF R['a'] = 1 THEN\n    END\n    SET B TO R[0]\nEND\n", "t.txt")
-    cond = p["flows"]["main"]["body"][1]["body"][0]["cond"]
-    assert cond["args"][0] == {"op": "record.get", "args": [{"var": "R"}, "a"]}
+    loop = p["flows"]["main"]["body"][1]["body"]
+    assert loop[0]["cond"]["args"][0] == {"op": "record.get", "args": [{"var": "R"}, "a"]}
+    assert loop[1]["value"] == {"op": "record.get", "args": [
+        {"var": "R"}, {"op": "list.item", "args": [{"op": "table.columns", "args": [{"var": "T"}]}, {"$int": "0"}]}]}
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated"]
+    validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]", "SET R TO 1"])
+def test_pad_column_index_of_a_row_from_two_tables_stays_unsupported(other):
+    _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> U\n"
+                                 f"{other}\nLOOP FOREACH R IN T\n    SET B TO R[0]\nEND\n", "t.txt")
     assert any("'R[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
