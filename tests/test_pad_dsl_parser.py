@@ -2253,3 +2253,14 @@ def test_build_block_tree_column0_on_error_guards_the_deep_statement_before_it()
     [(_, handler_body)] = arm_body[0].on_error.arms
     assert [n.var_name for n in handler_body] == ["E"]
     assert arm_body[1].var_name == "C"
+
+
+def test_build_block_tree_column0_on_error_arms_with_bodies_stay_siblings() -> None:
+    dsl = (
+        "LOOP x FROM 1 TO 2 STEP 1\n    SET A TO 1\nON ERROR ErrX\n    SET E TO 1\nON ERROR\n    SET F TO 1\nEND\n"
+        "    SET B TO 2\nEND"
+    )
+    [loop] = build_block_tree(parse_dsl(dsl))
+    guarded, after = loop.body
+    assert guarded.node.var_name == "A" and after.var_name == "B"
+    assert [[n.var_name for n in arm_body] for _, arm_body in guarded.on_error.arms] == [["E"], ["F"]]

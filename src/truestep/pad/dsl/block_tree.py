@@ -68,15 +68,19 @@ def build_block_tree(records: list[Record]) -> list[Node]:
             and rec.indent == level
         )
 
-    def parse_level(level: int, stop_at_error_sibling: bool = False, top: bool = False) -> list[Node]:
+    def parse_level(
+        level: int, stop_at_error_sibling: bool = False, top: bool = False, in_arm: bool = False
+    ) -> list[Node]:
         nonlocal pos
         body: list[Node] = []
         while pos < len(records):
             rec = records[pos]
             # The exporter puts an action's ON ERROR group at column 0 however deep the action
             # sits (corpus); it guards the statement just before it, not an enclosing block.
+            # In an ON ERROR arm body a column-0 ON ERROR is the next sibling arm instead.
             column0_on_error = (
-                (isinstance(rec, OnErrorRecord) or isinstance(rec, OnErrorRepeatRecord) and not rec.block)
+                not in_arm
+                and (isinstance(rec, OnErrorRecord) or (isinstance(rec, OnErrorRepeatRecord) and not rec.block))
                 and rec.indent == 0
                 and bool(body)
                 and records[pos - 1].indent == level
@@ -216,7 +220,7 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                 same_indent_as_protected = arm_level == level
                 body_level = arm_level if same_indent_as_protected else arm_level + 1
                 on_error_arms: list[tuple[OnErrorArmHeader, list[Node]]] = [
-                    (rec, parse_level(body_level, stop_at_error_sibling=same_indent_as_protected))
+                    (rec, parse_level(body_level, stop_at_error_sibling=same_indent_as_protected, in_arm=True))
                 ]
                 while pos < len(records):
                     nxt = records[pos]
@@ -224,7 +228,7 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                         break
                     pos += 1
                     on_error_arms.append(
-                        (nxt, parse_level(body_level, stop_at_error_sibling=same_indent_as_protected))
+                        (nxt, parse_level(body_level, stop_at_error_sibling=same_indent_as_protected, in_arm=True))
                     )
                 if pos < len(records) and is_end(records[pos], arm_level):
                     pos += 1
