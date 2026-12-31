@@ -319,7 +319,7 @@ NET_TO_BOOLEAN_HELPER_SOURCE = runtime_block("vb", "_net_to_boolean")
 # 空文字列へ丸める近似を採用した(単独の`CStr(Nothing)`がダイアログ等
 # 文字列以外の文脈でどう扱われるかまでは追跡しない、既知の限界)。
 VB_CSTR_HELPER_NAME = "_vb_cstr"
-VB_CSTR_HELPER_SOURCE = runtime_block("vb", "_vb_cstr_date", "_vb_cstr_timespan", "_vb_cstr_double", "_vb_cstr")
+VB_CSTR_HELPER_SOURCE = runtime_block("vb", "_vb_cstr_date", "_vb_cstr_timespan", "_vb_cstr_not_convertible", "_vb_cstr_double", "_vb_cstr")
 
 # DataTable の `.Rows.Count`・`.Columns.Count`(.NET の DataTable の行数・列数、Microsoft Learn の
 # DataRowCollection.Count・DataColumnCollection.Count)。数え方が分かるのは辞書行のリスト(Extract

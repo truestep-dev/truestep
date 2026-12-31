@@ -19239,7 +19239,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見534: New BusinessRuleException(メッセージ, 内側の例外)（2026-12-31）
 
 - UiPath.System.Activities 22.4.5・24.2.0-preview の逆コンパイル（UiPath.Core.BusinessRuleException）で、`(string message, Exception innerException)` は `base(message, innerException)` だけ。Message は 1 引数の形と同じ。
-- 2 つ目が例外の変数（`exception_vars`、Catch の変数など）のときだけ、1 引数の形と同じ `BusinessRuleException(メッセージ)` に描く。生成コードは InnerException を読む形を変換しない（TODO）ので、内側の例外は落としても読む側で違いが出ない。`ex.ToString` がメッセージだけになる既存の問題（知見463）は同じ。メッセージが String か確かめるのは 1 引数の形と同じ（知見535）。
+- 2 つ目が例外の変数（`exception_vars`、Catch の変数など）のときだけ、1 引数の形と同じ `BusinessRuleException(メッセージ)` に描く。生成コードは InnerException を読む形を変換しない（TODO）ので、内側の例外は落としても読む側で違いが出ない。`ex.ToString` がメッセージだけになる既存の問題（知見463）は知見536 で止めるようにした。メッセージが String か確かめるのは 1 引数の形と同じ（知見535）。
 - `Nothing`・型の分からない名前の 2 つ目は前のまま TODO（遅延束縛で別の形になりうる）。
 - コーパス：emanueldogaruUiPath__REFramework の REFrameworkWithDataTable/Framework/ProcessTransaction.xaml が TODO なしになった（done 365 → 366、todo 551 → 550）。
 
@@ -19248,3 +19248,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 知見534 のレビュー Minor 2。`New BusinessRuleException(Nothing)` は .NET では既定の文（Exception of type ... was thrown.、測っていない）になるが、生成コードは `str(None)` の "None" になっていた。
 - runtime の BusinessRuleException を ApplicationException などと同じ `_VbException` の子にした（String でなければ `_VbUnconverted` で、Catch に捕まらずに止める）。親（`_VbUnconverted`・`_VbException`）は独立した部品にし、子の部品より前に並べる。
 - コーパスの指標は変わらない（変換するかどうかは変えず、実行時に止めるだけ）。
+
+## 知見536: 例外の値の ToString・CStr・&（2026-12-31）
+
+- 手元の pwsh（.NET 11）の Microsoft.VisualBasic で確かめた：`Conversions.ToString(CObj(New Exception("m")))`・`Operators.ConcatenateObject("a", ex)` はどちらも InvalidCastException（Exception は IConvertible でない。TimeSpan と同じ）。`ex.ToString()` は `System.Exception: m` で、投げられた例外ではスタックトレースの行が続く（UiPath の実機の行は測っていない）。
+- 生成コードの `_vb_cstr` は例外の値をメッセージだけ（`str(ex)`）にしていた（知見463 などで既存の問題としていたもの）。TimeSpan と同じ部品 `_vb_cstr_not_convertible` に入れ、`CStr`・`&` は TypeError（Catch で捕まえられる InvalidCastException の相当）、`ToString` は `_unresolved_vb_expr` で止める。
+- 型の完全な名前（`UiPath.Core.BusinessRuleException` など）とメッセージまでは作れるが、スタックトレースが作れないので作らない。
+- コーパス：`exception.ToString` は 8 か所（spritlesoftware の Data Scrapping・Invoice Automation、PacktPublishing の Chapter 02・05、allenlooplee の GlobalHandler、GSA の 3 ファイル）。どれも Log Message の中。指標は変わらない（done 366・todo 550、実行時に止めるだけ）。
