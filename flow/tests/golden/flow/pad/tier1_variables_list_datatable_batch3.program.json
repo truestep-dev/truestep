@@ -205,7 +205,7 @@
           "kind": "unsupported",
           "tool": "pad",
           "action": "Variables.AddRowToDataTable.AppendRowToDataTable",
-          "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)",
+          "reason": "RowToAdd is a positional list; table.addRow takes a record keyed by column name, and the table's columns are not known when converting",
           "origin": {
             "tool": "pad",
             "file": "tier1_variables_list_datatable_batch3.txt",

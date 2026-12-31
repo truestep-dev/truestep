@@ -107,6 +107,8 @@ def generate_python(
     imports = []
     if any("time.sleep(" in line for line in body):
         imports.append("import time")
+    if any("sys.exit(" in line for line in body):
+        imports.append("import sys")
     if any("pyautogui." in line for line in body):
         imports.append("import pyautogui")
     if any("Desktop(" in line for line in body):
@@ -404,6 +406,9 @@ def _generate_keyword(node: KeywordRecord, indent: int) -> list[str]:
         return [f"{prefix}break"]
     if node.name == "NEXT" and node.args == ["LOOP"]:
         return [f"{prefix}continue"]
+    if node.name == "EXIT" and node.args == ["Code:", "0"]:
+        # PADの「Stop flow」の正常終了(flow側の#245と同じ形だけ)。失敗の形(ErrorMessage付き・Code 1)は実機未確認のためTODOのまま。
+        return [f"{prefix}sys.exit(0)"]
     if node.name == "LABEL" and len(node.args) == 1:
         # design/dsl_format_findings.md 知見48(実機検証済み)。`LABEL <名前>`自体は単なる
         # ジャンプ先マーカーで、対応する`GOTO <名前>`がPythonの`goto`文の不在によりどのみち

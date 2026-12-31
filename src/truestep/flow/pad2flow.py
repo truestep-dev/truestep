@@ -958,6 +958,9 @@ class PadConverter:
     def action(self, r: ActionRecord, path: str) -> list[dict[str, Any]]:
         aid = r.action_id
         self.credential_kinds(r.params)   # before any lowering: a credential-bearing statement is converted by template only
+        if aid == "Variables.AddRowToDataTable.AppendRowToDataTable":
+            raise Unsupported("RowToAdd is a positional list; table.addRow takes a record keyed by column name, "
+                              "and the table's columns are not known when converting")
         if aid in INPLACE_UNSUPPORTED:
             raise Unsupported("the action updates a variable in place; v0 has no list/table update function (open-questions 24)")
         if aid in _BY_INSTANCE_AIDS and isinstance(r.params.get("WindowInstance"), int):
