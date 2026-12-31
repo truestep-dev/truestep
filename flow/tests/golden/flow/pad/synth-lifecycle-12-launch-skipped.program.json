@@ -51,7 +51,7 @@
           "kind": "unsupported",
           "tool": "pad",
           "action": "MouseAndKeyboard.SendKeys.FocusAndSendKeys",
-          "reason": "ImplicitTargetUnresolved: the keys go to whatever has the focus, and no preceding call in the same block names a UI element or screen (a branch, an error handler or a sub-flow call is not crossed)",
+          "reason": "ImplicitTargetUnresolved: the keys go to whatever has the focus, and no preceding call in the same block names a UI element or screen (a branch or a sub-flow call is not crossed; an error handler only as spec/ui.md section 4.4 says)",
           "origin": {
             "tool": "pad",
             "file": "synth-lifecycle-12-launch-skipped.txt",

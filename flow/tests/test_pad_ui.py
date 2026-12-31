@@ -304,6 +304,27 @@ def test_screen_after_error_handling_when_it_names_one_screen():
     assert sends(p)[0]["kind"] == "unsupported"
 
 
+def _ui(screen: str) -> dict:
+    return {"kind": "call", "capability": "pad.uiAutomation.click.click", "args": {"Element": {"$ui": f"{screen}/b"}}}
+
+
+@pytest.mark.parametrize(("st", "want"), [
+    ({"kind": "try", "body": [{"kind": "assign"}]}, (False, None)),
+    ({"kind": "try", "body": [_ui("S")], "catch": [{"body": [_ui("S")]}]}, (True, "S")),
+    ({"kind": "retry", "body": [{"kind": "if", "then": [_ui("S")], "else": [_ui("S")]}]}, (True, "S")),
+    ({"kind": "try", "body": [_ui("S"), _ui("T")]}, (True, None)),
+    ({"kind": "try", "body": [_ui("S")], "catch": [{"body": [_ui("T")]}]}, (True, None)),
+    ({"kind": "try", "body": [_ui("S")], "finally": [{"kind": "try", "body": [_ui("T")]}]}, (True, None)),
+    ({"kind": "try", "body": [], "catch": [{"body": [_ui("S")]}]}, (True, None)),
+    ({"kind": "try", "body": [_ui("S"), {"kind": "callFlow"}]}, (True, None)),
+    ({"kind": "try", "body": [_ui("S"), {"kind": "call", "capability": pad2flow.UI_RUN_APPLICATION, "args": {}}]}, (True, None)),
+    ({"kind": "try", "body": [_ui("S"), {"kind": "call", "capability": next(iter(pad2flow.UI_BY_TITLE_CLASS)), "args": {}}]},
+     (True, None)),
+])
+def test_try_screen(st, want):
+    assert pad2flow.PadConverter._try_screen(st) == want
+
+
 def test_unknown_key_name_is_unsupported():
     p, r = conv(FOCUS, send("{Foo}"))
     assert sends(p)[0]["kind"] == "unsupported"

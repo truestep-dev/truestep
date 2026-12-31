@@ -304,14 +304,21 @@ Synthesized screens carry no `ProcessName` and never match here.)
 
 ### 4.4 The screen after an error-handling statement
 
-The backward search does not look inside a `try`, `retry` or `scope`. One exception: when
-**no screen is determined** before such a statement, and every UI reference inside it (its
-body, its handlers and its `finally`, nested blocks included) names **one** screen S, named
-at least once in the body, and nothing inside it launches an application or calls a
-sub-flow, the screen after the statement is S (the screen strength; an element is never
-carried out). Whether the body finished or a handler swallowed an error, S is the window
-the statement worked on, and no other screen was touched. The tool's screen-strength check
-remains the last gate: when S is not in the foreground it sends nothing (`FocusLost`).
+The backward search does not look inside a `try`, `retry` or `scope`, but such a statement
+changes what it finds after it. The statement **touches** windows when anything inside it
+(its body, its handlers and its `finally`, nested blocks included) names a screen, launches
+an application, acts on a window by title and class or by instance (§4.1, §4.2), or calls a
+sub-flow. A statement that touches nothing changes nothing. After one that touches:
+
+- when every UI reference inside names **one** screen S, named at least once in the body,
+  and nothing else of the list above happens inside, the screen after the statement is S
+  (the screen strength; whether the body finished or a handler swallowed an error, S is the
+  window the statement worked on);
+- otherwise nothing is determined after it (an earlier screen is not kept: the statement
+  may have left another window in front).
+
+An element is never carried out of the statement. The tool's screen-strength check remains
+the last gate: when S is not in the foreground it sends nothing (`FocusLost`).
 
 ## 5. The generic UI tools
 
