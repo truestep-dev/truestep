@@ -115,7 +115,7 @@
       "kind": "set",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "variable reference 'A.Count' is not a plain variable name (property or index access)"
+      "reason": "variable reference 'A.Length' is not a plain variable name (property or index access)"
     },
     {
       "path": "main/8",
@@ -266,7 +266,7 @@
     {
       "path": "main/7",
       "action": "SET",
-      "reason": "variable reference 'A.Count' is not a plain variable name (property or index access)"
+      "reason": "variable reference 'A.Length' is not a plain variable name (property or index access)"
     },
     {
       "path": "main/8",

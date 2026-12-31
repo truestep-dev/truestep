@@ -125,6 +125,7 @@ _ROW_OF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[(?:[0-9]+|[A-Za-z_][A-Za-z0-9_
 _ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of unknown type, then ['name']
+_COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
@@ -718,6 +719,13 @@ class PadConverter:
                             "column name ignoring case) and fails on any other value (TypeMismatch, or NullValue for null); an empty "
                             "cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", base, m.group(2))
+        m = _COUNT_ACCESS.match(name)
+        if m and self.var_types.get(m.group(1)) is None:
+            base = self.read(m.group(1))
+            kind, fn = ("list", "list.count") if m.group(2) == "Count" else ("datatable", "table.rowCount")
+            self.ctx.approx(f"'{m.group(1)}' is taken to be a {kind}: '{name}' is read with {fn}, which fails on "
+                            "any other value (TypeMismatch, or NullValue for null)")
+            return op(fn, base)
         self.reads.setdefault(self.var_name(name))
         return var(name)
 
