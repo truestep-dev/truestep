@@ -25738,3 +25738,33 @@ def test_parallel_with_completion_condition_is_todo_and_stops():
         exec(code, ns)  # noqa: S102
         with pytest.raises(BaseException, match="CompletionCondition"):
             ns["Test"]()
+
+
+@pytest.mark.parametrize(("auto_save", "write", "expect"), [
+    (None, True, "save"), ("True", False, "save"), ("False", False, "no save"), ("False", True, "todo"),
+    ("[flag]", False, "todo"),
+])
+def test_excel_application_scope_auto_save(auto_save, write, expect):
+    """知見518: Classic の ExcelApplicationScope の AutoSave=False は保存しない。読むだけのスコープは末尾の保存を省き、
+    書き込み(読む活動のほかの Excel の活動)があれば止める。式の値も止める。"""
+    child = (ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="Sheet1", text=Literal(value="hi")) if write
+             else ExcelReadCellNode(cell=Literal(value="A1"), sheet_name="Sheet1", result=VbExpr(text="v")))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[child],
+                                                            auto_save=auto_save)]))
+    assert ("ExcelWorkbookScope.save('wb.xlsx')" in code) == (expect == "save")
+    assert ("# TODO: ExcelApplicationScope with AutoSave" in code) == (expect == "todo")
+    if expect == "todo":
+        assert "_unresolved_vb_expr('ExcelApplicationScope with AutoSave False')" in code
+    _compiles(code)
+
+
+def test_word_replace_text_with_replace_all_other_than_true_is_todo():
+    """ReplaceAll が True でなければ(生成コードはすべて置き換える)TODO にして止める。省略・True は前のまま。"""
+    def generate(replace_all):
+        return generate_python(_wrap([WordApplicationScopeNode(file_name="letter.docx", body=[
+            WordReplaceTextNode(search=Literal(value="a"), replace=Literal(value="b"), replace_all=replace_all)])]))
+    for value in (None, "True"):
+        assert "# TODO" not in generate(value)
+    for value in ("False", "[all]"):
+        code = generate(value)
+        assert "# TODO: Word Replace Text with ReplaceAll" in code and "_unresolved_vb_expr(" in code

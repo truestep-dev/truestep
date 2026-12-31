@@ -7054,3 +7054,14 @@ def test_parallel_completion_condition_is_read(tag, form):
     assert node.has_completion_condition == (form != "none")
     if tag == "Parallel":
         assert len(node.branches) == 1
+
+
+def test_excel_application_scope_auto_save_and_word_replace_all_are_read():
+    """知見518: Classic の ExcelApplicationScope の AutoSave、WordReplaceText の ReplaceAll を文字列のまま読む。"""
+    scope = parse_activity(etree.fromstring(f'<ui:ExcelApplicationScope {_UI_XMLNS} WorkbookPath="a.xlsx" AutoSave="False" />'))
+    assert scope.auto_save == "False"
+    assert parse_activity(etree.fromstring(f'<ui:ExcelApplicationScope {_UI_XMLNS} WorkbookPath="a.xlsx" />')).auto_save is None
+    word = parse_activity(etree.fromstring(f'<ui:WordReplaceText {_UI_XMLNS} Search="a" Replace="b" ReplaceAll="False" />'))
+    assert word.replace_all == "False"
+    # {x:Null} の CompletionCondition は無いのと同じ
+    assert not parse_activity(etree.fromstring(f'<Parallel {_UI_XMLNS} CompletionCondition="{{x:Null}}" />')).has_completion_condition

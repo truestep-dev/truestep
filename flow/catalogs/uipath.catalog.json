@@ -2874,6 +2874,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "autoSave": {},
           "workbookPath": {}
         },
         "additionalProperties": false
@@ -12160,6 +12161,7 @@
             "x-flow-type": "resource:uipath.word_document"
           },
           "replace": {},
+          "replaceAll": {},
           "search": {}
         },
         "additionalProperties": false

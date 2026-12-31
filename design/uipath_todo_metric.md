@@ -1252,3 +1252,7 @@ String の変数を Char で回すものは UTF-16 の単位で回す部品（BM
 ## 知見517 Parallel の CompletionCondition
 
 CompletionCondition のある Parallel・ParallelForEach を TODO にした（前は全部の枝を順に実行）。コーパスで新しい TODO は Parallel の 2 件。どちらの単位も前からほかの TODO があった（Test_Parallel は枝の中の Anchor Base の TODO が Parallel ごと隠れる）ので done は変わらない（未測定、単位ごとに確認）。
+
+## 知見518 Classic の Excel のスコープの AutoSave
+
+AutoSave=False の読むだけのスコープは末尾で保存しなくなった（3 件）。書き込みのある 2 件は TODO（01_Process.xaml、前からほかの TODO がある単位）。done は変わらない（未測定、単位ごとに確認）。
