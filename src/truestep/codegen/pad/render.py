@@ -64,6 +64,8 @@ def render_text_template(text: str) -> str:
         segments.append((src[pos : m.start()], None))
         if m.group(1):
             segments.append(("%", None))
+        elif m.group(3) and iskeyword(m.group(3)):
+            raise ValueError(f"text {text!r} references the Python keyword {m.group(3)!r} as a variable")
         else:
             segments.append((m.group(2) or "", m.group(3)))
         pos = m.end()
@@ -93,8 +95,11 @@ def render_selector_value(value: object) -> str | None:
     """Render selector text only when each variable can be emitted as a Python name."""
     if isinstance(value, VarRef):
         return render_simple_var_ref(value)
-    if isinstance(value, str) and not any(iskeyword(name) for name in _VAR_MARKER_RE.findall(value)):
-        return render_text_template(value)
+    if isinstance(value, str):
+        try:
+            return render_text_template(value)
+        except ValueError:  # 予約語の変数
+            return None
     return None
 
 
@@ -120,8 +125,6 @@ def render_value(value: object) -> str:
     if isinstance(value, (int, float)):
         return repr(value)
     if isinstance(value, str):
-        if any(iskeyword(name) for name in _VAR_MARKER_RE.findall(value)):
-            raise ValueError(f"text {value!r} references a Python keyword as a variable")
         return render_text_template(value)
     if isinstance(value, list):
         # design/dsl_format_findings.md 知見66・74(実機検証済み、空の場合のみ)——

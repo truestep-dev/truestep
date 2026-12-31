@@ -361,3 +361,8 @@ def test_percent_wrapped_variable_and_keyword_in_statements() -> None:
         assert "# TODO:" in code and "class" not in code.replace("'class'", "").replace("%class%", "")
     with pytest.raises(ValueError):
         generate_python(build_block_tree(parse_dsl("IF $'''%class%''' = 1 THEN\nEND\n")))
+
+
+def test_escaped_percent_keyword_is_plain_text() -> None:
+    code = generate_python(build_block_tree(parse_dsl("SET X TO $'''a %%in%% b'''\nIF X = $'''%%for%%''' THEN\nEND\n")))
+    assert "X = 'a %in% b'" in code and "'%for%'" in code

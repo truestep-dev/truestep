@@ -29,7 +29,7 @@ def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない(予約語を含む)`VarRef`と、
     予約語の`%X%`を含む文字列には`None`を返す。
     """
-    if isinstance(value, VarRef) and not value.name.isidentifier():
+    if isinstance(value, VarRef) and render_simple_var_ref(value) is None:
         return None
     if isinstance(value, DatatableLiteral):  # 表を受け取る引数だけが render_table() で描画する
         return None
