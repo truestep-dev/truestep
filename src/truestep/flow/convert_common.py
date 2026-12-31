@@ -79,7 +79,7 @@ INLINE_CREDENTIAL_REASON = ("inline credential in connection string/value; move 
                             "as a secret")
 
 
-_LITERAL_JOIN = re.compile(r'"\s*[+&]\s*"')
+_LITERAL_JOIN = re.compile(r'"\s*(?:_\s*)?[+&]\s*(?:_\s*)?"')   # also across a VB line continuation " _
 
 
 def has_cred_key(text: str) -> bool:
