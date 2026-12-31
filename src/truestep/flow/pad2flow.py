@@ -809,9 +809,10 @@ class PadConverter:
             x = m.group(1)
             keys = re.findall(r"\['([^'%]+)'\]", m.group(2))
             self.ctx.approx(f"'{x}' is taken to be a custom object: '{name}' is set with record.with, which makes a new "
-                            "object (another variable that holds the same PAD object, or the datatable a row came from, keeps "
-                            "its old values), matches "
-                            "the names exactly (PAD may match them ignoring case), adds a missing last property, and "
+                            "object (another variable, list item or property that holds the same PAD object, or the datatable "
+                            "a row came from, keeps its old values), matches "
+                            "the names exactly (PAD may match them ignoring case), adds a missing last property (also to a "
+                            "datatable row, where PAD fails on a missing column), and "
                             "fails on any other value (TypeMismatch, or KeyNotFound for a missing inner property)")
 
             def put(base: Any, ks: list[str]) -> Any:
