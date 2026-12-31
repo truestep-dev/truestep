@@ -1934,10 +1934,15 @@ def test_pad_file_properties():
     assert body[3]["value"] == {"op": "list.item", "args": [{"var": "Files"}, {"$int": "0"}]}
     notes = [n for i in r["items"] for n in i.get("notes", [])]
     assert any("taken to be a file or folder" in n and "path.fileName" in n for n in notes), notes
+    assert any("is the path text itself" in n for n in notes), notes
+    p, _ = pad2flow.convert_text("SET A TO F.FullName\nSET B TO F.Directory.Name\n", "t.txt")
+    assert [s["value"] for s in p["flows"]["main"]["body"]] == [
+        {"var": "F"}, {"op": "path.fileName", "args": [{"op": "path.directory", "args": [{"var": "F"}]}]}]
     validator("program.schema.json").validate(p)
     for text in ("Variables.CreateNewList List=> L\nSET A TO L.Name\n",
                  "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Name\nEND\n",
-                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0]['a'].Extension\n"):
+                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0]['a'].Extension\n",
+                 "Variables.IncreaseVariable Value: F.Name IncrementValue: 1\n"):
         _, r = pad2flow.convert_text(text, "t.txt")
         assert any(i["status"] == "unsupported" for i in r["items"]), (text, r["items"])
 

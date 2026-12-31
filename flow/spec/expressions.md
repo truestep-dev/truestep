@@ -195,7 +195,15 @@ its last separator, or, when it has none, the `:` of a leading drive `X:` (an AS
 | `path.fileName` | string → string | the file name (`Path.GetFileName`): `"C:\\a\\b.txt"` → `"b.txt"`, `"C:b.txt"` → `"b.txt"`, `"C:\\a\\"` → `""` |
 | `path.extension` | string → string | the file name from its last `.` to the end; `""` if it has no `.` or ends with it (`Path.GetExtension`): `"b.tar.gz"` → `".gz"`, `"b."` → `""` |
 | `path.withoutExtension` | string → string | the file name up to its last `.`, the whole file name if it has none (`Path.GetFileNameWithoutExtension`): `"b.tar.gz"` → `"b.tar"`, `"b."` → `"b"` |
-| `path.directory` | string → string | the text before the cut; the text up to and including the cut when that is empty, a drive `X:` or the cut is a drive's `:` (`"C:\\b.txt"` → `"C:\\"`, `"\\b.txt"` → `"\\"`, `"C:b.txt"` → `"C:"`); `""` without a cut. **deviation**: `Path.GetDirectoryName` also collapses repeated separators and writes `/` as `\`, and it is `null` for a root (`"C:\\"` here gives `"C:\\"`) |
+| `path.directory` | string → string | the text before the cut; the text up to and including the cut when that is empty, a drive `X:` or the cut is a drive's `:` (`"C:\\b.txt"` → `"C:\\"`, `"\\b.txt"` → `"\\"`, `"C:b.txt"` → `"C:"`); `""` without a cut. See the deviations below. |
+
+**deviation** (from .NET on Windows): no root is kept whole, so the root of a UNC or device path
+is cut like any other text (`path.fileName("\\\\srv\\share")` is `"share"`, BCL `""`;
+`path.directory` of it is `"\\\\srv"`, BCL `null`); `path.directory` keeps repeated separators
+before the cut (`"C:\\a\\\\b"` → `"C:\\a\\"`, BCL `"C:\\a"`), keeps `/`, gives `"C:\\"` for
+`"C:\\"` (BCL `null`) and `""` for `""`; only a leading drive's `:` cuts (.NET Framework also cuts
+at a later `:` and rejects `<>|"`). PAD's folder `Name` (`DirectoryInfo.Name`) ignores a trailing
+separator; `path.fileName("C:\\d\\")` is `""`.
 
 ### 4.4 Conversion and formatting
 

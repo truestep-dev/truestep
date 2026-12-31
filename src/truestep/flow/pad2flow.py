@@ -732,10 +732,13 @@ class PadConverter:
             if m.re is _PATH_ACCESS:
                 fn = _PATH_OPS.get(m.group(2))
                 self.ctx.approx(f"'{m.group(1)}' is taken to be a file or folder, held as its path text (PAD reads a file "
-                                "or folder object, whose path is resolved against the current directory and normalized): "
-                                + (f"'{name}' is read with {fn}, which cuts the text at its last \\ or / and fails on "
-                                   "any other value (TypeMismatch, or NullValue for null)" if fn
-                                   else f"'{name}' is the path text itself, and any other value is used as it is"))
+                                "or folder object, whose path is resolved against the current directory and normalized, "
+                                "and whose folder Name ignores a trailing separator): "
+                                + (f"'{name}' is read with {fn}, which cuts the text at its last \\, / or drive ':' "
+                                   "(and the name at its last '.') and fails on any other value (TypeMismatch, or NullValue "
+                                   f"for null), also on a custom object with a property named {m.group(2)}" if fn
+                                   else f"'{name}' is the path text itself, and any other value (a custom object with "
+                                   "a property named FullName) is used whole"))
                 return op(fn, base) if fn else base
             kind, fn = ("list", "list.count") if m.group(2) == "Count" else ("datatable", "table.rowCount")
             self.ctx.approx(f"'{m.group(1)}' is taken to be a {kind}: '{name}' is read with {fn}, which fails on "

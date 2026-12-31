@@ -78,13 +78,19 @@ def test_pad_add_and_eq():
     ("path.directory", "C:\\a\\b.txt", "C:\\a"), ("path.directory", "C:\\b.txt", "C:\\"),
     ("path.directory", "\\b.txt", "\\"), ("path.directory", "C:b.txt", "C:"), ("path.directory", "b.txt", ""),
     ("path.directory", "C:\\", "C:\\"), ("path.directory", "\\\\srv\\share\\b", "\\\\srv\\share"),
+    # the deviations of the spec (no root is kept whole, repeated separators stay, only a leading drive cuts)
+    ("path.fileName", "\\\\srv\\share", "share"), ("path.directory", "\\\\srv\\share", "\\\\srv"),
+    ("path.directory", "C:\\a\\\\b", "C:\\a\\"), ("path.fileName", "a:b:c", "b:c"), ("path.directory", "", ""),
+    ("path.fileName", "C:", ""), ("path.directory", "C:", "C:"), ("path.directory", "/", "/"),
+    ("path.extension", ".gitignore", ".gitignore"), ("path.withoutExtension", ".gitignore", ""),
 ])
 def test_path_functions(op, arg, want):
     assert expr.ev({"op": op, "args": [arg]}, {}) == want
 
 
 @pytest.mark.parametrize("arg,code", [(None, "NullValue"), ({"$int": "1"}, "TypeMismatch")])
-def test_path_functions_reject_non_strings(arg, code):
+@pytest.mark.parametrize("op", ["path.fileName", "path.extension", "path.withoutExtension", "path.directory"])
+def test_path_functions_reject_non_strings(arg, code, op):
     with pytest.raises(FlowError) as e:
-        expr.ev({"op": "path.fileName", "args": [arg]}, {})
+        expr.ev({"op": op, "args": [arg]}, {})
     assert e.value.code == code
