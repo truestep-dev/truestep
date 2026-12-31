@@ -31,6 +31,7 @@ import pytest
 from truestep_actions.ui_selector_actions import ProcessPredicate, WindowHandlePredicate
 
 from truestep.pad.control_repository import parse_control_repository, parse_image_repository
+from truestep.pad.dsl.tokens import _unescape
 from truestep.codegen.pad import (
     generate_python,
     render_condition,
@@ -227,6 +228,24 @@ def test_render_text_template_doubles_literal_braces_in_fstring() -> None:
     result = render_text_template("value {x} here %Var%")
     assert result == 'f"""value {{x}} here {Var}"""'
     compile(result, "<test>", "eval")
+
+
+@pytest.mark.parametrize(("template", "want"), [
+    ("%''%", ""), ("50%'%'%", "50%"), ("a%'{x}'% b", "a{x} b"),
+])
+def test_render_text_template_reads_quoted_text_literals(template: str, want: str) -> None:
+    assert eval(render_text_template(_unescape(template)), {"V": "v"}) == want
+    assert render_text_template(template) == repr(template)   # plain str: only %Var% markers
+
+
+@pytest.mark.parametrize(("source", "want"), [
+    ("LIKE 'x%%' OR b LIKE '%%y'", "LIKE 'x%' OR b LIKE '%y'"),
+    ("%%'x'%%", "%'x'%"),
+    ("%%V%% is %V%", "%V% is v"),
+    ("%''%%%", "%"),
+])
+def test_render_text_template_keeps_doubled_percent_of_pad_text(source: str, want: str) -> None:
+    assert eval(render_text_template(_unescape(source)), {"V": "v"}) == want
 
 
 @pytest.mark.parametrize("suffix", ['"', '""', '""""', "\r\n", "\x00", '\\"{tail}"'])

@@ -33,6 +33,11 @@ _OPERATOR_MAP = {
 
 
 _VAR_MARKER_RE = re.compile(r"%([A-Za-z_][A-Za-z0-9_]*)%")
+# `%%` (PAD's escape, seen only in `PadText.raw`) is a percent sign; `%'...'%` is a single-quoted text literal
+# in an interpolation (`%''%` is empty text, `%'%'%` a percent sign).
+_TEMPLATE_RE = re.compile(r"(%%)|%\s*'([^']*)'\s*%|" + _VAR_MARKER_RE.pattern)
+# Plain str (no PadText.raw, e.g. repository attributes): only `%Var%` markers. Same groups as _TEMPLATE_RE.
+_PLAIN_TEMPLATE_RE = re.compile(r"(?!)(%%)|(?!)()|" + _VAR_MARKER_RE.pattern)
 
 
 def iter_conversion_todos(code: str) -> Iterator[tuple[int, str]]:
@@ -49,18 +54,25 @@ def render_text_template(text: str) -> str:
     トリプルダブルクォートのf-string(改行を含む値でも壊れないように)に変換し、
     `%VarName%`を`{VarName}`に置き換える。リテラル部分のバックスラッシュ・
     ダブルクォート・波括弧はf-string内で問題を起こさないようエスケープする。
+    `PadText`では、`%'...'%`(単引用符の文字列リテラル)をその中身に、`%%`を`%`にする。
     """
-    if not _VAR_MARKER_RE.search(text):
-        return repr(text)
-
-    parts: list[str] = []
+    raw = getattr(text, "raw", None)   # PadText: the source text with a literal '%' still written '%%'
+    src = text if raw is None else raw
+    segments: list[tuple[str, str | None]] = []   # (literal text, variable name)
     pos = 0
-    for m in _VAR_MARKER_RE.finditer(text):
-        parts.append(_escape_fstring_literal(text[pos : m.start()]))
-        parts.append("{" + m.group(1) + "}")
+    for m in (_PLAIN_TEMPLATE_RE if raw is None else _TEMPLATE_RE).finditer(src):
+        segments.append((src[pos : m.start()], None))
+        if m.group(1):
+            segments.append(("%", None))
+        else:
+            segments.append((m.group(2) or "", m.group(3)))
         pos = m.end()
-    parts.append(_escape_fstring_literal(text[pos:]))
-    return 'f"""' + "".join(parts) + '"""'
+    segments.append((src[pos:], None))
+    if all(name is None for _, name in segments):
+        return repr("".join(literal for literal, _ in segments))
+    return 'f"""' + "".join(
+        "{" + name + "}" if name else _escape_fstring_literal(literal) for literal, name in segments
+    ) + '"""'
 
 
 def _escape_fstring_literal(segment: str) -> str:
