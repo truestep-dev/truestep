@@ -11154,7 +11154,7 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 
 # 知見190: `ui:ForEachFileX`。`CurrentFile`はファイルの絶対パス文字列
 # (`.NET FileInfo.FullName`と同じ値)として表現する——`os.scandir()`
-# (非再帰)/`_vb_walk()`(再帰、知見523)で列挙する。
+# `_vb_walk()`(知見523・524)で列挙する。
 # `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順)のみ対応し、
 # `SkipFolderWithoutPermission="True"`(権限エラーを握り潰す動作、
 # 未モデル化)は`# TODO`へ倒す。`Filter`は知見519の`_file_filter_regex`。
@@ -11200,21 +11200,12 @@ def _generate_for_each_file(
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
-    if pattern is None or pattern == ".*":
-        walk_if = scan_if = ""
-    else:
-        match = f"re.fullmatch({pattern!r}, {{}}, re.ASCII | re.IGNORECASE | re.DOTALL)"
-        walk_if, scan_if = f" if {match.format('_fn')}", f" and {match.format('_e.name')}"
-    if node.include_sub_directories == "True":
-        entries_expr = (
-            f"sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in "
-            f"_vb_walk({folder}) for _fn in _fns{walk_if}), key=os.path.basename)"
-        )
-    else:
-        entries_expr = (
-            f"sorted((_e.path for _e in os.scandir({folder}) if "
-            f"_e.is_file(){scan_if}), key=os.path.basename)"
-        )
+    walk_if = "" if pattern is None or pattern == ".*" else f" if re.fullmatch({pattern!r}, _fn, re.ASCII | re.IGNORECASE | re.DOTALL)"
+    recursive = "" if node.include_sub_directories == "True" else ", False"
+    entries_expr = (
+        f"sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in "
+        f"_vb_walk({folder}{recursive}) for _fn in _fns{walk_if}), key=os.path.basename)"
+    )
     item_var = node.item_var or "CurrentFile"
     index_var = node.index_var or "CurrentIndex"
     lines.append(f"{prefix}for {index_var}, {item_var} in enumerate({entries_expr}):")
@@ -11263,8 +11254,8 @@ def _generate_for_each_folder(
         )
     else:
         entries_expr = (
-            f"sorted((_e.path for _e in os.scandir({folder}) if "
-            "_e.is_dir()), key=os.path.basename)"
+            f"sorted((os.path.join(_dp, _dn) for _dp, _dns, _fns in "
+            f"_vb_walk({folder}, False) for _dn in _dns), key=os.path.basename)"
         )
     item_var = node.item_var or "CurrentFolder"
     index_var = node.index_var or "CurrentIndex"

@@ -1882,15 +1882,17 @@ def _net_file_info(path: Any):
     return full
 
 
-# 知見523: ForEachFile・ForEachFolderX の再帰(UiPath の RecursiveBuildFileList・RecursiveBuildDirectoryList)。
-# 深さ優先の前順。読めないフォルダー・無いフォルダーは例外(os.walk の既定は黙って飛ばす)、リンク・ジャンクションの先にも潜る
-def _vb_walk(folder: Any):
+# 知見523: ForEachFile・ForEachFolderX の列挙(UiPath の RecursiveBuildFileList・RecursiveBuildDirectoryList)。
+# 深さ優先の前順。読めないフォルダー・無いフォルダーは例外(os.walk の既定は黙って飛ばす)、リンク・ジャンクションの先にも潜る。
+# 知見524: フォルダーは絶対パスにしてから(Helpers.GetFullPathFromRelative。FileInfo.FullName も正規化した絶対パス)
+def _vb_walk(folder: Any, recursive: bool = True):
     def _raise(error: OSError):
         raise error
 
     if folder is None or not str(folder).strip():  # UiPath は IsNullOrWhiteSpace なら 1 回も回らない
         return iter(())
-    return os.walk(folder, onerror=_raise, followlinks=True)
+    walk = os.walk(_vb_full_path(folder), onerror=_raise, followlinks=True)
+    return walk if recursive else iter([next(walk)])
 
 
 def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bool):
