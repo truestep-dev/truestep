@@ -124,6 +124,7 @@ _TABLE_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Z
 _ROW_OF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[(?:[0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")
 _ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
+_FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of unknown type, then ['name']
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
@@ -709,6 +710,14 @@ class PadConverter:
                             "(PAD's DBNull may compare equal to empty text)")
             return op("record.get", self.read(m.group(1)),
                       op("list.item", op("table.columns", self.read(table)), lit_int(int(m.group(2)))))
+        m = _FIELD_ACCESS.match(name)
+        if m and self.var_types.get(m.group(1)) not in ("list", "table"):
+            base = self.read(m.group(1))
+            self.ctx.approx(f"'{m.group(1)}' is taken to be a record (a custom object or a datatable row): "
+                            f"'{name}' is read with record.get, which matches the name exactly (PAD may match a "
+                            "column name ignoring case) and fails with TypeMismatch on any other type; an empty "
+                            "cell is null (PAD's DBNull may compare equal to empty text)")
+            return op("record.get", base, m.group(2))
         self.reads.setdefault(self.var_name(name))
         return var(name)
 
