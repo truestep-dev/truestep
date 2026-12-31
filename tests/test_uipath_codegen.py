@@ -13574,6 +13574,25 @@ def test_send_outlook_mail_account_is_todo_for_old_mail_activities(tmp_path, ver
     assert ("_oleobj_.Invoke(64209" in code) != todo
 
 
+@pytest.mark.parametrize(("framework", "converted"), [("Windows", True), ("Portable", False), ("Legacy", False), (None, False)])
+def test_for_each_file_filter_reads_target_framework_from_project_json(tmp_path, framework, converted):
+    """知見519: project.json の targetFramework が Windows のときだけ Filter を変換する。"""
+    project = {"main": "Main.xaml", **({"targetFramework": framework} if framework else {})}
+    (tmp_path / "project.json").write_text(json.dumps(project), encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:ForEachFileX Folder="d" Filter="*.pdf" OrderBy="NameAscFirst"><ui:ForEachFileX.Body>'
+        '<ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFileX.Body></ui:ForEachFileX>'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_project_from_json(tmp_path)
+    assert ("re.fullmatch('.*\\\\.pdf', _e.name" in code) == converted
+    assert ("# TODO: ForEachFile with Filter" in code) != converted
+
+
 @pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo", "SentOnBehalfOfName", "TimeoutMS"])
 def test_send_outlook_mail_with_unknown_attribute_falls_back_to_todo(attr):
     """レビュー: 送信元・元のメール・エラーの扱い・時間切れを無視して送らない。"""

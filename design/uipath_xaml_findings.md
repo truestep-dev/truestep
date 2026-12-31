@@ -19114,7 +19114,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 ## 知見519: Windows のプロジェクトの ForEachFile の Filter（2026-12-31）
 - UiPath.System.Activities 24.2.0 の ForEachFileX（逆コンパイル）は、フォルダーごとに `Directory.EnumerateFiles(フォルダー, Filter が空なら "*", TopDirectoryOnly)` を呼ぶ（IncludeSubDirectories なら子フォルダーごとに同じ Filter で）。
-- .NET（6 以降、dotnet/runtime の main を読んだ）：EnumerateFiles の照合は MatchType.Win32。`*`・`*.*`・`.`・空は全部のファイル、ほかは TranslateWin32Expression（`?` → `>`、`.` の後の `*`・`?` → `"`、末尾の `*.` → `<`）。Windows の列挙は OS に式を渡して絞る（8.3 の短い名前にも当たる）が、その後に長い名前を MatchesWin32Expression で確かめ直す（大文字小文字は ToUpperInvariant で無視）。.NET Framework（Legacy）は確かめ直さないので `*.pdf` が `.pdfx` にも当たりうる。Portable は Linux で大文字小文字を区別する。
+- .NET（6 以降、dotnet/runtime の main を読んだ）：EnumerateFiles の照合は MatchType.Win32。`*`・`*.*`・`.`・空は全部のファイル、ほかは TranslateWin32Expression（`?` → `>`、`.` の後の `*`・`?` → `"`、末尾の `*.` → `<`）。Windows の列挙は（main のソースでは）OS に式を渡して絞ることがあるが、その後にかならず長い名前を MatchesWin32Expression で確かめ直す（OS の絞り込みが 8.3 の短い名前に当たっても残らない。.NET 6・8 のソースと NLS で動く古い Windows は未確認）（大文字小文字は ToUpperInvariant で無視）。.NET Framework（Legacy）は確かめ直さないので `*.pdf` が `.pdfx` にも当たりうる。Portable は Linux で大文字小文字を区別する。
 - codegen：project.json の targetFramework が `Windows` で、Filter が `*` と ASCII の文字だけ（`?`・`<>"`・区切り・`.*`・末尾の `.`・`s`/`S`（ToUpperInvariant で ſ も S になる）・式・要素形を除く）なら、名前を `re.fullmatch(正規表現, 名前, re.ASCII | re.IGNORECASE | re.DOTALL)` で絞る。ほかは前のまま TODO（知見512）。
 - pwsh の MatchesWin32Expression と 47,100 組を比べ、受け付ける形はすべて一致（design/evidence/uipath_foreachfile_filter_probe/）。
 - コーパス：Silamir-RPA__PerformerProjet1LRE の 5 件（`*.pdf` 4・`*LRE*.pdf` 1）がすべて変換に。done は 360 → 363（Filter だけが残っていた 4 単位のうち 3 単位。残る 1 単位は未確認）。

@@ -11154,7 +11154,7 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 # 未モデル化)は`# TODO`へ倒す。`Filter`は知見519の`_file_filter_regex`。
 def _file_filter_regex(text: str) -> str | None:
     """知見519: Windows のプロジェクト(.NET 6 以降)の Directory.EnumerateFiles(フォルダー, Filter) と同じ照合の正規表現。
-    .NET は OS の絞り込み(8.3 の短い名前にも当たる)の後に長い名前を MatchesWin32Expression(大文字小文字を
+    .NET は(OS が絞ることがあっても)長い名前を MatchesWin32Expression(大文字小文字を
     ToUpperInvariant で無視)で確かめ直す。確かめた形(`*` と ASCII の文字だけ)でなければ None。"""
     if _target_framework.get() != "Windows":  # Legacy(.NET Framework)は確かめ直さない、Portable は Linux で大文字小文字を区別
         return None
