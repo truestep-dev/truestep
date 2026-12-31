@@ -341,3 +341,10 @@ def test_datatable_literal_unsafe_shapes_stay_todo() -> None:
     # 表を受け取らない引数では表リテラルを描画しない。
     code = generate_python(build_block_tree(parse_dsl("Variables.AddItemToList List: L Item: { ^['A'], [1] }\n")))
     assert "DataTable(" not in code
+
+
+def test_keyword_variable_stays_todo() -> None:
+    for item in ("class", "%class%", "$'''a%class%b'''"):
+        code = generate_python(build_block_tree(parse_dsl(f"Variables.AddItemToList List: L Item: {item}\n")))
+        compile(code, "<generated>", "exec")
+        assert _todo("Variables.AddItemToList") in code
