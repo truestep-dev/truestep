@@ -20,13 +20,13 @@ from typing import Any
 
 from .convert_common import (
     CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, int_range_arg, loop_max_arg, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
-    lit_int, lit_number, loop_bound, lst, op, safe_name, slug_secret_id, valid_name, var,
+    lit_int, lit_number, loop_bound, lst, op, record, safe_name, slug_secret_id, valid_name, var,
 )
 from .convert_common import MAYBE_AFTER_EFFECT_NOTE
 from truestep.pad.control_repository import _split_control_repository
 from truestep.pad.dsl import (
     ActionRecord, BlockNode, BlockRecord, CallRecord, CaseDefaultRecord, CaseRecord, CommentRecord, ConditionalNode,
-    DpapiSensitiveLiteral, ElseIfActionRecord, ElseIfFunctionRecord, ElseIfRecord, EnumRef, FunctionNode,
+    DatatableLiteral, DpapiSensitiveLiteral, ElseIfActionRecord, ElseIfFunctionRecord, ElseIfRecord, EnumRef, FunctionNode,
     FunctionRecord, GuardedNode,
     IfActionRecord, IfFunctionRecord, IfRecord, IgnoredLineRecord, ImageRepositoryRefList, KeywordRecord,
     LoopForeachRecord, LoopRecord, LoopWhileRecord, OnBlockErrorRecord, OnErrorNode, OnErrorRecord,
@@ -1185,6 +1185,24 @@ class PadConverter:
                 self.ctx.approx("operand types unknown: arithmetic may raise TypeMismatch at run time")
                 new = op("sub", cur, delta)
             st = self.stmt("assign", path, aid, var=self.write(name), value=new)
+            self.done(r, path, "assign")
+            return [st]
+        if aid == "Variables.CreateNewDatatable" and "DataTable" in r.output_vars:
+            t = p.get("InputTable")
+            if t == []:
+                t = DatatableLiteral((), ())   # `{ }` (findings 66, 74)
+            if not isinstance(t, DatatableLiteral):
+                return None
+            if len(set(t.columns)) != len(t.columns):
+                raise Unsupported("the datatable has two columns of the same name")
+            rows = [[self.value(c, path) for c in row] for row in t.rows]
+            if all(self.lit_kind(c) for row in rows for c in row):
+                value: Any = {"$table": {"columns": list(t.columns), "rows": rows}}
+            else:   # $table cells are literals: rows with an expression are added one by one
+                value = {"$table": {"columns": list(t.columns), "rows": []}}
+                for row in rows:
+                    value = op("table.addRow", value, record(**dict(zip(t.columns, row))))
+            st = self.stmt("assign", path, aid, var=self.write(r.output_vars["DataTable"]), value=value)
             self.done(r, path, "assign")
             return [st]
         if aid == "Variables.AddItemToList":

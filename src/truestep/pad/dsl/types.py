@@ -79,6 +79,18 @@ class ImageRepositoryRefList:
     names: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class DatatableLiteral:
+    """`{ ^['列1', '列2'], [値, 値], ... }`形式の非空のDataTableリテラル(`Variables.CreateNewDatatable`の
+    `InputTable`・`FilterParameters`などに現れる)。空の`{ }`は知見66・74どおり空リスト`[]`のまま。
+    形はコーパス(実在のPADフローの書き出し)から読んだもので、実機での確認はしていない。
+    `columns`は見出し(`^[...]`)の列名、`rows`の各セルは`_resolve_value()`の値か、2トークン以上なら`RawExpr`。
+    """
+
+    columns: tuple[str, ...]
+    rows: tuple[tuple[Any, ...], ...]
+
+
 @dataclass
 class ActionRecord:
     action_id: str

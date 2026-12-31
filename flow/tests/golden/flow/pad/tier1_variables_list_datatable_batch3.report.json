@@ -103,7 +103,7 @@
       "action": "Variables.CreateNewDatatable",
       "kind": "action",
       "status": "converted",
-      "emits": "call"
+      "emits": "assign"
     },
     {
       "path": "main/11",

@@ -5498,59 +5498,6 @@
       ]
     },
     {
-      "id": "pad.variables.createNewDatatable",
-      "description": "PAD action Variables.CreateNewDatatable: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
-      "aliases": [
-        "Variables.CreateNewDatatable"
-      ],
-      "safety": {
-        "effect": "Destructive",
-        "idempotent": false
-      },
-      "requiresCallId": true,
-      "verification": {
-        "verifiable": false,
-        "reason": "unknown source action: no verification is defined"
-      },
-      "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "InputTable": {}
-        },
-        "additionalProperties": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "DataTable": {},
-          "verification": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "verification"
-        ],
-        "additionalProperties": false
-      },
-      "errors": [
-        {
-          "code": "InvalidArgument",
-          "timing": "BeforeEffect"
-        },
-        {
-          "code": "pad.variables.ActionFailed",
-          "timing": "MaybeAfterEffect",
-          "description": "any failure of the action: every failure is assumed to be MaybeAfterEffect"
-        }
-      ]
-    },
-    {
       "id": "pad.variables.createNewList",
       "description": "PAD action Variables.CreateNewList: generated placeholder, semantics, safety and error codes are not known (strictest assumptions)",
       "aliases": [
