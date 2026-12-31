@@ -136,7 +136,7 @@ def _vb_cstr_timespan(x: Any):
 
 
 def _vb_cstr_not_convertible(x: Any, g: Any):
-    if not g:  # & と CStr(Conversions.ToString)は IConvertible でない TimeSpan・Exception の Object で InvalidCastException(知見536)
+    if not g:  # & と CStr(Conversions.ToString)は IConvertible でない TimeSpan・Exception の Object で InvalidCastException(知見351・536)
         raise TypeError("CStr/& of " + ("an Exception" if isinstance(x, BaseException) else "a TimeSpan") + " (InvalidCastException in VB)")
     if isinstance(x, BaseException):  # .NET の ToString は型の完全な名前・メッセージ・スタックトレース
         _unresolved_vb_expr("ToString of an exception")
