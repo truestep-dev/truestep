@@ -9708,7 +9708,7 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
 
 def test_for_each_folder_filter_by_name_descends_only_into_matches(tmp_path):
     """知見522: FilterByName は名前に Regex の部分一致。再帰でも合ったフォルダーにだけ潜る(合わない x の下の ab は回らない)。"""
-    for d in ("ab/ac", "ab/z", "x/ab", "Ab"):
+    for d in ("ab/ac", "ab/z", "x/ab", "AB"):  # AB は大文字の A だけ(Windows は ab と同じ名前を作れない)
         (tmp_path / d).mkdir(parents=True)
     from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
     scope = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
