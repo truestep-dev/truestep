@@ -147,6 +147,10 @@ def parse_dsl(text: str) -> list[Record]:
         return key
 
     def _stash_token(match: re.Match[str]) -> str:
+        if match.group("fx") is not None:
+            # Power Fx (`$fx'...'`) is not supported: only keep a multi-line one on one line so
+            # its lines are not read as statements (an `IF $fx'...' THEN` would lose its END).
+            return match.group(0).replace("\r", " ").replace("\n", " ")
         if match.group("image_list") is not None:
             return _stash_image_repository_list(match)
         if match.group("ui_element") is not None:

@@ -2275,3 +2275,12 @@ def test_build_block_tree_column0_on_error_arms_with_bodies_stay_siblings() -> N
     guarded, after = loop.body
     assert guarded.node.var_name == "A" and after.var_name == "B"
     assert [[n.var_name for n in arm_body] for _, arm_body in guarded.on_error.arms] == [["E"], ["F"]]
+
+
+def test_parse_dsl_keeps_a_multiline_power_fx_value_on_one_line() -> None:
+    # Power Fx の `$fx'...'` は改行を含みうる(`\'` はエスケープ)。続きの行を文として読むと
+    # IF の END が迷子になる(AfternoonMatcha・potaedaus の実例)。
+    dsl = "IF $fx'=A = \"\nEND\n\\'\"' THEN\n    SET B TO 1\nEND\nSET C TO 2"
+    records = parse_dsl(dsl)
+    assert [type(r) for r in records][1:] == [SetVariableRecord, KeywordRecord, SetVariableRecord]
+    assert [r.indent for r in records] == [0, 1, 0, 0]
