@@ -6732,6 +6732,10 @@ def test_extract_files_declines_unconfirmed_options_and_password():
     code2 = generate_python(wf2)
     assert "# TODO: ExtractFiles with ExtractToADedicatedFolder 'True'" in code2
     _compiles(code2)
+    # 知見520: 省略は既定の True(UiPath.System.Activities の ExtractFiles の初期値)
+    omitted = generate_python(_wrap([ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": None})]))
+    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder 'omitted (default True)'" in omitted
+    assert "unpack_archive" not in omitted
 
     wf3 = _wrap([ExtractFilesNode(**{**base_kwargs, "code_page": "UTF8"})])
     code3 = generate_python(wf3)
@@ -6745,6 +6749,7 @@ def test_extract_files_with_missing_properties_is_todo():
             ExtractFilesNode(
                 file_to_extract=None,
                 destination_folder=Literal(value="out_dir"),
+                extract_to_a_dedicated_folder="False",
             )
         ]
     )

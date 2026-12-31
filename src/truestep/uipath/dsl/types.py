@@ -4241,7 +4241,7 @@ class ExtractFilesNode:
     拡張子を自動判別——`.rar`/`.7z`は未対応だが新規依存無しで
     カバーできる範囲)が直接対応する(宛先フォルダが存在しない場合は
     自動作成することを対話的に確認済み)。`ExtractToADedicatedFolder=
-    "True"`(アーカイブ名のサブフォルダへ展開すると推測、実機未確認)・
+    "True"`と省略(既定は True。拡張子を除いたアーカイブ名のサブフォルダへ展開する、知見520 の逆コンパイル)・
     `CodePage`が`"Default"`以外・`SkipUnsupportedFiles="True"`
     (実機未確認の挙動)・`Password`設定時はいずれも`# TODO`へ倒す。"""
 

@@ -19119,3 +19119,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - pwsh の MatchesWin32Expression と 47,100 組を比べ、受け付ける形はすべて一致（design/evidence/uipath_foreachfile_filter_probe/）。
 - コーパス：Silamir-RPA__PerformerProjet1LRE の 5 件（`*.pdf` 4・`*LRE*.pdf` 1）がすべて変換に。done は 360 → 363（Filter だけが残っていた 4 単位のうち 3 単位。残る 1 単位は未確認）。
 - 残り：ForEachFolder の Filter（コーパス 0 件）は前のまま TODO。並びの NameAscFirst は `OrderBy(fileInfo.Name)`（既定の比較子はカルチャの比較）だが生成コードは文字コードの順（知見190 から変えていない）。
+## 知見520: ExtractFiles の ExtractToADedicatedFolder の既定は True（2026-12-31）
+- UiPath.System.Activities 24.2.0（ほかの 2 つの版も同じ）の逆コンパイル：`public bool ExtractToADedicatedFolder { get; set; } = true;`（DefaultValue 属性は無い）。True なら `Path.Combine(DestinationFolder, Path.GetFileNameWithoutExtension(FileToExtract))` に展開し、そのフォルダーを先に作る（ExtractBuilder.GetExtractedFolder）。
+- 前の codegen は属性の省略を False と同じにして DestinationFolder の直下に展開していた（黙った誤り。コーパスは 7 件すべて属性を書くので 0 件）。省略も True と同じく TODO にした。
+- 調べて変えていない、今の生成コード（`shutil.unpack_archive`）との差（False のときにも当てはまる。どれも未対応）：
+  - 種類の判定：UiPath は先頭 2 バイトが gzip なら GZipExtractor（`.tar.gz` も中の tar を 1 ファイルに展開するだけ）、ほかは拡張子に関係なく zip。shutil は拡張子で決め、`.zip` 以外の名前の zip は例外。
+  - zip の名前の文字コード：UTF-8 の印の無い名前を SharpZipLib が `Encoding.Default`（Windows のプロジェクトの .NET 6 以降は UTF-8、Legacy は ANSI のコードページ）で読む。Python の zipfile は cp437。日本語の Windows のエクスプローラーで作った zip（CP932、印なし）は両方とも元の名前にならないが、出る名前が違う。
+  - DestinationFolder の省略・空は "."、出力の Content（ILocalResource の配列）・DestinationFolderInfo（DirectoryInfo）は TODO のまま。DirectoryInfo を表す値は codegen に無い（CreateDirectory の Output も TODO）。
+- コーパス：MalikaRPA__MGMotors_Process_Cars_and_Cables の 4 件は True と DestinationFolderInfo（書くだけで読まない変数）で TODO のまま。
