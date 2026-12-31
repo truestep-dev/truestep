@@ -592,8 +592,16 @@ class PadConverter:
             return touched, None, keys
         s = next(iter(screens))
         arms = [st["then"], st.get("else") or []] if st["kind"] == "if" else []
-        certain = s == before or (arms and all(PadConverter._touches(a)[0] for a in arms))
+        certain = s == before or (arms and all(PadConverter._names(a, s) for a in arms))
         return True, (s if certain else None), keys
+
+    @staticmethod
+    def _names(block: list[dict[str, Any]], s: str) -> bool:
+        """True when every path through the block names screen ``s``: a call in it does, or an ``if`` in it whose
+        every arm does (a loop may run zero times; an error handler is left to section 4.4)."""
+        return any(st.get("kind") == "call" and any(r.split("/")[0] == s for r in PadConverter._ui_refs(st))
+                   or st.get("kind") == "if" and all(PadConverter._names(a, s) for a in (st["then"], st.get("else") or []))
+                   for st in block)
 
     @staticmethod
     def _has_callflow(st: dict[str, Any]) -> bool:

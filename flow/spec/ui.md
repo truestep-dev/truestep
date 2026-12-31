@@ -326,7 +326,8 @@ The search does not look into an `if` or a loop either, but passes over it only 
 it is sure of the screen. An `if` or a loop that **touches** windows (as in §4.4) is passed
 over only when every UI reference inside names one screen S, nothing else of the §4.4 list
 happens inside, and the screen is S whichever path runs: S was already the screen before
-it, or the `if` has an `else` and each arm names S. The screen after it is then S;
+it, or the `if` has an `else` and every path through each arm names S (a call in the arm
+names it, or an `if` in the arm whose every arm does; a loop may run zero times). The screen after it is then S;
 otherwise nothing is determined after it. A loop body sees the screen before the loop
 (§4) only when the loop passes the same test with that screen, since a later run starts
 where the last run left the screen.

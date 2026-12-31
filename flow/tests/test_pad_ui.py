@@ -321,7 +321,17 @@ def test_screen_after_a_branch_or_loop():
     assert ctx(p) == [{"$ui": "Gauntlet"}]
     p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE", "    " + CLICK, "END", send("a"))
     assert ctx(p) == [{"$ui": "Gauntlet"}]
+    # ELSE IF is an if inside the else: every path must name the screen
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE IF 2 = 2 THEN", "    " + CLICK, "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE IF 2 = 2 THEN", "    " + CLICK, "ELSE", "    " + CLICK, "END",
+                send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE", "    WAIT 1", "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
     # keys or a focus call inside: only the screen is kept
+    p, _ = conv(FOCUS, "    " + send("x{Tab}"), "    ON ERROR", "", "    END", send("b"))
+    assert ctx(p)[-1] == {"$ui": "Gauntlet"}
     p, _ = conv(FOCUS, "IF 1 = 1 THEN", "    " + send("x{Tab}"), "END", send("b"))
     assert ctx(p)[-1] == {"$ui": "Gauntlet"}
     p, _ = conv(FOCUS, "IF 1 = 1 THEN", "    WAIT 1", "END", send("b"))
@@ -355,6 +365,8 @@ def test_try_screen(st, want):
     ({"kind": "if", "then": [_ui("S")]}, "T", (True, None, False)),
     ({"kind": "if", "then": [_ui("S")], "else": [_ui("S")]}, None, (True, "S", False)),
     ({"kind": "if", "then": [_ui("S")], "else": [_ui("T")]}, "S", (True, None, False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [{"kind": "if", "then": [_ui("S")]}]}, None, (True, None, False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [{"kind": "forEach", "body": [_ui("S")]}]}, None, (True, None, False)),
     ({"kind": "forEach", "body": [_ui("S")]}, "S", (True, "S", False)),
     ({"kind": "forEach", "body": [_ui("S")]}, None, (True, None, False)),
     ({"kind": "while", "body": [_ui("S"), {"kind": "callFlow"}]}, "S", (True, None, False)),
