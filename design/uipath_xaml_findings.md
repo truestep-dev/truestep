@@ -19161,7 +19161,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 前の生成コードは `os.walk(フォルダー)` で、(a) 例外を黙って捨てていた（無いフォルダーで 1 回も回らずに終わる）、(b) ForEachFolder の一覧が「各フォルダーの子をまとめて」の順で、同じ名前のフォルダーの順がソートの後で入れ替わった（例：根/a/same と根/same。UiPath は a/same が先）。ForEachFile のファイルの順は os.walk でも前順なので変わらない。
 - runtime vb.py に `_vb_walk(フォルダー)`（`os.walk(..., onerror=投げる, followlinks=True)`）を足し、どちらも使う。ForEachFolder は dirpath（根を除く）を前順の一覧にする。
 - Folder が Nothing・空白だけのとき UiPath は 1 回も回らない（IsNullOrWhiteSpace）。`_vb_walk` も同じにした（再帰しないときは知見524）。
-- 残り：壊れた・読めないリンクは `DirEntry.is_dir()` が False になり、ForEachFile ではファイルとして回り、ForEachFolder では黙って飛ばす（UiPath は潜って例外）。相対パスは知見524。CompressFiles のフォルダーの `os.walk` も例外を捨てる（未調査）。
+- 残り：壊れた・読めないリンクは `DirEntry.is_dir()` が False になり、ForEachFile ではファイルとして回り、ForEachFolder では黙って飛ばす（UiPath は潜って例外）。相対パスは知見524。CompressFiles は知見525。
 
 ## 知見524: ForEachFile・ForEachFolder は相対のフォルダーを絶対パスにしてから列挙する（2026-12-31）
 - UiPath.System.Activities 24.10.6 の逆コンパイル（UiPath.Core.Activities/Helpers.cs の GetFullPathFromRelative）：根でないパスは `Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), フォルダー))`、根のあるパスはそのまま。どちらでも `CurrentFile`・`CurrentFolder` は FileInfo・DirectoryInfo なので、`FullName` は正規化した絶対パス。
@@ -19169,3 +19169,13 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - `_vb_walk(フォルダー, recursive)` が既存の `_vb_full_path`（知見368、Windows は .NET と同じ GetFullPathNameW）で絶対パスにしてから列挙する。再帰しないとき（`recursive=False`、os.walk の最初の 1 組）も同じ helper にした。Nothing・空白だけなら 0 回、無いフォルダーは例外も、再帰しないときに揃った。
 - `CurrentFile.DirectoryName` も止めずに `_vb_path_dirname` で変換する（前は相対パスのため止めていた）。
 - 残り：再帰しないときも、壊れた・読めないリンクと特殊ファイル（FIFO など）をファイルとして回す（前の `_e.is_file()` は外していた。Windows の壊れたファイルのリンクは .NET の EnumerateFiles も返すが、壊れたフォルダーのリンク・ジャンクションは返さない）。
+
+## 知見525: CompressFiles はフォルダーが 1 つだけでファイルが無いときだけフォルダー名を付けない（2026-12-31）
+
+- 根拠：UiPath.System.Activities 22.4.5・24.2・24.10.6 の逆コンパイル（CompressFiles・CompressBuilder・ZipNamesService・ZipNamesForDirectoryService・ZipCreator）。名前の付け方はどの版も同じ（22.4.5 は AllowDuplicateContentNames が無く、重複は常に例外）。
+- 項目ごとに末尾の `\`・`/` を 1 つ取り、Distinct（大文字小文字を区別）。`File.GetAttributes` で無いパスは例外。ファイルは `Path.GetFileName` の名前で入る。
+- `includeSelf = ファイルがある || フォルダーの数 != 1`。フォルダー名を付けないのはフォルダーが 1 つだけでファイルが無いときだけ（知見218 のフォーラムの話はこの場合）。前の生成コードは常に付けず、フォルダー＋ファイル・フォルダー 2 つで UiPath と違う名前になり、同じ名前は黙って 2 つ書いていた。
+- フォルダーの中は `Directory.EnumerateFiles(…, AllDirectories)`（Queue で幅優先）のあとに、ファイルもフォルダーも無いフォルダーを `名前/` で入れる。中が空でフォルダー名を付けるときは `フォルダー名/` を 1 つ入れる。
+- 同じ名前（ZipEntry.CleanName の前の名前を序数で比べる）があれば CompressionException。既存の CompressedFileName は項目を調べる前に消す。圧縮は SharpZipLib の SetLevel(5)（Normal）。
+- 実行時の `_vb_compress_files`・`_vb_compress_folder` に写した。重複は ValueError。
+- 残り：zip の中の名前の文字コード（SharpZipLib は Encoding.Default の印なし、Python の zipfile は UTF-8 の印つき。Legacy の ANSI と違う）。リンクの循環で止まらない。フォルダー内の順は OS の列挙順（Windows は同じ FindFirstFile）。

@@ -1489,9 +1489,6 @@ def _collect_imports(body: list[str]) -> list[str]:
             ),
             "import shutil",
         ),
-        # `zipfile`(`CompressFiles`→`zipfile.ZipFile(...)`変換先、
-        # 知見218)。
-        (("zipfile.ZipFile(",), "import zipfile"),
         # `lxml.etree`(`DeserializeXml`→`lxml.etree.fromstring(...)`変換先、
         # `ExecuteXPath`→`....xpath(...)`変換先、知見228)。`pyproject.
         # toml`で既に確認済みの依存(`xaml_tree.py`自身がXAMLパースに使う)
@@ -3988,10 +3985,8 @@ def _generate_compress_files(node: CompressFilesNode, indent: int) -> list[str]:
 def _generate_compress_files_body(node: CompressFilesNode, indent: int) -> list[str]:
     """知見218: 実機確認済みの構成(`CodePage="Default"`・
     `CompressionLevel="Normal"`・`OverrideExistingFile="True"`・
-    `Password`/`SecurePassword`未設定)のみ対応。`ContentToArchive`の
-    各要素がフォルダパスの場合、フォーラム調査で確認した挙動
-    (フォルダ自身の名前はアーカイブ内に含まれず、中身がトップレベルに
-    展開される)を`os.walk()`+`os.path.relpath()`で再現する。"""
+    `Password`/`SecurePassword`未設定)のみ対応。実行時の
+    `_vb_compress_files`(知見525)に描く。"""
     prefix = INDENT * indent
     if node.compressed_file_info is not None:
         return [
@@ -4054,21 +4049,8 @@ def _generate_compress_files_body(node: CompressFilesNode, indent: int) -> list[
     )
     if todo:
         return todo
-    inner = INDENT * (indent + 1)
-    inner2 = INDENT * (indent + 2)
-    inner3 = INDENT * (indent + 3)
-    return [
-        f"{prefix}with zipfile.ZipFile({compressed_file_name}, \"w\") as _cf_zip:",
-        f"{inner}for _cf_item in [{', '.join(items)}]:",
-        f"{inner2}if os.path.isdir(_cf_item):",
-        f"{inner3}for _cf_root, _cf_dirs, _cf_files in os.walk(_cf_item):",
-        f"{inner3}{INDENT}for _cf_fn in _cf_files:",
-        f"{inner3}{INDENT * 2}_cf_full = os.path.join(_cf_root, _cf_fn)",
-        f"{inner3}{INDENT * 2}_cf_zip.write(_cf_full, "
-        "os.path.relpath(_cf_full, _cf_item))",
-        f"{inner2}else:",
-        f"{inner3}_cf_zip.write(_cf_item, os.path.basename(_cf_item))",
-    ]
+    # 知見525: UiPath の ZipNamesService と同じ名前の付け方・空のフォルダー・重複の例外
+    return [f"{prefix}_vb_compress_files({compressed_file_name}, [{', '.join(items)}])"]
 
 
 _REGEX_ALLOWED_OPTIONS = {"IgnoreCase", "Compiled"}
