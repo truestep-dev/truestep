@@ -9508,10 +9508,54 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     assert parse_activity(_et.fromstring(file_elem_xml)).filter == "<element>"
     assert parse_activity(_et.fromstring(null_xml)).filter is None
     code = generate_python(_wrap([parse_activity(_et.fromstring(x)) for x in (file_xml, folder_xml)]))
-    assert "# TODO: ForEachFile with Filter ('*.pdf')" in code
+    assert "# TODO: ForEachFile with Filter ('*.pdf')" in code  # 知見519: targetFramework が Windows のときだけ
     assert "# TODO: ForEachFolder with Filter ('<element>')" in code
     assert "os.scandir" not in code
     _compiles(code)
+
+
+def test_for_each_file_filter_matches_like_net_on_windows_projects():
+    """知見519: Windows のプロジェクトの Filter は MatchesWin32Expression(大文字小文字を無視)と同じ照合にする。"""
+    import re as _re
+
+    from truestep.codegen.uipath import _file_filter_regex, _target_framework
+
+    def wf(filter_: str, sub: str = "False"):
+        return _wrap([ForEachFileNode(
+            folder=Literal(value="d"), include_sub_directories=sub, order_by="NameAscFirst", filter=filter_,
+            body=[LogMessageNode(message=VbExpr(text="CurrentFile.FullName"), level="Info")],
+        )])
+
+    token = _target_framework.set("Windows")
+    try:
+        code = generate_python(wf("*LRE*.pdf"))
+        assert ("os.scandir('d') if _e.is_file() and re.fullmatch('.*LRE.*\\\\.pdf', _e.name, "
+                "re.ASCII | re.IGNORECASE | re.DOTALL)") in code
+        assert "import re" in code and "# TODO" not in code
+        _compiles(code)
+        walk = generate_python(wf("*.pdf", "True"))
+        assert "for _fn in _fns if re.fullmatch('.*\\\\.pdf', _fn," in walk
+        _compiles(walk)
+        assert "re.fullmatch" not in generate_python(wf("*.*"))  # .NET は全部のファイル
+        # pwsh(.NET 11)の FileSystemName.MatchesWin32Expression(ignoreCase) で確かめた組
+        for pat, name, want in [
+            ("*.pdf", "A.PDF", True), ("*.pdf", "x.pdfx", False), ("*.pdf", ".pdf", True),
+            ("*LRE*.pdf", "l r e.pdf", False), ("*LRE*.pdf", "lre.pdf", True), ("x[a].pdf", "X[A].PDF", True),
+            ("*k*", "\u212a.pdf", False), ("a*", "\u00e9a", False),
+        ]:
+            got = _re.fullmatch(_file_filter_regex(pat), name, _re.ASCII | _re.IGNORECASE | _re.DOTALL)
+            assert (got is not None) == want, (pat, name)
+        # 確かめていない形: ? と DOS のワイルドカード、.* と末尾の .、ASCII でない文字、s(ſ にも当たる)、式
+        for pat in ("a?.pdf", "a<", "a.*x", "a.", "é*", "*s*", "[f]", "<element>", "sub\\*.pdf"):
+            assert _file_filter_regex(pat) is None, pat
+    finally:
+        _target_framework.reset(token)
+    for framework in (None, "Legacy", "Portable"):
+        token = _target_framework.set(framework)
+        try:
+            assert _file_filter_regex("*.pdf") is None
+        finally:
+            _target_framework.reset(token)
 
 
 def test_for_each_folder_non_recursive_uses_scandir():
@@ -13533,6 +13577,25 @@ def test_send_outlook_mail_account_is_todo_for_old_mail_activities(tmp_path, ver
     code = generate_project_from_json(tmp_path)
     assert ("# TODO: unsupported in v1 codegen: SendOutlookMailNode" in code) == todo
     assert ("_oleobj_.Invoke(64209" in code) != todo
+
+
+@pytest.mark.parametrize(("framework", "converted"), [("Windows", True), ("Portable", False), ("Legacy", False), (None, False)])
+def test_for_each_file_filter_reads_target_framework_from_project_json(tmp_path, framework, converted):
+    """知見519: project.json の targetFramework が Windows のときだけ Filter を変換する。"""
+    project = {"main": "Main.xaml", **({"targetFramework": framework} if framework else {})}
+    (tmp_path / "project.json").write_text(json.dumps(project), encoding="utf-8")
+    (tmp_path / "Main.xaml").write_text(
+        '<Activity x:Class="Main" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+        'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" '
+        'xmlns:ui="http://schemas.uipath.com/workflow/activities"><Sequence>'
+        '<ui:ForEachFileX Folder="d" Filter="*.pdf" OrderBy="NameAscFirst"><ui:ForEachFileX.Body>'
+        '<ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFileX.Body></ui:ForEachFileX>'
+        "</Sequence></Activity>",
+        encoding="utf-8",
+    )
+    code = generate_project_from_json(tmp_path)
+    assert ("re.fullmatch('.*\\\\.pdf', _e.name" in code) == converted
+    assert ("# TODO: ForEachFile with Filter" in code) != converted
 
 
 @pytest.mark.parametrize("attr", ["MailMessage", "ReplyTo", "SentOnBehalfOfName", "TimeoutMS"])

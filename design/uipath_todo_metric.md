@@ -1256,3 +1256,7 @@ CompletionCondition のある Parallel・ParallelForEach を TODO にした（�
 ## 知見518 Classic の Excel のスコープの AutoSave
 
 AutoSave=False の読むだけのスコープは末尾で保存しなくなった（3 件）。読む活動のほかの Excel の活動（別のファイルへの Copy Sheet など）のある 2 件は TODO（01_Process.xaml、前からほかの TODO がある単位）。done は変わらない（未測定、単位ごとに確認）。
+
+## 知見519 Windows のプロジェクトの ForEachFile の Filter
+
+Filter のある ForEachFileX の 5 件（Silamir-RPA__PerformerProjet1LRE）が変換に。uipath_todo_rank の done は 360 → 363（units 974・refused 58 は変わらず）。
