@@ -1994,7 +1994,8 @@ def test_pad_datatable_literal_outside_create_new_datatable_stays_unsupported():
     assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
 
 
-def test_get_last_error_is_unsupported_with_its_own_reason():
-    _, r = pad2flow.convert_text("ERROR => LastError Reset: True\n", "t.txt")
+@pytest.mark.parametrize("line", ["ERROR => LastError Reset: True", "ERROR => LastError"])
+def test_get_last_error_is_unsupported_with_its_own_reason(line):
+    _, r = pad2flow.convert_text(line + "\n", "t.txt")
     [item] = r["items"]
     assert item["status"] == "unsupported" and "Get last error" in item["reason"]

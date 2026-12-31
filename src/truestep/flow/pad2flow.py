@@ -1298,7 +1298,8 @@ class PadConverter:
             raise Unsupported(f"{name}: labels and goto are not in flow v0 (program.md section 3)")
         elif name == "ERROR" and args[:1] == ["=>"]:
             raise Unsupported("Get last error (ERROR =>): flow v0 keeps no last error of the run; a caught error "
-                              "is seen only inside its catch arm, as the arm's `as` variable (program.md section 4.1)")
+                              "is available only through the `as` variable of the catch arm that caught it "
+                              "(program.md sections 4 and 4.1)")
         elif name == "END" and not args:
             raise Unsupported("END without an open block at this level (stray block end)")
         elif name == "END" and args == ["FUNCTION"]:
