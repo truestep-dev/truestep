@@ -1823,7 +1823,7 @@ def test_uipath_for_each_current_index_is_unsupported(tmp_path, attrs):
 
 def test_pad_index_and_count_of_a_list_variable():
     """書き込みがすべて list を作る action・list の in-place 更新の変数だけ X[n]・X[v]・X.Count を変換する。"""
-    p, r = pad2flow.convert_text("Text.SplitText.SplitWithDelimiter Text: $'''a,b''' CustomDelimiter: $''',''' IsRegEx: False Result=> L\n"
+    p, _ = pad2flow.convert_text("Text.SplitText.SplitWithDelimiter Text: $'''a,b''' CustomDelimiter: $''',''' IsRegEx: False Result=> L\n"
                                  "Variables.AddItemToList Item: 1 List: L\n"
                                  "SET A TO L[0]\nSET B TO L.Count\nSET C TO L[i]\n", "t.txt")
     body = p["flows"]["main"]["body"]
