@@ -1895,6 +1895,22 @@ def _vb_walk(folder: Any, recursive: bool = True):
     return walk if recursive else iter([next(walk)])
 
 
+
+def _vb_sort_by_name(paths: Any) -> "list[str]":
+    # 知見527: OrderBy(Name) は CurrentCulture の比較。ASCII の英字・数字・「.」・空白では大文字小文字を無視して比べ、
+    # 同じなら最初に違う位置の小文字が先(ICU・NLS とも)。隣どうしで最初に違う文字がそれ以外なら順が分からないので止める
+    import itertools
+    import os
+
+    safe = set("0123456789abcdefghijklmnopqrstuvwxyz. ")
+    names = sorted(((os.path.basename(p), p) for p in paths), key=lambda n: (n[0].lower(), [c.isupper() for c in n[0]]))
+    for (x, _), (y, _) in itertools.pairwise(names):
+        x, y = x.lower(), y.lower()
+        i = next((i for i, (c, d) in enumerate(zip(x, y)) if c != d), min(len(x), len(y)))
+        if not {x[i : i + 1], y[i : i + 1]} <= safe | {""}:
+            _unresolved_vb_expr(f"ForEachFile/ForEachFolder: culture order of {x!r} and {y!r} not modeled")
+    return [p for _, p in names]
+
 def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bool):
     # ExtractFiles(CodePage=Default・パスワードなし・SkipUnsupportedFiles=False)。知見521: UiPath.System.Activities 24.2 の
     # ExtractBuilder・ZipExtractor・GZipExtractor と SharpZipLib 1.3.3。先頭 2 バイトが gzip なら 1 ファイルに、ほかは拡張子に
@@ -2396,6 +2412,7 @@ net_fi = _net_fi
 net_file_length = _net_file_length
 net_file_info = _net_file_info
 walk = _vb_walk
+sort_by_name = _vb_sort_by_name
 extract_files = _vb_extract_files
 compress_files = _vb_compress_files
 compress_folder = _vb_compress_folder

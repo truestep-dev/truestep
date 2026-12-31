@@ -11138,7 +11138,7 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 # 知見190: `ui:ForEachFileX`。`CurrentFile`はファイルの絶対パス文字列
 # (`.NET FileInfo.FullName`と同じ値)として表現する——`os.scandir()`
 # `_vb_walk()`(知見523・524)で列挙する。
-# `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順)のみ対応し、
+# `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順、知見527 の`_vb_sort_by_name`)のみ対応し、
 # `SkipFolderWithoutPermission="True"`(権限エラーを握り潰す動作、
 # 未モデル化)は`# TODO`へ倒す。`Filter`は知見519の`_file_filter_regex`。
 def _file_filter_regex(text: str) -> str | None:
@@ -11186,8 +11186,8 @@ def _generate_for_each_file(
     walk_if = "" if pattern is None or pattern == ".*" else f" if re.fullmatch({pattern!r}, _fn, re.ASCII | re.IGNORECASE | re.DOTALL)"
     recursive = "" if node.include_sub_directories == "True" else ", False"
     entries_expr = (
-        f"sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in "
-        f"_vb_walk({folder}{recursive}) for _fn in _fns{walk_if}), key=os.path.basename)"
+        f"_vb_sort_by_name(os.path.join(_dp, _fn) for _dp, _dns, _fns in "
+        f"_vb_walk({folder}{recursive}) for _fn in _fns{walk_if})"
     )
     item_var = node.item_var or "CurrentFile"
     index_var = node.index_var or "CurrentIndex"
@@ -11233,12 +11233,12 @@ def _generate_for_each_folder(
     if node.include_sub_folders == "True":
         entries_expr = (
             # 知見523: UiPath は前順の一覧を名前で安定ソートする。os.walk の dirpath(根を除く)が前順
-            f"sorted([_dp for _dp, _dns, _fns in _vb_walk({folder})][1:], key=os.path.basename)"
+            f"_vb_sort_by_name([_dp for _dp, _dns, _fns in _vb_walk({folder})][1:])"
         )
     else:
         entries_expr = (
-            f"sorted((os.path.join(_dp, _dn) for _dp, _dns, _fns in "
-            f"_vb_walk({folder}, False) for _dn in _dns), key=os.path.basename)"
+            f"_vb_sort_by_name(os.path.join(_dp, _dn) for _dp, _dns, _fns in "
+            f"_vb_walk({folder}, False) for _dn in _dns)"
         )
     item_var = node.item_var or "CurrentFolder"
     index_var = node.index_var or "CurrentIndex"

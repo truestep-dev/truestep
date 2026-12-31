@@ -9444,7 +9444,7 @@ def test_for_each_file_non_recursive_walks_only_the_root():
         ]
     )
     code = generate_python(wf)
-    assert "for CurrentIndex, CurrentFile in enumerate(sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in _vb_walk('d', False) for _fn in _fns), key=os.path.basename)):" in code
+    assert "for CurrentIndex, CurrentFile in enumerate(_vb_sort_by_name(os.path.join(_dp, _fn) for _dp, _dns, _fns in _vb_walk('d', False) for _fn in _fns)):" in code
     assert "import os" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -9671,7 +9671,7 @@ def test_for_each_folder_recursive_uses_os_walk_dirnames():
         ]
     )
     code = generate_python(wf)
-    assert "sorted([_dp for _dp, _dns, _fns in _vb_walk('d')][1:], key=os.path.basename)" in code
+    assert "_vb_sort_by_name([_dp for _dp, _dns, _fns in _vb_walk('d')][1:])" in code
     _compiles(code)
 
 
@@ -9694,7 +9694,7 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
         (ForEachFileNode(folder=VbExpr(text="root"), body=body), ["f.txt"]),
     )
     for node, want in cases:
-        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
+        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(_vb_sort_by_name(" in x)
         expr = line.split("in enumerate(", 1)[1].removesuffix("):")
         got = eval(expr, {**scope, "root": str(tmp_path)})
         assert [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in got] == want
@@ -9715,7 +9715,7 @@ def test_for_each_relative_folder_lists_full_paths(tmp_path, monkeypatch):
         (ForEachFileNode(folder=Literal(value="a"), body=body), tmp_path / "a" / "f.txt"),
         (ForEachFolderNode(folder=Literal(value="a"), body=body), tmp_path / "a" / "sub"),
     ):
-        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
+        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(_vb_sort_by_name(" in x)
         assert eval(line.split("in enumerate(", 1)[1].removesuffix("):"), scope) == [str(want)]
 
 
