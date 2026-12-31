@@ -165,11 +165,14 @@ _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExten
              "Extension": "path.extension", "Directory": "path.directory"}
 
 
+_DATE_ADD_UNITS = {f"DateTime.TimeUnit.{u}" for u in ("Seconds", "Minutes", "Hours", "Days", "Months", "Years")}
+
+
 def _date_add_input(r: ActionRecord) -> str | None:
     """The DateTime variable of a DateTime.Add that converts to date.add once that variable is a datetime."""
     p = r.params
     if (isinstance(p.get("DateTime"), VarRef) and len(r.output_vars) == 1
-            and isinstance(p.get("TimeUnit"), EnumRef) and p["TimeUnit"].value.startswith("DateTime.TimeUnit.")
+            and isinstance(p.get("TimeUnit"), EnumRef) and p["TimeUnit"].value in _DATE_ADD_UNITS
             and isinstance(p.get("TimeToAdd"), (int, str)) and not isinstance(p["TimeToAdd"], bool)):
         return p["DateTime"].name
     return None
@@ -238,7 +241,10 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
 
     # A FOREACH item variable is written too (it may be a table variable itself): repeat until the rows are
     # decided from the final table types.
-    types = settle(kinds)
+    # DateTime.Add results start as datetimes and drop out when their input is not one: two variables that
+    # add to each other (S = Add(E), E = Add(S)) then settle instead of flipping between iterations.
+    types = settle({**{n: set(k) for n, k in kinds.items()},
+                    **{out: kinds.get(out, set()) | {"datetime"} for out, _ in added}})
     for _ in range(len(foreach) + len(added) + 1):
         ks = {n: set(k) for n, k in kinds.items()}
         for item, coll in foreach:
@@ -1668,7 +1674,8 @@ class PadConverter:
         if aid == "DateTime.Add" and self.var_types.get(_date_add_input(r) or "") == "datetime":
             amount = self.value(p["TimeToAdd"], path)
             if isinstance(p["TimeToAdd"], str):
-                self.ctx.approx("DateTime.Add: a text TimeToAdd is read with parseInt; PAD also takes a fraction")
+                self.ctx.approx("DateTime.Add: a text TimeToAdd is read with parseInt (digits and a sign only); PAD also takes a "
+                                "fraction and spaces")
                 amount = op("parseInt", amount)
             st = self.stmt("assign", path, aid, var=self.write(next(iter(r.output_vars.values()))),
                            value=op("date.add", self.read(p["DateTime"].name), amount, self.value(p["TimeUnit"], path)))

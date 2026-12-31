@@ -2178,6 +2178,19 @@ def test_pad_datetime_add_of_a_datetime_is_date_add():
         p, r = pad2flow.convert_text(get + add.format(d=d, n=n), "t.txt")
         assert p["flows"]["main"]["body"][1]["kind"] == "call"
         assert r["items"][-1]["status"] == "unsupported", r["items"]
+    p, _ = pad2flow.convert_text(get + add.format(d="D", n="1").replace("Months", "Weeks"), "t.txt")
+    assert p["flows"]["main"]["body"][1]["kind"] == "call"   # not a unit of date.add
+
+
+def test_pad_datetime_add_of_two_variables_that_add_to_each_other():
+    """S = Add(E)・E = Add(S) で、S が datetime から始まれば両方 date.add（型推論が反復のたびに入れ替わらない）。"""
+    p, _ = pad2flow.convert_text(
+        "DateTime.GetCurrentDateTime.Local CurrentDateTime=> S\n"
+        "DateTime.Add DateTime: S TimeToAdd: 6 TimeUnit: DateTime.TimeUnit.Days ResultedDate=> E\n"
+        "DateTime.Add DateTime: E TimeToAdd: 1 TimeUnit: DateTime.TimeUnit.Days ResultedDate=> S\n"
+        "SET Y TO E.Year\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert [s.get("value", {}).get("op") for s in body[1:]] == ["date.add", "date.add", "date.part"]
 
 
 @pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
