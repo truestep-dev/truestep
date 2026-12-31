@@ -1919,6 +1919,34 @@ def test_pad_count_of_a_value_of_unknown_type():
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
+def test_pad_file_properties():
+    """型の分からない値の .Name・.NameWithoutExtension・.Extension・.Directory は path.*、.FullName は値そのもの
+    （ファイル・フォルダーをパスの文字列とみなす。approximated）。リスト・行・表のセルのプロパティは unsupported。"""
+    p, r = pad2flow.convert_text("Folder.GetFiles Folder: $'''C:\\d''' FileFilter: $'''*''' Files=> Files\n"
+                                 "LOOP FOREACH F IN Files\n    SET A TO F.Name\n    SET B TO F.NameWithoutExtension\n"
+                                 "    SET C TO $'''%F.Directory%\\%F.Extension%'''\n    SET D TO Files[0].FullName\nEND\n", "t.txt")
+    body = p["flows"]["main"]["body"][1]["body"]
+    assert body[0]["value"] == {"op": "path.fileName", "args": [{"var": "F"}]}
+    assert body[1]["value"] == {"op": "path.withoutExtension", "args": [{"var": "F"}]}
+    assert body[2]["value"] == {"op": "concat", "args": [
+        {"op": "text", "args": [{"op": "path.directory", "args": [{"var": "F"}]}]}, "\\",
+        {"op": "text", "args": [{"op": "path.extension", "args": [{"var": "F"}]}]}]}
+    assert body[3]["value"] == {"op": "list.item", "args": [{"var": "Files"}, {"$int": "0"}]}
+    notes = [n for i in r["items"] for n in i.get("notes", [])]
+    assert any("taken to be a file or folder" in n and "path.fileName" in n for n in notes), notes
+    assert any("is the path text itself" in n for n in notes), notes
+    p, _ = pad2flow.convert_text("SET A TO F.FullName\nSET B TO F.Directory.Name\n", "t.txt")
+    assert [s["value"] for s in p["flows"]["main"]["body"]] == [
+        {"var": "F"}, {"op": "path.fileName", "args": [{"op": "path.directory", "args": [{"var": "F"}]}]}]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> L\nSET A TO L.Name\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Name\nEND\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET A TO T[0]['a'].Extension\n",
+                 "Variables.IncreaseVariable Value: F.Name IncrementValue: 1\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any(i["status"] == "unsupported" for i in r["items"]), (text, r["items"])
+
+
 @pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",
                                   "SET A TO X['it''s']", "SET X['a'] TO 1", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
 def test_pad_field_access_that_stays_unsupported(line):

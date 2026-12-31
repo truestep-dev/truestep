@@ -67,3 +67,30 @@ def test_pad_add_and_eq():
     assert add(1, "2") == 3 and add("a", "b") == "ab" and add(1, "1e2") == "11e2" and add(1, "1,000") == 1001
     assert expr.ev({"op": "pad.eq", "args": ["1", {"$int": "1"}]}, {}) is True
     assert expr.ev({"op": "pad.eq", "args": ["Apple", "apple"]}, {}) is False
+
+
+@pytest.mark.parametrize("op,arg,want", [
+    ("path.fileName", "C:\\a\\b.txt", "b.txt"), ("path.fileName", "C:b.txt", "b.txt"),
+    ("path.fileName", "C:\\a\\", ""), ("path.fileName", "a/b.txt", "b.txt"), ("path.fileName", "b", "b"),
+    ("path.extension", "C:\\a.d\\b.tar.gz", ".gz"), ("path.extension", "b.", ""), ("path.extension", "C:\\a.d\\b", ""),
+    ("path.withoutExtension", "C:\\a\\b.tar.gz", "b.tar"), ("path.withoutExtension", "b.", "b"),
+    ("path.withoutExtension", "C:\\a.d\\b", "b"),
+    ("path.directory", "C:\\a\\b.txt", "C:\\a"), ("path.directory", "C:\\b.txt", "C:\\"),
+    ("path.directory", "\\b.txt", "\\"), ("path.directory", "C:b.txt", "C:"), ("path.directory", "b.txt", ""),
+    ("path.directory", "C:\\", "C:\\"), ("path.directory", "\\\\srv\\share\\b", "\\\\srv\\share"),
+    # the deviations of the spec (no root is kept whole, repeated separators stay, only a leading drive cuts)
+    ("path.fileName", "\\\\srv\\share", "share"), ("path.directory", "\\\\srv\\share", "\\\\srv"),
+    ("path.directory", "C:\\a\\\\b", "C:\\a\\"), ("path.fileName", "a:b:c", "b:c"), ("path.directory", "", ""),
+    ("path.fileName", "C:", ""), ("path.directory", "C:", "C:"), ("path.directory", "/", "/"),
+    ("path.extension", ".gitignore", ".gitignore"), ("path.withoutExtension", ".gitignore", ""),
+])
+def test_path_functions(op, arg, want):
+    assert expr.ev({"op": op, "args": [arg]}, {}) == want
+
+
+@pytest.mark.parametrize("arg,code", [(None, "NullValue"), ({"$int": "1"}, "TypeMismatch")])
+@pytest.mark.parametrize("op", ["path.fileName", "path.extension", "path.withoutExtension", "path.directory"])
+def test_path_functions_reject_non_strings(arg, code, op):
+    with pytest.raises(FlowError) as e:
+        expr.ev({"op": op, "args": [arg]}, {})
+    assert e.value.code == code

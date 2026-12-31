@@ -184,6 +184,27 @@ Functions dropped from v0 because their semantics are not cheap to pin: `text.eq
 (use `eq(text.upper(a), text.upper(b))`), culture-aware `upper`/`lower`, and every
 culture-sensitive comparison.
 
+**Paths.** Text functions on Windows path text: they read no file system, resolve nothing against
+the current directory and normalize nothing. A *separator* is `\` or `/`; the *cut* of a path is
+its last separator, or, when it has none, the `:` of a leading drive `X:` (an ASCII letter). The
+*file name* is the text after the cut (the whole text if there is none). A `null` argument is
+`NullValue`, a non-string `TypeMismatch`. The examples are JSON strings (`"C:\\a"` is `C:\a`).
+
+| `op` | Args → result | Definition (BCL on Windows) |
+|---|---|---|
+| `path.fileName` | string → string | the file name (`Path.GetFileName`): `"C:\\a\\b.txt"` → `"b.txt"`, `"C:b.txt"` → `"b.txt"`, `"C:\\a\\"` → `""` |
+| `path.extension` | string → string | the file name from its last `.` to the end; `""` if it has no `.` or ends with it (`Path.GetExtension`): `"b.tar.gz"` → `".gz"`, `"b."` → `""` |
+| `path.withoutExtension` | string → string | the file name up to its last `.`, the whole file name if it has none (`Path.GetFileNameWithoutExtension`): `"b.tar.gz"` → `"b.tar"`, `"b."` → `"b"` |
+| `path.directory` | string → string | the text before the cut; the text up to and including the cut when that is empty, a drive `X:` or the cut is a drive's `:` (`"C:\\b.txt"` → `"C:\\"`, `"\\b.txt"` → `"\\"`, `"C:b.txt"` → `"C:"`); `""` without a cut. See the deviations below. |
+
+**deviation** (from .NET on Windows): no root is kept whole, so the root of a UNC or device path
+is cut like any other text (`path.fileName("\\\\srv\\share")` is `"share"`, BCL `""`;
+`path.directory` of it is `"\\\\srv"`, BCL `null`); `path.directory` keeps repeated separators
+before the cut (`"C:\\a\\\\b"` → `"C:\\a\\"`, BCL `"C:\\a"`), keeps `/`, gives `"C:\\"` for
+`"C:\\"` (BCL `null`) and `""` for `""`; only a leading drive's `:` cuts (.NET Framework also cuts
+at a later `:` and rejects `<>|"`). PAD's folder `Name` (`DirectoryInfo.Name`) ignores a trailing
+separator; `path.fileName("C:\\d\\")` is `""`.
+
 ### 4.4 Conversion and formatting
 
 | `op` | Args → result | Definition |
