@@ -1888,6 +1888,8 @@ def _vb_walk(folder: Any):
     def _raise(error: OSError):
         raise error
 
+    if folder is None or not str(folder).strip():  # UiPath は IsNullOrWhiteSpace なら 1 回も回らない
+        return iter(())
     return os.walk(folder, onerror=_raise, followlinks=True)
 
 

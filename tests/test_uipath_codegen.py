@@ -9620,8 +9620,11 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
     from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
     scope = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
     body = [LogMessageNode(message=Literal(value="x"), level="Info")]
+    # 前順は兄弟の列挙順(ファイルシステムしだい)で決まり、同じ名前の a/same と same の前後もそれに従う
+    names = os.listdir(tmp_path)
+    same = ["a", "b", "b/c", *(["a/same", "same"] if names.index("a") < names.index("same") else ["same", "a/same"])]
     cases = (
-        (ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="True", body=body), ["a", "b", "b/c", "a/same", "same"]),
+        (ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="True", body=body), same),
         (ForEachFileNode(folder=VbExpr(text="root"), include_sub_directories="True", body=body), ["f.txt", "a/f.txt"]),
     )
     for node, want in cases:
@@ -9631,6 +9634,7 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
         assert [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in got] == want
         with pytest.raises(FileNotFoundError):
             eval(expr, {**scope, "root": str(tmp_path / "missing")})
+        assert eval(expr, {**scope, "root": " "}) == []  # UiPath は空白だけのフォルダーなら 1 回も回らない
 
 
 def test_rename_file_calls_os_rename():
