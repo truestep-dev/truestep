@@ -1889,10 +1889,19 @@ def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
         {"var": "R"}, {"op": "list.item", "args": [{"op": "table.columns", "args": [{"var": "T"}]}, {"$int": "0"}]}]}
     assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated"]
     validator("program.schema.json").validate(p)
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nSET G TO T[0]\nLOOP FOREACH R IN T\n"
+                                 "    SET B TO $'''%R[1]%%G[0]%'''\nEND\nSET C TO R[i]\n", "t.txt")
+    cols = {"op": "table.columns", "args": [{"var": "T"}]}
+    assert p["flows"]["main"]["body"][2]["body"][0]["value"] == {"op": "concat", "args": [
+        {"op": "text", "args": [{"op": "record.get", "args": [{"var": r}, {"op": "list.item", "args": [cols, {"$int": i}]}]}]}
+        for r, i in (("R", "1"), ("G", "0"))]}
+    assert any("'R[i]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
-@pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]", "SET R TO 1"])
-def test_pad_column_index_of_a_row_from_two_tables_stays_unsupported(other):
+@pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
+                                   "Variables.CreateNewDatatable DataTable=> T", "Variables.ClearDataTable DataTable: T"])
+def test_pad_column_index_of_a_row_from_two_tables_or_a_table_written_twice_stays_unsupported(other):
+    """R[n] の列名は T の列から取るので、T を書くアクションが 2 つ以上あると（列が変わりうる）変換しない。"""
     _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> U\n"
                                  f"{other}\nLOOP FOREACH R IN T\n    SET B TO R[0]\nEND\n", "t.txt")
     assert any("'R[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]

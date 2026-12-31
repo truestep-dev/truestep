@@ -122,8 +122,10 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
     arguments, other outputs, a FOREACH over anything else) or a mention in an unparsed line rules the variable out.
-    Also returns the table each row variable comes from, for the rows that come from one table variable only."""
+    Also returns the table each row variable comes from, for the rows that come from one table variable only,
+    written by one action only (its columns then cannot change between taking a row and reading it by position)."""
     kinds: dict[str, set[str]] = {}
+    table_writes: dict[str, int] = {}
     foreach: list[tuple[str, str | None]] = []
 
     def put(name: str, kind: str) -> None:
@@ -151,9 +153,11 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
                 put(r.params["List"].name, "list")
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
+                table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
+            table_writes[v] = table_writes.get(v, 0) + 1
     def settle(ks: dict[str, set[str]]) -> dict[str, str]:
         return {n: next(iter(k)) for n, k in ks.items() if len(k) == 1 and k != {"other"}}
 
@@ -170,7 +174,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
         types = new
     sources: dict[str, set[str | None]] = {}
     for item, coll in foreach:
-        if types.get(item) == "row":
+        if types.get(item) == "row" and table_writes.get(coll) == 1:
             sources.setdefault(item, set()).add(coll)
     return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}
 
