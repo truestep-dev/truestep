@@ -28,22 +28,33 @@ def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない`VarRef`には`None`を返す。"""
     if isinstance(value, VarRef) and not value.name.isidentifier():
         return None
-    if isinstance(value, DatatableLiteral):
-        return _render_datatable_literal(value)
+    if isinstance(value, DatatableLiteral):  # 表を受け取る引数だけが render_table() で描画する
+        return None
     return render_value(value)
 
 
-def _render_datatable_literal(table: DatatableLiteral) -> str | None:
-    """各行を列名→セルの dict にした`variables_actions.DataTable`の式。式のセル(`RawExpr`)を含めば`None`。"""
+def render_table(value: object) -> str | None:
+    """表を受け取る引数用の`safe_render()`。表リテラルは各行を列名→セルの dict にした
+    `variables_actions.DataTable`の式にする。式のセル(`RawExpr`)・同名の列・描画できないセルを含めば`None`。
+    """
+    if not isinstance(value, DatatableLiteral):
+        return safe_render(value)
+    if len(set(value.columns)) != len(value.columns):
+        return None
     rows = []
-    for row in table.rows:
-        if len(row) != len(table.columns):
+    for row in value.rows:
+        # shortcut: パーサーが単引用符のセルも $'''...''' と同じ str にするので %X% を展開してよいか
+        # 区別できない。% を含む文字列セルは TODO に倒す。区別が要るならパーサーで型を分ける。
+        if any(isinstance(cell, RawExpr) or (isinstance(cell, str) and "%" in cell) for cell in row):
             return None
-        cells = [None if isinstance(cell, RawExpr) else safe_render(cell) for cell in row]
+        try:
+            cells = [safe_render(cell) for cell in row]
+        except TypeError:  # UiElementRef など render_value が描画しない型
+            return None
         if None in cells:
             return None
-        rows.append("{" + ", ".join(f"{name!r}: {cell}" for name, cell in zip(table.columns, cells)) + "}")
-    return f"variables_actions.DataTable([{', '.join(rows)}], {list(table.columns)!r})"
+        rows.append("{" + ", ".join(f"{name!r}: {cell}" for name, cell in zip(value.columns, cells)) + "}")
+    return f"variables_actions.DataTable([{', '.join(rows)}], {list(value.columns)!r})"
 
 
 def render_ui_wait_timeout(timeout: object) -> str | None:

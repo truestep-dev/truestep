@@ -43,7 +43,7 @@ from __future__ import annotations
 from truestep.pad.dsl import ActionRecord, VarRef
 from ..context import CodegenContext
 from ..render import INDENT
-from ._support import CSV_PREDEFINED_SEPARATOR_TO_DELIMITER, enum_last, safe_render
+from ._support import CSV_PREDEFINED_SEPARATOR_TO_DELIMITER, enum_last, render_table, safe_render
 
 
 def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] | None:
@@ -92,7 +92,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
         return [f"{prefix}{value.name} = variables_actions.{func}({value.name}, {amount})"]
 
     if action_id == "Variables.CreateNewDatatable":
-        input_table = safe_render(p.get("InputTable"))
+        input_table = render_table(p.get("InputTable"))
         if input_table is None or not node.output_var:
             return None
         return [f"{prefix}{node.output_var} = variables_actions.create_new_datatable({input_table})"]
@@ -428,7 +428,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
         # `FilterParameters.Rows.Count == 0`で元のテーブルをそのまま返す——
         # `filter_datatable(table, [])`の既定動作と一致するため`[]`に読み替える。
         raw_filter_parameters = p.get("FilterParameters")
-        filter_parameters = "[]" if raw_filter_parameters == "" else safe_render(raw_filter_parameters)
+        filter_parameters = "[]" if raw_filter_parameters == "" else render_table(raw_filter_parameters)
         match_case = safe_render(p.get("MatchCase"))
         if None in (table, filter_parameters, match_case) or not node.output_var:
             return None
@@ -447,7 +447,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
         # .All()と一致する)、join_datatable()へそのまま`[]`として渡せば実機と同じ
         # 直積(cartesian product)になる。
         raw_join_parameters = p.get("JoinParameters")
-        join_parameters = "[]" if raw_join_parameters == "" else safe_render(raw_join_parameters)
+        join_parameters = "[]" if raw_join_parameters == "" else render_table(raw_join_parameters)
         if None in (first, second, join_operation, join_parameters) or not node.output_var:
             return None
         return [
@@ -467,7 +467,7 @@ def generate(node: ActionRecord, indent: int, ctx: CodegenContext) -> list[str] 
         # 全く同じ理由で`[]`に読み替える(`FilterListAction.Execute()`も
         # `FilterParameters.Rows.Count == 0`で元のリストをそのまま返す、decompile確認済み)。
         raw_filter_parameters = p.get("FilterParameters")
-        filter_parameters = "[]" if raw_filter_parameters == "" else safe_render(raw_filter_parameters)
+        filter_parameters = "[]" if raw_filter_parameters == "" else render_table(raw_filter_parameters)
         ignore_case = safe_render(p.get("IgnoreCase"))
         if None in (list_to_filter, filter_parameters, ignore_case) or not node.output_var:
             return None
