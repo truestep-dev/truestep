@@ -473,7 +473,7 @@ class _VbException(Exception):
         super().__init__(message)
 
 
-class BusinessRuleException(_VbException):  # UiPath.Core.BusinessRuleException(string): base(message) だけ(知見534)
+class BusinessRuleException(_VbException):  # UiPath.Core.BusinessRuleException(string): base(message) だけ(知見534)。String でなければ止める(知見535)
     pass
 
 

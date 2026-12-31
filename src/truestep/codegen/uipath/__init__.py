@@ -1554,6 +1554,9 @@ def _collect_imports(body: list[str]) -> list[str]:
     # ——importのソート対象外で、元の登録順のまま末尾に追加する。1トリガーに
     # つき複数行追加するケース(`_Timer`/`_auto_rename_path`、自分自身が
     # `import time`/`import os`を使うため併せて注入)もある。
+    # 例外のクラスの部品のトリガー。親の部品のトリガーはこの和(子を足したら親も入る)
+    net_exception_triggers = ("ApplicationException(", "SystemException(", "ArgumentException(", "ExcelException(")
+    business_rule_triggers = (f"{BUSINESS_RULE_EXCEPTION_NAME}(", f"except {BUSINESS_RULE_EXCEPTION_NAME}")
     helper_triggers: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
         # `_vb_cstr`(CStr/`&`の変換先、知見46)。
         ((f"{VB_CSTR_HELPER_NAME}(",), (VB_CSTR_HELPER_SOURCE.rstrip("\n"),)),
@@ -1577,15 +1580,11 @@ def _collect_imports(body: list[str]) -> list[str]:
         # `_vb_cdbl`(`CDbl`のNothing/桁区切り文字列強制先、知見52)。
         ((f"{VB_CDBL_HELPER_NAME}(",), (VB_CDBL_HELPER_SOURCE.rstrip("\n"),)),
         # 例外のクラスの親。子より前に並べる
-        (
-            ("ApplicationException(", "SystemException(", "ArgumentException(", "ExcelException(",
-             f"{BUSINESS_RULE_EXCEPTION_NAME}(", f"except {BUSINESS_RULE_EXCEPTION_NAME}"),
-            (VB_EXCEPTION_BASE_SOURCE.rstrip("\n"),),
-        ),
-        (("ApplicationException(", "SystemException(", "ArgumentException(", "ExcelException("), (NET_EXCEPTION_CLASSES_SOURCE.rstrip("\n"),)),
+        ((*net_exception_triggers, *business_rule_triggers), (VB_EXCEPTION_BASE_SOURCE.rstrip("\n"),)),
+        (net_exception_triggers, (NET_EXCEPTION_CLASSES_SOURCE.rstrip("\n"),)),
         (("_vb_exception_type_name(",), (VB_EXCEPTION_TYPE_NAME_HELPER_SOURCE.rstrip("\n"),)),
         (
-            (f"{BUSINESS_RULE_EXCEPTION_NAME}(", f"except {BUSINESS_RULE_EXCEPTION_NAME}"),
+            business_rule_triggers,
             (BUSINESS_RULE_EXCEPTION_SOURCE.rstrip("\n"),),
         ),
         ((f"{NET_TO_INT32_HELPER_NAME}(",), (NET_TO_INT32_HELPER_SOURCE.rstrip("\n"),)),
