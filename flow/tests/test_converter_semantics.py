@@ -1819,3 +1819,25 @@ def test_uipath_for_each_current_index_is_unsupported(tmp_path, attrs):
     _, r = _ui(tmp_path, f'<ui:ForEach x:TypeArguments="x:Object" Values="[New List(Of Object)]" {attrs}><ui:ForEach.Body>'
                '<ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEach.Body></ui:ForEach>')
     assert any("MaxIterations, CurrentIndex or Condition" in x.get("reason", "") for x in r["items"]), r["items"]
+
+
+def test_pad_index_and_count_of_a_list_variable():
+    """書き込みがすべて list を作る action・list の in-place 更新の変数だけ X[n]・X[v]・X.Count を変換する。"""
+    p, r = pad2flow.convert_text("Text.SplitText.SplitWithDelimiter Text: $'''a,b''' CustomDelimiter: $''',''' IsRegEx: False Result=> L\n"
+                                 "Variables.AddItemToList Item: 1 List: L\n"
+                                 "SET A TO L[0]\nSET B TO L.Count\nSET C TO L[i]\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    L = {"var": "L"}
+    assert [s.get("value") for s in body[2:]] == [
+        {"op": "list.item", "args": [L, {"$int": "0"}]}, {"op": "list.count", "args": [L]},
+        {"op": "list.item", "args": [L, {"var": "i"}]}]
+    assert "i" in p["inputs"] and "L" not in p["inputs"]
+    validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("other", ["SET L TO 1", "LOOP FOREACH L IN Xs\nEND", "Variables.CreateNewDatatable DataTable=> L",
+                                   "CALL F L: 1", "LOOP L FROM 1 TO 2 STEP 1\nEND", ""])
+def test_pad_index_of_a_variable_not_known_to_be_a_list_stays_unsupported(other):
+    head = "" if other == "" else "Variables.CreateNewList List=> L\n"
+    _, r = pad2flow.convert_text(f"{head}{other}\nSET A TO L[0]\n", "t.txt")
+    assert any("'L[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]

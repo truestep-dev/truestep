@@ -88,6 +88,47 @@ _BY_INSTANCE_AIDS = frozenset({"MouseAndKeyboard.SendKeys.FocusAndSendKeysByInst
                                "UIAutomation.CloseWindow.CloseByInstanceOrHandle"})
 _LOOP_KINDS = ("forEach", "forRange", "while")
 
+# Type inference for index and Count access (X[i], X.Count): an output that is always a list, by action.
+_LIST_OUTPUT = {
+    "Variables.CreateNewList": "List", "Variables.MergeLists": "OutputList", "Variables.SubtractLists": "OutputList",
+    "Variables.FindCommonListItems": "OutputList", "Variables.RetrieveDataTableColumnIntoList": "ColumnAsList",
+    "Text.SplitText.Split": "Result", "Text.SplitText.SplitWithDelimiter": "Result",
+    "Folder.GetFiles": "Files", "Folder.GetSubfolders": "Subfolders",
+    "File.ReadTextFromFile.ReadTextAsList": "Contents", "Excel.GetAllWorksheets": "Worksheets",
+    "File.Copy": "CopiedFiles", "File.Move": "MovedFiles",
+}
+# Actions that update their List argument in place (the variable stays a list).
+_LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.RemoveItemFromList",
+                 "Variables.SortList", "Variables.ReverseList", "Variables.ShuffleList",
+                 "Variables.RemoveDuplicateItemsFromList")
+_LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\.(Count))$")
+
+
+def _list_vars(records: list[Any]) -> set[str]:
+    """Variables that hold a list wherever they are read: every write in the file (PAD variables are globals
+    shared by all subflows) is a list output or an in-place list update. Any other write (SET of a non-list,
+    loop variables, CALL arguments, other outputs) or a mention in an unparsed line rules the variable out."""
+    lists: set[str] = set()
+    other: set[str] = set()
+    for r in records:
+        if isinstance(r, RawRecord):
+            other.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text))
+        elif isinstance(r, SetVariableRecord):
+            (lists if isinstance(r.value, list) else other).add(r.var_name)
+        elif isinstance(r, LoopRecord):
+            other.add(r.loop_var)
+        elif isinstance(r, LoopForeachRecord):
+            other.add(r.item_var)
+        elif isinstance(r, CallRecord):
+            other.update(r.params)
+        if (isinstance(r, ActionRecord) and r.action_id.startswith(_LIST_INPLACE)
+                and isinstance(r.params.get("List"), VarRef)):
+            lists.add(r.params["List"].name)
+        for p, v in (getattr(r, "output_vars", None) or {}).items():
+            is_list = isinstance(r, ActionRecord) and _LIST_OUTPUT.get(r.action_id) == p
+            (lists if is_list else other).add(v)
+    return lists - other
+
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
 _PCT_ESCAPE = "'%'"          # PAD writes a literal percent sign as %'%'%
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -164,6 +205,7 @@ class PadConverter:
         self.synthetic: dict[tuple[str, str], str] = {}  # (Class, Title) -> synthetic screen name (ByTitleClass)
         self.synthetic_names: set[str] = set()           # synthetic screen names (never match a launch)
         self.subflows: dict[str, str] = {}               # FUNCTION name -> flow key (CALL resolution)
+        self.list_vars: set[str] = set()                 # variables known to hold a list (_list_vars)
 
     # ------------------------------------------------------------ entry
     def convert(self, text: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -174,7 +216,9 @@ class PadConverter:
             self.report.note("The control repository section is converted to a selectors file (screens and controls as "
                              "UIA selectors; UI elements in calls are {\"$ui\": \"Screen/Control\"} references); "
                              "screenshots and images are not converted.")
-        tree = build_block_tree(parse_dsl(text))
+        records = parse_dsl(text)
+        self.list_vars = _list_vars(records)
+        tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
         func_keys: list[tuple[str, FunctionNode]] = []
@@ -485,7 +529,14 @@ class PadConverter:
             raise Unsupported(f"variable reference '{name}' is not a plain variable name (property or index access)")
         return name
 
-    def read(self, name: str) -> dict[str, str]:
+    def read(self, name: str) -> Any:
+        m = _LIST_ACCESS.match(name)
+        if m and m.group(1) in self.list_vars:
+            base = self.read(m.group(1))
+            if m.group(3):
+                return op("list.count", base)
+            i = m.group(2)
+            return op("list.item", base, lit_int(int(i)) if i.isdigit() else self.read(i))
         self.reads.setdefault(self.var_name(name))
         return var(name)
 
