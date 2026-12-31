@@ -2001,6 +2001,23 @@ def test_pad_dot_property_of_a_custom_object_is_a_record_get():
         assert r["items"][-1]["status"] == "unsupported", (text, r["items"])
 
 
+def test_pad_index_of_a_custom_object_property_is_a_list_item():
+    """X.name[i]（JSON の配列）は record.get の結果をリストとみなして list.item（approximated）。"""
+    p, r = pad2flow.convert_text("SET A TO R.schedule[0]\nSET B TO $'''%R.schedule[i].expense%'''\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    get = {"op": "record.get", "args": [{"var": "R"}, "schedule"]}
+    assert body[0]["value"] == {"op": "list.item", "args": [get, {"$int": "0"}]}
+    assert body[1]["value"] == {"op": "text", "args": [{"op": "record.get", "args": [
+        {"op": "list.item", "args": [get, {"var": "i"}]}, "expense"]}]}
+    assert all(i["status"] == "approximated" and any("taken to be a list" in n for n in i["notes"])
+               for i in r["items"]), r["items"]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> X\nSET A TO X.a[0]\n", "SET A TO X.columns[0]\n",
+                 "SET A TO X.a[2147483648]\n", "SET A TO X.length[0]\n", "SET A TO X.toLower[i]\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert r["items"][-1]["status"] == "unsupported", (text, r["items"])
+
+
 @pytest.mark.parametrize("text", ["IF J.a.b = 1 THEN\nEND\n", "SET A TO J.a.b + 1\n", "LOOP FOREACH O IN J.a.b\nEND\n",
                                   "SET A TO $'''%J.a.b%'''\n", "IF Contains(J.a.b, $'''x''', False) THEN\nEND\n",
                                   "LOOP i FROM 0 TO J.a.b STEP 1\nEND\n", "SWITCH J.a.b\n    CASE = 1\nEND\n",
