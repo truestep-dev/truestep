@@ -8,8 +8,8 @@
   "program": "looptest_whole_subflow_with_wait_for_window_to_close",
   "summary": {
     "items": 13,
-    "converted": 9,
-    "approximated": 2,
+    "converted": 8,
+    "approximated": 3,
     "unsupported": 2,
     "ignored": 0,
     "byKind": {
@@ -38,8 +38,8 @@
         "ignored": 0
       },
       "loop": {
-        "converted": 1,
-        "approximated": 0,
+        "converted": 0,
+        "approximated": 1,
         "unsupported": 0,
         "ignored": 0
       },
@@ -169,8 +169,11 @@
       "path": "main/3",
       "action": "LOOP",
       "kind": "loop",
-      "status": "converted",
-      "emits": "forRange"
+      "status": "approximated",
+      "emits": "forRange",
+      "notes": [
+        "the TO bound is treated as inclusive (forRange); one on-machine run (design/dsl_format_findings.md finding 51) saw PAD exclude it: unconfirmed"
+      ]
     }
   ],
   "unsupported": [
