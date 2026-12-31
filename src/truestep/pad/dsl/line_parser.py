@@ -184,10 +184,10 @@ def _resolve_param_token(
     design/dsl_format_findings.md 知見66(実機検証済み、空の場合のみ)——`{ }`(中に
     空白1個を挟んだ`{`/`}`のペア)は空の2次元配列リテラルの直列化で、空白区切りの
     `line.split()`では2トークンに分かれる。`_resolve_value()`は1トークンしか見ないため、
-    ここで2トークン先読みして`{`直後が`}`の場合だけ空リストとして消費する——非空の
-    配列リテラル(要素の区切り方・エスケープ規則)は実機未確認のため、この空の形だけを
-    認識し、それ以外は通常の`_resolve_value()`(未知の`{`は従来通りVarRefへフォールバック)
-    に委ねる。
+    ここで2トークン先読みして`{`直後が`}`の場合だけ空リストとして消費する。非空の
+    `{ ^[列名, ...], [セル, ...] }`は`_datatable_literal()`で`DatatableLiteral`として読む
+    (形はコーパスから読んだもので実機未確認)。形が合わなければ通常の`_resolve_value()`
+    (未知の`{`は従来通りVarRefへフォールバック)に委ねる。
     """
     if tokens[i] == "{" and i + 1 < len(tokens) and tokens[i + 1] == "}":
         return [], i + 2
@@ -232,15 +232,15 @@ def _datatable_literal(body: str, placeholders: dict[str, str | tuple[str, ...]]
         cells = _split_top_level(g[1:-1])
         if "" in cells:
             return None
-        rows.append(tuple(_resolve_value(c, placeholders) if len(c.split()) == 1
-                          else _render_raw_expr(c.split(), placeholders) for c in cells))
-    if None in columns or any(len(r) != len(columns) for r in rows):
+        rows.append(tuple(_quoted_name(c) if c.startswith("'") else _resolve_value(c, placeholders)
+                          if len(c.split()) == 1 else _render_raw_expr(c.split(), placeholders) for c in cells))
+    if None in columns or any(len(r) != len(columns) or None in r for r in rows):
         return None
     return DatatableLiteral(columns, tuple(rows))  # type: ignore[arg-type]
 
 
 def _quoted_name(cell: str) -> str | None:
-    """見出しの`'列名'`。中に`'`があるもの(エスケープの規則が未確認)は`None`。
+    """見出しの`'列名'`とセルの`'文字列'`(コーパスでは空の`''`)。中に`'`があるもの(エスケープの規則が未確認)は`None`。
     shortcut: 行は空白で分けたトークンを1個の空白でつなぎ直すので、列名の中の連続した空白は1個になる。
     実在のフローに出たら元の行から切り出すこと。"""
     cell = cell.strip()

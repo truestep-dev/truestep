@@ -1978,3 +1978,10 @@ def test_pad_create_new_datatable_becomes_a_table_literal():
         {"record": {"a": {"op": "text", "args": [{"var": "A"}]}, "b": {"op": "div", "args": [{"var": "A"}, {"var": "C"}]}}}]}
     assert body[3]["kind"] == "unsupported" and "two columns of the same name" in body[3]["reason"]
     validator("program.schema.json").validate(p)
+
+
+def test_pad_datatable_literal_outside_create_new_datatable_stays_unsupported():
+    p, _ = pad2flow.convert_text("Variables.FilterDataTable DataTable: T FilterParameters: { ^['RULE', 'COLUMN', "
+                                 "'OPERATOR', 'VALUE'], [$'''Or''', $'''a''', $'''Equal''', 1] } "
+                                 "FilteredDataTable=> F\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
