@@ -2284,3 +2284,4 @@ def test_parse_dsl_keeps_a_multiline_power_fx_value_on_one_line() -> None:
     records = parse_dsl(dsl)
     assert [type(r) for r in records][1:] == [SetVariableRecord, KeywordRecord, SetVariableRecord]
     assert [r.indent for r in records] == [0, 1, 0, 0]
+    assert isinstance(records[0], IfRecord)
