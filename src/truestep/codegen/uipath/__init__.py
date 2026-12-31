@@ -3946,7 +3946,8 @@ def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[st
             f"{node.code_page!r} — not confirmed in real samples, "
             "refusing to guess"
         ]
-    if node.extract_to_a_dedicated_folder not in (None, "False"):
+    # 知見520: 省略は既定の True(ファイル名の拡張子を除いたフォルダーに展開する)。False と同じにしない
+    if node.extract_to_a_dedicated_folder != "False":
         return [
             f"{prefix}# TODO: ExtractFiles with ExtractToADedicatedFolder "
             f"{node.extract_to_a_dedicated_folder!r} — only 'False' "

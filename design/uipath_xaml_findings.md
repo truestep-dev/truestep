@@ -19110,3 +19110,12 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - ExcelApplicationScopeNode の `auto_save`（文字列のまま）に読み、codegen は `False` で中の Excel の活動が読むもの（ExcelReadCell・ExcelReadRange・ExcelGetWorkbookSheets）だけなら末尾の保存を省く。書き込みがある・式の値なら TODO＋実行時に止める（AutoSave=False で書いたブックをスコープの終わりにどうするかは確かめていない）。限界：Invoke 先に渡したブックへの書き込みは見ていない。coverage はスコープの子を外して測るので、書き込みのある AutoSave=False も ok と数える
 - コーパス：Classic の AutoSave="False" は 5 件。miyaichi__BatchJobController/Framework/GetTransactionData.xaml・masaki-kumamoto の DU02・DU03（読むだけ）は保存しなくなった。01_Process.xaml の 2 件（書き込みあり）は TODO で、単位は前からほかの TODO がある
 - `ui:WordReplaceText`・`ReplaceTextInDocument` の `ReplaceAll` を WordReplaceTextNode の `replace_all` に読み、省略・True 以外は TODO＋実行時に止める（生成コードはすべて置き換える。コーパスは True の 1 件）。省略は前のまま（すべて置き換える、知見121 の実例どおり）だが、省略したときの既定値の根拠は確かめていない（コーパスの省略は 0 件）
+
+## 知見520: ExtractFiles の ExtractToADedicatedFolder の既定は True（2026-12-31）
+- UiPath.System.Activities 24.2.0（ほかの 2 つの版も同じ）の逆コンパイル：`public bool ExtractToADedicatedFolder { get; set; } = true;`（DefaultValue 属性は無い）。True なら `Path.Combine(DestinationFolder, Path.GetFileNameWithoutExtension(FileToExtract))` に展開し、そのフォルダーを先に作る（ExtractBuilder.GetExtractedFolder）。
+- 前の codegen は属性の省略を False と同じにして DestinationFolder の直下に展開していた（黙った誤り。コーパスは 7 件すべて属性を書くので 0 件）。省略も True と同じく TODO にした。
+- 調べて変えていない、今の生成コード（`shutil.unpack_archive`）との差（False のときにも当てはまる。どれも未対応）：
+  - 種類の判定：UiPath は先頭 2 バイトが gzip なら GZipExtractor（`.tar.gz` も中の tar を 1 ファイルに展開するだけ）、ほかは拡張子に関係なく zip。shutil は拡張子で決め、`.zip` 以外の名前の zip は例外。
+  - zip の名前の文字コード：UTF-8 の印の無い名前を SharpZipLib が `Encoding.Default`（Windows のプロジェクトの .NET 6 以降は UTF-8、Legacy は ANSI のコードページ）で読む。Python の zipfile は cp437。日本語の Windows のエクスプローラーで作った zip（CP932、印なし）は両方とも元の名前にならないが、出る名前が違う。
+  - DestinationFolder の省略・空は "."、出力の Content（ILocalResource の配列）・DestinationFolderInfo（DirectoryInfo）は TODO のまま。DirectoryInfo を表す値は codegen に無い（CreateDirectory の Output も TODO）。
+- コーパス：MalikaRPA__MGMotors_Process_Cars_and_Cables の 4 件は True と DestinationFolderInfo（書くだけで読まない変数）で TODO のまま。
