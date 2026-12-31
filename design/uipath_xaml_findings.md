@@ -19055,6 +19055,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - パーサー：`Filter`（属性か `<X.Filter>` 要素。要素なら `"<element>"`）を ForEachFileNode・ForEachFolderNode の `filter` に読む。ForEachFolderX はコーパスに 0 件だが、同じ形の属性を読み捨てない向きで同じに扱う。
 - 生成コード：`filter` があれば（空の文字列も）TODO。.NET のワイルドカードの規則（.NET Framework の Directory.GetFiles では `*.pdf` が 8.3 名の都合で `.pdfx` にも当たりうる。ForEachFileX が内部で使う API は未確認。`?` の扱い、大文字小文字を区別しない）を確かめていないので fnmatch には写さない。
 - コーパス：Filter のある 5 件のうち 4 件が TODO に（残る 1 件 Process.xaml は外側の TryCatch が先に TODO）。
+- 知見519 で Windows のプロジェクトの `*` と ASCII の文字だけの Filter は変換するようにした。
 
 ## 知見513: Interruptible(Do)While の MaxIterations・CurrentIndex、Do While の中の Continue（2026-12-30）
 
@@ -19110,3 +19111,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - ExcelApplicationScopeNode の `auto_save`（文字列のまま）に読み、codegen は `False` で中の Excel の活動が読むもの（ExcelReadCell・ExcelReadRange・ExcelGetWorkbookSheets）だけなら末尾の保存を省く。書き込みがある・式の値なら TODO＋実行時に止める（AutoSave=False で書いたブックをスコープの終わりにどうするかは確かめていない）。限界：Invoke 先に渡したブックへの書き込みは見ていない。coverage はスコープの子を外して測るので、書き込みのある AutoSave=False も ok と数える
 - コーパス：Classic の AutoSave="False" は 5 件。miyaichi__BatchJobController/Framework/GetTransactionData.xaml・masaki-kumamoto の DU02・DU03（読むだけ）は保存しなくなった。01_Process.xaml の 2 件（書き込みあり）は TODO で、単位は前からほかの TODO がある
 - `ui:WordReplaceText`・`ReplaceTextInDocument` の `ReplaceAll` を WordReplaceTextNode の `replace_all` に読み、省略・True 以外は TODO＋実行時に止める（生成コードはすべて置き換える。コーパスは True の 1 件）。省略は前のまま（すべて置き換える、知見121 の実例どおり）だが、省略したときの既定値の根拠は確かめていない（コーパスの省略は 0 件）
+
+## 知見519: Windows のプロジェクトの ForEachFile の Filter（2026-12-31）
+- UiPath.System.Activities 24.2.0 の ForEachFileX（逆コンパイル）は、フォルダーごとに `Directory.EnumerateFiles(フォルダー, Filter が空なら "*", TopDirectoryOnly)` を呼ぶ（IncludeSubDirectories なら子フォルダーごとに同じ Filter で）。
+- .NET（6 以降、dotnet/runtime の main を読んだ）：EnumerateFiles の照合は MatchType.Win32。`*`・`*.*`・`.`・空は全部のファイル、ほかは TranslateWin32Expression（`?` → `>`、`.` の後の `*`・`?` → `"`、末尾の `*.` → `<`）。Windows の列挙は OS に式を渡して絞る（8.3 の短い名前にも当たる）が、その後に長い名前を MatchesWin32Expression で確かめ直す（大文字小文字は ToUpperInvariant で無視）。.NET Framework（Legacy）は確かめ直さないので `*.pdf` が `.pdfx` にも当たりうる。Portable は Linux で大文字小文字を区別する。
+- codegen：project.json の targetFramework が `Windows` で、Filter が `*` と ASCII の文字だけ（`?`・`<>"`・区切り・`.*`・末尾の `.`・`s`/`S`（ToUpperInvariant で ſ も S になる）・式・要素形を除く）なら、名前を `re.fullmatch(正規表現, 名前, re.ASCII | re.IGNORECASE | re.DOTALL)` で絞る。ほかは前のまま TODO（知見512）。
+- pwsh の MatchesWin32Expression と 47,100 組を比べ、受け付ける形はすべて一致（design/evidence/uipath_foreachfile_filter_probe/）。
+- コーパス：Silamir-RPA__PerformerProjet1LRE の 5 件（`*.pdf` 4・`*LRE*.pdf` 1）がすべて変換に。done は 360 → 363（Filter だけが残っていた 4 単位のうち 3 単位。残る 1 単位は未確認）。
+- 残り：ForEachFolder の Filter（コーパス 0 件）は前のまま TODO。並びの NameAscFirst は `OrderBy(fileInfo.Name)`（既定の比較子はカルチャの比較）だが生成コードは文字コードの順（知見190 から変えていない）。
