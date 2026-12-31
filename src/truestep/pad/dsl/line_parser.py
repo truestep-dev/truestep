@@ -213,7 +213,9 @@ def _resolve_param_token(
         return [], i + 2
     if (tokens[i] == "{" or tokens[i].startswith("{[")) and "}" in tokens[i + 1:]:   # `{[a], ...}`: no space after `{`
         end = tokens.index("}", i + 1)
-        table = _datatable_literal(" ".join([tokens[i][1:], *tokens[i + 1:end]]).strip(), placeholders)
+        body = " ".join([tokens[i][1:], *tokens[i + 1:end]]).strip()
+        # a brace inside means the `}` closes a later value (`{[1]} Y: { [3] }`): strings are placeholders here
+        table = None if "{" in body or "}" in body else _datatable_literal(body, placeholders)
         if table is not None:
             return table, end + 1
     if tokens[i].startswith("["):   # a list literal `[a, b]` (RowToAdd); the shape is from the corpus

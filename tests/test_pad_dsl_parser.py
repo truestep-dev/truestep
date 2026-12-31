@@ -2215,6 +2215,9 @@ def test_datatable_literal_reads_header_and_rows() -> None:
         (rec,) = parse_dsl(f"Excel.WriteToExcel.WriteCell Instance: E Value: {headerless} Column: 1 Row: 1\n")
         assert rec.params["Value"] == DatatableLiteral(("Column1", "Column2"), (("a", 1), ("b", 2))), headerless
         assert rec.params["Column"] == 1
+    # `]}` の閉じは後ろの別の値の `}` を拾わない
+    (rec,) = parse_dsl("A.B.C X: {[1], [2]} Y: { [3] } Z=> T\n")
+    assert rec.params["Y"] == DatatableLiteral(("Column1",), ((3,),))
     for bad in ("{ ^['a', 'b'], [1] }", "{ ^['a'], [] }", "{ ['a'], [1, 2] }", "{ ^['a'], [1]}", "{ ^['a'], ['it''s'] }"):
         (rec,) = parse_dsl(f"Variables.CreateNewDatatable InputTable: {bad} DataTable=> T\n")
         assert rec.params["InputTable"] == VarRef("{"), bad
