@@ -2984,7 +2984,7 @@ def test_try_catch_of_unmapped_exception_type_is_not_caught_by_except_exception(
     _compiles(code)
     # BusinessRuleException は Exception より狭いので、XAML で後ろに書かれていても先に出す。
     code = generate_python(wf("System.Exception", "ui:BusinessRuleException"))
-    assert code.index("except BusinessRuleException") < code.index("except Exception")
+    assert code.index("except BusinessRuleException") < code.index("except Exception as")
     _compiles(code)
     code = generate_python(wf("System.FormatException", finally_body=[
         AssignNode(target=VbExpr(text="z"), value=Literal(value="f"))]))
@@ -17419,6 +17419,20 @@ def test_business_rule_exception_with_inner_exception_keeps_message():
     # 2 つ目が例外の変数と分からないもの(Nothing・型の分からない名前)は変換しない
     for text in ('New BusinessRuleException("m", Nothing)', 'New BusinessRuleException("m", other)'):
         assert "# TODO" in generate_python(_wrap([ThrowNode(exception=VbExpr(text=text))]))
+
+
+def test_business_rule_exception_with_nothing_message_stops():
+    """#237 のレビュー: メッセージが Nothing だと .NET は既定の文(測っていない)。ApplicationException と同じく止める。"""
+    wf = _wrap([TryCatchNode(
+        try_body=[ThrowNode(exception=VbExpr(text="New BusinessRuleException(Nothing)"))],
+        catches=[CatchArm(exception_type="s:Exception", var_name="ex", body=[])],
+    )])
+    code = generate_python(wf)
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    with pytest.raises(BaseException, match="New BusinessRuleException with a message that is not a String") as caught:
+        ns["Test"]()
+    assert not isinstance(caught.value, Exception)  # Catch に捕まらない
 
 
 def test_exception_type_name_stops_for_python_exceptions():

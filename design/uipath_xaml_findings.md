@@ -19239,6 +19239,12 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見534: New BusinessRuleException(メッセージ, 内側の例外)（2026-12-31）
 
 - UiPath.System.Activities 22.4.5・24.2.0-preview の逆コンパイル（UiPath.Core.BusinessRuleException）で、`(string message, Exception innerException)` は `base(message, innerException)` だけ。Message は 1 引数の形と同じ。
-- 2 つ目が例外の変数（`exception_vars`、Catch の変数など）のときだけ、1 引数の形と同じ `BusinessRuleException(メッセージ)` に描く。生成コードは InnerException を読む形を変換しない（TODO）ので、内側の例外は落としても読む側で違いが出ない。`ex.ToString` がメッセージだけになる既存の問題（知見463）は同じ。メッセージが String か確かめないのも 1 引数の形と同じ（レビュー Minor、未対応）。
+- 2 つ目が例外の変数（`exception_vars`、Catch の変数など）のときだけ、1 引数の形と同じ `BusinessRuleException(メッセージ)` に描く。生成コードは InnerException を読む形を変換しない（TODO）ので、内側の例外は落としても読む側で違いが出ない。`ex.ToString` がメッセージだけになる既存の問題（知見463）は同じ。メッセージが String か確かめるのは 1 引数の形と同じ（知見535）。
 - `Nothing`・型の分からない名前の 2 つ目は前のまま TODO（遅延束縛で別の形になりうる）。
 - コーパス：emanueldogaruUiPath__REFramework の REFrameworkWithDataTable/Framework/ProcessTransaction.xaml が TODO なしになった（done 365 → 366、todo 551 → 550）。
+
+## 知見535: BusinessRuleException のメッセージが String でないときは止める（2026-12-31）
+
+- 知見534 のレビュー Minor 2。`New BusinessRuleException(Nothing)` は .NET では既定の文（Exception of type ... was thrown.、測っていない）になるが、生成コードは `str(None)` の "None" になっていた。
+- runtime の BusinessRuleException を ApplicationException などと同じ `_VbException` の子にした（String でなければ `_VbUnconverted` で、Catch に捕まらずに止める）。親（`_VbUnconverted`・`_VbException`）は独立した部品にし、子の部品より前に並べる。
+- コーパスの指標は変わらない（変換するかどうかは変えず、実行時に止めるだけ）。

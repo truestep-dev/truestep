@@ -473,6 +473,10 @@ class _VbException(Exception):
         super().__init__(message)
 
 
+class BusinessRuleException(_VbException):  # UiPath.Core.BusinessRuleException(string): base(message) だけ(知見534)。String でなければ止める(知見535)
+    pass
+
+
 class ApplicationException(_VbException):
     pass
 
@@ -500,10 +504,6 @@ def _vb_exception_type_name(ex: Any):
     ):
         raise _VbUnconvertedTypeName("GetType.Name of a " + name + " (no matching .NET exception type)")
     return name
-
-
-class BusinessRuleException(Exception):
-    pass
 
 
 def _vb_random_next(min_value: Any, max_value: Any):
