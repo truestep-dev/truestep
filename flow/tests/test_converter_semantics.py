@@ -1873,10 +1873,35 @@ def test_pad_column_of_a_foreach_row_over_a_table_variable():
 @pytest.mark.parametrize("other", ["SET R TO 1", "Variables.CreateNewList List=> T", "LOOP FOREACH R IN Xs\nEND", "",
                                    "LOOP FOREACH R IN T\nEND\nLOOP FOREACH R IN U\nEND",
                                    "LOOP FOREACH T IN Ls\nEND", "LOOP FOREACH T IN T\nEND", "LOOP FOREACH R IN %T%\nEND"])
-def test_pad_column_of_a_row_not_known_to_come_from_a_table_stays_unsupported(other):
+def test_pad_field_of_a_value_not_known_to_be_a_row_is_a_record_get(other):
+    """行と分からない値の X['名前'] も record.get にする（カスタムオブジェクトか行と見なす。approximated、別の型なら TypeMismatch）。"""
     head = "Variables.CreateNewDatatable DataTable=> T\n" if other else ""
-    _, r = pad2flow.convert_text(f"{head}{other}\nLOOP FOREACH R IN T\n    SET A TO R['Amount']\nEND\n", "t.txt")
-    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    p, r = pad2flow.convert_text(f"{head}{other}\nLOOP FOREACH R IN T\n    SET A TO R['Amount']\nEND\n", "t.txt")
+    assert p["flows"]["main"]["body"][-1]["body"][0]["value"] == {"op": "record.get", "args": [{"var": "R"}, "Amount"]}
+    item = next(i for i in r["items"] if i["action"] == "SET" and i["path"].endswith("body/0"))
+    assert item["status"] == "approximated" and any("taken to be a record" in n for n in item["notes"]), item
+
+
+def test_pad_field_access_chains_and_stays_unsupported_on_a_list_or_table():
+    """X['a']['b'] は record.get を重ねる。リストや表と分かっている変数の X['名前'] は unsupported のまま。"""
+    p, _ = pad2flow.convert_text("SET A TO J['data']['Items']\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["value"] == {"op": "record.get", "args": [
+        {"op": "record.get", "args": [{"var": "J"}, "data"]}, "Items"]}
+    validator("program.schema.json").validate(p)
+    for head in ("Variables.CreateNewList List=> T", "Variables.CreateNewDatatable DataTable=> T"):
+        _, r = pad2flow.convert_text(f"{head}\nSET A TO T['a']\n", "t.txt")
+        assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    p, _ = pad2flow.convert_text("Variables.CreateNewList List=> L\nSET A TO L[0]['a']\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"] == {"op": "record.get", "args": [
+        {"op": "list.item", "args": [{"var": "L"}, {"$int": "0"}]}, "a"]}
+
+
+@pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",
+                                  "SET A TO X['it''s']", "SET X['a'] TO 1", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
+def test_pad_field_access_that_stays_unsupported(line):
+    """prefix が読めない参照と、X['名前'] への書き込みは unsupported のまま。"""
+    _, r = pad2flow.convert_text(f"{line}\n", "t.txt")
+    assert [i["status"] for i in r["items"]] == ["unsupported"], r["items"]
 
 
 def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
@@ -1962,14 +1987,15 @@ def test_pad_row_taken_by_index_reads_its_columns():
     body = p["flows"]["main"]["body"]
     assert body[1]["value"] == {"op": "table.row", "args": [{"var": "T"}, {"var": "i"}]}
     assert body[2]["value"] == {"op": "record.get", "args": [{"var": "G"}, "a"]}
+    # G が行と分からなくても G['a'] は record.get（「record と見なす」注記つき）。T[0] は T がリストなら list.item。
     p, r = pad2flow.convert_text("Variables.CreateNewList List=> T\nSET G TO T[0]\nSET A TO G['a']\n", "t.txt")
     assert p["flows"]["main"]["body"][1]["value"]["op"] == "list.item"
-    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
-    _, r = pad2flow.convert_text("SET T TO 1\nSET G TO T[0]\nSET A TO G['a']\n", "t.txt")
-    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
-    _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nSET G TO T[0]\nSET G TO 1\nSET A TO G['a']\n",
-                                 "t.txt")
-    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    for text in ("Variables.CreateNewList List=> T\nSET G TO T[0]\nSET A TO G['a']\n",
+                 "SET T TO 1\nSET G TO T[0]\nSET A TO G['a']\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET G TO T[0]\nSET G TO 1\nSET A TO G['a']\n"):
+        p, r = pad2flow.convert_text(text, "t.txt")
+        assert p["flows"]["main"]["body"][-1]["value"] == {"op": "record.get", "args": [{"var": "G"}, "a"]}
+        assert any("taken to be a record" in n for n in r["items"][-1].get("notes", [])), r["items"][-1]
 
 
 @pytest.mark.parametrize("ref", ["T.RowsCount", "T[0][1]", "T[0]['a']"])
