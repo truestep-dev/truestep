@@ -135,6 +135,20 @@ def test_generate_python_renders_loop_family() -> None:
     assert "for LoopIndex in range(1, 3, 1):" in code
 
 
+def test_generate_python_renders_a_compound_loop_bound() -> None:
+    code = generate_python(build_block_tree(parse_dsl("LOOP i FROM 0 TO N - 1 STEP 1\n    SET A TO i\nEND")))
+    assert "for i in range(0, N - 1, 1):" in code
+
+
+@pytest.mark.parametrize("bound", ["N - )", "Len(X) - 1", "N mod 2", "N / 2"])
+def test_generate_python_does_not_invent_an_unmappable_loop_bound(bound: str) -> None:
+    code = generate_python(build_block_tree(parse_dsl(f"LOOP i FROM 0 TO {bound} STEP 1\nEND")))
+    assert f"# TODO: map PAD compound expression in LOOP bounds: 0, {bound}, 1" in code
+    assert "raise NotImplementedError('TODO: map PAD compound expression in LOOP bounds" in code
+    assert "for i in ():" in code
+    compile(code, "<generated>", "exec")
+
+
 def test_generate_python_inlines_run_python_script_body() -> None:
     tree = build_block_tree(parse_dsl(FULL_FLOW_DSL))
     code = generate_python(tree)
