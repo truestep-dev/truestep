@@ -198,7 +198,7 @@
       "kind": "if",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "condition function IsEmpty()"
+      "reason": "condition function Blurgle()"
     },
     {
       "path": "main/13/arm0/0",
@@ -276,7 +276,7 @@
     {
       "path": "main/13",
       "action": "IF",
-      "reason": "condition function IsEmpty()"
+      "reason": "condition function Blurgle()"
     },
     {
       "path": "main/13/arm0/0",

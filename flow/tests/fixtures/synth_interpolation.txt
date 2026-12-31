@@ -20,7 +20,7 @@ IF A = 1 THEN
     File.Delete Files: $'''c.txt'''
 ELSE IF Contains(A, B, False) THEN
     File.Delete Files: $'''d.txt'''
-ELSE IF IsEmpty(A) THEN
+ELSE IF Blurgle(A) THEN
     File.Delete Files: $'''e.txt'''
 END
 SET P1 TO $'''%%USERPROFILE%%'''
