@@ -817,9 +817,19 @@ def test_collection_initializer_from():
                  "New List(Of Byte) From {-1}",
                  "New List(Of Integer) From {-2147483649}",
                  'New Dictionary(Of String, Object) From {{"a"c, 1}, {"a", 2}}',  # Char と String の "a" は同じキー
-                 'New Dictionary(Of String, Object) From {{1, 2}}']:
+                 'New Dictionary(Of String, Object) From {{1, 2}}',
+                 # 入れ子の型引数の From は項目の型を確かめないので止める
+                 "New List(Of Dictionary(Of String, Object)) From {New Dictionary(Of String, Object)}",
+                 "New HashSet(Of List(Of String))"]:
         with pytest.raises(NotImplementedError):
             render_expr(VbExpr(text))
+
+
+def test_new_collection_with_nested_type_args():
+    """入れ子の型引数(`New List(Of List(Of String))`)は空のリスト・辞書。"""
+    assert _ev("new List(of List(of String))") == []
+    assert _ev("New List(Of Dictionary(Of String, Object))") == []
+    assert _ev("New Dictionary(Of String, List(Of Dictionary(Of String, Object)))") == {}
 
 
 def test_invoke_list_and_array_results():

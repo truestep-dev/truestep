@@ -19228,3 +19228,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 
 - 知見530 の Nit。一段（`x(i)`）と二段（`x(i)(j)`）の型判定の正規表現を `render.py` の `_LIST_TYPE` にまとめた。二段は「List・配列の List」か「List・配列の配列」。
 - これで `List(Of String)()`（List の配列）の `x(i)(j)` も二段として読む（前は二段目が配列のときしか当たらなかった）。どちらの段も List・配列なので、負の添字は `_vb_array_index` で例外になる。
+
+## 知見533: New の入れ子の型引数と、List の List の要素の列（2026-12-31）
+
+- `New List(Of List(Of String))`・`New List(Of Dictionary(Of String, Object))` は、型引数が名前 1 つしか文法に無く「failed to parse」だった（知見 16777 行目付近の残り）。`New … (Of …)` の型引数だけ入れ子の総称型も読むようにした（型引数は `"List(Of String)"` の文字列で持つ）。`GetType(…)` などの `generic_type` は変えていない。
+- 引数なしの `New List(Of …)`・`New Dictionary(Of …)` は前からの `[]`・`{}`。`From {…}` の項目の型は入れ子の型と比べないので止める（`New List(Of Dictionary(…)) From {New Dictionary(…)}` は「item whose type is not known」の TODO）。`New HashSet(Of …)` も前のまま TODO。
+- 宣言型が List・配列の List・配列だけの変数（知見532 の `_NESTED_LIST_TYPE`）の要素 `x(i)` を、LINQ の鎖の先頭として列（`seq`）に読む。cristinegulescu の `String.Join(";", ListOfList(idx1).ToArray())` が `';'.join(… for _x in list(ListOfList[_vb_array_index(idx1)]))` になる。要素が Dictionary・String のもの、宣言の分からない名前は前のまま。要素が Nothing なら .NET は NullReferenceException、生成コードは `list(None)` の TypeError（どちらも止まるが、Catch で捕まるかは違う）。
+- コーパス：parse の失敗 14 件が消え、AskQuestion.xaml・AskQuestion2020.xaml が TODO なしになった（done 363 → 365、todo 553 → 551）。
