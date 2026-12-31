@@ -73,7 +73,15 @@ def build_block_tree(records: list[Record]) -> list[Node]:
         body: list[Node] = []
         while pos < len(records):
             rec = records[pos]
-            if rec.indent < level:
+            # The exporter puts an action's ON ERROR group at column 0 however deep the action
+            # sits (corpus); it guards the statement just before it, not an enclosing block.
+            column0_on_error = (
+                (isinstance(rec, OnErrorRecord) or isinstance(rec, OnErrorRepeatRecord) and not rec.block)
+                and rec.indent == 0
+                and bool(body)
+                and records[pos - 1].indent == level
+            )
+            if rec.indent < level and not column0_on_error:
                 break
             if stop_at_error_sibling and isinstance(rec, (OnErrorRecord, OnBlockErrorRecord, OnErrorRepeatRecord)) and rec.indent == level:
                 # design/dsl_format_findings.md 知見40・61: `ON ERROR`/`ON BLOCK ERROR`の
