@@ -1,5 +1,5 @@
 {
- "description": "PAD SendKeys key names mapped to Windows virtual-key codes (ui.md section 5). Names are matched case-insensitively. 'category' is 'special' (a key) or 'modifier' (held while the following group is typed). 'movesFocus': pressing the key can move the keyboard focus, so a call after it cannot rely on the element focused before (ui.md section 4.3); any combination with the 'alt' modifier also moves the focus. 'confidence': 'high' = a name the reference tests exercised or a key every PAD version has; 'medium' = standard and widely documented but not exercised; 'uncertain' = recalled from the PAD documentation without verification (the exact set of aliases may differ between PAD versions). A name that is not in this table is InvalidArgument. Two literal characters are written '{{}' and '{}}'; those spellings are 'medium' confidence.",
+ "description": "PAD SendKeys key names mapped to Windows virtual-key codes (ui.md section 5). Names are matched case-insensitively. 'category' is 'special' (a key) or 'modifier' (held while the following group is typed). 'movesFocus': pressing the key can move the keyboard focus, so a call after it cannot rely on the element focused before (ui.md section 4.3); any combination with the 'alt' modifier also moves the focus. 'confidence': 'high' = a name the reference tests exercised or a key every PAD version has; 'medium' = standard and widely documented but not exercised; 'uncertain' = recalled from the PAD documentation without verification (the exact set of aliases may differ between PAD versions). A name that is not in this table is InvalidArgument. The names return, back, capital, lcontrolkey, lshiftkey, lmenu and rmenu are the .NET Keys names the PAD recorder writes (seen in recorded flows, e.g. {Return}, {LControlKey}({C})); they are aliases of the entry's first name. Two literal characters are written '{{}' and '{}}'; those spellings are 'medium' confidence.",
  "syntax": {
   "token": "'{' name '}'",
   "group": "modifier-token '(' text ')'",
@@ -17,7 +17,8 @@
  "keys": [
   {
    "names": [
-    "enter"
+    "enter",
+    "return"
    ],
    "vk": "0x0D",
    "category": "special",
@@ -60,7 +61,8 @@
   },
   {
    "names": [
-    "backspace"
+    "backspace",
+    "back"
    ],
    "vk": "0x08",
    "category": "special",
@@ -335,7 +337,8 @@
   },
   {
    "names": [
-    "capslock"
+    "capslock",
+    "capital"
    ],
    "vk": "0x14",
    "category": "special",
@@ -512,7 +515,8 @@
   },
   {
    "names": [
-    "lcontrol"
+    "lcontrol",
+    "lcontrolkey"
    ],
    "vk": "0xA2",
    "category": "modifier",
@@ -536,7 +540,8 @@
   },
   {
    "names": [
-    "lshift"
+    "lshift",
+    "lshiftkey"
    ],
    "vk": "0xA0",
    "category": "modifier",
@@ -561,7 +566,8 @@
   },
   {
    "names": [
-    "lalt"
+    "lalt",
+    "lmenu"
    ],
    "vk": "0xA4",
    "category": "modifier",
@@ -569,7 +575,8 @@
   },
   {
    "names": [
-    "ralt"
+    "ralt",
+    "rmenu"
    ],
    "vk": "0xA5",
    "category": "modifier",
