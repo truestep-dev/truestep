@@ -120,8 +120,10 @@ PAD operators map `EqualTo`→`eq`, `NotEqualTo`→`ne`, `Contains`→`contains`
 `StartsWith`→`startsWith`, `EndsWith`→`endsWith`.
 
 A converter MUST NOT approximate what v0 does not express: a variable inside an attribute value
-(`%x%`), a regular expression, an image, a browser selector, an attribute not in the table that is
-not marked ignored, or a step with no attribute left. A call that needs any of these is reported
+(`%x%`), a regular expression, an image, a browser selector (a PAD web page, element tag
+`domcontainer`), a custom selector (PAD's `IsCustom`: the selector text is used in place of the
+elements, which may differ from it), an attribute not in the table that is not marked ignored, or a
+step with no attribute left. A call that needs any of these is reported
 `unsupported` in the conversion report and rejected at load time (program.md §8).
 
 ### 2.4 `controlType` is a hint, not a condition
