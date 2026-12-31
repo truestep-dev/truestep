@@ -224,7 +224,7 @@
       "kind": "action",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)"
+      "reason": "parameter DataTable is not a variable; the action updates it in place"
     }
   ],
   "unsupported": [
@@ -301,7 +301,7 @@
     {
       "path": "main/26",
       "action": "Variables.DeleteRowFromDataTable",
-      "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)"
+      "reason": "parameter DataTable is not a variable; the action updates it in place"
     }
   ],
   "assumptions": [],

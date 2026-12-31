@@ -5131,6 +5131,53 @@
       }
     },
     {
+      "id": "list.reverse.ok",
+      "expr": {
+        "op": "text.join",
+        "args": [
+          "|",
+          {
+            "op": "list.reverse",
+            "args": [
+              {
+                "list": [
+                  "a",
+                  "b",
+                  "c"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "text.join",
+      "expect": {
+        "result": "c|b|a"
+      }
+    },
+    {
+      "id": "list.reverse.empty",
+      "expr": {
+        "op": "list.count",
+        "args": [
+          {
+            "op": "list.reverse",
+            "args": [
+              {
+                "list": []
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "list.count",
+      "expect": {
+        "result": {
+          "$int": "0"
+        }
+      }
+    },
+    {
       "id": "list.contains.byEq",
       "expr": {
         "op": "list.contains",
@@ -5563,6 +5610,160 @@
       "bcl": "table.cell",
       "expect": {
         "result": null
+      }
+    },
+    {
+      "id": "table.removeRow.middle",
+      "expr": {
+        "op": "text",
+        "args": [
+          {
+            "op": "table.column",
+            "args": [
+              {
+                "op": "table.removeRow",
+                "args": [
+                  {
+                    "$table": {
+                      "columns": [
+                        "a"
+                      ],
+                      "rows": [
+                        [
+                          {
+                            "$int": "1"
+                          }
+                        ],
+                        [
+                          {
+                            "$int": "2"
+                          }
+                        ],
+                        [
+                          {
+                            "$int": "3"
+                          }
+                        ]
+                      ]
+                    }
+                  },
+                  {
+                    "$int": "1"
+                  }
+                ]
+              },
+              "a"
+            ]
+          }
+        ]
+      },
+      "bcl": "Int64/Decimal/DateTimeOffset.ToString(InvariantCulture), Convert.ToBase64String; composites formatted by the spec",
+      "expect": {
+        "result": "[1, 3]"
+      }
+    },
+    {
+      "id": "table.removeRow.keepsColumns",
+      "expr": {
+        "op": "text.join",
+        "args": [
+          "|",
+          {
+            "op": "table.columns",
+            "args": [
+              {
+                "op": "table.removeRow",
+                "args": [
+                  {
+                    "$table": {
+                      "columns": [
+                        "a",
+                        "b"
+                      ],
+                      "rows": [
+                        [
+                          {
+                            "$int": "1"
+                          },
+                          "x"
+                        ]
+                      ]
+                    }
+                  },
+                  {
+                    "$int": "0"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "text.join",
+      "expect": {
+        "result": "a|b"
+      }
+    },
+    {
+      "id": "table.removeRow.atCount",
+      "expr": {
+        "op": "table.removeRow",
+        "args": [
+          {
+            "$table": {
+              "columns": [
+                "a"
+              ],
+              "rows": [
+                [
+                  {
+                    "$int": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "$int": "1"
+          }
+        ]
+      },
+      "bcl": "table.removeRow",
+      "expect": {
+        "error": {
+          "code": "IndexOutOfRange"
+        }
+      }
+    },
+    {
+      "id": "table.removeRow.negative",
+      "expr": {
+        "op": "table.removeRow",
+        "args": [
+          {
+            "$table": {
+              "columns": [
+                "a"
+              ],
+              "rows": [
+                [
+                  {
+                    "$int": "1"
+                  }
+                ]
+              ]
+            }
+          },
+          {
+            "$int": "-1"
+          }
+        ]
+      },
+      "bcl": "table.removeRow",
+      "expect": {
+        "error": {
+          "code": "IndexOutOfRange"
+        }
       }
     },
     {

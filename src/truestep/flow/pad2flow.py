@@ -1327,6 +1327,8 @@ class PadConverter:
             return self.append_row(r, path)
         if aid == "Variables.ClearDataTable":
             return self.clear_table(r, path)
+        if aid in ("Variables.ReverseList", "Variables.DeleteRowFromDataTable"):   # in INPLACE_UNSUPPORTED for the type inference
+            return self.lowered(r, path)
         if aid in INPLACE_UNSUPPORTED:
             raise Unsupported("the action updates a variable in place; v0 has no list/table update function (open-questions 24)")
         if aid in _BY_INSTANCE_AIDS and isinstance(r.params.get("WindowInstance"), int):
@@ -1491,6 +1493,17 @@ class PadConverter:
             name = self.target_var(r, "List")
             st = self.stmt("assign", path, aid, var=self.write(name),
                            value=op("list.remove", self.read(name), self.value(p["ItemIndex"], path)))
+            self.done(r, path, "assign")
+            return [st]
+        if aid == "Variables.ReverseList":
+            name = self.target_var(r, "List")
+            st = self.stmt("assign", path, aid, var=self.write(name), value=op("list.reverse", self.read(name)))
+            self.done(r, path, "assign")
+            return [st]
+        if aid == "Variables.DeleteRowFromDataTable":
+            name = self.target_var(r, "DataTable")
+            st = self.stmt("assign", path, aid, var=self.write(name),
+                           value=op("table.removeRow", self.read(name), self.value(p["RowIndex"], path)))
             self.done(r, path, "assign")
             return [st]
         if aid == "Variables.GenerateRandomNumber.RandomNumber":

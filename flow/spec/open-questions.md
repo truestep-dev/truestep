@@ -85,9 +85,9 @@ meanwhile.
     behaviours need a `pad.*` function (text to number conversion, date display) is open, and
     should follow VM-verified vectors only.
 
-24. **List and table functions.** v0 has `count/item/append/insert/remove/contains/filter` for lists
-    and `rowCount/columns/row/cell/column/rows/filter/addRow` for tables. PAD and UiPath also sort,
-    reverse, slice, deduplicate, merge, subtract, join and update cells; those source actions are
+24. **List and table functions.** v0 has `count/item/append/insert/remove/reverse/contains/filter` for lists
+    and `rowCount/columns/row/cell/column/rows/filter/addRow/removeRow` for tables. PAD and UiPath also sort,
+    slice, deduplicate, merge, subtract, join and update cells; those source actions are
     reported as `unsupported` until each has an exact definition and vectors.
 25. **Run history size.** The history stores results of calls (program.md §10); large tables make
     it large. Storing only a digest for results the program does not use, or a reference to a
