@@ -2046,6 +2046,17 @@ def test_pad_web_table_extraction_is_a_table(aid):
     assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["unsupported"]   # list mode: rows unknown
 
 
+def test_pad_date_part_of_the_current_datetime():
+    """GetCurrentDateTime の出力の .Hour などは date.part。DayOfWeek（曜日名の文字列）と、別の書き込みもある変数は変換しない。"""
+    get = "DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> D\n"
+    p, r = pad2flow.convert_text(get + "SET H TO D.Hour\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"] == {"op": "date.part", "args": [{"var": "D"}, "Hour"]}
+    validator("program.schema.json").validate(p)
+    for rest in ("SET H TO D.DayOfWeek\n", "SET D TO 1\nSET H TO D.Hour\n"):
+        _, r = pad2flow.convert_text(get + rest, "t.txt")
+        assert r["items"][-1]["status"] == "unsupported", r["items"]
+
+
 @pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
                                    "Variables.CreateNewDatatable DataTable=> T",
                                    "Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''"])

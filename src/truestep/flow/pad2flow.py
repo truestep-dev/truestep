@@ -120,6 +120,10 @@ _TABLE_OUTPUT = {
        for kind in ("Table", "HtmlTable")
        for paging in ("", "UsingPagingFromAllPages", "UsingPagingFromNumberOfPages")},
 }
+# Outputs that are always a flow datetime (the only datetime-producing action converted to a flow value).
+_DATETIME_OUTPUT = {"DateTime.GetCurrentDateTime.Local": "CurrentDateTime"}
+# PAD datetime properties that are date.part ints; DayOfWeek is not here: PAD gives the day's name ("Monday").
+_DATE_PART = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\.(Year|Month|Day|Hour|Minute|Second|Millisecond|DayOfYear)$")
 # Actions that update their List argument in place (the variable stays a list).
 _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.RemoveItemFromList",
                  "Variables.SortList", "Variables.ReverseList", "Variables.ShuffleList",
@@ -151,7 +155,7 @@ _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExten
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
-    """``list``, ``table`` or ``row`` for the variables that hold that kind of value wherever they are read:
+    """``list``, ``table``, ``row`` or ``datetime`` for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
@@ -201,7 +205,8 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
                 t = r.params.get("InputTable")
                 if t == [] or isinstance(t, DatatableLiteral) and len(set(t.columns)) == len(t.columns):
                     literal_columns[v] = t.columns if t else ()
-            put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
+            put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p
+                else "datetime" if _DATETIME_OUTPUT.get(aid) == p else "other")
             table_writes[v] = table_writes.get(v, 0) + 1
     def settle(ks: dict[str, set[str]]) -> dict[str, str]:
         return {n: next(iter(k)) for n, k in ks.items() if len(k) == 1 and k != {"other"}}
@@ -710,6 +715,9 @@ class PadConverter:
         return name
 
     def read(self, name: str) -> Any:
+        m = _DATE_PART.match(name)
+        if m and self.var_types.get(m.group(1)) == "datetime":
+            return op("date.part", self.read(m.group(1)), m.group(2))
         m = _LIST_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) == "list":
             base = self.read(m.group(1))
