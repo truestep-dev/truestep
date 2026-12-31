@@ -19154,4 +19154,4 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - UiPath.System.Activities の 3 つの版（22.4.5・24.2・24.10.6 の逆コンパイル、UiPath.Core.Activities/ForEachFolderX.cs）の ForEachFolderX に `Filter` は無い。絞り込みは `InArgument<string> FilterByName` で、`new Regex(空なら ".*")` をフォルダーの名前（DirectoryInfo.Name）に `IsMatch` する（部分一致、オプションなし）。
 - IncludeSubFolders が True のとき、合ったフォルダーにだけ潜る（RecursiveBuildDirectoryList）。合わないフォルダーの下にある、合うフォルダーは回らない。
 - 前のパーサーは無い `Filter` を読み（知見512）、本物の `FilterByName` を読み捨てていた。生成コードは全部のフォルダーを回していた（コーパス 0 件の潜在的な誤り）。
-- `FilterByName` を ForEachFolderNode の `filter_by_name` に読む（属性か要素、要素なら `"<element>"`）。空文字と `{x:Null}` 以外は TODO にした。Regex の照合（知見504・505 の `_vb_re_*`）と潜る範囲を写せば変換できるが、コーパス 0 件なので見送った。
+- `FilterByName` を ForEachFolderNode の `filter_by_name` に読む（属性か要素、要素なら `"<element>"`）。空文字・`{x:Null}`・属性なし（どれも `.*` と同じ）以外は TODO にした。Regex の照合（知見504・505 の `_vb_re_*`）と潜る範囲を写せば変換できるが、コーパス 0 件なので見送った。

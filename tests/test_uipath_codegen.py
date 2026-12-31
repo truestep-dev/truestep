@@ -9521,8 +9521,13 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     by_name = f'<ui:ForEachFolderX {ns} Folder="d" FilterByName="^a"><ui:ForEachFolderX.Body><ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFolderX.Body></ui:ForEachFolderX>'
     code = generate_python(_wrap([parse_activity(_et.fromstring(by_name))]))
     assert "# TODO: ForEachFolder with FilterByName ('^a')" in code and "os.scandir" not in code
-    empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', '""')))]))
-    assert "os.scandir" in empty and "TODO" not in empty
+    for value in ('""', '"{x:Null}"'):
+        empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
+        assert "os.scandir" in empty and "TODO" not in empty
+    space = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', '" "')))]))
+    assert "# TODO: ForEachFolder with FilterByName (' ')" in space  # Regex(" ") は空白を含む名前だけ
+    element = by_name.replace(' FilterByName="^a">', '><ui:ForEachFolderX.FilterByName><InArgument x:TypeArguments="x:String">[p]</InArgument></ui:ForEachFolderX.FilterByName>')
+    assert parse_activity(_et.fromstring(element)).filter_by_name == "<element>"
 
 
 def test_for_each_file_filter_matches_like_net_on_windows_projects():

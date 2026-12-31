@@ -3279,7 +3279,8 @@ def _parse_two_arg_delegate_vars(action: etree._Element | None) -> tuple[str, st
 
 
 def _filter_attr(elem: etree._Element, name: str = "Filter") -> str | None:
-    """知見512: `Filter`(属性か`<X.Filter>`要素)。読み捨てると全ファイルを回す黙った誤りになる。"""
+    """知見512・522: `name`(既定 `Filter`。ForEachFolderX は `FilterByName`)の属性か`<X.name>`要素。
+    読み捨てると全部を回す黙った誤りになる。"""
     if _find_property_element(elem, name) is not None:
         return "<element>"
     return _attr_or_none(elem, name)
