@@ -17396,6 +17396,31 @@ def test_throw_net_exception_keeps_its_type_name_and_message(new, expected):
     assert out.getvalue() == expected + "\n"
 
 
+def test_business_rule_exception_with_inner_exception_keeps_message():
+    """知見534: New BusinessRuleException(message, ex) は base(message, innerException)。Catch の例外の変数だけ。"""
+    inner = TryCatchNode(
+        try_body=[ThrowNode(exception=VbExpr(text='New ApplicationException("in")'))],
+        catches=[CatchArm(exception_type="s:Exception", var_name="exception",
+                          body=[ThrowNode(exception=VbExpr(text='new BusinessRuleException("BRE: " + exception.Message, exception)'))])],
+    )
+    wf = _wrap([TryCatchNode(
+        try_body=[inner],
+        catches=[CatchArm(exception_type="ui:BusinessRuleException", var_name="ex",
+                          body=[MessageBoxNode(text=VbExpr(text='ex.GetType().Name + ":" + ex.Message'))])],
+    )])
+    code = generate_python(wf)
+    assert "# TODO" not in code
+    ns: dict[str, object] = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102 - テスト対象は自作のコード
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ns["Test"]()
+    assert out.getvalue() == "BusinessRuleException:BRE: in\n"
+    # 2 つ目が例外の変数と分からないもの(Nothing・型の分からない名前)は変換しない
+    for text in ('New BusinessRuleException("m", Nothing)', 'New BusinessRuleException("m", other)'):
+        assert "# TODO" in generate_python(_wrap([ThrowNode(exception=VbExpr(text=text))]))
+
+
 def test_exception_type_name_stops_for_python_exceptions():
     """組み込みの Exception(Verify Expression などが投げる)・Python の例外は .NET の型の名前が分からない。"""
     wf = _wrap([TryCatchNode(
