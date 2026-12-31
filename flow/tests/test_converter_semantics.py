@@ -1887,6 +1887,28 @@ def test_pad_index_and_count_of_a_list_variable():
     validator("program.schema.json").validate(p)
 
 
+@pytest.mark.parametrize("action", ["Text.ParseText.RegexParse", "Text.ParseText.Parse", "Text.RegexParse"])
+def test_pad_parse_all_matches_outputs_are_lists(action):
+    """知見139・142: 全件の Parse の Matches・OccurrencePositions はリスト（Text.RegexParse は旧い id）。"""
+    p, _ = pad2flow.convert_text(f"{action} Text: $'''a1b2''' TextToFind: $'''\\d''' StartingPosition: 0 IgnoreCase: False "
+                                 "OccurrencePositions=> P Matches=> M\nSET A TO M[0]\nSET B TO P[i]\n", "t.txt")
+    assert [s.get("value") for s in p["flows"]["main"]["body"][1:]] == [
+        {"op": "list.item", "args": [{"var": "M"}, {"$int": "0"}]},
+        {"op": "list.item", "args": [{"var": "P"}, {"var": "i"}]}]
+
+
+def test_pad_first_occurrence_parse_output_is_not_a_list():
+    _, r = pad2flow.convert_text("Text.ParseText.RegexParseForFirstOccurrence Text: $'''a1''' TextToFind: $'''\\d''' "
+                                 "StartingPosition: 0 IgnoreCase: False OccurrencePosition=> P Match=> M\nSET A TO M[0]\n", "t.txt")
+    assert any("'M[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_old_read_cells_output_is_a_table():
+    p, _ = pad2flow.convert_text("Excel.ReadCells Instance: E StartColumn: 1 StartRow: 1 EndColumn: 2 EndRow: 3 "
+                                 "ReadAsText: False FirstLineIsHeader: False RangeValue=> T\nSET A TO T[i]\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"] == {"op": "table.row", "args": [{"var": "T"}, {"var": "i"}]}
+
+
 @pytest.mark.parametrize("other", ["SET L TO 1", "LOOP FOREACH L IN Xs\nEND", "Variables.CreateNewDatatable DataTable=> L",
                                    "CALL F L: 1", "LOOP L FROM 1 TO 2 STEP 1\nEND", "L = 3",
                                    "FUNCTION F GLOBAL\nSET L TO 2\nEND FUNCTION", ""])
