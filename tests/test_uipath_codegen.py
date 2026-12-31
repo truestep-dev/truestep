@@ -25641,3 +25641,54 @@ def test_interruptible_loops_max_iterations_and_current_index():
     # 内側のループの Continue はその内側のループのもの
     assert gen("InterruptibleDoWhile", "", '<ui:InterruptibleWhile Condition="True"><ui:InterruptibleWhile.Body>'
                '<ui:Continue /></ui:InterruptibleWhile.Body></ui:InterruptibleWhile>')[0] == "while True:"
+
+
+def test_for_each_current_index_max_iterations_and_condition():
+    """知見515: ui:ForEach・ForEachRow も InterruptibleLoopBase。CurrentIndex は本体の前に 0 始まりの添字を入れ(空なら
+    変えない)、MaxIterations は例外なしに抜け、Condition は止める。"""
+    from lxml import etree as _et
+
+    from truestep.uipath.dsl.xaml_tree import parse_activity
+
+    ns = ('xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" '
+          'xmlns:ui="http://schemas.uipath.com/workflow/activities" '
+          'xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"')
+
+    def gen(attrs, extra=""):
+        xml = (f'<ui:ForEach x:TypeArguments="x:Object" {ns} Values="[xs]" {attrs}>{extra}<ui:ForEach.Body>'
+               '<ActivityAction x:TypeArguments="x:Object"><ActivityAction.Argument>'
+               '<DelegateInArgument x:TypeArguments="x:Object" Name="item" /></ActivityAction.Argument>'
+               '<Assign><Assign.To><OutArgument x:TypeArguments="x:Object">[last]</OutArgument></Assign.To>'
+               '<Assign.Value><InArgument x:TypeArguments="x:Object">[item]</InArgument></Assign.Value></Assign>'
+               '</ActivityAction></ui:ForEach.Body></ui:ForEach>')
+        code = generate_python(_wrap([parse_activity(_et.fromstring(xml))]))
+        _compiles(code)
+        return code
+
+    def run(code, xs):
+        namespace: dict = {}
+        exec(code.replace("def Test(", "def _Test("), namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
+        body = code.split("def Test(")[1].split("\n", 1)[1]
+        exec("def Test(xs):\n    i = -7\n    last = None\n" + body + "\n    return i, last", namespace)  # noqa: S102
+        return namespace["Test"](xs)
+
+    code = gen('CurrentIndex="[i]"')
+    assert "# TODO" not in code and "i = _loop_n1" in code
+    assert run(code, ["a", "b", "c"]) == (2, "c")
+    assert run(code, []) == (-7, None)  # 空なら CurrentIndex は入らない
+    assert run(gen('CurrentIndex="[i]" MaxIterations="2"'), ["a", "b", "c"]) == (1, "b")
+    assert run(gen('MaxIterations="-1"'), ["a"]) == (-7, None)
+    elem = gen("", '<ui:ForEach.CurrentIndex><OutArgument x:TypeArguments="x:Int32">[i]</OutArgument></ui:ForEach.CurrentIndex>')
+    assert "i = _loop_n1" in elem
+    cond = gen("", '<ui:ForEach.Condition><Literal x:TypeArguments="x:Boolean" Value="True" /></ui:ForEach.Condition>')
+    assert "# TODO: For Each with Condition" in cond and "for item in" not in cond
+    assert "# TODO: For Each with Condition" in gen('Condition="[x &gt; 0]"')  # 属性形(レビュー)
+    assert "# TODO" not in gen('Condition="{x:Null}" CurrentIndex="{x:Null}"')
+    empty = generate_python(_wrap([parse_activity(_et.fromstring(
+        f'<ui:ForEach x:TypeArguments="x:Object" {ns} Values="[xs]" CurrentIndex="[i]" />'))]))
+    assert "# TODO: For Each with CurrentIndex or MaxIterations and an empty body" in empty
+    row = parse_activity(_et.fromstring(
+        f'<ui:ForEachRow {ns} DataTable="[dt]" CurrentIndex="[r]"><ui:ForEachRow.Body><ActivityAction x:TypeArguments="x:Object">'
+        '<WriteLine Text="x" /></ActivityAction></ui:ForEachRow.Body></ui:ForEachRow>'))
+    assert row.current_index == VbExpr(text="r")
+    assert "r = _loop_n1" in generate_python(_wrap([row]))

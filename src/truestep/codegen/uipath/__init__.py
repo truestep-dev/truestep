@@ -2908,11 +2908,23 @@ def _generate_for_each(
         # 今回している表と行を覚え、`dt.Rows.IndexOf(row)` の `dt` が同じ表かを実行時に確かめる(本体で dt が別の表になりうる)
         values = f"_vb_dt_for_each({values}, {item!r})"
         tables[item] = node.values.text.strip().lower()
+    if node.has_condition:
+        # 知見515: UiPath は次の項目を取った後、CurrentIndex を入れる前に Condition を評価し、False なら抜ける
+        return [*lines, f"{prefix}# TODO: For Each with Condition — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('For Each with Condition')"]
+    # 知見515: MaxIterations・CurrentIndex は Interruptible(Do)While と同じ InterruptibleLoopBase の規則
+    if not node.body and (node.current_index is not None or node.max_iterations is not None):
+        # UiPath は Body(の Handler)が無いと 1 回も回さず CurrentIndex も入れない。空の Sequence とは区別できない
+        return [*lines, f"{prefix}# TODO: For Each with CurrentIndex or MaxIterations and an empty body — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('For Each with an empty body')"]
+    head = _interruptible_loop_head(node, indent, lines)
+    if head is None:
+        return lines
     lines.append(f"{prefix}for {_canonical_name(node.item_var) if node.item_var else '_item'} in {values}:")
     token = FOR_EACH_ROW_TABLES.set(tables)
     try:
         body = _ensure_nonempty_suite(
-            _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
+            head + _generate_body(node.body, indent + 1, invoke_resolver, out_arg_resolver), indent + 1
         )
     finally:
         FOR_EACH_ROW_TABLES.reset(token)
@@ -3022,7 +3034,7 @@ _LOOP_OPAQUE = (
 )
 
 
-def _interruptible_loop_head(node: WhileNode | DoWhileNode, indent: int, lines: list[str]) -> list[str] | None:
+def _interruptible_loop_head(node: WhileNode | DoWhileNode | ForEachNode, indent: int, lines: list[str]) -> list[str] | None:
     """知見513: ui:Interruptible(Do)While の MaxIterations・CurrentIndex を回の初めの行に(UiPath.System.Activities
     25.12.2 の StartLoop：回数が MaxIterations に達したら例外なしで抜ける、0 は無制限、CurrentIndex は 0 始まり)。
     どちらも無ければ []、描けなければ lines に TODO を足して None。"""

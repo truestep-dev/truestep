@@ -19080,3 +19080,13 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - String の列（型が読めないときも）で MaxLength が `-1` 以外（省略・`{x:Null}` はプロジェクトの設定か既定の 100。`{x:Null}` の引数に WF が既定値を入れるかは実行で未確認だが、どちらでも TODO）なら TODO。String でない列（`x:Object`・`x:Double`）は MaxLength が効かないので従来どおり
 - コーパス：String の列の AddDataColumn 15 件のうち `-1` が 10 件。新しい TODO は 4 単位（AndreiBarbuOz update-spreadsheet、Rotomator Dictionary2DT、allenlooplee RPABook の Demo4/Main・Demo2 SQLiteProcess）。どれもほかの TODO が残るので done は変わらない。`{x:Null}` の 1 件（MalikaRPA）は CommentOut の中
 - 限界：ExcelApplicationScope の ExistingWorkbook（35 件）は全部 WorkbookPath が `{x:Null}` で、すでに「scope with no file path」の TODO（変更なし）
+
+## 知見515: ui:ForEach・ForEachRow の CurrentIndex・MaxIterations・Condition（2026-12-30）
+
+- 前はパーサーが ui:ForEach・ForEachRow の `CurrentIndex`（コーパスに ForEach 19 件・ForEachRow 6 件が変数、ほかは `{x:Null}`）を読み捨て、添字の変数が初期値のまま変わらないのが黙った誤りだった。
+- UiPath.System.Activities 24.2.0-preview を逆コンパイルして確かめた：ForEach<T>・ForEachRow は ForEachBase<T> : InterruptibleLoopBase（知見513 と同じ基底）。InternalExecute は回の初めに `MaxIterations != 0 && 回数 >= MaxIterations` なら抜け（例外なし）、次の項目が無ければ抜け、Condition があればそれを評価して False なら抜ける。ContinueExecuting で CurrentIndex に 0 始まりの回数を入れてから本体を回す。項目が無ければ CurrentIndex は入らず、ループの後は最後の値のまま。
+- codegen は知見513 の `_interruptible_loop_head` をそのまま使う（`_loop_n{字下げ}` を数え、本体の初めに上限の判定と代入）。Condition（要素、コーパス 1 件）があれば TODO＋実行時に止める。System.Activities の ForEach<T>（kind "wf"）はこの属性を持たないので読まない
+- flow（uipath2flow）は MaxIterations・CurrentIndex・Condition があれば Unsupported（知見513 と同じ理由）
+- コーパス：変数の CurrentIndex 25 件はどれも単純な名前で、新しい TODO は無い。Condition の 1 件（spritlesoftware Document Understanding/Main.xaml）・要素形の CurrentIndex の 1 件（yashbrahmbhatt、C#）はほかの TODO が残る単位
+- Condition は属性形・要素形の両方を見る（コーパスの属性形は 0 件）。本体が空で CurrentIndex か MaxIterations があれば TODO（UiPath は Body の Handler が無いと回さないが、空の Sequence と区別できない）
+- 限界：MaxIterations は UiPath では次の項目を取る前に判定するが、生成コードは項目を取ってから抜ける（項目の変数が 1 つ先になる）。`--layout package` で分割されると `_loop_n` が欄になり basedpyright の警告が出る（知見513 から、動きは同じ）

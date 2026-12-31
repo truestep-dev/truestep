@@ -1240,3 +1240,7 @@ cameronmcnz__uipath-tutorials の IfNumberGuesserGame/Main.xaml・TheNumberGuess
 ## 知見514 AddDataColumn の String の列の MaxLength
 
 String の列で MaxLength が `-1` 以外なら TODO（後の代入で長すぎる値を .NET は例外にする）。新しい TODO は 4 単位で、どれもほかの TODO が残るので done は変わらない（未測定、単位ごとに確認）。
+
+## 知見515 ui:ForEach・ForEachRow の CurrentIndex
+
+CurrentIndex の変数に 0 始まりの添字を入れるようにした（前は読み捨て）。MaxIterations は知見513 と同じ規則、Condition は TODO。新しい TODO は Condition の 1 件だけで、その単位はほかの TODO が残るので done は変わらない（未測定、単位ごとに確認）。

@@ -1102,6 +1102,8 @@ class UiPathConverter:
         return m
 
     def n_ForEachNode(self, n: Any, path: str) -> list[dict[str, Any]]:
+        if n.max_iterations is not None or n.current_index is not None or n.has_condition:  # 知見515
+            raise Unsupported("For Each with MaxIterations, CurrentIndex or Condition is not modeled")
         coll, cty = self.expr(n.values, path)
         ftype, ty = map_type(n.type_arguments, self.report, path)
         if cty not in ("list", "table", "table-rows", "any") or (cty != "list" and cty != "any" and ftype not in ("record", "any")):
