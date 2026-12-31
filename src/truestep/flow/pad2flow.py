@@ -128,6 +128,8 @@ _ROW_INDEX = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]{1,9})\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of unknown type, then ['name']
 _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
+_SET_CELL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]\['([^'%]+)'\]$")
+_SET_FIELDS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)((?:\['[^'%]+'\])+)$")
 _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
 # shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
 # documentation (text, datetime, file, folder, list, datatable, error, mail); add any found in a flow.
@@ -792,6 +794,33 @@ class PadConverter:
                         + ("the column name is matched exactly (PAD may also match it ignoring case), and " if by_name else "")
                         + "an empty cell is null (PAD's DBNull may compare equal to empty text)")
 
+    def set_target(self, name: str, v: Any) -> tuple[str, Any]:
+        """The variable a SET writes and its new value: a cell of a table variable (`T[i]['column']`) or a
+        property of a custom object (`X['a']['b']`) becomes an update of the whole variable."""
+        m = _SET_CELL.match(name)
+        if m and self.var_types.get(m.group(1)) == "table":
+            t = m.group(1)
+            self.ctx.approx(f"'{name}' is set with table.setCell: the column name '{m.group(3)}' is matched exactly "
+                            "(PAD may also match it ignoring case), the value is stored as it is (PAD may convert it "
+                            "to the column's type), and a row variable taken from the table earlier keeps its old cells")
+            return self.write(t), op("table.setCell", self.read(t), self.index(name, m.group(2)), m.group(3), v)
+        m = _SET_FIELDS.match(name)
+        if m and self.var_types.get(m.group(1)) is None:
+            x = m.group(1)
+            keys = re.findall(r"\['([^'%]+)'\]", m.group(2))
+            self.ctx.approx(f"'{x}' is taken to be a custom object: '{name}' is set with record.with, which makes a new "
+                            "object (another variable that holds the same PAD object, or the datatable a row came from, keeps "
+                            "its old values), matches "
+                            "the names exactly (PAD may match them ignoring case), adds a missing last property, and "
+                            "fails on any other value (TypeMismatch, or KeyNotFound for a missing inner property)")
+
+            def put(base: Any, ks: list[str]) -> Any:
+                inner = v if len(ks) == 1 else put(op("record.get", base, ks[0]), ks[1:])
+                return op("record.with", base, ks[0], inner)
+
+            return self.write(x), put(self.read(x), keys)
+        return self.write(name), v
+
     def write(self, name: str) -> str:
         self.writes.setdefault(self.var_name(name))
         return name
@@ -1195,7 +1224,8 @@ class PadConverter:
         if isinstance(n, WaitActionRecord):
             return self.wait_action(n, path)
         if isinstance(n, SetVariableRecord):
-            st = self.stmt("assign", path, "SET", var=self.write(n.var_name), value=self.expr_value(n.value, path))
+            target, value = self.set_target(n.var_name, self.expr_value(n.value, path))
+            st = self.stmt("assign", path, "SET", var=target, value=value)
             self.done(n, path, "assign")
             return [st]
         if isinstance(n, KeywordRecord):
