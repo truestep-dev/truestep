@@ -1896,19 +1896,24 @@ def _vb_walk(folder: Any, recursive: bool = True):
 
 
 def _vb_sort_by_name(paths: Any) -> "list[str]":
-    # 知見527: OrderBy(Name) は CurrentCulture の比較。ASCII の英字・数字・「.」・空白では大文字小文字を無視して比べ、
+    # 知見527・528: OrderBy(Name) は CurrentCulture の比較。ASCII の英字・数字・「.」・「_」・空白では大文字小文字を無視して比べ、
     # 同じなら最初に違う位置の小文字が先(ICU・NLS とも)。隣どうしで最初に違う文字がそれ以外なら順が分からないので止める
     import itertools
     import os
 
-    safe = set("0123456789abcdefghijklmnopqrstuvwxyz. ")
-    names = sorted(((os.path.basename(p), p) for p in paths), key=lambda n: (n[0].lower(), [c.isupper() for c in n[0]]))
+    # 「_」は ICU・NLS とも空白の後・数字の前なので「!」に置いて並べる。「.」との順は食い違う(ICU は「_」が先、NLS は後)ので止める
+    safe = set("0123456789abcdefghijklmnopqrstuvwxyz. _")
+    names = sorted(
+        ((os.path.basename(p), p) for p in paths),
+        key=lambda n: (n[0].lower().replace("_", "!"), [c.isupper() for c in n[0]]),
+    )
     for (x, _), (y, _) in itertools.pairwise(names):
         lx, ly = x.lower(), y.lower()
         i = next((i for i, (c, d) in enumerate(zip(lx, ly)) if c != d), min(len(lx), len(ly)))
         # 小文字で同じなら、大文字小文字だけ違う位置が ASCII の英字のときだけ並べられる(ǅ・İ など)
         tie = lx == ly and any(c != d and not (c.isascii() and d.isascii()) for c, d in zip(x, y))
-        if tie or not {lx[i : i + 1], ly[i : i + 1]} <= safe | {""}:
+        pair = {lx[i : i + 1], ly[i : i + 1]}
+        if tie or not pair <= safe | {""} or pair == {"_", "."}:
             _unresolved_vb_expr(f"ForEachFile/ForEachFolder: culture order of {x!r} and {y!r} not modeled")
     return [p for _, p in names]
 

@@ -77,8 +77,14 @@ def test_sort_by_name_follows_culture_order():
         "d/a 2.txt", "d/a.b", "d/a.txt", "x/a.txt", "d/A.txt", "e/a1.txt", "d/aB", "d/Ab", "d/b.txt", "d/B.txt",
     ]
     assert vb.sort_by_name(["a_x2", "A_x", "a_x"]) == ["a_x", "A_x", "a_x2"]  # 最初に違う文字が確かめた文字なら止めない
-    with pytest.raises(BaseException, match="culture order of 'a_x' and 'aB' not modeled"):
-        vb.sort_by_name(["a_x", "aB"])
+    # 知見528: 「_」は空白の後・数字と英字の前(文字コードの順では数字と大文字の後)
+    assert vb.sort_by_name(["aB", "a1", "a_x", "a b"]) == ["a b", "a_x", "a1", "aB"]
+    assert vb.sort_by_name(["a_", "a"]) == ["a", "a_"]  # 名前の終わりの「_」
+    assert vb.sort_by_name(["a_B", "A_b", "a_1"]) == ["a_1", "a_B", "A_b"]  # 共通の「_」の後で決まる・大文字小文字の位置
+    with pytest.raises(BaseException, match="culture order of 'a_b' and 'a.b' not modeled"):
+        vb.sort_by_name(["a.b", "a_b"])  # ICU は「_」が先、NLS は「.」が先
+    with pytest.raises(BaseException, match="culture order of 'a_b' and 'a!b' not modeled"):
+        vb.sort_by_name(["a_b", "a!b"])
     for tie in (["ǅ", "ǆ"], ["I\u0307a", "\u0130a"]):  # 小文字で同じでも、大文字小文字の順を写していない
         with pytest.raises(BaseException, match="culture order"):
             vb.sort_by_name(tie)
