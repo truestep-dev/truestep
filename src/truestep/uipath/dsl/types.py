@@ -4237,13 +4237,10 @@ class ExtractFilesNode:
     `DestinationFolderInfo`/`Password`は常に`{x:Null}`(暗号化
     アーカイブの実例は未確認のため`Password`は未対応)。
 
-    Pythonの`shutil.unpack_archive()`(標準ライブラリ、zip/tar系の
-    拡張子を自動判別——`.rar`/`.7z`は未対応だが新規依存無しで
-    カバーできる範囲)が直接対応する(宛先フォルダが存在しない場合は
-    自動作成することを対話的に確認済み)。`ExtractToADedicatedFolder=
-    "True"`と省略(既定は True。拡張子を除いたアーカイブ名のサブフォルダへ展開する、知見520 の逆コンパイル)・
-    `CodePage`が`"Default"`以外・`SkipUnsupportedFiles="True"`
-    (実機未確認の挙動)・`Password`設定時はいずれも`# TODO`へ倒す。"""
+    生成コードは実行時の`_vb_extract_files`(知見521、UiPath の ExtractBuilder と同じく先頭 2 バイトで gzip を
+    判定し、ほかは zip として展開する。`ExtractToADedicatedFolder`の True と省略(既定 True、知見520)は
+    拡張子を除いたアーカイブ名のサブフォルダへ展開する)。`CodePage`が`"Default"`以外・
+    `SkipUnsupportedFiles="True"`・`Password`設定時はいずれも`# TODO`へ倒す。"""
 
     display_name: str | None = None
     file_to_extract: Expr = None
@@ -4255,6 +4252,8 @@ class ExtractFilesNode:
     code_page: str | None = None
     extract_to_a_dedicated_folder: str | None = None
     skip_unsupported_files: str | None = None
+    # 知見521: 24.10 からの既存のファイルとの衝突(既定 Replace。Fail は例外、Rename は別名で書く)
+    conflict_resolution: str | None = None
 
 
 @dataclass

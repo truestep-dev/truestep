@@ -4242,6 +4242,7 @@ def _parse_extract_files(elem: etree._Element) -> ExtractFilesNode:
         code_page=_attr(elem, "CodePage"),
         extract_to_a_dedicated_folder=_attr(elem, "ExtractToADedicatedFolder"),
         skip_unsupported_files=_attr(elem, "SkipUnsupportedFiles"),
+        conflict_resolution=_attr(elem, "ConflictResolution"),
     )
 
 

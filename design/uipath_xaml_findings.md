@@ -19127,3 +19127,25 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
   - zip の名前の文字コード：UTF-8 の印の無い名前を SharpZipLib が `Encoding.Default`（Windows のプロジェクトの .NET 6 以降は UTF-8、Legacy は ANSI のコードページ）で読む。Python の zipfile は cp437。日本語の Windows のエクスプローラーで作った zip（CP932、印なし）は両方とも元の名前にならないが、出る名前が違う。
   - DestinationFolder の省略・空は "."、出力の Content（ILocalResource の配列）・DestinationFolderInfo（DirectoryInfo）は TODO のまま。DirectoryInfo を表す値は codegen に無い（CreateDirectory の Output も TODO）。
 - コーパス：MalikaRPA__MGMotors_Process_Cars_and_Cables の 4 件は True と DestinationFolderInfo（書くだけで読まない変数）で TODO のまま。
+
+## 知見521: ExtractFiles を UiPath の展開の手順に合わせる（2026-12-31）
+- 知見520 で調べた差を直した。生成コードは `shutil.unpack_archive` をやめ、実行時の `_vb_extract_files(ファイル, フォルダー, 専用フォルダー, UTF-8 の名前)`（runtime vb.py）に描く。
+- 元にしたもの：UiPath.System.Activities 24.2 の逆コンパイル（ExtractBuilder・ZipExtractor・GZipExtractor）と、依存の SharpZipLib 1.3.3 のソース（ZipStrings.cs・ZipEntry.cs・ZipFile.cs）。
+  - 先頭 2 バイトが `1f 8b` なら gzip として、拡張子を除いた名前の 1 ファイルに展開する。ほかは拡張子に関係なく zip。
+  - ZipExtractor は `ZipStrings.CodePage = Encoding.Default.CodePage` を設定する。そのため UTF-8 の印（0x800）の無い名前も、.NET 6 以降（targetFramework が Windows・Portable）では UTF-8 で読む。Python の zipfile は cp437 で読むので、`encode("cp437").decode("utf-8")` で戻す。Legacy・不明のプロジェクト（ANSI のコードページ）で非 ASCII の名前なら止める。
+  - .NET は不正な UTF-8 を U+FFFD にするが、生成コードは例外で止める。
+  - 名前の検査：`Path.Combine` は根からの名前や `..` で展開先の外へ書くが、生成コードはそれらと `:` を含む名前を止める。DOS の属性の 0x10・0x08 で末尾が `/` でない（IsFile・IsDirectory の判定が Python と違う）、版（CanDecompress は 10・11・20・45・46・51）・圧縮方式（SharpZipLib は Stored・Deflated・BZip2）は、確かめた 0・10・11・20・45 と Stored・Deflated だけを通す。ほかは止める。
+- ExtractToADedicatedFolder の True と省略（既定は True）も変換する。`Path.Combine(DestinationFolder, GetFileNameWithoutExtension(FileToExtract))` を作ってから展開する（`_vb_path_stem`、知見368）。DestinationFolder が空なら "."。
+- レビューで足したもの：
+  - 24.10 の ConflictResolution（既定 Replace、Fail は例外、Rename は別名で書く）を `conflict_resolution` に読み、Replace と省略以外は TODO にした（コーパス 0 件）。
+  - ExtractBuilder.EnsureValidPath を写した：`\` で区切った 2 つ目以降の部分に Windows の GetInvalidFileNameChars があれば例外にする。
+  - 名前は `orig_filename` から取る。Python 3.12 以降の `filename` は Unicode Path（0x7075）で差し替わり、NUL の前で切られるが、SharpZipLib はどちらもしない。NUL を含む名前は止める。
+  - アーカイブ自身へ書く展開は PermissionError で止める。UiPath は FileShare.Read で開いたファイルへの File.Create で共有違反になるが、Windows の Python の open は上書きして元のファイルを消す。
+  - gzip はメンバーが 1 つで後ろに何も無いものだけ展開する（`zlib.decompressobj(31)`）。複数のメンバー・後ろの 0 埋め・ごみは SharpZipLib と比べていないので止める。途中で切れたものは EOFError（Catch で受けられる）。
+  - ConflictResolution は属性の形だけ読む（要素の形は黙って Replace になる。DownloadFileFromUrl と同じ慣習）。
+  - 版の上位バイト（`reserved`）が 0 でないものは止める。
+- 変えていないもの：
+  - 出力の Content・DestinationFolderInfo は TODO のまま。
+  - 確かめたのは 22.4.5・24.2・24.10（手順は同じ）で、21.10 以前は見ていない。
+  - 例外の型は UiPath の CompressionException と違う（ValueError・FileNotFoundError・BadZipFile など）。型を指定した Catch では違う枝に進む。
+- コーパス：False の 2 件（duyphat2003 ほか）が新しい展開に変わる。True の 4 件（Malika）と assets\Temp\ の 1 件は DestinationFolderInfo の TODO のまま。

@@ -1482,11 +1482,10 @@ def _collect_imports(body: list[str]) -> list[str]:
         # `shutil`(`CopyFile`→`shutil.copy(...)`変換先、知見117。
         # `MoveFile`→`shutil.move(...)`変換先、知見188。`DeleteFolder`
         # (Recursive=True)→`shutil.rmtree(...)`変換先、知見189。
-        # `ExtractFiles`→`shutil.unpack_archive(...)`変換先、知見217)。
         (
             (
                 "shutil.copy(", "shutil.move(", "shutil.rmtree(",
-                "shutil.unpack_archive(", "shutil.copytree(",
+                "shutil.copytree(",
             ),
             "import shutil",
         ),
@@ -3918,10 +3917,8 @@ def _generate_extract_files(node: ExtractFilesNode, indent: int) -> list[str]:
 
 
 def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[str]:
-    """知見217: 実機確認済みの構成(`CodePage="Default"`・
-    `ExtractToADedicatedFolder="False"`・`SkipUnsupportedFiles=
-    "False"`・`Password`未設定)のみ対応。`shutil.unpack_archive()`
-    (標準ライブラリ、zip/tar系の拡張子を自動判別)が直接対応する。"""
+    """知見217・521: `CodePage="Default"`・`SkipUnsupportedFiles="False"`・`Password`未設定だけ対応。
+    実行時の `_vb_extract_files`(UiPath の ExtractBuilder と同じく gzip の判定・zip の名前の文字コード・専用フォルダー)に描く。"""
     prefix = INDENT * indent
     if node.content is not None or node.file is not None:
         return [
@@ -3947,11 +3944,17 @@ def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[st
             "refusing to guess"
         ]
     # 知見520: 省略は既定の True(ファイル名の拡張子を除いたフォルダーに展開する)。False と同じにしない
-    if node.extract_to_a_dedicated_folder != "False":
+    if node.extract_to_a_dedicated_folder not in (None, "True", "False"):
         return [
             f"{prefix}# TODO: ExtractFiles with ExtractToADedicatedFolder "
-            f"{node.extract_to_a_dedicated_folder or 'omitted (default True)'!r} — only 'False' "
-            "confirmed in real samples, refusing to guess"
+            f"{node.extract_to_a_dedicated_folder!r} — only 'True'/'False' "
+            "confirmed, refusing to guess"
+        ]
+    dedicated = node.extract_to_a_dedicated_folder != "False"
+    if node.conflict_resolution not in (None, "Replace"):
+        return [
+            f"{prefix}# TODO: ExtractFiles with ConflictResolution "
+            f"{node.conflict_resolution!r} — only 'Replace' (the default) is modeled, refusing to guess"
         ]
     if node.skip_unsupported_files not in (None, "False"):
         return [
@@ -3970,7 +3973,9 @@ def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[st
     if todo:
         return todo
     return [
-        f"{prefix}shutil.unpack_archive({file_to_extract}, {destination_folder})"
+        # 知見521: UTF-8 の印の無い zip の名前は Encoding.Default(.NET 6+ の Windows・Portable は UTF-8)で読む
+        f"{prefix}_vb_extract_files({file_to_extract}, {destination_folder}, {dedicated}, "
+        f"{_target_framework.get() in ('Windows', 'Portable')})"
     ]
 
 
