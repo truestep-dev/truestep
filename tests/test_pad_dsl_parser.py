@@ -1054,6 +1054,17 @@ def test_on_block_error_wraps_block_node_with_next_action_in_handler_body() -> N
     assert handler_body == [KeywordRecord(name="NEXT", args=["ACTION"], indent=0)]
 
 
+def test_on_block_error_all_is_the_catch_all_case() -> None:
+    # コーパスの`ON BLOCK ERROR all`(17例)。`all`をエラーケース名として読まない。
+    assert parse_dsl("ON BLOCK ERROR all") == [OnBlockErrorRecord(case_name=None, indent=0)]
+    # REPEATのアームの次に並ぶ形(コーパスの実例): 2つのアームとして読む。
+    dsl = "BLOCK B\n    SET A TO 1\nON BLOCK ERROR REPEAT 5 TIMES WAIT 2\nON BLOCK ERROR all\n    SET E TO 1\nEND"
+    [guarded] = build_block_tree(parse_dsl(dsl))
+    (repeat, repeat_body), (catch_all, catch_body) = guarded.on_error.arms
+    assert isinstance(repeat, OnErrorRepeatRecord) and repeat_body == []
+    assert catch_all.case_name is None and [n.var_name for n in catch_body] == ["E"]
+
+
 def test_build_block_tree_handles_on_block_error_one_level_shallower_than_block() -> None:
     # design/dsl_format_findings.md 知見61(実機再検証): `tests/fixtures/on_block_error_isolated.txt`
     # (BLOCK単体を個別コピー)は上のテスト同様`ON BLOCK ERROR`がBLOCKと同じindentだったが、
