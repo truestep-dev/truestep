@@ -1878,3 +1878,40 @@ def test_pad_table_from_an_in_place_update_only_and_column_index_stays_unsupport
     cond = p["flows"]["main"]["body"][1]["body"][0]["cond"]
     assert cond["args"][0] == {"op": "record.get", "args": [{"var": "R"}, "a"]}
     assert any("'R[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_rows_count_row_and_cell_of_a_table_variable():
+    """表の変数の X.RowsCount・X[i]・X[i][j]・X[i]['列'] は table.rowCount・table.row・table.cell（セルは approximated）。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\n"
+                                 "SET A TO T.RowsCount\nSET B TO T[0]\nSET C TO T[i][1]\nSET D TO $'''%T[0]['Name']%'''\n",
+                                 "t.txt")
+    T = {"var": "T"}
+    assert [s["value"] for s in p["flows"]["main"]["body"][1:]] == [
+        {"op": "table.rowCount", "args": [T]}, {"op": "table.row", "args": [T, {"$int": "0"}]},
+        {"op": "table.cell", "args": [T, {"var": "i"}, {"op": "list.item", "args": [{"op": "table.columns", "args": [T]},
+                                                                                    {"$int": "1"}]}]},
+        {"op": "text", "args": [{"op": "table.cell", "args": [T, {"$int": "0"}, "Name"]}]}]
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["converted", "converted", "approximated", "approximated"]
+    validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("ref, reason", [("T[0][c]", "is a variable"), ("T[2147483648][0]", "out of the int32 range"),
+                                         ("T[0][2147483648]", "out of the int32 range")])
+def test_pad_table_cell_with_a_variable_column_or_a_huge_index_is_unsupported(ref, reason):
+    _, r = pad2flow.convert_text(f"Variables.CreateNewDatatable DataTable=> T\nSET A TO {ref}\n", "t.txt")
+    assert any(reason in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_table_access_in_a_condition():
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nIF T.RowsCount > 0 THEN\nEND\n"
+                                 "IF T[i]['a'] = 1 THEN\nEND\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[1]["cond"]["args"][0] == {"op": "table.rowCount", "args": [{"var": "T"}]}
+    assert body[2]["cond"]["args"][0] == {"op": "table.cell", "args": [{"var": "T"}, {"var": "i"}, "a"]}
+    assert any("column name is matched exactly" in n for i in r["items"] for n in i.get("notes", [])), r["items"]
+
+
+@pytest.mark.parametrize("ref", ["T.RowsCount", "T[0][1]", "T[0]['a']"])
+def test_pad_table_access_of_a_variable_not_known_to_be_a_table_stays_unsupported(ref):
+    _, r = pad2flow.convert_text(f"Variables.CreateNewDatatable DataTable=> T\nSET T TO 1\nSET A TO {ref}\n", "t.txt")
+    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]

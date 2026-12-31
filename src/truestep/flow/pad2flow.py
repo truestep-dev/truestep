@@ -109,6 +109,8 @@ _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.Re
                  "Variables.SortList", "Variables.ReverseList", "Variables.ShuffleList",
                  "Variables.RemoveDuplicateItemsFromList")
 _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\.(Count))$")
+_TABLE_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]"
+                           r"(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\['([^'%]+)'\])?|\.(RowsCount))$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 
 
@@ -568,10 +570,22 @@ class PadConverter:
             base = self.read(m.group(1))
             if m.group(3):
                 return op("list.count", base)
-            i = m.group(2)
-            if i.isdigit() and int(i) >= 2**31:
-                raise Unsupported(f"list index in '{name}' is out of the int32 range")
-            return op("list.item", base, lit_int(int(i)) if i.isdigit() else self.read(i))
+            return op("list.item", base, self.index(name, m.group(2)))
+        m = _TABLE_ACCESS.match(name)
+        if m and self.var_types.get(m.group(1)) == "table":
+            base = self.read(m.group(1))
+            if m.group(5):
+                return op("table.rowCount", base)
+            row = self.index(name, m.group(2))
+            if m.group(3) is None and m.group(4) is None:
+                return op("table.row", base, row)
+            if m.group(3) and not m.group(3).isdigit():
+                raise Unsupported(f"the column in '{name}' is a variable: PAD reads a text value as a column name "
+                                  "and a number as a column index, and the variable's type is not known")
+            self.cell_notes(name, by_name=m.group(4) is not None)
+            col = m.group(4) if m.group(4) is not None else op("list.item", op("table.columns", base),
+                                                                  self.index(name, m.group(3)))
+            return op("table.cell", base, row, col)
         m = _COLUMN_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) == "row":
             self.ctx.approx(f"'{m.group(1)}' is a row of a LOOP FOREACH over a datatable: the column is read with "
@@ -580,6 +594,16 @@ class PadConverter:
             return op("record.get", self.read(m.group(1)), m.group(2))
         self.reads.setdefault(self.var_name(name))
         return var(name)
+
+    def index(self, name: str, i: str) -> Any:
+        if i.isdigit() and int(i) >= 2**31:
+            raise Unsupported(f"index in '{name}' is out of the int32 range")
+        return lit_int(int(i)) if i.isdigit() else self.read(i)
+
+    def cell_notes(self, name: str, by_name: bool) -> None:
+        self.ctx.approx(f"'{name}' reads a datatable cell: "
+                        + ("the column name is matched exactly (PAD may also match it ignoring case), and " if by_name else "")
+                        + "an empty cell is null (PAD's DBNull may compare equal to empty text)")
 
     def write(self, name: str) -> str:
         self.writes.setdefault(self.var_name(name))
