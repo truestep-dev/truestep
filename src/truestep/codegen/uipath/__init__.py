@@ -917,7 +917,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
-        exception_vars=frozenset(exception_vars),
+        # 同じ名前が例外でない型でも宣言されていれば `.Message` などを例外として描かない(#237 レビュー)
+        exception_vars=frozenset(
+            n for n in exception_vars if all(re.fullmatch(r"[\w:.]*exception", t) for t in declared_types.get(n, ()))
+        ),
+        possible_exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
         blank_tables=frozenset(n for n in data_table_vars if _blank_table_uses(n, table_texts)),
         csv_data_tables=frozenset(csv_data_tables),

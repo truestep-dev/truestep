@@ -25026,6 +25026,20 @@ def test_to_string_of_an_exception_variable_is_todo(text, todo):
     assert f"# TODO: unresolved VB expression: unsupported {todo}" in generate_python(wf)
 
 
+@pytest.mark.parametrize(("text", "expected"), [
+    ("ex.Message", "# TODO: unresolved VB expression: unsupported member access: .Message"),
+    ("ex.GetType.Name", "# TODO: unresolved VB expression"),
+    ("ex.ToString", "# TODO: unresolved VB expression: unsupported member of an exception: .ToString"),
+])
+def test_exception_name_also_declared_as_another_type(text, expected):
+    """#237 レビュー: 同じ名前の String の変数もあれば、例外として .Message などを描かない(ToString は TODO のまま)。"""
+    wf = WorkflowFile(class_name="Test", variables=[VariableDecl(name="ex", type_arguments="x:String")],
+                      root=SequenceNode(body=[TryCatchNode(
+                          try_body=[], catches=[CatchArm(exception_type="s:Exception", var_name="ex",
+                                                         body=[MessageBoxNode(text=VbExpr(text=text))])])]))
+    assert expected in generate_python(wf)
+
+
 def test_parallel_for_each_key_value_pair_is_todo():
     node = ParallelForEachNode(item_var="kvp", values=VbExpr(text="d"), type_arguments="scg:KeyValuePair(x:String, x:String)")
     assert "# TODO: ParallelForEach of KeyValuePair" in generate_python(_wrap([node]))

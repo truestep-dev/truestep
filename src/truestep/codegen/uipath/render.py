@@ -101,6 +101,8 @@ class ScopeInfo:
     indexable_vars: frozenset[str] = frozenset()
     # 例外型と分かっている変数(Catch の例外変数・Exception 型の引数/変数、小文字)。
     exception_vars: frozenset[str] = frozenset()
+    # 例外型でも宣言されている名前(ほかの型と重なるものも)。ToString を TODO にする安全側の判定に使う。
+    possible_exception_vars: frozenset[str] = frozenset()
     # Extract Structured Data の出力先(既定値 New DataTable を空の辞書行リストにしてよい変数)。
     extract_data_tables: frozenset[str] = frozenset()
     # 既定値 New DataTable を列の無い空の表 [] にしてよい表(知見487、`_blank_table_uses`)
@@ -672,7 +674,7 @@ def _render_node_uncached(node: ExprNode) -> str:
             if scope is not None and prefix.lower() in scope.sequence_vars and last_lower in _STRING_ONLY_ON_SEQUENCES:
                 # 配列・List の ToString は型の名前(`System.String[]`)で、Python の文字列化とは違う(レビュー fd3c481)
                 raise NotImplementedError(f"unsupported member of an array or List: .{last}")
-            if scope is not None and prefix.lower() in scope.exception_vars and last_lower == "tostring":
+            if scope is not None and prefix.lower() in scope.possible_exception_vars and last_lower == "tostring":
                 # .NET の Exception.ToString はスタックトレースを含み、作れない(知見537)
                 raise NotImplementedError("unsupported member of an exception: .ToString")
             if last_lower in _TIMESPAN_TOTALS and "." in prefix:
@@ -2083,7 +2085,7 @@ def _render_func_call(node: FuncCall) -> str:
                 and segments[1].lower() in _STRING_ONLY_ON_SEQUENCES):
             # 配列・List の IndexOf などを文字列の変換(`.find`)にしない(知見356)。`arr.ToString.Substring(…)` の連鎖も TODO
             raise NotImplementedError(f"unsupported method of an array or List: .{segments[1]}(...)")
-        if scope is not None and segments[0].lower() in scope.exception_vars and segments[1].lower() == "tostring":
+        if scope is not None and segments[0].lower() in scope.possible_exception_vars and segments[1].lower() == "tostring":
             raise NotImplementedError("unsupported method of an exception: .ToString(...)")  # 知見537
         base = _render_node(Ident(name=segments[0]))  # `Now.ToString()` の `Now` なども変換する
         if (scope is not None and len(segments) == 2 and segments[0].lower() in scope.queue_item_vars
