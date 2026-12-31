@@ -1886,7 +1886,6 @@ def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bo
     # ExtractFiles(CodePage=Default・パスワードなし・SkipUnsupportedFiles=False)。知見521: UiPath.System.Activities 24.2 の
     # ExtractBuilder・ZipExtractor・GZipExtractor と SharpZipLib 1.3.3。先頭 2 バイトが gzip なら 1 ファイルに、ほかは拡張子に
     # 関係なく zip として展開する。UTF-8 の印の無い名前は Encoding.Default(.NET 6+ は UTF-8、Legacy は ANSI で未対応)で読む
-    import gzip
     import os
     import shutil
     import zipfile
@@ -1894,42 +1893,78 @@ def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bo
     if not archive:
         raise ValueError("ExtractFiles: FileToExtract is required")
     folder = folder or "."
-    if dedicated:
-        folder = os.path.join(folder, _vb_path_stem(archive))
+    _vb_extract_check_path(archive)
+    _vb_extract_check_path(folder)
     if not os.path.isfile(archive):
         raise FileNotFoundError(f"Could not find file '{archive}'")
+    if dedicated:
+        folder = os.path.join(folder, _vb_path_stem(archive))
     os.makedirs(folder, exist_ok=True)
     with open(archive, "rb") as f:
         is_gzip = f.read(2) == b"\x1f\x8b"
     if is_gzip:
-        with gzip.open(archive) as src, open(os.path.join(folder, _vb_path_stem(archive)), "wb") as dst:
-            shutil.copyfileobj(src, dst)
+        _vb_gunzip(archive, _vb_extract_target(archive, folder, _vb_path_stem(archive)))
         return
     with zipfile.ZipFile(archive) as zf:
         for info in zf.infolist():
             name = _vb_zip_entry_name(info, utf8_names)
             if not name:
                 continue
-            path = os.path.join(folder, name)
+            path = _vb_extract_target(archive, folder, name)
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
             if name[-1] not in "/\\":
                 with zf.open(info) as src, open(path, "wb") as dst:
                     shutil.copyfileobj(src, dst)
 
 
+def _vb_extract_check_path(path: Any):
+    # ExtractBuilder.EnsureValidPath: \ で区切った 2 つ目からに Path.GetInvalidFileNameChars(Windows)があれば例外
+    bad = set('"<>|:*?\\/') | {chr(i) for i in range(32)}
+    if "\0" in path or any(part.strip() and bad & set(part) for part in path.split("\\")[1:]):
+        raise ValueError(f"ExtractFiles: invalid file name '{path}'")
+
+
+def _vb_extract_target(archive: Any, folder: Any, name: str) -> str:
+    # UiPath は FileShare.Read で開いたアーカイブ自身への File.Create で共有違反になる。Windows の open は上書きして消すので止める
+    import os
+
+    path = os.path.join(folder, name)
+    if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(archive)):
+        raise PermissionError(f"ExtractFiles: '{path}' is the archive being extracted")
+    return path
+
+
+def _vb_gunzip(archive: Any, path: str):
+    # GZipExtractor。メンバーが 1 つで後ろに何も無い形だけ(複数のメンバー・後ろの 0 埋めは SharpZipLib と比べていない)
+    import zlib
+
+    d = zlib.decompressobj(31)
+    with open(archive, "rb") as src, open(path, "wb") as dst:
+        while not d.eof and (chunk := src.read(65536)):
+            dst.write(d.decompress(chunk))
+        rest = d.unused_data + src.read()
+    if not d.eof or rest:
+        _unresolved_vb_expr("ExtractFiles: gzip with several members, trailing data or truncated")
+
+
 def _vb_zip_entry_name(info: Any, utf8_names: bool) -> str:
-    # SharpZipLib の ZipEntry の名前。展開できると確かめた形(外へ出ない名前、DOS の属性・版・圧縮方式)だけ通す
-    name = info.filename
+    # SharpZipLib の ZipEntry の名前。展開できると確かめた形(外へ出ない名前、DOS の属性・版・圧縮方式)だけ通す。
+    # orig_filename: 3.12+ の filename は Unicode Path(0x7075)で差し替わり、NUL の前で切られる(SharpZipLib はどちらもしない)
+    name = info.orig_filename
     if not info.flag_bits & 0x800 and not name.isascii():
         if not utf8_names:
             _unresolved_vb_expr("ExtractFiles: non-ASCII entry name in the ANSI code page (Legacy project)")
-        name = name.encode("cp437").decode("utf-8")  # .NET は不正な列を U+FFFD にする。ここは例外で止める
+        try:
+            name = name.encode("cp437").decode("utf-8")
+        except UnicodeDecodeError:  # .NET は不正な列を U+FFFD にする
+            _unresolved_vb_expr("ExtractFiles: entry name that is not valid UTF-8")
     if not name:
         return name
-    if name[0] in "/\\" or ":" in name or ".." in name.replace("\\", "/").split("/"):
+    if name[0] in "/\\" or ":" in name or "\0" in name or ".." in name.replace("\\", "/").split("/"):
         _unresolved_vb_expr(f"ExtractFiles: entry name {name!r} outside the destination folder")
     dos_attrs = info.external_attr & 0x18 if info.create_system in (0, 11) else 0
-    if (dos_attrs and name[-1] not in "/\\") or info.extract_version not in (0, 10, 11, 20, 45) or info.compress_type not in (0, 8):
+    confirmed = info.extract_version in (0, 10, 11, 20, 45) and info.reserved == 0 and info.compress_type in (0, 8)
+    if (dos_attrs and name[-1] not in "/\\") or not confirmed:
         _unresolved_vb_expr(f"ExtractFiles: entry {name!r} with DOS attributes, version or method not confirmed")
     return name
 
@@ -2276,6 +2311,9 @@ net_fi = _net_fi
 net_file_length = _net_file_length
 net_file_info = _net_file_info
 extract_files = _vb_extract_files
+extract_check_path = _vb_extract_check_path
+extract_target = _vb_extract_target
+gunzip = _vb_gunzip
 zip_entry_name = _vb_zip_entry_name
 path_stem = _vb_path_stem
 path_filename = _vb_path_filename

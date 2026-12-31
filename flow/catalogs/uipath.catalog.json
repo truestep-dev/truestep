@@ -3672,6 +3672,7 @@
         "type": "object",
         "properties": {
           "codePage": {},
+          "conflictResolution": {},
           "content": {},
           "destinationFolder": {},
           "destinationFolderInfo": {},

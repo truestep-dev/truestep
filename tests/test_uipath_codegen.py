@@ -6736,6 +6736,12 @@ def test_extract_files_declines_unconfirmed_options_and_password():
         dedicated = generate_python(_wrap([ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": value})]))
         assert "_vb_extract_files('in.zip', 'out_dir', True, False)" in dedicated
 
+    # 知見521: 24.10 の ConflictResolution は Replace(既定)だけ
+    for value in ("Fail", "Rename"):
+        conflict = generate_python(_wrap([ExtractFilesNode(**base_kwargs, conflict_resolution=value)]))
+        assert f"# TODO: ExtractFiles with ConflictResolution {value!r}" in conflict
+    assert "_vb_extract_files(" in generate_python(_wrap([ExtractFilesNode(**base_kwargs, conflict_resolution="Replace")]))
+
     wf3 = _wrap([ExtractFilesNode(**{**base_kwargs, "code_page": "UTF8"})])
     code3 = generate_python(wf3)
     assert "# TODO: ExtractFiles with CodePage 'UTF8'" in code3
@@ -25877,3 +25883,43 @@ def test_extract_files_runtime_matches_uipath_extract_builder(tmp_path):
     with pytest.raises(UnresolvedVbExpression):
         _vb_extract_files(str(evil), str(tmp_path / "e"), False, True)
     assert not (tmp_path / "x.txt").exists()
+
+
+def test_extract_files_runtime_stops_where_uipath_differs(tmp_path):
+    """知見521(レビュー): Unicode Path(0x7075)は読まない、後ろにごみのある gzip・アーカイブ自身への上書きは止める、
+    EnsureValidPath の検査。"""
+    import binascii
+    import gzip
+    import struct
+
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    vb = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    _vb_extract_files, UnresolvedVbExpression = vb["_vb_extract_files"], vb["UnresolvedVbExpression"]
+
+    # 名前は ASCII、0x7075 の別名は使わない(SharpZipLib 1.3.3 は見ない。Python 3.12+ の filename は差し替わる)
+    archive = tmp_path / "u.zip"
+    with zipfile.ZipFile(archive, "w") as zf:
+        info = zipfile.ZipInfo("plain.txt")
+        alias = "別名.txt".encode()
+        info.extra = struct.pack("<HHBI", 0x7075, 5 + len(alias), 1, binascii.crc32(b"plain.txt")) + alias
+        zf.writestr(info, "x")
+    _vb_extract_files(str(archive), str(tmp_path / "u"), False, True)
+    assert os.listdir(tmp_path / "u") == ["plain.txt"]
+
+    # gzip の後ろのごみ・2 つ目のメンバーは比べていないので止める
+    gz = tmp_path / "two.gz"
+    gz.write_bytes(gzip.compress(b"a") + gzip.compress(b"b"))
+    with pytest.raises(UnresolvedVbExpression):
+        _vb_extract_files(str(gz), str(tmp_path / "g"), False, False)
+
+    # 拡張子の無い gzip を同じフォルダーに: UiPath は共有違反、元のファイルを消さない
+    same = tmp_path / "s" / "data"
+    same.parent.mkdir()
+    same.write_bytes(gzip.compress(b"payload"))
+    with pytest.raises(PermissionError):
+        _vb_extract_files(str(same), str(same.parent), False, False)
+    assert gzip.decompress(same.read_bytes()) == b"payload"
+
+    # EnsureValidPath: \\ の後ろの部分に / や : があれば例外
+    with pytest.raises(ValueError, match="invalid file name"):
+        _vb_extract_files(str(archive), "C:\\work/out", False, True)

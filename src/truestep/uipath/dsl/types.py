@@ -4252,6 +4252,8 @@ class ExtractFilesNode:
     code_page: str | None = None
     extract_to_a_dedicated_folder: str | None = None
     skip_unsupported_files: str | None = None
+    # 知見521: 24.10 からの既存のファイルとの衝突(既定 Replace。Fail は例外、Rename は別名で書く)
+    conflict_resolution: str | None = None
 
 
 @dataclass

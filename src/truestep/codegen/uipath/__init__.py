@@ -3951,6 +3951,11 @@ def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[st
             "confirmed, refusing to guess"
         ]
     dedicated = node.extract_to_a_dedicated_folder != "False"
+    if node.conflict_resolution not in (None, "Replace"):
+        return [
+            f"{prefix}# TODO: ExtractFiles with ConflictResolution "
+            f"{node.conflict_resolution!r} — only 'Replace' (the default) is modeled, refusing to guess"
+        ]
     if node.skip_unsupported_files not in (None, "False"):
         return [
             f"{prefix}# TODO: ExtractFiles with SkipUnsupportedFiles "
