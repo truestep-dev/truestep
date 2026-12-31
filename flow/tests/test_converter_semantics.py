@@ -1912,11 +1912,14 @@ def test_pad_table_access_in_a_condition():
 
 
 def test_pad_row_taken_by_index_reads_its_columns():
-    """`SET G TO T[0]`（T は表）の G は行で、G['a'] は record.get。T が表でなければ G は行にならない。"""
+    """`SET G TO T[i]`（T は表）の G は行で、G['a'] は record.get。T が表でなければ G は行にならない。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nSET G TO T[i]\nSET A TO G['a']\n", "t.txt")
     body = p["flows"]["main"]["body"]
     assert body[1]["value"] == {"op": "table.row", "args": [{"var": "T"}, {"var": "i"}]}
     assert body[2]["value"] == {"op": "record.get", "args": [{"var": "G"}, "a"]}
+    p, r = pad2flow.convert_text("Variables.CreateNewList List=> T\nSET G TO T[0]\nSET A TO G['a']\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"]["op"] == "list.item"
+    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
     _, r = pad2flow.convert_text("SET T TO 1\nSET G TO T[0]\nSET A TO G['a']\n", "t.txt")
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
     _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nSET G TO T[0]\nSET G TO 1\nSET A TO G['a']\n",

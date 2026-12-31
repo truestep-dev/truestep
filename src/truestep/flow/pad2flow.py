@@ -593,7 +593,7 @@ class PadConverter:
             return op("table.cell", base, row, col)
         m = _COLUMN_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) == "row":
-            self.ctx.approx(f"'{m.group(1)}' is a row of a LOOP FOREACH over a datatable: the column is read with "
+            self.ctx.approx(f"'{m.group(1)}' is a row of a datatable: the column is read with "
                             "record.get, which matches the column name exactly (PAD may also match it ignoring case), and an "
                             "empty cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", self.read(m.group(1)), m.group(2))
