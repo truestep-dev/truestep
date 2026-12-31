@@ -528,6 +528,9 @@ def _render_node(node: ExprNode) -> str:
     return value
 
 
+_LIST_TYPE = r"list\(.*\)|.*\[\]"  # _normalized_type 後の List・配列の宣言型
+
+
 def _list_index(arg: ExprNode) -> str:
     """List・配列の添字。VB は Integer で負なら例外なので、0 以上の整数リテラル以外は _vb_array_index を通す。"""
     literal = arg.operand if isinstance(arg, UnaryOp) else arg
@@ -563,7 +566,7 @@ def _render_node_uncached(node: ExprNode) -> str:
         if kind is None and len(node.args) == 1 and isinstance(node.target, FuncCall) and len(node.target.args) == 1:
             scope = _ACTIVE_SCOPE.get() or ScopeInfo()
             declared = _normalized_type(scope.single_declared_types.get(node.target.name.lower(), ""), xaml=True)
-            if re.fullmatch(r"(?:list\((?:list\(.*\)|.*\[\])\)|.*\[\]\[\])", declared):
+            if re.fullmatch(rf"list\((?:{_LIST_TYPE})\)|(?:{_LIST_TYPE})\[\]", declared):
                 outer, inner = _list_index(node.target.args[0]), _list_index(node.args[0])
                 return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
             # 知見531: DataTable の dt(i)("列") は ElementAtOrDefault の行の列。範囲の外の Nothing は _vb_dt_cell が止める
@@ -2031,7 +2034,7 @@ def _render_func_call(node: FuncCall) -> str:
         if node.name.lower() in scope.data_row_vars:
             return f"_vb_dt_cell({_canonical_name(node.name)}, {args[0]})"
         declared = _normalized_type(scope.single_declared_types.get(node.name.lower(), ""), xaml=True)
-        if re.fullmatch(r"list\(.*\)|.*\[\]", declared):  # 知見530: 宣言型が List・配列だけなら負の添字で VB と同じく例外
+        if re.fullmatch(_LIST_TYPE, declared):  # 知見530: 宣言型が List・配列だけなら負の添字で VB と同じく例外
             return f"{_canonical_name(node.name)}[{_list_index(node.args[0])}]"
         return f"{_canonical_name(node.name)}[{args[0]}]"
     if scope is not None and len(args) == 1 and node.name.lower() in scope.confirmed_data_tables:
