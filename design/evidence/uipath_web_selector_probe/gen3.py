@@ -36,7 +36,7 @@ for i in ids:
         label = f"attr-{i}-{a}"
         inner = (f'<ui:GetAttribute Attribute="{a}">{target("GetAttribute", f"<webctrl id={chr(39)}{i}{chr(39)} />")}'
                  f'<ui:GetAttribute.Result><OutArgument x:TypeArguments="x:Object">[o]</OutArgument></ui:GetAttribute.Result></ui:GetAttribute>'
-                 f'<ui:AppendLine FileName={quoteattr(OUT)} Text={quoteattr(chr(91) + chr(34) + label + "|OK|[" + chr(34) + " + If(o Is Nothing, " + chr(34) + "<null>" + chr(34) + ", o.ToString.Replace(vbCr, " + chr(34) + "\\r" + chr(34) + ").Replace(vbLf, " + chr(34) + "\\n" + chr(34) + ")) + " + chr(34) + "]" + chr(34) + "]")} />')
+                 f'<ui:AppendLine FileName={quoteattr(OUT)} Text={quoteattr(chr(91) + chr(34) + label + "|OK|[" + chr(34) + " + If(o Is Nothing, " + chr(34) + "<null>" + chr(34) + ", o.ToString.Replace(vbCr, " + chr(34) + chr(92) + "r" + chr(34) + ").Replace(vbLf, " + chr(34) + chr(92) + "n" + chr(34) + ")) + " + chr(34) + "]" + chr(34) + "]")} />')
         body.append(guard(label, inner))
 for label, sel in texts:
     inner = (f'<ui:GetValue DisplayName={quoteattr(label)}>{target("GetValue", sel)}'
