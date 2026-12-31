@@ -9727,8 +9727,17 @@ def test_for_each_folder_filter_by_name_descends_only_into_matches(tmp_path):
         scope["_vb_folders"](str(tmp_path), False, r"a++")  # .NET は所有格の量指定子で例外(_vb_re_syntax が止める)
     with pytest.raises(scope["UnresolvedVbExpression"]):
         scope["_vb_folders"](str(tmp_path), False, "[[:alpha:]]")
+    assert scope["_vb_folders"](str(tmp_path), False, None) == scope["_vb_folders"](str(tmp_path), False, "")  # Nothing は全部
     with pytest.raises(scope["UnresolvedVbExpression"]):
-        scope["_vb_folders"](str(tmp_path), False, None)  # 式が Nothing のときは未確認
+        scope["_vb_folders"](str(tmp_path), False, 1)
+    # 式の値を実行時に使う。{} の後の空白は Regex の一部(" " に合う名前は無い)
+    for raw, want in (('[p & "b"]', ["ab"]), ("{} ", []), ("{}a ", [])):
+        node = ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="False", filter_by_name=raw, body=body)
+        code = generate_python(_wrap([node]))
+        _compiles(code)
+        line = next(x for x in code.splitlines() if "in enumerate(_vb_sort_by_name(" in x)
+        got = eval(line.split("in enumerate(", 1)[1].removesuffix("):"), {**scope, "root": str(tmp_path), "p": "a"})
+        assert [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in got] == want, raw
     node = ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="[flag]", filter_by_name="a", body=body)
     assert "# TODO: ForEachFolder with IncludeSubFolders ('[flag]')" in generate_python(_wrap([node]))
 

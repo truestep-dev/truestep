@@ -11233,7 +11233,8 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with FilterByName ({raw!r}) — "
             "a non-literal regex filter is not modeled, refusing to guess"
         ]
-    by_name = _parse_expr(raw or None)  # 知見522: 空文字は .* と同じ(全部)。%[…]・{} は XAML の規則(知見306・261)
+    # 知見522: 空文字は .* と同じ(全部)。%[…]・{} は XAML の規則(知見306・261)。{} の後の空白は Regex の一部なので strip しない(レビュー)
+    by_name = Literal(value=raw[2:]) if raw is not None and raw.startswith("{}") else _parse_expr(raw or None)
     if isinstance(by_name, Literal) and not by_name.value:
         by_name = None
     lines: list[str] = []
