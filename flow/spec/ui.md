@@ -366,8 +366,9 @@ See §8.
   `{LControlKey}`, `{LShiftKey}`, `{LMenu}`, `{RMenu}`) as aliases of `{Enter}`, `{Backspace}`,
   `{CapsLock}`, `{LControl}`, `{LShift}`, `{LAlt}`, `{RAlt}`.
 - A key that is not a modifier takes an optional **repeat count**: `{Tab:3}` presses Tab three
-  times, the same as `{Tab}{Tab}{Tab}` (the PAD recorder writes it). The count is 1 to 100; a count
-  outside that, or a count on a modifier, is an error.
+  times, the same as `{Tab}{Tab}{Tab}` (the PAD recorder writes it). The count is 1 to 100 in ASCII
+  digits; a count outside that, a count on a modifier, or one on a single-character token in a group
+  (`{A:2}`) is an error.
 - A **modifier** (`{Control}`, `{Shift}`, `{Alt}`, `{Win}` and the left/right variants) holds the
   key while the **parenthesised group** that must follow it is typed: `{Control}(a)`. A modifier
   not followed by `(` is an error.

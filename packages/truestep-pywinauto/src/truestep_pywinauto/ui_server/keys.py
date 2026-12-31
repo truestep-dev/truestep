@@ -5,6 +5,7 @@ is ``InvalidArgument`` (``BeforeEffect``).
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Union
 
@@ -86,8 +87,10 @@ def _parse(t: str, i: int, tbl: KeyTable, in_group: bool):
         if not name or any(x in name for x in "{}"):
             raise _bad(f"malformed key token at position {i}")
         ent = tbl.keys.get(name.lower())
-        if count is not None and (ent is None or ent[2] == "modifier"):
-            raise _bad(f"a repeat count is only allowed on a key name: {{{name}:{count}}}")
+        if count is not None and ent is not None and ent[2] == "modifier":
+            raise _bad(f"modifier {{{name}}} takes no repeat count")
+        if count is not None and ent is None:
+            raise _bad(f"key name {{{name}}} is not in the key table")
         if ent is None and len(name) == 1 and name.isalnum() and in_group:
             out.append(Char(name)); i = j + 1; continue         # {A} inside a group: that character as a key press
         if ent is None:
@@ -113,12 +116,12 @@ MAX_REPEAT = 100
 
 def _split_count(token: str) -> tuple[str, int | None]:
     """``Tab:3`` -> ``("Tab", 3)``; a token without ``:digits`` -> ``(token, None)``. The count is 1..MAX_REPEAT."""
-    name, sep, digits = token.rpartition(":")
-    if not sep or not name or not digits.isdigit():
+    m = re.fullmatch(r"(.+):([0-9]{1,3})", token)     # ASCII digits only, the same as the converter's check
+    if not m:
         return token, None
-    if not 1 <= int(digits) <= MAX_REPEAT:
-        raise _bad(f"repeat count {digits} is not between 1 and {MAX_REPEAT}")
-    return name, int(digits)
+    if not 1 <= int(m.group(2)) <= MAX_REPEAT:
+        raise _bad(f"repeat count {m.group(2)} is not between 1 and {MAX_REPEAT}")
+    return m.group(1), int(m.group(2))
 
 
 def is_plain(tokens: list[Token]) -> bool:

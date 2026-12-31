@@ -237,7 +237,7 @@ def parse_keys(text: str) -> tuple[list[str], tuple[str, str] | None]:
                 return i, ("InvalidKeySyntax", f"a '{{' at position {i} is not closed")
             name = text[i + 1:j]
             i = j + 1
-            m = re.fullmatch(r"(.+):([0-9]+)", name)
+            m = re.fullmatch(r"(.+):([0-9]{1,3})", name)
             if m:
                 name = m.group(1)
                 if not 1 <= int(m.group(2)) <= KEY_REPEAT_MAX:

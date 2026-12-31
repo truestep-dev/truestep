@@ -38,6 +38,7 @@ def test_names_case_insensitive_and_aliases():
     assert K.parse("{Return}{Back}{LMenu}(f)") == K.parse("{Enter}{Backspace}{LAlt}(f)")
     assert K.moves_focus(K.parse("{RMenu}(x)"))
     assert K.translate(K.parse("{Tab:3}{down:2}x")) == "{TAB}{TAB}{TAB}{DOWN}{DOWN}x"    # {Name:n} presses n times
+    assert K.translate(K.parse("{Control}({Tab:2})")) == "^({TAB}{TAB})" and len(K.parse("{Tab:1}{Tab:100}")) == 101
 
 
 def test_literal_braces_and_sender_specials():
@@ -54,7 +55,7 @@ def test_modifier_groups():
     assert not K.is_plain(t)
 
 
-@pytest.mark.parametrize("text", ["{Nope}", "{Enter", "{Control}a", "{Control}", "{Control}(a", "{}", "{A}", "{Enter}{Bogus}x", "{Tab:0}", "{Tab:101}", "{Control:2}(a)", "{Foo:2}", "{Control}({a:2})"])
+@pytest.mark.parametrize("text", ["{Nope}", "{Enter", "{Control}a", "{Control}", "{Control}(a", "{}", "{A}", "{Enter}{Bogus}x", "{Tab:0}", "{Tab:101}", "{Control:2}(a)", "{Foo:2}", "{Control}({a:2})", "{Tab:３}", "{Tab:²}", "{Tab:" + "9" * 5000 + "}"])
 def test_bad_key_text_is_invalid_argument_before_effect(text):
     e = err(K.parse, text)
     assert e.code == "InvalidArgument" and e.timing == "BeforeEffect"
