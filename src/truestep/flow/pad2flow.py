@@ -106,15 +106,15 @@ _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za
 
 def _list_vars(records: list[Any]) -> set[str]:
     """Variables that hold a list wherever they are read: every write in the file (PAD variables are globals
-    shared by all subflows) is a list output or an in-place list update. Any other write (SET of a non-list,
-    loop variables, CALL arguments, other outputs) or a mention in an unparsed line rules the variable out."""
+    shared by all subflows) is a list output or an in-place list update. Any other write (SET, loop variables,
+    CALL arguments, other outputs) or a mention in an unparsed line rules the variable out."""
     lists: set[str] = set()
     other: set[str] = set()
     for r in records:
         if isinstance(r, RawRecord):
             other.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text))
         elif isinstance(r, SetVariableRecord):
-            (lists if isinstance(r.value, list) else other).add(r.var_name)
+            other.add(r.var_name)   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
         elif isinstance(r, LoopRecord):
             other.add(r.loop_var)
         elif isinstance(r, LoopForeachRecord):
@@ -536,6 +536,8 @@ class PadConverter:
             if m.group(3):
                 return op("list.count", base)
             i = m.group(2)
+            if i.isdigit() and int(i) >= 2**31:
+                raise Unsupported(f"list index in '{name}' is out of the int32 range")
             return op("list.item", base, lit_int(int(i)) if i.isdigit() else self.read(i))
         self.reads.setdefault(self.var_name(name))
         return var(name)
