@@ -19235,3 +19235,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 引数なしの `New List(Of …)`・`New Dictionary(Of …)` は前からの `[]`・`{}`。`From {…}` の項目の型は入れ子の型と比べないので止める（`New List(Of Dictionary(…)) From {New Dictionary(…)}` は「item whose type is not known」の TODO）。`New HashSet(Of …)` も前のまま TODO。
 - 宣言型が List・配列の List・配列だけの変数（知見532 の `_NESTED_LIST_TYPE`）の要素 `x(i)` を、LINQ の鎖の先頭として列（`seq`）に読む。cristinegulescu の `String.Join(";", ListOfList(idx1).ToArray())` が `';'.join(… for _x in list(ListOfList[_vb_array_index(idx1)]))` になる。要素が Dictionary・String のもの、宣言の分からない名前は前のまま。この先頭の LINQ（ToList・First・Any など）はどれも、要素が Nothing なら .NET は NullReferenceException、生成コードは TypeError（どちらも止まるが、Catch で捕まるかは違う）。List と分かった先頭で変換できないメンバー（`IndexOf`・`ToString` など）は、前からの文字列の扱いに戻さず止める（レビュー）。
 - コーパス：parse の失敗 14 件が消え、AskQuestion.xaml・AskQuestion2020.xaml が TODO なしになった（done 363 → 365、todo 553 → 551）。
+
+## 知見534: New BusinessRuleException(メッセージ, 内側の例外)（2026-12-31）
+
+- UiPath.System.Activities 22.4.5・24.2.0-preview の逆コンパイル（UiPath.Core.BusinessRuleException）で、`(string message, Exception innerException)` は `base(message, innerException)` だけ。Message は 1 引数の形と同じ。
+- 2 つ目が例外の変数（`exception_vars`、Catch の変数など）のときだけ、1 引数の形と同じ `BusinessRuleException(メッセージ)` に描く。生成コードは InnerException を読む形を変換しない（TODO）ので、内側の例外は落としても読む側で違いが出ない。`ex.ToString` がメッセージだけになる既存の問題（知見 18496 行目付近）は同じ。
+- `Nothing`・型の分からない名前の 2 つ目は前のまま TODO（遅延束縛で別の形になりうる）。
+- コーパス：emanueldogaruUiPath__REFramework の REFrameworkWithDataTable/Framework/ProcessTransaction.xaml が TODO なしになった（done 365 → 366、todo 551 → 550）。

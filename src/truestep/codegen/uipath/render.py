@@ -1487,6 +1487,10 @@ def _render_new_object(node: NewObject) -> str:
     key = node.class_name.lower()
     if key in ("businessruleexception", "uipath.core.activities.businessruleexception") and len(node.args) == 1:
         return f"{BUSINESS_RULE_EXCEPTION_NAME}({_render_node(node.args[0])})"
+    if key in ("businessruleexception", "uipath.core.activities.businessruleexception") and len(node.args) == 2 \
+            and isinstance(node.args[1], Ident) and node.args[1].name.lower() in (_ACTIVE_SCOPE.get() or ScopeInfo()).exception_vars:
+        # 知見534: (String, Exception) は base(message, innerException)。InnerException を読む形は変換しないので落とす
+        return f"{BUSINESS_RULE_EXCEPTION_NAME}({_render_node(node.args[0])})"
     if node.from_items is not None:
         return _render_collection_initializer(node, key)
     if node.type_args:
