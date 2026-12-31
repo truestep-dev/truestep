@@ -211,9 +211,11 @@ def _resolve_param_token(
     """
     if tokens[i] == "{" and i + 1 < len(tokens) and tokens[i + 1] == "}":
         return [], i + 2
-    if tokens[i] == "{" and "}" in tokens[i + 1:]:
+    if (tokens[i] == "{" or tokens[i].startswith("{[")) and "}" in tokens[i + 1:]:   # `{[a], ...}`: no space after `{`
         end = tokens.index("}", i + 1)
-        table = _datatable_literal(" ".join(tokens[i + 1:end]), placeholders)
+        body = " ".join([tokens[i][1:], *tokens[i + 1:end]]).strip()
+        # a brace inside means the `}` closes a later value (`{[1]} Y: { [3] }`): strings are placeholders here
+        table = None if "{" in body or "}" in body else _datatable_literal(body, placeholders)
         if table is not None:
             return table, end + 1
     if tokens[i].startswith("["):   # a list literal `[a, b]` (RowToAdd); the shape is from the corpus
@@ -248,15 +250,17 @@ def _split_top_level(s: str) -> list[str]:
 
 
 def _datatable_literal(body: str, placeholders: dict[str, str | tuple[str, ...]]) -> DatatableLiteral | None:
-    """`{`と`}`の間(`^[列名, ...], [セル, ...], ...`)を読む。形が合わなければ`None`(呼び出し側は従来どおり)。"""
+    """`{`と`}`の間(`^[列名, ...], [セル, ...], ...`、または見出しの無い`[セル, ...], ...`)を読む。形が合わなければ`None`(呼び出し側は従来どおり)。"""
     groups = _split_top_level(body)
-    if not groups[0].startswith("^"):
+    header = groups[0].startswith("^")
+    if not all(g.startswith("[") and g.endswith("]") for g in (groups[0][header:], *groups[1:])):
         return None
-    if not all(g.startswith("[") and g.endswith("]") for g in (groups[0][1:], *groups[1:])):
-        return None
-    columns = tuple(_quoted_name(c) for c in _split_top_level(groups[0][2:-1]))
     rows: list[tuple[Any, ...]] = []
-    for g in groups[1:]:
+    if header:
+        columns = tuple(_quoted_name(c) for c in _split_top_level(groups[0][2:-1]))
+    else:   # `{[...], [...]}` without `^`: PAD names the columns Column1, Column2, ... (not checked on a real PAD)
+        columns = tuple(f"Column{k + 1}" for k in range(len(_split_top_level(groups[0][1:-1]))))
+    for g in groups[header:]:
         cells = _cells(g[1:-1], placeholders)
         if cells is None:
             return None
