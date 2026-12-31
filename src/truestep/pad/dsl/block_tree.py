@@ -158,7 +158,13 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                         on_block_error_arms.append((nxt, parse_level(arm_level, stop_at_error_sibling=True)))
                     if pos < len(records) and is_end(records[pos], arm_level):
                         pos += 1
-                    if arm_level != level and pos < len(records) and is_end(records[pos], level):
+                    handler_first = not block_body
+                    if handler_first:
+                        # 実データ(コーパスの全例・知見61の一括コピー)では`ON BLOCK ERROR`はBLOCKの
+                        # 直後に来て、本体はアーム群を閉じるENDの**後**、BLOCK自身のENDの前にある。
+                        block_body = parse_level(level + 1)
+                        block_node = BlockNode(header=rec, body=block_body)
+                    if (arm_level != level or handler_first) and pos < len(records) and is_end(records[pos], level):
                         pos += 1
                     block_node = GuardedNode(node=block_node, on_error=OnErrorNode(arms=on_block_error_arms))
                 elif pos < len(records) and is_end(records[pos], level):

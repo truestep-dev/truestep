@@ -2192,3 +2192,17 @@ def test_get_last_error_parsed_as_keyword_record() -> None:
     assert parse_dsl("ERROR => LastError Reset: True") == [
         KeywordRecord(name="ERROR", args=["=>", "LastError", "Reset:", "True"], indent=0)
     ]
+
+
+def test_build_block_tree_reads_the_block_body_after_the_handler_end() -> None:
+    # コーパスの実データでは`ON BLOCK ERROR`がBLOCKの直後に来て、本体はハンドラを閉じるENDの後、
+    # BLOCK自身のENDの前にある。本体がBLOCKの外へ漏れたり、2つ目のENDが迷子にならないこと。
+    dsl = "BLOCK \nON BLOCK ERROR\n    SET A TO 1\nEND\n    SET B TO 2\nEND\nSET C TO 3"
+    tree = build_block_tree(parse_dsl(dsl))
+    assert len(tree) == 2
+    guarded = tree[0]
+    assert isinstance(guarded, GuardedNode) and isinstance(guarded.node, BlockNode)
+    assert [n.var_name for n in guarded.node.body] == ["B"]
+    [(_, handler_body)] = guarded.on_error.arms
+    assert [n.var_name for n in handler_body] == ["A"]
+    assert tree[1].var_name == "C"
