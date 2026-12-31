@@ -54,3 +54,12 @@ def test_uipath_codegen_coverage_reports_the_remaining_deferred_activities_as_to
             f"{resolved} is codegen-supported now (知見96・97・98) — if this "
             "starts failing because it moved back to TODO, that's a regression"
         )
+
+
+def test_strip_children_keeps_the_completion_condition_of_parallel() -> None:
+    """知見517: 子を外しても CompletionCondition の有無は残し、生成コードと同じく TODO と数える。"""
+    from truestep.codegen.uipath_coverage import _strip_children
+    from truestep.uipath.dsl.types import ParallelNode
+
+    assert _strip_children(ParallelNode(branches=[ParallelNode()], has_completion_condition=True)) == ParallelNode(
+        branches=[], has_completion_condition=True)

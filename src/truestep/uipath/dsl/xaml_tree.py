@@ -1174,6 +1174,7 @@ def _parse_parallel_for_each(elem: etree._Element) -> ParallelForEachNode:
         values=_attr_expr(elem, "Values"),
         body=body,
         type_arguments=_attr(elem, "TypeArguments", X_NS) or "x:Object",
+        has_completion_condition=_has_completion_condition(elem),
     )
 
 
@@ -1409,7 +1410,14 @@ def _parse_do_while(elem: etree._Element) -> DoWhileNode:
 
 
 def _parse_parallel(elem: etree._Element) -> ParallelNode:
-    return ParallelNode(branches=[parse_activity(c) for c in _activity_children(elem)])
+    return ParallelNode(branches=[parse_activity(c) for c in _activity_children(elem)],
+                        has_completion_condition=_has_completion_condition(elem))
+
+
+def _has_completion_condition(elem: etree._Element) -> bool:
+    """知見517: Parallel・ParallelForEach は枝(回)が終わるたびに評価し、True なら残りを取り消す。"""
+    return (_attr_or_none(elem, "CompletionCondition") is not None
+            or _find_property_element(elem, "CompletionCondition") is not None)
 
 
 def _cursor_offset(cursor_elem: etree._Element, attr_name: str) -> str | None:
@@ -5238,7 +5246,7 @@ def _parse_excel_application_scope(elem: etree._Element) -> ExcelApplicationScop
         body = _unwrap_body_sequence(action)
     return ExcelApplicationScopeNode(
         workbook_path=_attr(elem, "WorkbookPath") or "", scope_var=scope_var, scope_var_named=scope_var_named,
-        body=body,
+        body=body, auto_save=_attr_or_none(elem, "AutoSave"),
     )
 
 
@@ -5360,6 +5368,7 @@ def _parse_word_replace_text(elem: etree._Element) -> WordReplaceTextNode:
         search=_attr_expr(elem, "Search"),
         replace=_attr_expr(elem, "Replace"),
         display_name=_attr(elem, "DisplayName"),
+        replace_all=_attr_or_none(elem, "ReplaceAll"),
     )
 
 

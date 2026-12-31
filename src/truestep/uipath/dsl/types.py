@@ -271,6 +271,7 @@ class ParallelForEachNode:
     values: Expr
     body: list["Node"] = field(default_factory=list)
     type_arguments: str = "x:Object"
+    has_completion_condition: bool = False
 
 
 @dataclass
@@ -709,6 +710,7 @@ class ParallelNode:
     `SequenceNode`かどうかを見て判断する)。"""
 
     branches: list["Node"] = field(default_factory=list)
+    has_completion_condition: bool = False
 
 
 @dataclass
@@ -5270,6 +5272,7 @@ class ExcelApplicationScopeNode:
     # the source names the handle (a DelegateInArgument Name), even when it equals the default above
     scope_var_named: bool = False
     body: list["Node"] = field(default_factory=list)
+    auto_save: str | None = None  # 知見518。属性の文字列のまま(省略は None、既定は True)
 
 
 @dataclass
@@ -5486,6 +5489,7 @@ class WordReplaceTextNode:
     search: Expr = None
     replace: Expr = None
     display_name: str | None = None
+    replace_all: str | None = None  # 属性の文字列のまま(省略は None)
 
 
 @dataclass

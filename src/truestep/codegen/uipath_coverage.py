@@ -149,7 +149,7 @@ def _strip_children(node: Node) -> Node:
     if isinstance(node, DoWhileNode):
         return replace(node, body=[])
     if isinstance(node, ParallelNode):
-        return ParallelNode(branches=[])
+        return replace(node, branches=[])
     if isinstance(node, (ExcelProcessScopeXNode, ExcelApplicationCardNode, ExcelApplicationScopeNode)):
         return replace(node, body=[])
     return node

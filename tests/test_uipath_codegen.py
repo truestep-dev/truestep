@@ -25722,3 +25722,49 @@ def test_for_each_char_over_a_string_counts_utf16_units(parallel):
     # ui:ForEach の Object の項目は Char を箱に入れたもの。ParallelForEach(Of Object) は String を IEnumerable(Of Object) にできない
     assert ("_vb_char_array(in_s)" in generate("x:String", "x:Object")) != parallel
     assert "over a String with an item type other than Char" in generate("x:String", "x:String")
+
+
+def test_parallel_with_completion_condition_is_todo_and_stops():
+    """知見517: UiPath は枝(回)が終わるたびに CompletionCondition を評価し、True なら残りを取り消す。
+    生成コードは全部を順に実行するので、条件があれば TODO にして実行時に止める。"""
+    branch = WriteLineNode(text=Literal(value="A"))
+    for node, todo in [(ParallelNode(branches=[branch], has_completion_condition=True), "# TODO: Parallel with CompletionCondition"),
+                       (ParallelForEachNode(item_var="i", values=VbExpr(text="{1,2}"), body=[branch],
+                                            has_completion_condition=True),
+                        "# TODO: ParallelForEach with CompletionCondition")]:
+        code = generate_python(_wrap([node]))
+        assert todo in code and "print(" not in code
+        ns = {"__name__": "generated"}
+        exec(code, ns)  # noqa: S102
+        with pytest.raises(BaseException, match="CompletionCondition"):
+            ns["Test"]()
+
+
+@pytest.mark.parametrize(("auto_save", "write", "expect"), [
+    (None, True, "save"), ("True", False, "save"), ("False", False, "no save"), ("False", True, "todo"),
+    ("[flag]", False, "todo"),
+])
+def test_excel_application_scope_auto_save(auto_save, write, expect):
+    """知見518: Classic の ExcelApplicationScope の AutoSave=False は保存しない。読むだけのスコープは末尾の保存を省き、
+    書き込み(読む活動のほかの Excel の活動)があれば止める。式の値も止める。"""
+    child = (ExcelWriteCellNode(cell=Literal(value="A1"), sheet_name="Sheet1", text=Literal(value="hi")) if write
+             else ExcelReadCellNode(cell=Literal(value="A1"), sheet_name="Sheet1", result=VbExpr(text="v")))
+    code = generate_python(_wrap([ExcelApplicationScopeNode(scope_var_named=True, workbook_path="wb.xlsx", body=[child],
+                                                            auto_save=auto_save)]))
+    assert ("ExcelWorkbookScope.save('wb.xlsx')" in code) == (expect == "save")
+    assert ("# TODO: ExcelApplicationScope with AutoSave" in code) == (expect == "todo")
+    if expect == "todo":
+        assert "_unresolved_vb_expr('ExcelApplicationScope with AutoSave False')" in code
+    _compiles(code)
+
+
+def test_word_replace_text_with_replace_all_other_than_true_is_todo():
+    """ReplaceAll が True でなければ(生成コードはすべて置き換える)TODO にして止める。省略・True は前のまま。"""
+    def generate(replace_all):
+        return generate_python(_wrap([WordApplicationScopeNode(file_name="letter.docx", body=[
+            WordReplaceTextNode(search=Literal(value="a"), replace=Literal(value="b"), replace_all=replace_all)])]))
+    for value in (None, "True"):
+        assert "# TODO" not in generate(value)
+    for value in ("False", "[all]"):
+        code = generate(value)
+        assert "# TODO: Word Replace Text with ReplaceAll" in code and "_unresolved_vb_expr(" in code

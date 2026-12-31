@@ -2965,6 +2965,9 @@ def _generate_parallel_for_each(
         return [f"{prefix}# TODO: ParallelForEach of KeyValuePair"]
     if _contains_node(node.body, lambda obj: isinstance(obj, DelayNode)):  # Parallel と同じ(知見335)
         return [f"{prefix}# TODO: ParallelForEach with a Delay in the body — iterations run sequentially here, order would change"]
+    if node.has_completion_condition:  # 知見517
+        return [f"{prefix}# TODO: ParallelForEach with CompletionCondition — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('ParallelForEach with CompletionCondition')"]
     lines: list[str] = []
     values = _string_loop_values(node, _render_control_or_todo(node.values, prefix, lines))
     if values is None:
@@ -3761,6 +3764,10 @@ def _generate_parallel(
     # Delay で枝が止まると他の枝が先に進むので、順に実行すると順序が変わる(知見335)。
     if _contains_node(node.branches, lambda obj: isinstance(obj, DelayNode)):
         return [f"{prefix}# TODO: Parallel with a Delay in a branch — branches run sequentially here, order would change"]
+    if node.has_completion_condition:
+        # 知見517: UiPath は枝が終わるたびに CompletionCondition を評価し、True なら残りの枝を取り消す
+        return [f"{prefix}# TODO: Parallel with CompletionCondition — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Parallel with CompletionCondition')"]
     lines = [f"{prefix}# NOTE: source used Parallel; branches run sequentially here"]
     for branch in node.branches:
         lines.extend(_generate_node(branch, indent, invoke_resolver, out_arg_resolver))
@@ -12268,6 +12275,15 @@ def _generate_excel_application_scope(
     if var in _excel_scope_books.get():
         return [(f"{prefix}# TODO: ExcelApplicationScope nested in another Excel scope/card with the same workbook variable "
                  f"{var!r} — refusing to guess")]
+    # 知見518: AutoSave=False は書き込みごとの保存をしない(UiPath.Excel の ExtendedWorkbookApplication の AutoSaveWorkbook)。
+    # 読むだけのスコープは末尾の保存を省く(ファイルを書き直さない)。書き込みがあればスコープを閉じた後の扱いを確かめていないので止める
+    # shortcut: Invoke 先に渡したブックへの書き込みは見ていない
+    save = node.auto_save in (None, "True")
+    if not save and (node.auto_save != "False" or _contains_node(node.body, lambda o: type(o).__name__.startswith("Excel")
+                                                                and type(o) not in _EXCEL_READ_ONLY_NODES)):
+        return [(f"{prefix}# TODO: ExcelApplicationScope with AutoSave {node.auto_save!r} and Excel activities other than reads"
+                 " — refusing to guess"),
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('ExcelApplicationScope with AutoSave False')"]
     variables, children = _unwrap_scope_body(node.body)
     lines, path = _scope_path(node.workbook_path, prefix, var)
     lines += [f"{prefix}{var} = openpyxl.load_workbook({path})", *_generate_variable_inits(variables, indent)]
@@ -12289,8 +12305,12 @@ def _generate_excel_application_scope(
                     _excel_scope_vars.reset(token)
         finally:
             _excel_scope_books.reset(books)
-        lines.append(f"{prefix}{var}.save({path})")
+        if save:
+            lines.append(f"{prefix}{var}.save({path})")
         return lines
+
+
+_EXCEL_READ_ONLY_NODES = (ExcelReadCellNode, ExcelReadRangeNode, ExcelGetWorkbookSheetsNode)
 
 
 def _generate_power_point_application_scope(
@@ -12660,6 +12680,9 @@ def _generate_word_replace_text_in_scope(
     prefix = INDENT * indent
     if node.search is None or node.replace is None:
         return [f"{prefix}# TODO: Word Replace Text with missing Search/Replace"]
+    if node.replace_all not in (None, "True"):  # 生成コードはすべて置き換える。最初の 1 つだけの置き換えは確かめていない
+        return [f"{prefix}# TODO: Word Replace Text with ReplaceAll {node.replace_all!r} — refusing to guess",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('Word Replace Text with ReplaceAll')"]
     todo: list[str] = []
     search = _render_value_or_todo(node.search, prefix, todo)
     replace = _render_value_or_todo(node.replace, prefix, todo)

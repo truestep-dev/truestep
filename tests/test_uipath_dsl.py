@@ -7037,3 +7037,31 @@ def test_log_message_reads_vb_property_element_message_and_level():
     assert log('<VisualBasicValue x:TypeArguments="ui:LogLevel" '
                'ExpressionText="UiPath.Core.Activities.LogLevel.Error" />').level == "Error"
     assert log('<Literal x:TypeArguments="ui:LogLevel" Value="Warn" />').level == "(property element)"
+
+
+@pytest.mark.parametrize("tag", ["Parallel", "ParallelForEach"])
+@pytest.mark.parametrize("form", ["none", "attr", "element"])
+def test_parallel_completion_condition_is_read(tag, form):
+    """知見517: CompletionCondition は属性形・要素形のどちらも有無を読む。要素は枝として読まない。"""
+    attr = ' CompletionCondition="[done]"' if form == "attr" else ""
+    element = (f'<{tag}.CompletionCondition><Literal x:TypeArguments="x:Boolean" Value="True" />'
+               f'</{tag}.CompletionCondition>') if form == "element" else ""
+    inner = ('<ActivityAction x:TypeArguments="x:Int32"><ActivityAction.Argument>'
+             '<DelegateInArgument x:TypeArguments="x:Int32" Name="i" /></ActivityAction.Argument>'
+             '<WriteLine Text="a" /></ActivityAction>') if tag == "ParallelForEach" else '<WriteLine Text="a" />'
+    targs = ' x:TypeArguments="x:Int32" Values="[{1}]"' if tag == "ParallelForEach" else ""
+    node = parse_activity(etree.fromstring(f"<{tag} {_UI_XMLNS}{targs}{attr}>{element}{inner}</{tag}>"))
+    assert node.has_completion_condition == (form != "none")
+    if tag == "Parallel":
+        assert len(node.branches) == 1
+
+
+def test_excel_application_scope_auto_save_and_word_replace_all_are_read():
+    """知見518: Classic の ExcelApplicationScope の AutoSave、WordReplaceText の ReplaceAll を文字列のまま読む。"""
+    scope = parse_activity(etree.fromstring(f'<ui:ExcelApplicationScope {_UI_XMLNS} WorkbookPath="a.xlsx" AutoSave="False" />'))
+    assert scope.auto_save == "False"
+    assert parse_activity(etree.fromstring(f'<ui:ExcelApplicationScope {_UI_XMLNS} WorkbookPath="a.xlsx" />')).auto_save is None
+    word = parse_activity(etree.fromstring(f'<ui:WordReplaceText {_UI_XMLNS} Search="a" Replace="b" ReplaceAll="False" />'))
+    assert word.replace_all == "False"
+    # {x:Null} の CompletionCondition は無いのと同じ
+    assert not parse_activity(etree.fromstring(f'<Parallel {_UI_XMLNS} CompletionCondition="{{x:Null}}" />')).has_completion_condition
