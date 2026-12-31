@@ -20,13 +20,15 @@
 from __future__ import annotations
 
 from truestep.pad.action_rules import validate_wait_timeout
-from truestep.pad.dsl import EnumRef, VarRef
+from truestep.pad.dsl import DatatableLiteral, EnumRef, VarRef
 from ..render import render_simple_var_ref, render_value
 
 
 def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない`VarRef`には`None`を返す。"""
     if isinstance(value, VarRef) and not value.name.isidentifier():
+        return None
+    if isinstance(value, DatatableLiteral):   # shortcut: codegen 未対応(以前は VarRef('{') で同じく None)
         return None
     return render_value(value)
 

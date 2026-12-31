@@ -1,5 +1,5 @@
 {"flowAdapters": "0.1",
-  "sourceCatalog": {"name": "truestep-pad-source", "sha256": "5c2a76005a0db6f8416f3428850fe04c6fa6b7cbcb1f900f724db45aa4bde387"},
+  "sourceCatalog": {"name": "truestep-pad-source", "sha256": "0f758883c8090032a609a085ae0762a3e678a084a39457be7e8993cf19261de3"},
   "adapters": [
     {"capability": "pad.uiAutomation.focusTextField", "tool": "ui.focus_element", "provenance": "guessed",
      "args": {"target": {"selector": "TextField"}},

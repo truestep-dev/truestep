@@ -1961,3 +1961,27 @@ def test_pad_non_ascii_variable_names_are_plain_variables():
 
 def test_pad_password_with_a_function_call_interpolation_is_unsupported():
     _pad_unsupported(f"Ftp.OpenFTPConnection Host: {_q('h')} Password: {_q('%Trim(hunter2)%')} Connection=> C\n")
+
+
+def test_pad_create_new_datatable_becomes_a_table_literal():
+    p, _ = pad2flow.convert_text(
+        "Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [$'''x''', 1] } DataTable=> T\n"
+        "Variables.CreateNewDatatable InputTable: { } DataTable=> T2\n"
+        "Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [$'''%A%''', A / C] } DataTable=> T3\n"
+        "Variables.CreateNewDatatable InputTable: { ^['a', 'a'] } DataTable=> T4\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["kind"] == "assign"
+    assert body[0]["value"] == {"$table": {"columns": ["a", "b"], "rows": [["x", {"$int": "1"}]]}}
+    assert body[1]["value"] == {"$table": {"columns": [], "rows": []}}
+    assert body[2]["value"] == {"op": "table.addRow", "args": [
+        {"$table": {"columns": ["a", "b"], "rows": []}},
+        {"record": {"a": {"op": "text", "args": [{"var": "A"}]}, "b": {"op": "div", "args": [{"var": "A"}, {"var": "C"}]}}}]}
+    assert body[3]["kind"] == "unsupported" and "two columns of the same name" in body[3]["reason"]
+    validator("program.schema.json").validate(p)
+
+
+def test_pad_datatable_literal_outside_create_new_datatable_stays_unsupported():
+    p, _ = pad2flow.convert_text("Variables.FilterDataTable DataTable: T FilterParameters: { ^['RULE', 'COLUMN', "
+                                 "'OPERATOR', 'VALUE'], [$'''Or''', $'''a''', $'''Equal''', 1] } "
+                                 "FilteredDataTable=> F\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"

@@ -184,15 +184,13 @@
           }
         },
         {
-          "kind": "call",
-          "capability": "pad.variables.createNewDatatable",
-          "args": {
-            "InputTable": {
-              "list": []
+          "kind": "assign",
+          "var": "DataTable",
+          "value": {
+            "$table": {
+              "columns": [],
+              "rows": []
             }
-          },
-          "bind": {
-            "DataTable": "DataTable"
           },
           "origin": {
             "tool": "pad",

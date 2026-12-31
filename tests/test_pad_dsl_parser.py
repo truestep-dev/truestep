@@ -2162,3 +2162,26 @@ def test_unclosed_bare_string_never_hangs_and_stays_raw() -> None:
     recs = parse_dsl("''' dangling opener\nSET X TO 1\n")
     assert isinstance(recs[0], RawRecord)
     assert isinstance(recs[1], SetVariableRecord)
+
+
+# ------------------------------------------------------------------ non-empty datatable literal
+
+
+def test_datatable_literal_reads_header_and_rows() -> None:
+    from truestep.pad.dsl import DatatableLiteral, RawExpr, VarRef
+
+    (rec,) = parse_dsl("Variables.CreateNewDatatable InputTable: { ^['a, b', 'c'], [$'''x''', 1], [$'''y''', A / C] } "
+                       "DataTable=> T\n")
+    t = rec.params["InputTable"]
+    assert isinstance(t, DatatableLiteral) and t.columns == ("a, b", "c")
+    assert t.rows[0] == ("x", 1)
+    assert t.rows[1][0] == "y" and isinstance(t.rows[1][1], RawExpr) and t.rows[1][1].text == "A / C"
+    assert rec.output_vars == {"DataTable": "T"}
+    (rec,) = parse_dsl("Variables.CreateNewDatatable InputTable: { ^['a'] } DataTable=> T\n")
+    assert rec.params["InputTable"] == DatatableLiteral(("a",), ())
+    # 形が合わないもの(行の長さ違い・空の行)は従来どおり VarRef('{')
+    (rec,) = parse_dsl("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], ['', 'z'] } DataTable=> T\n")
+    assert rec.params["InputTable"] == DatatableLiteral(("a", "b"), (("", "z"),))
+    for bad in ("{ ^['a', 'b'], [1] }", "{ ^['a'], [] }", "{ ['a'] }", "{ ^['a'], [1]}", "{ ^['a'], ['it''s'] }"):
+        (rec,) = parse_dsl(f"Variables.CreateNewDatatable InputTable: {bad} DataTable=> T\n")
+        assert rec.params["InputTable"] == VarRef("{"), bad
