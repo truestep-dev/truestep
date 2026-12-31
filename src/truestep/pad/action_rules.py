@@ -37,7 +37,7 @@ _SPECIAL_KEYS.update({
 })
 _MODIFIERS = {"control": "ctrl", "alt": "alt", "shift": "shift", "win": "win",
               # the .NET Keys names the PAD recorder writes ({LControlKey}({C})), as pyautogui's left/right keys
-              "lcontrolkey": "ctrlleft", "lshiftkey": "shiftleft", "lmenu": "altleft", "rmenu": "altright"}
+              "lcontrolkey": "ctrlleft", "lshiftkey": "shiftleft", "lmenu": "altleft", "rmenu": "altright", "lwin": "winleft"}
 _SHORTCUT = r"\{([A-Za-z]+)\}\(\{([A-Za-z0-9]+)\}\)"
 _KEY_TOKEN = r"\{([A-Za-z0-9]+)(?::([0-9]+))?\}"
 _SEND_KEYS_PARTS = re.compile(r"(\{[A-Za-z]+\}\(\{[A-Za-z0-9]+\}\)|\{[^{}]+\}|[{}])")
