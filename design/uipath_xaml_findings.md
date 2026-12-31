@@ -19255,3 +19255,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 生成コードの `_vb_cstr` は例外の値をメッセージだけ（`str(ex)`）にしていた（知見463 などで既存の問題としていたもの）。TimeSpan と同じ部品 `_vb_cstr_not_convertible` に入れ、`CStr`・`&` は TypeError（Catch で捕まえられる InvalidCastException の相当）、`ToString` は `_unresolved_vb_expr` で止める。TypeError が正しいのは Object の変数に入れた例外だけで、Exception 型のままの `"a" & ex`・`CStr(ex)` は VB ではコンパイルエラー（BC30452・BC30311、レビューで dotnet build により確認。TimeSpan 型も同じ前提の既存の問題）。
 - 型の完全な名前（`UiPath.Core.BusinessRuleException` など）とメッセージまでは作れるが、スタックトレースが作れないので作らない。
 - コーパス：`exception.ToString` は 8 か所（spritlesoftware の Data Scrapping・Invoice Automation、PacktPublishing の Chapter 02・05、allenlooplee の GlobalHandler、GSA の 3 ファイル）。どれも Log Message の中。指標は変わらない（done 366・todo 550）が、これらは例外を処理する経路で `UnresolvedVbExpression`（Catch に捕まらない）で止まるようになる。前はメッセージだけのログで続いていた。
+
+## 知見537: 例外の変数の ToString は生成時に TODO（2026-12-31）
+
+- 知見536 では `ex.ToString` を実行時に `_unresolved_vb_expr` で止めていた。Catch の変数など `exception_vars` に入っている変数は例外だと生成時に分かるので、配列・List の `ToString`（知見356）と同じく生成時の TODO にする（括弧ありの `ex.ToString()` も）。スタックトレースが作れないのは知見536 と同じ。
+- Object の変数に入れた例外の `.ToString` は型が分からないので、これまでどおり実行時に止める。括弧で包んだ `(ex).ToString` も生成時には止めず、実行時に止まる（`_vb_cstr` の経路）。
+- `exception_vars` はワークフロー全体の名前の集合なので、同じ名前の String の変数の `.ToString` も TODO になる（止めすぎで安全側。`.Message` も同じ前提）。
+- コーパス：TODO になる単位は 3 つ（Consolidate table・Sum A・Excel_Merge_Sheets_Approach_2 を含む単位）。どれも別の TODO を持つ単位で、指標は変わらない（done 366・todo 550）。
