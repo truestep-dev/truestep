@@ -715,7 +715,7 @@ class PadConverter:
             base = self.read(m.group(1))
             self.ctx.approx(f"'{m.group(1)}' is taken to be a record (a custom object or a datatable row): "
                             f"'{name}' is read with record.get, which matches the name exactly (PAD may match a "
-                            "column name ignoring case) and fails with TypeMismatch on any other type; an empty "
+                            "column name ignoring case) and fails on any other value (TypeMismatch, or NullValue for null); an empty "
                             "cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", base, m.group(2))
         self.reads.setdefault(self.var_name(name))

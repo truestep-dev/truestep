@@ -1891,6 +1891,17 @@ def test_pad_field_access_chains_and_stays_unsupported_on_a_list_or_table():
     for head in ("Variables.CreateNewList List=> T", "Variables.CreateNewDatatable DataTable=> T"):
         _, r = pad2flow.convert_text(f"{head}\nSET A TO T['a']\n", "t.txt")
         assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    p, _ = pad2flow.convert_text("Variables.CreateNewList List=> L\nSET A TO L[0]['a']\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"] == {"op": "record.get", "args": [
+        {"op": "list.item", "args": [{"var": "L"}, {"$int": "0"}]}, "a"]}
+
+
+@pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",
+                                  "SET A TO X['it''s']", "SET X['a'] TO 1", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
+def test_pad_field_access_that_stays_unsupported(line):
+    """prefix が読めない参照と、X['名前'] への書き込みは unsupported のまま。"""
+    _, r = pad2flow.convert_text(f"{line}\n", "t.txt")
+    assert [i["status"] for i in r["items"]] == ["unsupported"], r["items"]
 
 
 def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
