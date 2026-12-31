@@ -208,6 +208,9 @@ def window_title_is_exact(repo: UiRepository, screen: str) -> bool:
 # ------------------------------------------------------------------ keys
 
 
+KEY_REPEAT_MAX = 100  # ui.md section 5.3; the server's keys.MAX_REPEAT
+
+
 def parse_keys(text: str) -> tuple[list[str], tuple[str, str] | None]:
     """Parse a PAD key text (ui.md section 5.3).
 
@@ -233,16 +236,23 @@ def parse_keys(text: str) -> tuple[list[str], tuple[str, str] | None]:
             if j < 0:
                 return i, ("InvalidKeySyntax", f"a '{{' at position {i} is not closed")
             name = text[i + 1:j]
-            low = name.lower()
             i = j + 1
+            m = re.fullmatch(r"(.+):([0-9]{1,3})", name)
+            if m:
+                name = m.group(1)
+                if not 1 <= int(m.group(2)) <= KEY_REPEAT_MAX:
+                    return i, ("InvalidKeySyntax", f"'{{{m.group(0)}}}': the repeat count is not 1..{KEY_REPEAT_MAX}")
+            low = name.lower()
             info = KEY_NAMES.get(low)
             if info is None:
-                if group and len(name) == 1 and name.isalnum():
+                if group and len(name) == 1 and name.isalnum() and not m:
                     keys.append(low)
                     continue
                 return i, ("UnknownKeyName", f"'{{{name}}}' is not a key name")
             keys.append(low)
             if info[0] == "modifier":
+                if m:
+                    return i, ("InvalidKeySyntax", f"'{{{m.group(0)}}}': a modifier takes no repeat count")
                 if i >= n or text[i] != "(":
                     return i, ("InvalidKeySyntax", f"the modifier '{{{name}}}' is not followed by a '(' group")
                 i, err = seq(i + 1, True)

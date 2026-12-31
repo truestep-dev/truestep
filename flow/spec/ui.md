@@ -365,6 +365,10 @@ See §8.
 - The table also holds the .NET `Keys` names the PAD recorder writes (`{Return}`, `{Back}`, `{Capital}`,
   `{LControlKey}`, `{LShiftKey}`, `{LMenu}`, `{RMenu}`) as aliases of `{Enter}`, `{Backspace}`,
   `{CapsLock}`, `{LControl}`, `{LShift}`, `{LAlt}`, `{RAlt}`.
+- A key that is not a modifier takes an optional **repeat count**: `{Tab:3}` presses Tab three
+  times, the same as `{Tab}{Tab}{Tab}` (the PAD recorder writes it). The count is 1 to 100 in ASCII
+  digits; a count outside that, a count on a modifier, or one on a single-character token in a group
+  (`{A:2}`) is an error.
 - A **modifier** (`{Control}`, `{Shift}`, `{Alt}`, `{Win}` and the left/right variants) holds the
   key while the **parenthesised group** that must follow it is typed: `{Control}(a)`. A modifier
   not followed by `(` is an error.
@@ -373,7 +377,7 @@ See §8.
   modifier without a group is `InvalidArgument` (`BeforeEffect`; nothing was sent). A converter
   checks a literal `text` statically and reports `unsupported` for such a text, with the reason
   `UnknownKeyName` (a name not in the table) or `InvalidKeySyntax` (a `{` or `(` that is not
-  closed, a modifier without a group).
+  closed, a modifier without a group, a bad repeat count).
 
 ### 5.3a `ui.press_button` with `simulate: true` does not wait for Invoke
 
