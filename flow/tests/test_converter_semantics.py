@@ -1900,6 +1900,16 @@ def test_pad_set_to_a_list_literal():
     validator("program.schema.json").validate(p)
 
 
+def test_pad_set_to_an_empty_custom_object():
+    """SET X TO {{ }} は空の record の assign で、後の X['a'] の SET は record.with（dusankuburic・perachu）。"""
+    p, r = pad2flow.convert_text("SET C TO {{ }}\nSET C['a'] TO 1\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["value"] == {"record": {}}
+    assert body[1]["value"] == {"op": "record.with", "args": [{"var": "C"}, "a", {"$int": "1"}]}
+    assert r["items"][0]["status"] == "converted"
+    validator("program.schema.json").validate(p)
+
+
 @pytest.mark.parametrize("action", ["Text.ParseText.RegexParse", "Text.ParseText.Parse", "Text.RegexParse"])
 def test_pad_parse_all_matches_outputs_are_lists(action):
     """知見139・142: 全件の Parse の Matches・OccurrencePositions はリスト（Text.RegexParse は旧い id）。"""

@@ -2250,6 +2250,13 @@ def test_set_variable_to_a_list_literal_reads_its_items() -> None:
         assert isinstance(rec.value, (RawExpr, VarRef)), text
 
 
+def test_set_variable_to_an_empty_custom_object() -> None:
+    from truestep.pad.dsl import RawExpr
+
+    assert parse_dsl("SET C TO {{ }}\n")[0].value == {}
+    assert isinstance(parse_dsl("SET C TO {{ }} + 1\n")[0].value, RawExpr)
+
+
 def test_get_last_error_parsed_as_keyword_record() -> None:
     # 「Get last error」はコーパスに`ERROR => LastError Reset: True`の形で現れる(実機未確認)。
     assert parse_dsl("ERROR => LastError Reset: True") == [
