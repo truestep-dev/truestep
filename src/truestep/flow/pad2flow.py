@@ -146,6 +146,7 @@ _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value 
 _SET_CELL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]\['([^'%]+)'\]$")
 _SET_FIELDS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)((?:\['[^'%]+'\])+)$")
 _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
+_DOT_INDEX = re.compile(r"^(.+\.[a-z][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")   # an item of such a property
 # shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
 # documentation (text, datetime, file, folder, list, datatable, error, mail); add any found in a flow.
 _BUILTIN_PROPS = frozenset({
@@ -780,6 +781,12 @@ class PadConverter:
                             "matches the property name exactly (PAD may match it ignoring case) and fails on any other "
                             "value (TypeMismatch, or NullValue for null), also on a value with a PAD property of this name")
             return op("record.get", base, m.group(2))
+        m = _DOT_INDEX.match(name)
+        if m:
+            base = self.read(m.group(1))
+            self.ctx.approx(f"'{m.group(1)}' is taken to be a list (a JSON array in a custom object): '{name}' is read "
+                            "with list.item, which fails on any other value (TypeMismatch, or NullValue for null)")
+            return op("list.item", base, self.index(name, m.group(2)))
         m = _COUNT_ACCESS.match(name) or _PATH_ACCESS.match(name) or _TEXT_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))
