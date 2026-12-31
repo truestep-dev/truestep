@@ -99,6 +99,18 @@ def test_render_condition_maps_known_operators() -> None:
     assert render_condition(VarRef("X"), "<=", 1) == "X <= 1"
 
 
+def test_render_condition_of_a_longer_condition_kept_whole() -> None:
+    # パーサーは`a = 1 AND b < 2`を最初の比較で切らず、operator ""・operand1 の RawExpr にする。
+    from truestep.pad.dsl import parse_dsl
+
+    header = parse_dsl("IF a = 1 AND b < 2 THEN")[0]
+    assert render_condition(header.operand1, header.operator, header.operand2) == (
+        "expr_runtime.pad_equal(a, 1) and b < 2")
+    header = parse_dsl("IF a = 1 AND (b THEN")[0]   # the expression parser cannot read it: tree is None
+    with pytest.raises(ValueError, match="no Python mapping"):
+        render_condition(header.operand1, header.operator, header.operand2)
+
+
 def test_render_condition_rejects_unverified_operator() -> None:
     # Containsはそもそも中置演算子ではなく関数呼び出し構文(知見18-2)なので、
     # パーサーが対応していない現状では到達しえないはずだが、render_condition単体としても

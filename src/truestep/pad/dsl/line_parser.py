@@ -118,8 +118,9 @@ _ACTION_ID_RE = _DOTTED_RE
 # "ERROR"は「Get last error」の`ERROR => LastError Reset: True`(コーパスにある形、実機未確認)。
 _KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LABEL", "GOTO", "ERROR"}
 
-# A `['...']` index keeps its spaces (`row['Valor NF']`): PAD writes a bare column name this way.
-_TOKEN_RE = re.compile(r"(?:\['[^'\n]*'\]|\S)+")
+# A `['...']` index after a name or `]` keeps its spaces (`row['Valor NF']`): PAD writes a bare column name
+# this way. A `['...']` elsewhere (a list literal, a `'['` argument) is still split on spaces.
+_TOKEN_RE = re.compile(r"(?:(?<=[\w\]])\['[^'\n]*'\]|\S)+")
 
 
 def _split_tokens(line: str) -> list[str]:
@@ -439,9 +440,9 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             quoted = _CALL_QUOTED_NAME_RE.match(rest)
             if quoted:
                 name = quoted.group(1)
-                param_tokens = quoted.group(2).split()
+                param_tokens = _split_tokens(quoted.group(2))
         elif rest:
-            parts = rest.split()
+            parts = _split_tokens(rest)
             name = parts[0]
             param_tokens = parts[1:]
         if name is not None:
@@ -514,7 +515,16 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             indent=indent,
         )
 
-    if first == "ELSE" and len(tokens) >= 6 and tokens[1] == "IF" and tokens[-1] == "THEN":
+    # A longer condition (`a = 1 AND b = 2`) is not cut to its first comparison: the whole condition is kept
+    # as a RawExpr in operand1, with operator "" (no single comparison) and operand2 None.
+    if first == "ELSE" and len(tokens) > 6 and tokens[1] == "IF" and tokens[-1] == "THEN":
+        return ElseIfRecord(_render_raw_expr(tokens[2:-1], placeholders), "", None, indent=indent)
+    if first == "IF" and len(tokens) > 5 and tokens[-1] == "THEN":
+        return IfRecord(_render_raw_expr(tokens[1:-1], placeholders), "", None, indent=indent)
+    if first == "LOOP" and len(tokens) > 5 and tokens[1] == "WHILE":
+        return LoopWhileRecord(_render_raw_expr(tokens[2:], placeholders), "", None, indent=indent)
+
+    if first == "ELSE" and len(tokens) == 6 and tokens[1] == "IF" and tokens[-1] == "THEN":
         return ElseIfRecord(
             operand1=_resolve_value(tokens[2], placeholders),
             operator=tokens[3],
@@ -522,7 +532,7 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             indent=indent,
         )
 
-    if first == "IF" and len(tokens) >= 5 and tokens[-1] == "THEN":
+    if first == "IF" and len(tokens) == 5 and tokens[-1] == "THEN":
         return IfRecord(
             operand1=_resolve_value(tokens[1], placeholders),
             operator=tokens[2],
@@ -537,7 +547,7 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             indent=indent,
         )
 
-    if first == "LOOP" and len(tokens) >= 5 and tokens[1] == "WHILE":
+    if first == "LOOP" and len(tokens) == 5 and tokens[1] == "WHILE":
         return LoopWhileRecord(
             operand1=_resolve_value(_strip_parens(tokens[2]), placeholders),
             operator=tokens[3],

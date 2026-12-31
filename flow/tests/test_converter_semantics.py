@@ -2030,3 +2030,14 @@ def test_pad_row_column_name_with_spaces():
         "op": "record.get", "args": [{"var": "linha"}, "Valor NF"]}
     validator("program.schema.json").validate(p)
     assert [i["status"] for i in r["items"] if i["action"] == "Text.FromNumber"] == ["approximated"]
+
+
+def test_pad_longer_if_and_loop_while_conditions_are_not_cut():
+    """`IF a = 1 AND b = 2 THEN` を最初の比較だけにしない。条件全体を式として変換する。"""
+    p, _ = pad2flow.convert_text("SET a TO 1\nSET b TO 2\nIF a = 1 AND b = 2 THEN\n    SET c TO 1\nEND\n"
+                                 "LOOP WHILE (a) <= (b - 1)\n    SET a TO a + 1\nEND\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    a1, b2 = ({"op": "pad.eq", "args": [{"var": v}, {"$int": n}]} for v, n in (("a", "1"), ("b", "2")))
+    assert body[2]["cond"] == {"op": "and", "args": [a1, b2]}
+    assert body[3]["cond"] == {"op": "le", "args": [{"var": "a"}, {"op": "sub", "args": [{"var": "b"}, {"$int": "1"}]}]}
+    validator("program.schema.json").validate(p)
