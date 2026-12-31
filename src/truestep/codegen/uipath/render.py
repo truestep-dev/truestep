@@ -99,7 +99,7 @@ class ScopeInfo:
     json_object_vars: frozenset[str] = frozenset()
     # 宣言型が Dictionary / List / 配列の変数・引数(小文字)。`name(key)` を添字として読む。
     indexable_vars: frozenset[str] = frozenset()
-    # 例外型と分かっている変数(Catch の例外変数・Exception 型の引数/変数、小文字)。
+    # 例外型と分かっている変数(Catch の例外変数・Exception 型の引数/変数、小文字)。ほかの型の宣言・ループの変数と重なる名前は除く。
     exception_vars: frozenset[str] = frozenset()
     # 例外型でも宣言されている名前(ほかの型と重なるものも)。ToString を TODO にする安全側の判定に使う。
     possible_exception_vars: frozenset[str] = frozenset()

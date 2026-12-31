@@ -25026,18 +25026,36 @@ def test_to_string_of_an_exception_variable_is_todo(text, todo):
     assert f"# TODO: unresolved VB expression: unsupported {todo}" in generate_python(wf)
 
 
-@pytest.mark.parametrize(("text", "expected"), [
-    ("ex.Message", "# TODO: unresolved VB expression: unsupported member access: .Message"),
-    ("ex.GetType.Name", "# TODO: unresolved VB expression"),
-    ("ex.ToString", "# TODO: unresolved VB expression: unsupported member of an exception: .ToString"),
+_TODO = "# TODO: unresolved VB expression: "
+
+
+@pytest.mark.parametrize("other", [
+    VariableDecl(name="ex", type_arguments="x:String"),
+    ForEachNode(item_var="ex", values=VbExpr(text="items"), type_arguments="x:Object"),
 ])
-def test_exception_name_also_declared_as_another_type(text, expected):
-    """#237 レビュー: 同じ名前の String の変数もあれば、例外として .Message などを描かない(ToString は TODO のまま)。"""
-    wf = WorkflowFile(class_name="Test", variables=[VariableDecl(name="ex", type_arguments="x:String")],
-                      root=SequenceNode(body=[TryCatchNode(
-                          try_body=[], catches=[CatchArm(exception_type="s:Exception", var_name="ex",
-                                                         body=[MessageBoxNode(text=VbExpr(text=text))])])]))
+@pytest.mark.parametrize(("text", "expected"), [
+    ("ex.Message", _TODO + "unsupported member access: .Message"),
+    ("ex.GetType.Name", _TODO + "unsupported member access: .GetType — "),
+    ("ex.ToString", _TODO + "unsupported member of an exception: .ToString"),
+    ('New BusinessRuleException("m", ex)', _TODO + "New BusinessRuleException(...) is not a confirmed-safe"),
+])
+def test_exception_name_also_declared_as_another_type(other, text, expected):
+    """#237 レビュー: 同じ名前の String の変数・型の無いループの変数もあれば、例外として .Message などを描かない(ToString は TODO のまま)。"""
+    catch = TryCatchNode(try_body=[], catches=[CatchArm(exception_type="s:Exception", var_name="ex",
+                                                        body=[MessageBoxNode(text=VbExpr(text=text))])])
+    if isinstance(other, VariableDecl):
+        wf = WorkflowFile(class_name="Test", variables=[other], root=SequenceNode(body=[catch]))
+    else:
+        wf = _wrap([other, catch])
     assert expected in generate_python(wf)
+
+
+def test_exception_argument_and_catch_with_the_same_name():
+    """Exception 型の引数と Catch の変数が同じ名前なら、例外として .Message を描く(絞りすぎない)。"""
+    wf = WorkflowFile(class_name="Test", arguments={"ex": "InArgument(s:Exception)"}, root=SequenceNode(body=[TryCatchNode(
+        try_body=[], catches=[CatchArm(exception_type="ui:BusinessRuleException", var_name="ex",
+                                       body=[MessageBoxNode(text=VbExpr(text="ex.Message"))])])]))
+    assert "str(ex)" in generate_python(wf)
 
 
 def test_parallel_for_each_key_value_pair_is_todo():

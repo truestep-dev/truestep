@@ -917,9 +917,11 @@ def _build_scope_info(workflow: WorkflowFile) -> ScopeInfo:
         has_log_fields=has_log_fields,
         json_object_vars=frozenset(json_object_vars),
         indexable_vars=frozenset(indexable_vars),
-        # 同じ名前が例外でない型でも宣言されていれば `.Message` などを例外として描かない(#237 レビュー)
+        # 同じ名前が例外でない型でも宣言されていれば `.Message` などを例外として描かない(#237 レビュー)。
+        # ループの変数は宣言型を declared_types に入れないものがあるので名前で除く
         exception_vars=frozenset(
-            n for n in exception_vars if all(re.fullmatch(r"[\w:.]*exception", t) for t in declared_types.get(n, ()))
+            n for n in exception_vars
+            if all(re.fullmatch(r"[\w:.]*exception", t) for t in declared_types.get(n, ())) and n not in loop_names
         ),
         possible_exception_vars=frozenset(exception_vars),
         extract_data_tables=frozenset(extract_data_tables),
