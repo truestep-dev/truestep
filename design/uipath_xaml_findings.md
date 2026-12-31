@@ -19219,6 +19219,7 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見531: DataTable の `dt(i)("列")` は ElementAtOrDefault の行の列（2026-12-31）
 
 - 知見468 で TODO に残した形。コーパスでは MahmoudKhaled007__Twitter-RPA-Outreach-Bot の Main.xaml の `DtChromeProfiles(0)("Profile").toString`（宣言は `sd:DataTable`）。
-- 宣言がすべて DataTable の名前（`confirmed_data_tables`）で、列が数値リテラルでないときだけ `_vb_dt_cell(_vb_dt_element_at(dt, i), 列)` にする。列の番号は `dt.Rows(i)(j)` と同じ理由（辞書の順と列の順が同じか確かめていない）で変換しない。
+- 宣言がすべて DataTable の名前（`confirmed_data_tables`）で、列が数値リテラルでないときだけ `_vb_dt_cell(_vb_dt_element_at(dt, i), 列)` にする。列の番号のリテラルは `dt.Rows(i)(j)` と同じ理由（辞書の順と列の順が同じか確かめていない）で変換しない。Int32 の変数の列（`dt(i)(j)`）は変換するが、辞書の行を番号で読むところで `_vb_dt_cell` が止める（`Rows` の分岐と同じ）。
+- 代入の左辺 `dt(i)("列") = v` も `_vb_dt_column(_vb_dt_element_at(dt, i), 列).value = v` になり、元の表の行を書き換える。`(dt(i))("列")`・`CType(dt(i), DataRow)("列")`・`dt(i).Item("列")` は前のまま TODO。
 - 範囲の外は VB では `ElementAtOrDefault` が Nothing を返し、列を読むところで NullReferenceException（Catch で捕まる）。生成コードは `_vb_dt_cell(None, …)` が UnresolvedVbExpression で止める（Catch を素通り）。食い違うが、黙って違う値を返さないほうを選んだ（知見530 の Minor 1 と同じ判断）。`dt.Rows(i)("c")` の変換（範囲の外は IndexError）は意味が違うので流用しない。
 - `.ToString` は前からの `_vb_dt_cell` と同じく `_vb_cstr(…, g=True)`。
