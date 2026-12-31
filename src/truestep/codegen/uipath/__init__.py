@@ -2878,6 +2878,19 @@ def _key_value_pair_arguments(type_text: str) -> list[str]:
     return [*parts, inner[start:].strip()]
 
 
+def _string_loop_values(node: ForEachNode | ParallelForEachNode, values: str) -> str | None:
+    """知見516: String の変数を回すと項目は UTF-16 の単位の Char(BMP の外の文字は 2 回)。Python の str は符号位置ごとなので、
+    `_vb_char_array`(BMP の外の文字なら止める)を通す。項目が Char のとき、ui:ForEach(非ジェネリックの IEnumerable)は
+    Object のときも。ほかは (T) のキャストか IEnumerable(Of T) への変換が例外なので None。"""
+    scope = get_active_scope()
+    if scope is None or not isinstance(node.values, VbExpr) or node.values.text.strip().lower() not in scope.string_vars:
+        return values
+    allowed = "char|object" if isinstance(node, ForEachNode) and node.kind == "ui" else "char"
+    if re.fullmatch(rf"(?:\w+:|system\.)?(?:{allowed})", _normalized_type(node.type_arguments or "", xaml=True)):
+        return f"_vb_char_array({values})"
+    return None
+
+
 def _generate_for_each(
     node: ForEachNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -2893,6 +2906,10 @@ def _generate_for_each(
             return [f"{prefix}# TODO: For Each of KeyValuePair whose item name is missing or also declared with another type"]
         # Dictionary を回すと項目は KeyValuePair(キーと値の組)。生成コードの Dictionary は dict(知見452)
         values = f"({values}).items()"
+    values = _string_loop_values(node, values)
+    if values is None:
+        return [*lines, f"{prefix}# TODO: For Each over a String with an item type other than Char or Object",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('For Each over a String with an item type other than Char or Object')"]
     tables = dict(FOR_EACH_ROW_TABLES.get())
     item = (node.item_var or "").lower()
     tables.pop(item, None)
@@ -2949,7 +2966,10 @@ def _generate_parallel_for_each(
     if _contains_node(node.body, lambda obj: isinstance(obj, DelayNode)):  # Parallel と同じ(知見335)
         return [f"{prefix}# TODO: ParallelForEach with a Delay in the body — iterations run sequentially here, order would change"]
     lines: list[str] = []
-    values = _render_control_or_todo(node.values, prefix, lines)
+    values = _string_loop_values(node, _render_control_or_todo(node.values, prefix, lines))
+    if values is None:
+        return [*lines, f"{prefix}# TODO: ParallelForEach over a String with an item type other than Char",
+                f"{prefix}{_UNRESOLVED_EXPR_HELPER_NAME}('ParallelForEach over a String with an item type other than Char')"]
     lines += [
         f"{prefix}# NOTE: source used ParallelForEach; iterations run "
         "sequentially here",

@@ -1861,7 +1861,8 @@ def test_isnullorempty_of_a_string_or_char_for_each_item(item_type, other, todo)
                                         root=SequenceNode(variables=variables, body=[
                                             AssignNode(target=VbExpr(text="n"), value=VbExpr(text="0")), *body,
                                             AssignNode(target=VbExpr(text="out_n"), value=VbExpr(text="n"))])))
-    assert ("of a value not known to be String" in code or "FileInfo item used as a value" in code) == todo
+    assert ("of a value not known to be String" in code or "FileInfo item used as a value" in code
+            or "For Each over a String with an item type other than Char or Object" in code) == todo
     if not todo:
         ns = {"__name__": "generated"}
         exec(code, ns)  # noqa: S102
@@ -1874,7 +1875,9 @@ def test_isnullorempty_of_a_char_variable_or_branch_is_todo():
     def generate(text, item_type="x:Char"):
         loop = ForEachNode(item_var="item", values=VbExpr(text="in_s"), type_arguments=item_type,
                            body=[AssignNode(target=VbExpr(text="r"), value=VbExpr(text=text))])
-        return generate_python(WorkflowFile(class_name="T", arguments={"in_s": "InArgument(x:String)",
+        # String の項目は String() を回す(String を String で回すと UiPath は InvalidCastException、知見516)
+        in_s = "InArgument(x:String[])" if item_type == "x:String" else "InArgument(x:String)"
+        return generate_python(WorkflowFile(class_name="T", arguments={"in_s": in_s,
                                                                         "in_c": "InArgument(x:Char)"},
                                             root=SequenceNode(variables=[VariableDecl(name="c", type_arguments="x:Char")],
                                                               body=[loop])))
@@ -25692,3 +25695,30 @@ def test_for_each_current_index_max_iterations_and_condition():
         '<WriteLine Text="x" /></ActivityAction></ui:ForEachRow.Body></ui:ForEachRow>'))
     assert row.current_index == VbExpr(text="r")
     assert "r = _loop_n1" in generate_python(_wrap([row]))
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+def test_for_each_char_over_a_string_counts_utf16_units(parallel):
+    """String を Char で回す ui:ForEach は UTF-16 の単位ごと(.NET の String の列挙)。BMP の外の文字は 2 回回るので、
+    Python の str の符号位置ごとの反復とは違う。BMP の外の文字・サロゲートがあれば止める(String でない値も)。"""
+    def generate(values_type, item_type="x:Char"):
+        loop = (ParallelForEachNode if parallel else ForEachNode)(
+            item_var="c", values=VbExpr(text="in_s"), type_arguments=item_type,
+            body=[AssignNode(target=VbExpr(text="n"), value=VbExpr(text="n + 1"))])
+        return generate_python(WorkflowFile(
+            class_name="T", arguments={"in_s": f"InArgument({values_type})", "out_n": "OutArgument(x:Int32)"},
+            root=SequenceNode(variables=[VariableDecl(name="n", type_arguments="x:Int32")], body=[
+                AssignNode(target=VbExpr(text="n"), value=VbExpr(text="0")), loop,
+                AssignNode(target=VbExpr(text="out_n"), value=VbExpr(text="n"))])))
+    code = generate("x:String")
+    assert "_vb_char_array(in_s)" in code
+    ns = {"__name__": "generated"}
+    exec(code, ns)  # noqa: S102
+    assert ns["T"](in_s="aあb")["out_n"] == 3
+    with pytest.raises(BaseException, match="outside the BMP"):
+        ns["T"](in_s="a😀")
+    # Char() を回すものは前のまま。ほかの型は (T) のキャストか IEnumerable(Of T) への変換で例外なので止める
+    assert "_vb_char_array" not in generate("s:Char[]")
+    # ui:ForEach の Object の項目は Char を箱に入れたもの。ParallelForEach(Of Object) は String を IEnumerable(Of Object) にできない
+    assert ("_vb_char_array(in_s)" in generate("x:String", "x:Object")) != parallel
+    assert "over a String with an item type other than Char" in generate("x:String", "x:String")

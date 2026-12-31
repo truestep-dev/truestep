@@ -19090,3 +19090,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - コーパス：変数の CurrentIndex 25 件はどれも単純な名前で、新しい TODO は無い。Condition の 1 件（spritlesoftware Document Understanding/Main.xaml）・要素形の CurrentIndex の 1 件（yashbrahmbhatt、C#）はほかの TODO が残る単位
 - Condition は属性形・要素形の両方を見る（コーパスの属性形は 0 件）。本体が空で CurrentIndex か MaxIterations があれば TODO（UiPath は Body の Handler が無いと回さないが、空の Sequence と区別できない）
 - 限界：MaxIterations は UiPath では次の項目を取る前に判定するが、生成コードは項目を取ってから抜ける（項目の変数が 1 つ先になる）。`--layout package` で分割されると `_loop_n` が欄になり basedpyright の警告が出る（知見513 から、動きは同じ）
+
+## 知見516: String を回す ui:ForEach（2026-12-31）
+- ui:ForEach の項目は ForEachHelper が `IEnumerable<T>` を優先し、無ければ非ジェネリックの IEnumerable の項目を `(T)` でキャストする（UiPath.System.Activities 24.2.0-preview の逆コンパイル、レビューで確認）。String は `IEnumerable<Char>` で UTF-16 の単位を返す（pwsh：`"a😀"` の GetEnumerator は 97,55357,56832）。Python の `for c in s` は符号位置ごとなので、BMP の外の文字では回数も項目も違う（黙った誤り）
+- codegen（`_string_loop_values`、ui:ForEach・ForEach<T>・ParallelForEach）：Values が String とだけ宣言された変数（`string_vars`）のとき、項目が Char なら `_vb_char_array(値)`（ToCharArray と同じ部品。BMP の外の文字・サロゲートがあれば止める、Nothing は NullReferenceException）で回す。ui:ForEach は Object の項目も同じ（Char を箱に入れたもの）。ほかは TODO＋実行時に止める：ui:ForEach は `(T)` のキャストが InvalidCastException、ForEach<T>・ParallelForEach<T> は Values が `IEnumerable<T>` で、String は `IEnumerable<Object>` にならない（値型の Char は共変でない。pwsh：`"ab" -is [IEnumerable[object]]` は False、レビューで確認）
+- 限界：String の式（`s.Trim`・`row("x").ToString` など）を回すものは前のまま符号位置ごとに回る（BMP の外の文字で違う、コーパス 0 件）。本体が空でも BMP の外の文字で止まる（UiPath は何もせず終わる）
+- flow（uipath2flow）は String を回さない（forEach はリストと表だけ、実行時の TypeMismatch）ので変更なし
+- 調べたこと：ui:ForEach の `x:TypeArguments` と Values の変数の宣言型の組をコーパスで数えると、型の分かる組はどれも要素の型と一致（項目のキャストの失敗は 0 件、知見515 のレビューの残りは効果なし）。Char で String を回すのは 2 件（Uipathtutorials の GetEachCharCountFromString・PercentageOfDataMatched）で、どちらも新しい形になる
