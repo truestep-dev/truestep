@@ -2081,7 +2081,7 @@ def _render_func_call(node: FuncCall) -> str:
         scope = _ACTIVE_SCOPE.get()
         if (scope is not None and segments[0].lower() in scope.sequence_vars
                 and segments[1].lower() in _STRING_ONLY_ON_SEQUENCES):
-            # 配列・List の IndexOf などを文字列の変換(`.find`)にしない(知見356)。`arr.ToString.Substring(…)` も
+            # 配列・List の IndexOf などを文字列の変換(`.find`)にしない(知見356)。`arr.ToString.Substring(…)` の連鎖も TODO
             raise NotImplementedError(f"unsupported method of an array or List: .{segments[1]}(...)")
         if scope is not None and segments[0].lower() in scope.exception_vars and segments[1].lower() == "tostring":
             raise NotImplementedError("unsupported method of an exception: .ToString(...)")  # 知見537

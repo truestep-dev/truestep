@@ -337,7 +337,7 @@ def test_review_fd3c481_followups():
     assert _ev("d.Equals(Today)", scope, d=datetime.datetime.combine(today, datetime.time())) is True
     assert _ev("Today.Equals(d.Date)", scope, d=datetime.datetime.combine(today, datetime.time(9))) is True
     for expr in ("Convert.ToInt32(ChrW(53))", "lst.ToString", "arr.ToString()", 's.Split(","c).ToString',
-                 "arr.ToString.Substring(0, 3)", "lst.ToString().Substring(1)",
+                 "arr.ToString.Substring(0, 3)", "lst.ToString.Equals(arr)", "arr.ToString.Trim()",
                  's.Split(","c).ToList.IndexOf("a")', 's.Split(","c).ToList.LastIndexOf("a")', "lst.Equals(arr)",
                  "vbObjectError", "FreeFile", "arr.Select(Function(len) len.Length).ToList"):
         with pytest.raises(_STOPS):
