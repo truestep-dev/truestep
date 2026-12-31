@@ -382,6 +382,7 @@ and evalOp (cul: CultureInfo) (name: string) (argNodes: JsonNode list) : obj =
         let i = asInt i
         if i < 0L || i >= int64 l.Length then err "IndexOutOfRange"
         box (List.take (int i) l @ List.skip (int i + 1) l)
+    | "list.reverse", [ l ] -> box (List.rev (asList l))
     | "list.contains", [ l; x ] -> box (asList l |> List.exists (fun y -> eqv x y))
     | "list.filter", [ l; c; v ] -> let c = asStr c in box (asList l |> List.filter (fun x -> cmpBy c x v))
     | "record.get", [ r; f ] -> (match (asRec r).TryFind(asStr f) with Some v -> v | None -> err "KeyNotFound")
@@ -404,6 +405,11 @@ and evalOp (cul: CultureInfo) (name: string) (argNodes: JsonNode list) : obj =
         let r = asRec r
         if r |> Map.exists (fun k _ -> not (List.contains k t.Cols)) then err "InvalidArgument"
         box { t with Rows = t.Rows @ [ t.Cols |> List.map (fun c -> match r.TryFind c with Some v -> v | None -> null) ] }
+    | "table.removeRow", [ t; i ] ->
+        let t = asTbl t
+        let i = asInt i
+        if i < 0L || i >= int64 t.Rows.Length then err "IndexOutOfRange"
+        box { t with Rows = List.take (int i) t.Rows @ List.skip (int i + 1) t.Rows }
     | "table.column", [ t; c ] ->
         let t = asTbl t
         (match List.tryFindIndex ((=) (asStr c)) t.Cols with
@@ -806,6 +812,8 @@ let cases = [
     case "list.insert.pastCount" (joinPipe (op "list.insert" [ list [ S "a" ]; I 2L; S "b" ]))
     case "list.remove.middle" (joinPipe (op "list.remove" [ list [ S "a"; S "b"; S "c" ]; I 1L ]))
     case "list.remove.atCount" (joinPipe (op "list.remove" [ list [ S "a" ]; I 1L ]))
+    case "list.reverse.ok" (joinPipe (op "list.reverse" [ list [ S "a"; S "b"; S "c" ] ]))
+    case "list.reverse.empty" (op "list.count" [ op "list.reverse" [ list [] ] ])
     case "list.contains.byEq" (op "list.contains" [ list [ I 1L; S "x" ]; op "mul" [ L (d "0.5"); I 2L ] ])
     case "list.contains.mixedFalse" (op "list.contains" [ list [ S "1" ]; I 1L ])
     case "list.filter.lt" (op "list.count" [ op "list.filter" [ list [ I 1L; I 5L; I 3L ]; S "lt"; I 4L ] ])
@@ -821,6 +829,9 @@ let cases = [
     case "table.cell.missingColumn" (op "table.cell" [ table [ "a" ] [ [ I 1L ] ]; I 0L; S "z" ])
     case "table.cell.rowOutOfRange" (op "table.cell" [ table [ "a" ] [ [ I 1L ] ]; I 1L; S "a" ])
     case "table.addRow.missingFieldIsNull" (op "table.cell" [ op "table.addRow" [ table [ "a"; "b" ] []; record [ "a", I 1L ] ]; I 0L; S "b" ])
+    case "table.removeRow.middle" (op "text" [ op "table.column" [ op "table.removeRow" [ table [ "a" ] [ [ I 1L ]; [ I 2L ]; [ I 3L ] ]; I 1L ]; S "a" ] ])
+    case "table.removeRow.keepsColumns" (joinPipe (op "table.columns" [ op "table.removeRow" [ table [ "a"; "b" ] [ [ I 1L; S "x" ] ]; I 0L ] ]))
+    case "table.removeRow.atCount" (op "table.removeRow" [ table [ "a" ] [ [ I 1L ] ]; I 1L ])
     case "table.addRow.unknownColumn" (op "table.addRow" [ table [ "a" ] []; record [ "z", I 1L ] ])
     case "table.column.ok" (joinPipe (op "table.column" [ table [ "a"; "b" ] [ [ S "x"; S "1" ]; [ S "y"; S "2" ] ]; S "b" ]))
     case "table.column.missing" (op "table.column" [ table [ "a" ] []; S "z" ])

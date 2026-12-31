@@ -334,6 +334,7 @@ Elements are compared with `eq` (§4.2). Indexes are 0-based; an index outside t
 | `list.append` | list, T → list | new list with the item at the end |
 | `list.insert` | list, int index, T → list | `0 ≤ index ≤ count`; the item gets that index, later items move up |
 | `list.remove` | list, int index → list | `0 ≤ index < count` |
+| `list.reverse` | list → list | new list with the elements in the opposite order |
 | `list.contains` | list, T → bool | some element `eq` the value |
 | `list.filter` | list, string cmp, T value → list | the elements `x` for which `cmp(x, value)` holds, in order; `cmp` is one of `"eq"`, `"ne"`, `"lt"`, `"le"`, `"gt"`, `"ge"` (any other string: `InvalidArgument`) with the semantics of the operator of that name (`lt` of an element of another type is `TypeMismatch`, of `null` `NullValue`) |
 | `record.get` | record, string field → any | missing field: `KeyNotFound` |
@@ -346,10 +347,11 @@ Elements are compared with `eq` (§4.2). Indexes are 0-based; an index outside t
 | `table.column` | table, string column → list | the cells of that column in row order; missing column: `KeyNotFound` |
 | `table.rows` | table → list<record> | one record per row |
 | `table.filter` | table, string column, string cmp, T value → table | the rows whose cell satisfies `cmp(cell, value)` (as for `list.filter`), same columns, same order; missing column: `KeyNotFound` |
+| `table.removeRow` | table, int index → table | `0 ≤ index < rowCount`; new table without that row, same columns |
 | `table.addRow` | table, record → table | new table; a field that is not a column: `InvalidArgument`; a column without a field gets `null` |
 
 Not in v0 (a converter reports the source action as `unsupported`): sorting, `distinct`,
-reversing, slicing, set operations on lists, `setCell`, row removal, column selection, joins and
+slicing, set operations on lists, `setCell`, removal of rows by content, column selection, joins and
 merges of tables. They are listed in open-questions.md.
 
 ### 4.8 Bytes

@@ -525,6 +525,7 @@ OPS = {
     "list.append": lambda l, x: _list(l) + [x],
     "list.insert": lambda l, i, x: (lambda n: _list(l)[:n] + [x] + l[n:])(_idx(i, len(_list(l)), True)),
     "list.remove": lambda l, i: (lambda n: _list(l)[:n] + l[n + 1:])(_idx(i, len(_list(l)))),
+    "list.reverse": lambda l: _list(l)[::-1],
     "list.contains": lambda l, x: any(_eq(y, x) for y in _list(l)), "list.filter": _list_filter,
     "record.get": _record_get, "record.has": lambda r, k: k in _record(r),
     "record.with": lambda r, k, v: {**_record(r), k: v},

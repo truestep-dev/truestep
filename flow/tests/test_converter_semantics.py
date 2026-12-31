@@ -2002,6 +2002,16 @@ def test_pad_column_index_of_a_row_after_in_place_row_updates(update, converts):
         assert status == ("approximated" if converts or not head else "unsupported"), (head, r["items"])
 
 
+def test_pad_reverse_list_and_delete_row_assign_list_reverse_and_table_remove_row():
+    """ReverseList・DeleteRowFromDataTable はその場の更新なので、list.reverse・table.removeRow の結果を同じ変数に代入する。"""
+    p, r = pad2flow.convert_text("Variables.ReverseList List: L\nVariables.DeleteRowFromDataTable DataTable: T RowIndex: 1\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["var"] == "L" and body[0]["value"] == {"op": "list.reverse", "args": [{"var": "L"}]}
+    assert body[1]["var"] == "T" and body[1]["value"] == {"op": "table.removeRow", "args": [{"var": "T"}, {"$int": "1"}]}
+    assert [i["status"] for i in r["items"]] == ["converted", "converted"]
+    validator("program.schema.json").validate(p)
+
+
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"
