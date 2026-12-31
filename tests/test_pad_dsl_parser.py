@@ -2412,3 +2412,13 @@ def test_parenthesised_condition_edge_cases_from_review() -> None:
     assert parse_dsl("IF (a)+(b) = 1 THEN")[0].operand1 == VarRef("(a)+(b)")
     record = parse_dsl("IF (f(a)) AND (f(b)) THEN")[0]
     assert record.operator == "" and record.operand1.text == "(f(a)) AND (f(b))"
+
+
+def test_escaped_quote_at_the_end_of_a_triple_quoted_string() -> None:
+    """`$'''\\''''` は `'` 1 文字の文字列(`\\'` は閉じの `'''` に数えない)。`$'''\\\\'''` は `\\` 1 文字。"""
+    (rec,) = parse_dsl("Text.Replace Text: M TextToFind: $'''\\\\''' IsRegex: False IgnoreCase: False "
+                       "ReplaceWith: $'''\\'''' ActivateEscapeSequences: False Result=> M\n")
+    assert rec.params["TextToFind"] == "\\"
+    assert rec.params["ReplaceWith"] == "'"
+    assert rec.params["ActivateEscapeSequences"] is False
+    assert rec.output_vars == {"Result": "M"}
