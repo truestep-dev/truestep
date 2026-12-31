@@ -19223,3 +19223,8 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 代入の左辺 `dt(i)("列") = v` も `_vb_dt_column(_vb_dt_element_at(dt, i), 列).value = v` になり、元の表の行を書き換える。`(dt(i))("列")`・`CType(dt(i), DataRow)("列")`・`dt(i).Item("列")` は前のまま TODO。
 - 範囲の外は VB では `ElementAtOrDefault` が Nothing を返し、列を読むところで NullReferenceException（Catch で捕まる）。生成コードは `_vb_dt_cell(None, …)` が UnresolvedVbExpression で止める（Catch を素通り）。食い違うが、黙って違う値を返さないほうを選んだ（知見530 の Minor 1 と同じ判断）。`dt.Rows(i)("c")` の変換（範囲の外は IndexError）は意味が違うので流用しない。
 - `.ToString` は前からの `_vb_dt_cell` と同じく `_vb_cstr(…, g=True)`。
+
+## 知見532: List・配列の宣言型の正規表現を一つにまとめる（2026-12-31）
+
+- 知見530 の Nit。一段（`x(i)`）と二段（`x(i)(j)`）の型判定の正規表現を `render.py` の `_LIST_TYPE` にまとめた。二段は「List・配列の List」か「List・配列の配列」。
+- これで `List(Of String)()`（List の配列）の `x(i)(j)` も二段として読む（前は `.*\[\]\[\]` だけで外れていた）。どちらの段も List・配列なので、負の添字は `_vb_array_index` で例外になる。
