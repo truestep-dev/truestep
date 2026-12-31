@@ -64,6 +64,8 @@ def render_text_template(text: str) -> str:
         segments.append((src[pos : m.start()], None))
         if m.group(1):
             segments.append(("%", None))
+        elif m.group(3) and iskeyword(m.group(3)):
+            raise ValueError(f"text {text!r} references the Python keyword {m.group(3)!r} as a variable")
         else:
             segments.append((m.group(2) or "", m.group(3)))
         pos = m.end()
@@ -93,15 +95,21 @@ def render_selector_value(value: object) -> str | None:
     """Render selector text only when each variable can be emitted as a Python name."""
     if isinstance(value, VarRef):
         return render_simple_var_ref(value)
-    if isinstance(value, str) and not any(iskeyword(name) for name in _VAR_MARKER_RE.findall(value)):
-        return render_text_template(value)
+    if isinstance(value, str):
+        try:
+            return render_text_template(value)
+        except ValueError:  # 予約語の変数
+            return None
     return None
 
 
 def render_value(value: object) -> str:
     """DSLの値(`_resolve_value()`の戻り値)をPython式の文字列に変換する。"""
     if isinstance(value, VarRef):
-        return value.name
+        name = value.name[1:-1] if _VAR_MARKER_RE.fullmatch(value.name) else value.name
+        if iskeyword(name):
+            raise ValueError(f"PAD variable {name!r} is a Python keyword")
+        return name
     if isinstance(value, EnumRef):
         # TODO: PADの列挙値(Namespace.Enum.Value)とPython側の対応表がまだ無いため、
         # ひとまず元の完全修飾名を文字列として埋め込む。
