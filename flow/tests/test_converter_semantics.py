@@ -1975,7 +1975,8 @@ def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
 
 
 @pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
-                                   "Variables.CreateNewDatatable DataTable=> T", "Variables.ClearDataTable DataTable: T"])
+                                   "Variables.CreateNewDatatable DataTable=> T",
+                                   "Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''"])
 def test_pad_column_index_of_a_row_from_two_tables_or_a_table_written_twice_stays_unsupported(other):
     """R[n] の列名は T の列から取るので、T を書くアクションが 2 つ以上あると（列が変わりうる）変換しない。"""
     _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> U\n"
@@ -1991,7 +1992,7 @@ def test_pad_column_index_of_a_row_from_two_tables_or_a_table_written_twice_stay
     ("Variables.DeleteEmptyRowsFromDataTable DataTable: T", True),
     ("Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''", False),
     ("Variables.DeleteColumnFromDataTable.DeleteColumnWithIndex DataTable: T ColumnIndex: 0", False),
-    ("Variables.ClearDataTable DataTable: T", False),
+    ("Variables.ClearDataTable DataTable: T", True),
 ])
 def test_pad_column_index_of_a_row_after_in_place_row_updates(update, converts):
     """行だけを変える操作は T の列を変えないので、R[n] の列名を T から取れる。列を足す操作があれば変換しない。"""
@@ -1999,6 +2000,23 @@ def test_pad_column_index_of_a_row_after_in_place_row_updates(update, converts):
         _, r = pad2flow.convert_text(f"{head}{update}\nLOOP FOREACH R IN T\n    SET B TO R[0]\nEND\n", "t.txt")
         status = next(i for i in r["items"] if i["action"] == "SET")["status"]
         assert status == ("approximated" if converts or not head else "unsupported"), (head, r["items"])
+
+
+def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
+    """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"
+                                 "Variables.ClearDataTable DataTable: T\n"
+                                 "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [3, 4]\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[1]["var"] == "T" and body[1]["value"] == {"$table": {"columns": ["a", "b"], "rows": []}}
+    assert body[2]["value"]["op"] == "table.addRow"   # ClearDataTable は列を変えないので列が分かったまま
+    assert [i["status"] for i in r["items"] if "ClearDataTable" in i["action"]] == ["converted"]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.ClearDataTable DataTable: T\n",
+                 ("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> T\n"
+                  "Variables.ClearDataTable DataTable: T\n")):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any("ClearDataTable keeps the table's columns" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
 def test_pad_rows_count_row_and_cell_of_a_table_variable():
@@ -2200,7 +2218,6 @@ def test_pad_append_row_with_a_positional_list_to_a_table_of_known_columns():
     for other, reason in [("", "has 1 values but the table has 2 columns"),
                           ("Variables.CreateNewDatatable DataTable=> T\n", "columns are not known"),
                           ("SET T TO 1\n", "columns are not known"),
-                          ("Variables.ClearDataTable DataTable: T\n", "columns are not known"),
                           (("Variables.MergeDataTables FirstDataTable: T SecondDataTable: U "
                             "MergeMode: Variables.MergeMode.AddExtraColumns\n"), "columns are not known"),
                           ("LOOP FOREACH T IN Ts\nEND\n", "columns are not known"),

@@ -53,7 +53,9 @@ INPLACE_UNSUPPORTED = {
     "Variables.AddRowToDataTable.InsertItemToDataTable",
 }
 # In-place table actions that change rows only: a row's column names, read from the table, stay the same.
+# ClearDataTable "deletes all the rows in the data table but keeps the table headers" (PAD actions reference).
 _ROWS_ONLY = {
+    "Variables.ClearDataTable",
     "Variables.AddRowToDataTable.AppendRowToDataTable", "Variables.DeleteDuplicateRowsFromDataTable",
     "Variables.DeleteEmptyRowsFromDataTable", "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem",
     "Variables.SortDataTable.SortWithColumnName", "Variables.SortDataTable.SortWithColumnIndex",
@@ -1323,6 +1325,8 @@ class PadConverter:
         self.credential_kinds(r.params)   # before any lowering: a credential-bearing statement is converted by template only
         if aid == "Variables.AddRowToDataTable.AppendRowToDataTable":
             return self.append_row(r, path)
+        if aid == "Variables.ClearDataTable":
+            return self.clear_table(r, path)
         if aid in INPLACE_UNSUPPORTED:
             raise Unsupported("the action updates a variable in place; v0 has no list/table update function (open-questions 24)")
         if aid in _BY_INSTANCE_AIDS and isinstance(r.params.get("WindowInstance"), int):
@@ -1356,6 +1360,19 @@ class PadConverter:
         values = [self.value(v, f"{path}.RowToAdd") for v in row]
         st = self.stmt("assign", path, r.action_id, var=self.write(name),
                        value=op("table.addRow", self.read(name), record(**dict(zip(columns, values)))))
+        self.done(r, path, "assign")
+        return [st]
+
+    def clear_table(self, r: ActionRecord, path: str) -> list[dict[str, Any]]:
+        """ClearDataTable keeps the columns and drops every row: with the columns known (as for append_row),
+        it assigns an empty table literal with those columns."""
+        name = self.target_var(r, "DataTable")
+        columns = self.table_columns.get(name)
+        if columns is None:
+            raise Unsupported("ClearDataTable keeps the table's columns, which are not known when converting; "
+                              "v0 has no table function that drops the rows (open-questions 24)")
+        st = self.stmt("assign", path, r.action_id, var=self.write(name),
+                       value={"$table": {"columns": list(columns), "rows": []}})
         self.done(r, path, "assign")
         return [st]
 
