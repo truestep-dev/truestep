@@ -2059,3 +2059,14 @@ def test_pad_text_test_functions_in_conditions(cond, want):
 def test_pad_unknown_function_in_an_expression_stays_unsupported():
     _, r = pad2flow.convert_text("SET a TO 1\nIF a = 1 OR IsEmpty(a) THEN\nEND\n", "t.txt")
     assert r["items"][1]["status"] == "unsupported" and "IsEmpty()" in r["items"][1]["reason"]
+
+
+def test_pad_text_test_functions_stay_unsupported_outside_conditions():
+    _, r = pad2flow.convert_text("SET a TO $'''q'''\nSET b TO Contains(a, $'''x''', False)\n", "t.txt")
+    assert r["items"][1]["status"] == "unsupported"
+
+
+def test_pad_not_text_test_inside_a_compound_condition():
+    p, _ = pad2flow.convert_text("SET a TO $'''q'''\nIF a = $'''x''' OR NotContains(a, $'''y''', False) THEN\nEND\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["cond"]["args"][1] == {
+        "op": "not", "args": [{"op": "text.contains", "args": [{"var": "a"}, "y"]}]}

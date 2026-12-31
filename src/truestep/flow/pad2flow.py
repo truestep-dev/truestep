@@ -253,6 +253,7 @@ class PadConverter:
         self.writes: dict[str, None] = {}
         self.temp_n = 0
         self.in_catch = 0
+        self.in_cond = False   # inside an IF / ELSE IF / LOOP WHILE condition (comparison())
         self.ctx = _Ctx()
         self.ui: pad_ui.UiRepository | None = None     # the control repository of the flow text, if any
         self.selectors: dict[str, Any] | None = None   # the selectors file (None: no UI selector was expressible)
@@ -745,9 +746,13 @@ class PadConverter:
         return None
 
     def comparison(self, h: IfRecord | ElseIfRecord | LoopWhileRecord, path: str) -> Any:
-        if h.operator == "":   # the parser keeps a longer condition (`a = 1 AND b = 2`) whole in operand1
-            return self.value(h.operand1, path)
-        return self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+        self.in_cond = True   # text tests only in conditions: no PAD capture has them in a SET expression
+        try:
+            if h.operator == "":   # the parser keeps a longer condition (`a = 1 AND b = 2`) whole in operand1
+                return self.value(h.operand1, path)
+            return self.compare(h.operator, self.value(h.operand1, path), self.value(h.operand2, path))
+        finally:
+            self.in_cond = False
 
     def compare(self, operator: str, a: Any, b: Any) -> Any:
         name = _CMP.get(operator)
@@ -774,6 +779,8 @@ class PadConverter:
                 return op("not", self.tree(n.operand))
             raise Unsupported(f"unary operator {n.op}")
         if isinstance(n, FuncCall):
+            if not self.in_cond:
+                raise Unsupported(f"function call {n.name}() in an expression")
             return self.text_test(n.name, [self.tree(x) for x in n.args], "function call", "in an expression")
         if isinstance(n, BinOp):
             if n.op in ("IN", "NOT IN"):
