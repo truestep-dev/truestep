@@ -293,7 +293,7 @@ def test_branch_is_not_crossed_but_loop_screen_is():
 
 def test_screen_after_error_handling_when_it_names_one_screen():
     # spec/ui.md section 4.4: ON ERROR becomes a try; its one screen carries out of it, an element does not
-    p, r = conv(CLICK, "    ON ERROR", "", "    END", send("a"))
+    p, _ = conv(CLICK, "    ON ERROR", "", "    END", send("a"))
     assert ctx(p) == [{"$ui": "Gauntlet"}]
     p, _ = conv(FOCUS, "    ON ERROR", "", "    END", send("a"))
     assert ctx(p) == [{"$ui": "Gauntlet"}]
