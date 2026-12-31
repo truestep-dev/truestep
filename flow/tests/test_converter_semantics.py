@@ -2161,6 +2161,25 @@ def test_pad_date_part_of_the_current_datetime():
         assert r["items"][-1]["status"] == "unsupported", r["items"]
 
 
+def test_pad_datetime_add_of_a_datetime_is_date_add():
+    """datetime の変数への DateTime.Add は date.add で、出力も datetime（.Year が date.part になる）。
+    加算量が変数のとき・入力が datetime と分からないときは今までどおり call で、出力の .Year は変換しない。"""
+    get = "DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> D\n"
+    add = "DateTime.Add DateTime: {d} TimeToAdd: {n} TimeUnit: DateTime.TimeUnit.Months ResultedDate=> R\nSET Y TO R.Year\n"
+    p, r = pad2flow.convert_text(get + add.format(d="D", n="-1"), "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[1]["value"] == {"op": "date.add", "args": [{"var": "D"}, {"$int": "-1"}, "Months"]}
+    assert body[2]["value"] == {"op": "date.part", "args": [{"var": "R"}, "Year"]}
+    validator("program.schema.json").validate(p)
+    p, r = pad2flow.convert_text(get + add.format(d="D", n="$'''-%D.Day%'''"), "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"]["args"][1]["op"] == "parseInt"
+    assert r["items"][1]["status"] == "approximated"
+    for d, n in (("D", "N"), ("X", "1")):
+        p, r = pad2flow.convert_text(get + add.format(d=d, n=n), "t.txt")
+        assert p["flows"]["main"]["body"][1]["kind"] == "call"
+        assert r["items"][-1]["status"] == "unsupported", r["items"]
+
+
 @pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
                                    "Variables.CreateNewDatatable DataTable=> T",
                                    "Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''"])

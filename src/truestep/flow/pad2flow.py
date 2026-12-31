@@ -165,8 +165,18 @@ _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExten
              "Extension": "path.extension", "Directory": "path.directory"}
 
 
+def _date_add_input(r: ActionRecord) -> str | None:
+    """The DateTime variable of a DateTime.Add that converts to date.add once that variable is a datetime."""
+    p = r.params
+    if (isinstance(p.get("DateTime"), VarRef) and len(r.output_vars) == 1
+            and isinstance(p.get("TimeUnit"), EnumRef) and p["TimeUnit"].value.startswith("DateTime.TimeUnit.")
+            and isinstance(p.get("TimeToAdd"), (int, str)) and not isinstance(p["TimeToAdd"], bool)):
+        return p["DateTime"].name
+    return None
+
+
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
-    """``list``, ``table``, ``row`` or ``datetime`` for the variables that hold that kind of value wherever they are read:
+    """``list``, ``table``, ``row`` or ``datetime`` (GetCurrentDateTime, or DateTime.Add of a datetime) for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
@@ -178,6 +188,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
     literal_columns: dict[str, tuple[str, ...]] = {}
     table_writes: dict[str, int] = {}
     foreach: list[tuple[str, str | None]] = []
+    added: list[tuple[str, str | None]] = []   # DateTime.Add: the result is a datetime when its input is one
 
     def put(name: str, kind: str) -> None:
         kinds.setdefault(name, set()).add(kind)
@@ -212,12 +223,15 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
                     table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
+            if aid == "DateTime.Add" and p == "ResultedDate":
+                added.append((v, _date_add_input(r)))
+            else:
+                put(v, "list" if p in (_LIST_OUTPUT.get(aid), _LIST_OUTPUT2.get(aid)) else "table" if _TABLE_OUTPUT.get(aid) == p
+                    else "datetime" if _DATETIME_OUTPUT.get(aid) == p else "other")
             if aid == "Variables.CreateNewDatatable" and p == "DataTable":
                 t = r.params.get("InputTable")
                 if t == [] or isinstance(t, DatatableLiteral) and len(set(t.columns)) == len(t.columns):
                     literal_columns[v] = t.columns if t else ()
-            put(v, "list" if p in (_LIST_OUTPUT.get(aid), _LIST_OUTPUT2.get(aid)) else "table" if _TABLE_OUTPUT.get(aid) == p
-                else "datetime" if _DATETIME_OUTPUT.get(aid) == p else "other")
             table_writes[v] = table_writes.get(v, 0) + 1
     def settle(ks: dict[str, set[str]]) -> dict[str, str]:
         return {n: next(iter(k)) for n, k in ks.items() if len(k) == 1 and k != {"other"}}
@@ -225,10 +239,12 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
     # A FOREACH item variable is written too (it may be a table variable itself): repeat until the rows are
     # decided from the final table types.
     types = settle(kinds)
-    for _ in range(len(foreach) + 1):
+    for _ in range(len(foreach) + len(added) + 1):
         ks = {n: set(k) for n, k in kinds.items()}
         for item, coll in foreach:
             ks.setdefault(item, set()).add("row" if coll is not None and types.get(coll) == "table" else "other")
+        for out, src in added:
+            ks.setdefault(out, set()).add("datetime" if src is not None and types.get(src) == "datetime" else "other")
         new = settle(ks)
         if new == types:
             break
@@ -1648,6 +1664,15 @@ class PadConverter:
                 fields["bind"] = {self.write(v): "value" for v in r.output_vars.values()}
             st = self.stmt("call", path, aid, **fields)
             self.done(r, path, "call")
+            return [st]
+        if aid == "DateTime.Add" and self.var_types.get(_date_add_input(r) or "") == "datetime":
+            amount = self.value(p["TimeToAdd"], path)
+            if isinstance(p["TimeToAdd"], str):
+                self.ctx.approx("DateTime.Add: a text TimeToAdd is read with parseInt; PAD also takes a fraction")
+                amount = op("parseInt", amount)
+            st = self.stmt("assign", path, aid, var=self.write(next(iter(r.output_vars.values()))),
+                           value=op("date.add", self.read(p["DateTime"].name), amount, self.value(p["TimeUnit"], path)))
+            self.done(r, path, "assign")
             return [st]
         if aid == "DateTime.GetCurrentDateTime.Local":
             self.report.assume("local-time-zone", path, "PAD local time has no zone in flow; flow.now is called with this zone",
