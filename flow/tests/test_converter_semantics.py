@@ -1897,6 +1897,12 @@ def test_pad_parse_all_matches_outputs_are_lists(action):
         {"op": "list.item", "args": [{"var": "P"}, {"var": "i"}]}]
 
 
+def test_pad_first_occurrence_parse_output_is_not_a_list():
+    _, r = pad2flow.convert_text("Text.ParseText.RegexParseForFirstOccurrence Text: $'''a1''' TextToFind: $'''\\d''' "
+                                 "StartingPosition: 0 IgnoreCase: False OccurrencePosition=> P Match=> M\nSET A TO M[0]\n", "t.txt")
+    assert any("'M[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
 def test_pad_old_read_cells_output_is_a_table():
     p, _ = pad2flow.convert_text("Excel.ReadCells Instance: E StartColumn: 1 StartRow: 1 EndColumn: 2 EndRow: 3 "
                                  "ReadAsText: False FirstLineIsHeader: False RangeValue=> T\nSET A TO T[i]\n", "t.txt")

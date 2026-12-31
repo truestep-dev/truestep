@@ -109,7 +109,8 @@ _LIST_OUTPUT = {
     "Folder.GetFiles": "Files", "Folder.GetSubfolders": "Subfolders",
     "File.ReadTextFromFile.ReadTextAsList": "Contents", "Excel.GetAllWorksheets": "Worksheets",
     "File.Copy": "CopiedFiles", "File.Move": "MovedFiles",
-    # design/dsl_format_findings.md 知見139・142: the all-matches parses give lists; Text.RegexParse is the old id
+    # design/dsl_format_findings.md 知見139・142: the all-matches parses give lists. Text.RegexParse is the old id
+    # (seen in old flows with the plural outputs OccurrencePositions/Matches, not the first-occurrence Match)
     "Text.ParseText.Parse": "Matches", "Text.ParseText.RegexParse": "Matches", "Text.RegexParse": "Matches",
 }
 # Second list outputs of the same actions (an action has one entry in _LIST_OUTPUT).
@@ -118,7 +119,7 @@ _LIST_OUTPUT2 = {"Text.ParseText.Parse": "OccurrencePositions", "Text.ParseText.
 _TABLE_OUTPUT = {
     "Variables.CreateNewDatatable": "DataTable", "Variables.FilterDataTable": "FilteredDataTable",
     "File.ReadFromCSVFile.ReadCSV": "CSVTable", "Excel.ReadFromExcel.ReadAllCells": "RangeValue",
-    "Excel.ReadFromExcel.ReadCells": "RangeValue", "Excel.ReadCells": "RangeValue",   # the old id of ReadCells
+    "Excel.ReadFromExcel.ReadCells": "RangeValue", "Excel.ReadCells": "RangeValue",   # old id: seen with FirstLineIsHeader; one cell is Excel.ReadCell
     "Database.ExecuteSqlStatement.Execute": "Result",
     "Database.ExecuteSqlStatement.ConnectAndExecute": "Result",
     # Extract data from web page: "Datatable" (PAD actions reference); only the table modes, whose rows are records
