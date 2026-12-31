@@ -138,6 +138,11 @@ def _steps(selectors: Any, where: str, window: bool) -> list[dict[str, Any]]:
         raise UiRefError(f"NoMatchAttribute: {where}: the entry has no selector")
     if len(selectors) > 1:
         raise UiRefError(f"MultipleSelectors: {where}: the entry has {len(selectors)} alternative selectors; v0 takes one")
+    if selectors[0].get("IsCustom"):
+        raise UiRefError(f"CustomSelector: {where}: the selector is custom text, which PAD uses in place of its elements; "
+                         "v0 does not read it")
+    if any(str(e.get("Tag", "")).lower() == "domcontainer" for e in selectors[0].get("Elements") or []):
+        raise UiRefError(f"BrowserSelector: {where}: a web page; v0 has no browser selector")
     elements = [e for e in (selectors[0].get("Elements") or []) if not e.get("Ignore")]
     if not elements:
         raise UiRefError(f"NoMatchAttribute: {where}: every element of the selector is ignored")

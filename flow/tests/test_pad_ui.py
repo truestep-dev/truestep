@@ -166,6 +166,28 @@ def test_ignored_attributes_dropped_and_names_escaped():
     assert repo.resolve(("S", "a/b")) == "S/a%2Fb"
 
 
+def test_custom_and_browser_selectors_are_unsupported():
+    def doc(scr):
+        return json.dumps({"ControlRepositorySymbols": [{"Name": "appmask", "Repository": json.dumps({"Screens": [scr]})}]})
+    el = {"Tag": "button", "Attributes": [{"Name": "Id", "Operation": "EqualTo", "Value": "a", "Ignore": False}]}
+    win = {"Tag": "window", "Attributes": [{"Name": "Name", "Operation": "EqualTo", "Value": "App", "Ignore": False}]}
+    # IsCustom: PAD uses the text (Id b), not the elements left beside it (Id a)
+    repo = pad_ui.read_repository(doc({"Name": "S", "Selectors": [{"Elements": [win]}], "Controls": [
+        {"Name": "C", "Selectors": [{"IsCustom": True, "CustomSelector": 'button[Id="b"]', "Elements": [el]}]}]}))
+    with pytest.raises(pad_ui.UiRefError, match="CustomSelector"):
+        repo.resolve(("S", "C"))
+    # CustomSelector text beside IsCustom false: PAD reads the elements, and so does the converter
+    repo = pad_ui.read_repository(doc({"Name": "S", "Selectors": [{"Elements": [win]}], "Controls": [
+        {"Name": "C", "Selectors": [{"IsCustom": False, "CustomSelector": 'button[Id="a"]', "Elements": [el]}]}]}))
+    assert repo.resolve(("S", "C")) == "S/C"
+    for dom in ({"Tag": "domcontainer", "Attributes": []}, {"Tag": "DomContainer", "Ignore": True, "Attributes": []}):
+        repo = pad_ui.read_repository(doc({"Name": "W", "Selectors": [{"Elements": [dom, el]}],
+                                           "Controls": [{"Name": "C", "Selectors": [{"Elements": [el]}]}]}))
+        for ref in (("W",), ("W", "C")):
+            with pytest.raises(pad_ui.UiRefError, match="BrowserSelector"):
+                repo.resolve(ref)
+
+
 def test_volatile_selector_warning():
     repo = _repo(WIN, {"C": [("button", [("Id", "EqualTo", "40213", False)])]})
     assert [w[0] for w in repo.warnings] == ["VolatileSelector"]

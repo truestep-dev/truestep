@@ -16,5 +16,5 @@
   { "pad": "EndsWith", "flow": "endsWith" }
  ],
  "unsupportedOperators": ["RegularExpression", "DoesNotContain", "DoesNotStartWith", "DoesNotEndWith"],
- "unsupportedValues": ["a variable reference inside a value (%x%)", "a regular expression", "an image", "a browser (web) selector"]
+ "unsupportedValues": ["a variable reference inside a value (%x%)", "a regular expression", "an image", "a browser (web) selector: a web page, element tag domcontainer", "a custom selector (IsCustom: the selector text replaces the elements)"]
 }
