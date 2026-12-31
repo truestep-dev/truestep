@@ -581,6 +581,11 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
         # design/dsl_format_findings.md 知見40(実機検証済み、名前無しcatch-all)。
         return OnBlockErrorRecord(case_name=None, indent=indent)
 
+    if tokens == ["ON", "BLOCK", "ERROR", "all"]:
+        # 小文字の`all`はエラー名(PascalCase)ではなく全エラーを捕まえる指定と読む(コーパスの
+        # 17例から推定、実機未確認)。catch-allとして扱う。
+        return OnBlockErrorRecord(case_name=None, indent=indent)
+
     if first == "ON" and len(tokens) == 4 and tokens[1] == "BLOCK" and tokens[2] == "ERROR":
         # `ON ERROR <CaseName>`(知見36)との類推による実装。named caseの実機確認は
         # まだ無い(未検証の拡張)。
