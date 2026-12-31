@@ -179,6 +179,7 @@ def test_volatile_selector_warning():
     ("{Control}(a){F5}", ["control", "f5"], None),
     ("{Control}({A}{shift}({B}))", ["control", "a", "shift", "b"], None),
     ("{{}literal{}}", [], None),
+    ("{Return}{Back}{LControlKey}({C}){LMenu}(f)", ["return", "back", "lcontrolkey", "c", "lmenu"], None),
     ("{Foo}", ["x"], "UnknownKeyName"),
     ("{Enter", ["x"], "InvalidKeySyntax"),
     ("{Control}a", ["x"], "InvalidKeySyntax"),
@@ -194,6 +195,7 @@ def test_parse_keys(text, keys, err):
 def test_moves_focus():
     assert pad_ui.moves_focus(["enter"]) and pad_ui.moves_focus(["tab"]) and pad_ui.moves_focus(["f6"])
     assert pad_ui.moves_focus(["alt", "f"]) and pad_ui.moves_focus(["lalt"])
+    assert pad_ui.moves_focus(["return"]) and pad_ui.moves_focus(["lmenu", "f"]) and pad_ui.moves_focus(["rmenu"])
     assert not pad_ui.moves_focus(["f5", "home", "control", "a"])
 
 

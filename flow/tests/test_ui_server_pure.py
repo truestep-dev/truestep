@@ -35,6 +35,8 @@ def test_names_case_insensitive_and_aliases():
     assert K.parse("{eNtEr}") == K.parse("{Enter}")
     assert K.translate(K.parse("{Escape}{PageDown}{F5}")) == "{ESC}{PGDN}{F5}"
     assert K.parse("{Ctrl}(a)") == K.parse("{Control}(a)")
+    assert K.parse("{Return}{Back}{LMenu}(f)") == K.parse("{Enter}{Backspace}{LAlt}(f)")
+    assert K.moves_focus(K.parse("{RMenu}(x)"))
 
 
 def test_literal_braces_and_sender_specials():

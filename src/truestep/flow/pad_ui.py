@@ -31,16 +31,16 @@ UNSUPPORTED_OPERATORS = ("RegularExpression", "DoesNotContain", "DoesNotStartWit
 TAG_CONTROL_TYPE = {"button": "Button", "edit": "Edit", "text": "Text", "window": "Window", "document": "Document"}
 
 # PAD SendKeys names (spec/data/pad-keys.json): lower-case name -> (category, movesFocus)
-_SPECIAL = ("enter tab home end esc escape backspace delete del left right up down pageup pagedown space "
-            "insert ins capslock numlock scrolllock printscreen pause apps multiply add subtract decimal divide").split()
+_SPECIAL = ("enter return tab home end esc escape backspace back delete del left right up down pageup pagedown space "
+            "insert ins capslock capital numlock scrolllock printscreen pause apps multiply add subtract decimal divide").split()
 KEY_NAMES: dict[str, tuple[str, bool]] = {n: ("special", False) for n in _SPECIAL}
 KEY_NAMES.update({f"f{i}": ("special", False) for i in range(1, 25)})
 KEY_NAMES.update({f"numpad{i}": ("special", False) for i in range(10)})
 KEY_NAMES.update({n: ("modifier", False) for n in
-                  "control ctrl lcontrol rcontrol shift lshift rshift alt lalt ralt win lwin rwin".split()})
-for _n in ("enter", "tab", "f6"):
+                  "control ctrl lcontrol lcontrolkey rcontrol shift lshift lshiftkey rshift alt lalt lmenu ralt rmenu win lwin rwin".split()})
+for _n in ("enter", "return", "tab", "f6"):
     KEY_NAMES[_n] = ("special", True)
-ALT_KEYS = ("alt", "lalt", "ralt")
+ALT_KEYS = ("alt", "lalt", "lmenu", "ralt", "rmenu")
 
 _VOLATILE_ID = re.compile(r"\d+")
 _VARIABLE = re.compile(r"%[^%]+%")

@@ -362,6 +362,9 @@ See §8.
 - Characters outside `{}` are typed as they are. A key is `{Name}`; names are matched
   case-insensitively against the table (`{Enter}`, `{Tab}`, `{F5}`, `{PageDown}`). A literal `{`
   is `{{}`, a literal `}` is `{}}`.
+- The table also holds the .NET `Keys` names the PAD recorder writes (`{Return}`, `{Back}`, `{Capital}`,
+  `{LControlKey}`, `{LShiftKey}`, `{LMenu}`, `{RMenu}`) as aliases of `{Enter}`, `{Backspace}`,
+  `{CapsLock}`, `{LControl}`, `{LShift}`, `{LAlt}`, `{RAlt}`.
 - A **modifier** (`{Control}`, `{Shift}`, `{Alt}`, `{Win}` and the left/right variants) holds the
   key while the **parenthesised group** that must follow it is typed: `{Control}(a)`. A modifier
   not followed by `(` is an error.
