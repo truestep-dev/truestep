@@ -76,12 +76,13 @@ def build_block_tree(records: list[Record]) -> list[Node]:
         while pos < len(records):
             rec = records[pos]
             # The exporter puts an action's ON ERROR group at column 0 however deep the action
-            # sits (corpus); it guards the statement just before it, not an enclosing block.
+            # sits, or one level shallower than the action (corpus); it guards the statement
+            # just before it, not an enclosing block (whose END has not come yet).
             # In an ON ERROR arm body a column-0 ON ERROR is the next sibling arm instead.
             column0_on_error = (
                 not in_arm
                 and (isinstance(rec, OnErrorRecord) or (isinstance(rec, OnErrorRepeatRecord) and not rec.block))
-                and rec.indent == 0
+                and rec.indent in (0, level - 1)
                 and bool(body)
                 and records[pos - 1].indent == level
             )
