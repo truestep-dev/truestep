@@ -336,6 +336,7 @@ Elements are compared with `eq` (§4.2). Indexes are 0-based; an index outside t
 | `list.remove` | list, int index → list | `0 ≤ index < count` |
 | `list.reverse` | list → list | new list with the elements in the opposite order |
 | `list.distinct` | list, bool ignoreCase → list | new list with the first occurrence of each element, in order; two elements are duplicates when `eq` holds, or, with `ignoreCase` true and every element of the list a string, when `eq(text.upper(a), text.upper(b))` |
+| `list.sort` | list → list | new list in ascending order of `lt`, stable (elements of which neither is `lt` the other keep their order); the first element is first compared with each later one, left to right, as `lt` does, so the first pair that `lt` rejects gives its error (`NullValue`, `TypeMismatch`) |
 | `list.contains` | list, T → bool | some element `eq` the value |
 | `list.filter` | list, string cmp, T value → list | the elements `x` for which `cmp(x, value)` holds, in order; `cmp` is one of `"eq"`, `"ne"`, `"lt"`, `"le"`, `"gt"`, `"ge"` (any other string: `InvalidArgument`) with the semantics of the operator of that name (`lt` of an element of another type is `TypeMismatch`, of `null` `NullValue`) |
 | `record.get` | record, string field → any | missing field: `KeyNotFound` |
@@ -352,7 +353,7 @@ Elements are compared with `eq` (§4.2). Indexes are 0-based; an index outside t
 | `table.setCell` | table, int row, string column, any → table | `0 ≤ row < rowCount`; new table with that cell replaced; missing column: `KeyNotFound` |
 | `table.addRow` | table, record → table | new table; a field that is not a column: `InvalidArgument`; a column without a field gets `null` |
 
-Not in v0 (a converter reports the source action as `unsupported`): sorting,
+Not in v0 (a converter reports the source action as `unsupported`): sorting by a property,
 slicing, set operations on lists, removal of rows by content, column selection, joins and
 merges of tables. They are listed in open-questions.md.
 

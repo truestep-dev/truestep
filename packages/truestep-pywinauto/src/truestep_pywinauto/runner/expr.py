@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import re
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, ROUND_HALF_UP, ROUND_DOWN, Decimal, localcontext
 
@@ -443,6 +444,12 @@ def _idx(i, n, upper_inclusive=False):
     return i
 
 
+def _sort(lst):
+    for x in lst[1:]:
+        _cmp("lt", lst[0], x)   # the spec's type check: the first element against each later one
+    return sorted(lst, key=functools.cmp_to_key(lambda a, b: -1 if _cmp("lt", a, b) else 1 if _cmp("lt", b, a) else 0))
+
+
 def _distinct(lst, ignore_case):
     ignore_case = ignore_case and all(isinstance(x, str) for x in lst)
     def dup(a, b):
@@ -538,6 +545,7 @@ OPS = {
     "list.remove": lambda l, i: (lambda n: _list(l)[:n] + l[n + 1:])(_idx(i, len(_list(l)))),
     "list.reverse": lambda l: _list(l)[::-1],
     "list.distinct": lambda l, c: _distinct(_list(l), _bool(c)),
+    "list.sort": lambda l: _sort(_list(l)),
     "list.contains": lambda l, x: any(_eq(y, x) for y in _list(l)), "list.filter": _list_filter,
     "record.get": _record_get, "record.has": lambda r, k: k in _record(r),
     "record.with": lambda r, k, v: {**_record(r), k: v},

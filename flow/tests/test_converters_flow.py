@@ -240,7 +240,7 @@ def test_pad_inplace_actions_and_unstructured_goto_are_unsupported():
     # a GOTO across a loop, a GOTO into a block, EXIT LOOP inside a LABEL/GOTO region, NEXT LOOP outside a loop
     body, report, _ = pad("LABEL L\nLOOP FOREACH x IN xs\n    GOTO L\nEND\nGOTO M\nIF a = 1 THEN\n    LABEL M\nEND\n"
                           "LOOP FOREACH y IN ys\n    LABEL N\n    EXIT LOOP\n    GOTO N\nEND\n"
-                          "NEXT LOOP\nVariables.SortList.SortList List: l")
+                          "NEXT LOOP\nVariables.ShuffleList List: l")
     assert [b["kind"] for b in body] == ["forEach", "unsupported", "if", "forEach", "unsupported", "unsupported"]
     assert body[0]["body"][0]["kind"] == "unsupported" and body[3]["body"][0]["body"][0]["kind"] == "unsupported"
     assert report["summary"]["unsupported"] == 5

@@ -389,6 +389,10 @@ and evalOp (cul: CultureInfo) (name: string) (argNodes: JsonNode list) : obj =
         let dup (a: obj) (b: obj) =
             eqv a b || (c && (match a, b with :? string as x, (:? string as y) -> String.map upperUnit x = String.map upperUnit y | _ -> false))
         box (l |> List.fold (fun acc x -> if List.exists (dup x) acc then acc else acc @ [ x ]) [])
+    | "list.sort", [ l ] ->
+        let l = asList l
+        (match l with h :: t -> t |> List.iter (fun x -> order h x |> ignore) | [] -> ())
+        box (List.sortWith order l)
     | "list.contains", [ l; x ] -> box (asList l |> List.exists (fun y -> eqv x y))
     | "list.filter", [ l; c; v ] -> let c = asStr c in box (asList l |> List.filter (fun x -> cmpBy c x v))
     | "record.get", [ r; f ] -> (match (asRec r).TryFind(asStr f) with Some v -> v | None -> err "KeyNotFound")
@@ -832,6 +836,11 @@ let cases = [
     case "list.distinct.ignoreCaseOnlyAllText" (op "list.count" [ op "list.distinct" [ list [ S "a"; S "A"; I 1L; I 1L ]; L true ] ])
     case "list.distinct.byEq" (op "list.count" [ op "list.distinct" [ list [ I 1L; op "mul" [ L (d "0.5"); I 2L ]; S "1" ]; L true ] ])
     case "list.distinct.notBool" (op "list.distinct" [ list []; S "true" ])
+    case "list.sort.text" (joinPipe (op "list.sort" [ list [ S "b"; S "B"; S "a"; S "" ] ]))
+    case "list.sort.numbers" (op "text" [ op "list.sort" [ list [ I 2L; L (d "1.0"); I 1L; L (d "0.5") ] ] ])
+    case "list.sort.mixed" (op "list.sort" [ list [ I 1L; S "a" ] ])
+    case "list.sort.null" (op "list.sort" [ list [ S "a"; L null ] ])
+    case "list.sort.oneRecord" (op "list.count" [ op "list.sort" [ list [ record [ "a", I 1L ] ] ] ])
     case "list.contains.byEq" (op "list.contains" [ list [ I 1L; S "x" ]; op "mul" [ L (d "0.5"); I 2L ] ])
     case "list.contains.mixedFalse" (op "list.contains" [ list [ S "1" ]; I 1L ])
     case "list.filter.lt" (op "list.count" [ op "list.filter" [ list [ I 1L; I 5L; I 3L ]; S "lt"; I 4L ] ])
