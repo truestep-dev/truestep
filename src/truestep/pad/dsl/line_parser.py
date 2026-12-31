@@ -216,6 +216,14 @@ def _resolve_param_token(
         table = _datatable_literal(" ".join(tokens[i + 1:end]), placeholders)
         if table is not None:
             return table, end + 1
+    if tokens[i].startswith("["):   # a list literal `[a, b]` (RowToAdd); the shape is from the corpus
+        for end in range(i, len(tokens)):
+            body = " ".join(tokens[i:end + 1])
+            if body.endswith("]") and body.count("[") == body.count("]"):
+                items = _cells(body[1:-1], placeholders)
+                if items is not None:
+                    return list(items), end + 1
+                break
     return _resolve_value(tokens[i], placeholders), i + 1
 
 
@@ -249,14 +257,24 @@ def _datatable_literal(body: str, placeholders: dict[str, str | tuple[str, ...]]
     columns = tuple(_quoted_name(c) for c in _split_top_level(groups[0][2:-1]))
     rows: list[tuple[Any, ...]] = []
     for g in groups[1:]:
-        cells = _split_top_level(g[1:-1])
-        if "" in cells:
+        cells = _cells(g[1:-1], placeholders)
+        if cells is None:
             return None
-        rows.append(tuple(_quoted_name(c) if c.startswith("'") else _resolve_value(c, placeholders)
-                          if len(c.split()) == 1 else _render_raw_expr(c.split(), placeholders) for c in cells))
-    if None in columns or any(len(r) != len(columns) or None in r for r in rows):
+        rows.append(cells)
+    if None in columns or any(len(r) != len(columns) for r in rows):
         return None
     return DatatableLiteral(columns, tuple(rows))  # type: ignore[arg-type]
+
+
+def _cells(body: str, placeholders: dict[str, str | tuple[str, ...]]) -> tuple[Any, ...] | None:
+    """The comma-separated cells of a datatable row or a list literal (between `[` and `]`); `None` if one is
+    empty or a quoted name it cannot read."""
+    cells = _split_top_level(body)
+    if "" in cells:
+        return None
+    out = tuple(_quoted_name(c) if c.startswith("'") else _resolve_value(c, placeholders)
+                if len(c.split()) == 1 else _render_raw_expr(c.split(), placeholders) for c in cells)
+    return None if None in out else out
 
 
 def _quoted_name(cell: str) -> str | None:

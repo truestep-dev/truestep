@@ -131,15 +131,17 @@ _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExten
              "Extension": "path.extension", "Directory": "path.directory"}
 
 
-def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
+def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
     """``list``, ``table`` or ``row`` for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
     arguments, other outputs, a FOREACH over anything else) or a mention in an unparsed line rules the variable out.
     Also returns the table each row variable comes from, for the rows that come from one table variable only,
-    written by one action only (its columns then cannot change between taking a row and reading it by position)."""
+    written by one action only (its columns then cannot change between taking a row and reading it by position),
+    and the columns of the table variables written by one action only, a CreateNewDatatable with a literal."""
     kinds: dict[str, set[str]] = {}
+    literal_columns: dict[str, tuple[str, ...]] = {}
     table_writes: dict[str, int] = {}
     foreach: list[tuple[str, str | None]] = []
 
@@ -166,12 +168,20 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
         if isinstance(r, ActionRecord):
             if r.action_id.startswith(_LIST_INPLACE) and isinstance(r.params.get("List"), VarRef):
                 put(r.params["List"].name, "list")
+            if (r.action_id == "Variables.MergeDataTables" and isinstance(r.params.get("FirstDataTable"), VarRef)
+                    and r.params.get("MergeMode") != EnumRef("Variables.MergeMode.IgnoreExtraColumns")):
+                first = r.params["FirstDataTable"].name   # updated in place, and other modes may add columns
+                table_writes[first] = table_writes.get(first, 0) + 1
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
                 if r.action_id not in _ROWS_ONLY:
                     table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
+            if aid == "Variables.CreateNewDatatable" and p == "DataTable":
+                t = r.params.get("InputTable")
+                if t == [] or isinstance(t, DatatableLiteral) and len(set(t.columns)) == len(t.columns):
+                    literal_columns[v] = t.columns if t else ()
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
             table_writes[v] = table_writes.get(v, 0) + 1
     def settle(ks: dict[str, set[str]]) -> dict[str, str]:
@@ -192,7 +202,8 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
     for item, coll in foreach:
         if types.get(item) == "row" and table_writes.get(coll, 0) <= 1:   # 0: only updated in place (an input table)
             sources.setdefault(item, set()).add(coll)
-    return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}
+    columns = {n: c for n, c in literal_columns.items() if types.get(n) == "table" and table_writes.get(n) == 1}
+    return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}, columns
 
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
@@ -278,6 +289,7 @@ class PadConverter:
         self.subflows: dict[str, str] = {}               # FUNCTION name -> flow key (CALL resolution)
         self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
         self.row_tables: dict[str, str] = {}             # row variable -> the table variable it comes from
+        self.table_columns: dict[str, tuple[str, ...]] = {}   # table variable -> its columns, when known
         self.loops = 0                                   # PAD loops around the statement being converted
         self.gotos: dict[str, str] | None = None         # innermost loop is a LABEL/GOTO loop: label -> break/continue
 
@@ -291,7 +303,7 @@ class PadConverter:
                              "UIA selectors; UI elements in calls are {\"$ui\": \"Screen/Control\"} references); "
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
-        self.var_types, self.row_tables = _var_types(records)
+        self.var_types, self.row_tables, self.table_columns = _var_types(records)
         tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
@@ -1310,8 +1322,7 @@ class PadConverter:
         aid = r.action_id
         self.credential_kinds(r.params)   # before any lowering: a credential-bearing statement is converted by template only
         if aid == "Variables.AddRowToDataTable.AppendRowToDataTable":
-            raise Unsupported("RowToAdd is a positional list; table.addRow takes a record keyed by column name, "
-                              "and the table's columns are not known when converting")
+            return self.append_row(r, path)
         if aid in INPLACE_UNSUPPORTED:
             raise Unsupported("the action updates a variable in place; v0 has no list/table update function (open-questions 24)")
         if aid in _BY_INSTANCE_AIDS and isinstance(r.params.get("WindowInstance"), int):
@@ -1329,6 +1340,23 @@ class PadConverter:
             fields["bind"] = {self.write(v): p for p, v in r.output_vars.items()}
         st = self.stmt("call", path, aid, **fields)
         self.done(r, path, "call")
+        return [st]
+
+    def append_row(self, r: ActionRecord, path: str) -> list[dict[str, Any]]:
+        """RowToAdd is a list put into the new row by position (DataRow.ItemArray, finding 124): with the columns
+        known from the one CreateNewDatatable literal that writes the table, it becomes a table.addRow record."""
+        name = self.target_var(r, "DataTable")
+        row = r.params.get("RowToAdd")
+        columns = self.table_columns.get(name)
+        if columns is None or not isinstance(row, list):
+            raise Unsupported("RowToAdd is a positional list; table.addRow takes a record keyed by column name, "
+                              "and the table's columns are not known when converting")
+        if len(row) != len(columns):
+            raise Unsupported(f"RowToAdd has {len(row)} values but the table has {len(columns)} columns")
+        values = [self.value(v, f"{path}.RowToAdd") for v in row]
+        st = self.stmt("assign", path, r.action_id, var=self.write(name),
+                       value=op("table.addRow", self.read(name), record(**dict(zip(columns, values)))))
+        self.done(r, path, "assign")
         return [st]
 
     def target_var(self, r: ActionRecord, param: str) -> str:

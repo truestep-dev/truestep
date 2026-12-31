@@ -2185,3 +2185,42 @@ def test_pad_is_empty_is_null_or_empty_text(cond, want):
 def test_pad_is_empty_other_spellings_stay_unsupported(cond):
     _, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
     assert r["items"][1]["status"] == "unsupported"
+
+
+def test_pad_append_row_with_a_positional_list_to_a_table_of_known_columns():
+    """RowToAdd のリストは列の順に入る（DataRow.ItemArray、知見124）。表を書くのが 1 個の CreateNewDatatable の
+    リテラルだけなら列が分かるので table.addRow のレコードにする。列が分からない・数が違う・リストでないものは unsupported。"""
+    head = "Variables.CreateNewDatatable InputTable: { ^['Flow Name', 'Value'] } DataTable=> T\n"
+    p, r = pad2flow.convert_text(head + "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T "
+                                 "RowToAdd: [R['Flow Name'], $'''x''']\n", "t.txt")
+    assert p["flows"]["main"]["body"][1] | {"origin": None} == {
+        "kind": "assign", "var": "T", "origin": None, "value": {"op": "table.addRow", "args": [{"var": "T"}, {"record": {
+            "Flow Name": {"op": "record.get", "args": [{"var": "R"}, "Flow Name"]}, "Value": "x"}}]}}
+    validator("program.schema.json").validate(p)
+    for other, reason in [("", "has 1 values but the table has 2 columns"),
+                          ("Variables.CreateNewDatatable DataTable=> T\n", "columns are not known"),
+                          ("SET T TO 1\n", "columns are not known"),
+                          ("Variables.ClearDataTable DataTable: T\n", "columns are not known"),
+                          (("Variables.MergeDataTables FirstDataTable: T SecondDataTable: U "
+                            "MergeMode: Variables.MergeMode.AddExtraColumns\n"), "columns are not known"),
+                          ("LOOP FOREACH T IN Ts\nEND\n", "columns are not known"),
+                          ("CALL F T: 1\n", "columns are not known")]:
+        _, r = pad2flow.convert_text(head + other + "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T "
+                                     "RowToAdd: [1]\n", "t.txt")
+        assert any(reason in i.get("reason", "") for i in r["items"]), (other, r["items"])
+    _, r = pad2flow.convert_text(head + "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: L\n",
+                                 "t.txt")
+    assert any("columns are not known" in i.get("reason", "") for i in r["items"]), r["items"]
+    _, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'a'] } DataTable=> T\n"
+                                 "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [1, 2]\n",
+                                 "t.txt")
+    assert any("columns are not known" in i.get("reason", "") for i in r["items"]), r["items"]
+    p, _ = pad2flow.convert_text(head + "Variables.MergeDataTables FirstDataTable: T SecondDataTable: U "
+                                 "MergeMode: Variables.MergeMode.IgnoreExtraColumns\n"
+                                 "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [1, 2]\n",
+                                 "t.txt")
+    assert p["flows"]["main"]["body"][-1]["value"]["op"] == "table.addRow"   # 列を足さない merge は列を変えない
+    # 他のアクションのリストの引数も list になる（Images と同じ）
+    p, _ = pad2flow.convert_text("Excel.FilterCellsFromExcel.FilterSimpleWorksheet Instance: E ColumnNameOrIndex: 1 "
+                                 "SimpleFilterValues: [$'''a''', 2]\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["args"]["SimpleFilterValues"] == {"list": ["a", {"$int": "2"}]}

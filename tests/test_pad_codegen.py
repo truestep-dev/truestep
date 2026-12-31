@@ -5237,6 +5237,12 @@ def test_generate_python_from_remove_item_from_list_by_value_converts() -> None:
     assert namespace["L"] == ["b"]
 
 
+def test_generate_python_leaves_a_list_with_an_expression_item_as_todo() -> None:
+    # 空白を含む列名の `R['a b']` はリストの中で RawExpr になる: 描画せず TODO にする(TypeError で止めない)
+    dsl = "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [R['a b'], 1]"
+    assert "# TODO" in generate_python(build_block_tree(parse_dsl(dsl)))
+
+
 def test_generate_python_from_insert_item_to_datatable_converts() -> None:
     # design/dsl_format_findings.md 知見135: `AddRowToDataTable`の兄弟セレクタ
     # `InsertItemToDataTable`(`RowIndex`は0始まり、`list.insert()`と同じ挿入位置)。

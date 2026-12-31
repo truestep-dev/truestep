@@ -33,6 +33,8 @@ def safe_render(value: object) -> str | None:
         return None
     if isinstance(value, DatatableLiteral):  # 表を受け取る引数だけが render_table() で描画する
         return None
+    if isinstance(value, list) and any(isinstance(x, RawExpr) for x in value):   # `[R['a b'], 1]`: 式は描画しない
+        return None
     try:
         return render_value(value)
     except ValueError:  # 予約語の変数
