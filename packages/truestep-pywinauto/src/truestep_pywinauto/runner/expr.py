@@ -443,6 +443,17 @@ def _idx(i, n, upper_inclusive=False):
     return i
 
 
+def _distinct(lst, ignore_case):
+    ignore_case = ignore_case and all(isinstance(x, str) for x in lst)
+    def dup(a, b):
+        return _eq(a, b) or (ignore_case and isinstance(a, str) and isinstance(b, str) and _case("upper", a) == _case("upper", b))
+    out = []
+    for x in lst:
+        if not any(dup(x, y) for y in out):
+            out.append(x)
+    return out
+
+
 def _list_filter(lst, cmp, value):
     lst = _list(lst)
     if cmp not in ("eq", "ne", "lt", "le", "gt", "ge"):
@@ -526,6 +537,7 @@ OPS = {
     "list.insert": lambda l, i, x: (lambda n: _list(l)[:n] + [x] + l[n:])(_idx(i, len(_list(l)), True)),
     "list.remove": lambda l, i: (lambda n: _list(l)[:n] + l[n + 1:])(_idx(i, len(_list(l)))),
     "list.reverse": lambda l: _list(l)[::-1],
+    "list.distinct": lambda l, c: _distinct(_list(l), _bool(c)),
     "list.contains": lambda l, x: any(_eq(y, x) for y in _list(l)), "list.filter": _list_filter,
     "record.get": _record_get, "record.has": lambda r, k: k in _record(r),
     "record.with": lambda r, k, v: {**_record(r), k: v},

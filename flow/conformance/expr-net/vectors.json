@@ -5178,6 +5178,149 @@
       }
     },
     {
+      "id": "list.distinct.keepsFirst",
+      "expr": {
+        "op": "text.join",
+        "args": [
+          "|",
+          {
+            "op": "list.distinct",
+            "args": [
+              {
+                "list": [
+                  "b",
+                  "a",
+                  "b",
+                  "A"
+                ]
+              },
+              false
+            ]
+          }
+        ]
+      },
+      "bcl": "text.join",
+      "expect": {
+        "result": "b|a|A"
+      }
+    },
+    {
+      "id": "list.distinct.ignoreCase",
+      "expr": {
+        "op": "text.join",
+        "args": [
+          "|",
+          {
+            "op": "list.distinct",
+            "args": [
+              {
+                "list": [
+                  "b",
+                  "a",
+                  "B",
+                  "A"
+                ]
+              },
+              true
+            ]
+          }
+        ]
+      },
+      "bcl": "text.join",
+      "expect": {
+        "result": "b|a"
+      }
+    },
+    {
+      "id": "list.distinct.ignoreCaseOnlyAllText",
+      "expr": {
+        "op": "list.count",
+        "args": [
+          {
+            "op": "list.distinct",
+            "args": [
+              {
+                "list": [
+                  "a",
+                  "A",
+                  {
+                    "$int": "1"
+                  },
+                  {
+                    "$int": "1"
+                  }
+                ]
+              },
+              true
+            ]
+          }
+        ]
+      },
+      "bcl": "list.count",
+      "expect": {
+        "result": {
+          "$int": "3"
+        }
+      }
+    },
+    {
+      "id": "list.distinct.byEq",
+      "expr": {
+        "op": "list.count",
+        "args": [
+          {
+            "op": "list.distinct",
+            "args": [
+              {
+                "list": [
+                  {
+                    "$int": "1"
+                  },
+                  {
+                    "op": "mul",
+                    "args": [
+                      {
+                        "$number": "0.5"
+                      },
+                      {
+                        "$int": "2"
+                      }
+                    ]
+                  },
+                  "1"
+                ]
+              },
+              true
+            ]
+          }
+        ]
+      },
+      "bcl": "list.count",
+      "expect": {
+        "result": {
+          "$int": "2"
+        }
+      }
+    },
+    {
+      "id": "list.distinct.notBool",
+      "expr": {
+        "op": "list.distinct",
+        "args": [
+          {
+            "list": []
+          },
+          "true"
+        ]
+      },
+      "bcl": "list.distinct",
+      "expect": {
+        "error": {
+          "code": "TypeMismatch"
+        }
+      }
+    },
+    {
       "id": "list.contains.byEq",
       "expr": {
         "op": "list.contains",

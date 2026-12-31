@@ -88,7 +88,7 @@
       "kind": "action",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)"
+      "reason": "parameter List is not a variable; the action updates it in place"
     },
     {
       "path": "main/9",
@@ -251,7 +251,7 @@
     {
       "path": "main/8",
       "action": "Variables.RemoveDuplicateItemsFromList",
-      "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)"
+      "reason": "parameter List is not a variable; the action updates it in place"
     },
     {
       "path": "main/9",
