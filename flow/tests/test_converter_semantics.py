@@ -2095,6 +2095,14 @@ def test_pad_remove_duplicate_items_assigns_list_distinct():
     assert r["items"][0]["status"] == "unsupported"
 
 
+def test_pad_sort_list_assigns_list_sort():
+    """SortList（方向の指定は無い）は list.sort の結果を代入する。文字列の順は PAD と違うかもしれないので approximated。"""
+    p, r = pad2flow.convert_text("Variables.SortList.SortList List: L\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["value"] == {"op": "list.sort", "args": [{"var": "L"}]}
+    assert r["items"][0]["status"] == "approximated"
+    validator("program.schema.json").validate(p)
+
+
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"

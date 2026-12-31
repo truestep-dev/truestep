@@ -5321,6 +5321,137 @@
       }
     },
     {
+      "id": "list.sort.text",
+      "expr": {
+        "op": "text.join",
+        "args": [
+          "|",
+          {
+            "op": "list.sort",
+            "args": [
+              {
+                "list": [
+                  "b",
+                  "B",
+                  "a",
+                  ""
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "text.join",
+      "expect": {
+        "result": "|B|a|b"
+      }
+    },
+    {
+      "id": "list.sort.numbers",
+      "expr": {
+        "op": "text",
+        "args": [
+          {
+            "op": "list.sort",
+            "args": [
+              {
+                "list": [
+                  {
+                    "$int": "2"
+                  },
+                  {
+                    "$int": "1"
+                  },
+                  {
+                    "$int": "1"
+                  },
+                  {
+                    "$number": "0.5"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "Int64/Decimal/DateTimeOffset.ToString(InvariantCulture), Convert.ToBase64String; composites formatted by the spec",
+      "expect": {
+        "result": "[0.5, 1, 1, 2]"
+      }
+    },
+    {
+      "id": "list.sort.mixed",
+      "expr": {
+        "op": "list.sort",
+        "args": [
+          {
+            "list": [
+              {
+                "$int": "1"
+              },
+              "a"
+            ]
+          }
+        ]
+      },
+      "bcl": "list.sort",
+      "expect": {
+        "error": {
+          "code": "TypeMismatch"
+        }
+      }
+    },
+    {
+      "id": "list.sort.null",
+      "expr": {
+        "op": "list.sort",
+        "args": [
+          {
+            "list": [
+              "a",
+              null
+            ]
+          }
+        ]
+      },
+      "bcl": "list.sort",
+      "expect": {
+        "error": {
+          "code": "NullValue"
+        }
+      }
+    },
+    {
+      "id": "list.sort.oneRecord",
+      "expr": {
+        "op": "list.count",
+        "args": [
+          {
+            "op": "list.sort",
+            "args": [
+              {
+                "list": [
+                  {
+                    "record": {
+                      "a": {
+                        "$int": "1"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "bcl": "list.count",
+      "expect": {
+        "result": {
+          "$int": "1"
+        }
+      }
+    },
+    {
       "id": "list.contains.byEq",
       "expr": {
         "op": "list.contains",

@@ -1384,7 +1384,8 @@ class PadConverter:
             return self.clear_table(r, path)
         if aid == "Variables.ModifyDataTableItem":
             return self.modify_item(r, path)
-        if aid in ("Variables.ReverseList", "Variables.DeleteRowFromDataTable", "Variables.RemoveDuplicateItemsFromList"):   # in INPLACE_UNSUPPORTED for the type inference
+        if aid in ("Variables.ReverseList", "Variables.DeleteRowFromDataTable", "Variables.RemoveDuplicateItemsFromList",
+                   "Variables.SortList.SortList"):   # in INPLACE_UNSUPPORTED for the type inference
             return self.lowered(r, path)
         if aid in INPLACE_UNSUPPORTED:
             raise Unsupported("the action updates a variable in place; v0 has no list/table update function (open-questions 24)")
@@ -1583,6 +1584,13 @@ class PadConverter:
                             "documents neither; a list of records or lists stops with TypeMismatch")
             st = self.stmt("assign", path, aid, var=self.write(name),
                            value=op("list.distinct", self.read(name), self.value(p.get("IgnoreCase", False), path)))
+            self.done(r, path, "assign")
+            return [st]
+        if aid == "Variables.SortList.SortList":
+            name = self.target_var(r, "List")
+            self.ctx.approx("SortList: text is ordered by UTF-16 code unit (ordinal); PAD may use a culture order, and "
+                            "a list of mixed types, nulls, records or lists stops with an error")
+            st = self.stmt("assign", path, aid, var=self.write(name), value=op("list.sort", self.read(name)))
             self.done(r, path, "assign")
             return [st]
         if aid == "Variables.DeleteRowFromDataTable":

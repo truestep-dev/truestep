@@ -175,7 +175,7 @@
           "kind": "unsupported",
           "tool": "pad",
           "action": "Variables.SortList.SortList",
-          "reason": "the action updates a variable in place; v0 has no list/table update function (open-questions 24)",
+          "reason": "parameter List is not a variable; the action updates it in place",
           "origin": {
             "tool": "pad",
             "file": "tier1_variables_list_datatable_batch3.txt",
