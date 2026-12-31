@@ -19210,3 +19210,8 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - `cristinegulescu__startUiPathFromSalesforce` の `ListOfYou(idx1)(idx)`（`List(Of List(Of String))`）が「call of a call result」で止まっていた。宣言型が 1 つだけ（`single_declared_types`）で、`List(Of List(…))`・`List(Of T())`・`T()()` のときだけ `x[i][j]` にする。VB の List・配列の添字は Integer で負なら例外なので、0 以上の整数リテラル以外は `_vb_array_index` を通す（小数のリテラルは split と同じく変換時に止める）。
 - 要素が Dictionary・String（Chars）のもの、DataTable の `Rows(i)(j)`（知見357）は前のまま止める。
 - 残り：一段の `x(i)`（indexable_vars）は前から素の `x[i]` なので、負の添字で VB は例外、Python は後ろから数える。二段だけ `_vb_array_index` で揃えていない。
+
+## 知見530: 宣言型が List・配列だけの一段の `x(i)` も負の添字で VB と同じく例外にする（2026-12-31）
+
+- 知見529 の残り。`indexable_vars` の `x(i)` は前から素の `x[i]` で、負の添字だと VB は例外、Python は後ろから数えていた。宣言型が 1 つだけ（`single_declared_types`）で `List(…)` か配列（`T[]`）のときだけ、二段と同じ `_list_index` を通す（0 以上の整数リテラルはそのまま、それ以外は `_vb_array_index`、小数のリテラルは変換時に止める）。代入の左辺も同じ式なので `x[_vb_array_index(i)] = v` になる。
+- Dictionary（負のキーも引ける）と、宣言型が 1 つに決まらない名前は前のまま。

@@ -528,6 +528,16 @@ def _render_node(node: ExprNode) -> str:
     return value
 
 
+def _list_index(arg: ExprNode) -> str:
+    """List・配列の添字。VB は Integer で負なら例外なので、0 以上の整数リテラル以外は _vb_array_index を通す。"""
+    literal = arg.operand if isinstance(arg, UnaryOp) else arg
+    if isinstance(literal, NumberLiteral) and not isinstance(literal.value, int):
+        raise NotImplementedError("floating-point array index")
+    if isinstance(arg, NumberLiteral) and arg.value >= 0:
+        return _render_node(arg)
+    return f"_vb_array_index({_render_node(arg)})"
+
+
 def _render_node_uncached(node: ExprNode) -> str:
     if isinstance(node, Invoke):
         kind = invoke_kind(node)
@@ -554,14 +564,7 @@ def _render_node_uncached(node: ExprNode) -> str:
             scope = _ACTIVE_SCOPE.get() or ScopeInfo()
             declared = _normalized_type(scope.single_declared_types.get(node.target.name.lower(), ""), xaml=True)
             if re.fullmatch(r"(?:list\((?:list\(.*\)|.*\[\])\)|.*\[\]\[\])", declared):
-                def index(arg: ExprNode) -> str:
-                    literal = arg.operand if isinstance(arg, UnaryOp) else arg
-                    if isinstance(literal, NumberLiteral) and not isinstance(literal.value, int):
-                        raise NotImplementedError("floating-point array index")
-                    if isinstance(arg, NumberLiteral) and arg.value >= 0:
-                        return _render_node(arg)
-                    return f"_vb_array_index({_render_node(arg)})"
-                outer, inner = index(node.target.args[0]), index(node.args[0])
+                outer, inner = _list_index(node.target.args[0]), _list_index(node.args[0])
                 return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
         # 既存の DataRow 列挙の First/Last だけは LINQ 側で行型を確認できる。
         if kind is None and len(node.args) == 1:
@@ -2023,6 +2026,9 @@ def _render_func_call(node: FuncCall) -> str:
     ):
         if node.name.lower() in scope.data_row_vars:
             return f"_vb_dt_cell({_canonical_name(node.name)}, {args[0]})"
+        declared = _normalized_type(scope.single_declared_types.get(node.name.lower(), ""), xaml=True)
+        if re.fullmatch(r"list\(.*\)|.*\[\]", declared):  # 知見530: 宣言型が List・配列だけなら負の添字で VB と同じく例外
+            return f"{_canonical_name(node.name)}[{_list_index(node.args[0])}]"
         return f"{_canonical_name(node.name)}[{args[0]}]"
     if scope is not None and len(args) == 1 and node.name.lower() in scope.confirmed_data_tables:
         # DataTable に既定のプロパティは無いが、クエリできる型なので VB は ElementAtOrDefault にする(知見468)
