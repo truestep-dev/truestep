@@ -1510,7 +1510,7 @@ def _collect_imports(body: list[str]) -> list[str]:
             (
                 "os.path.", "os.getcwd(", "os.remove(", "os.rmdir(", "os.scandir(",
                 "os.walk(", "os.rename(", "os.environ.", "os.environ[",
-                "os.listdir(", "os.makedirs(", "os.linesep",
+                "os.listdir(", "os.makedirs(", "os.linesep", "_vb_walk(",  # 知見523
             ),
             "import os",
         ),
@@ -11154,7 +11154,7 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 
 # 知見190: `ui:ForEachFileX`。`CurrentFile`はファイルの絶対パス文字列
 # (`.NET FileInfo.FullName`と同じ値)として表現する——`os.scandir()`
-# (非再帰)/`os.walk()`(再帰)はいずれもPython標準の確認済みAPI。
+# (非再帰)/`_vb_walk()`(再帰、知見523)で列挙する。
 # `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順)のみ対応し、
 # `SkipFolderWithoutPermission="True"`(権限エラーを握り潰す動作、
 # 未モデル化)は`# TODO`へ倒す。`Filter`は知見519の`_file_filter_regex`。
@@ -11208,7 +11208,7 @@ def _generate_for_each_file(
     if node.include_sub_directories == "True":
         entries_expr = (
             f"sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in "
-            f"os.walk({folder}) for _fn in _fns{walk_if}), key=os.path.basename)"
+            f"_vb_walk({folder}) for _fn in _fns{walk_if}), key=os.path.basename)"
         )
     else:
         entries_expr = (
@@ -11225,9 +11225,8 @@ def _generate_for_each_file(
     return lines
 
 
-# 知見190: `ui:ForEachFolderX`(`ForEachFile`の兄弟活動)。`os.walk()`の
-# `dirnames`(各階層での直下の子フォルダのみを返す確認済みの挙動)を
-# 利用して、ルート自身を含まない全階層のサブフォルダを列挙する。
+# 知見190: `ui:ForEachFolderX`(`ForEachFile`の兄弟活動)。再帰は知見523の`_vb_walk`
+# (UiPath と同じ深さ優先の前順・読めないフォルダーは例外)の dirpath から、ルート自身を除いて列挙する。
 def _generate_for_each_folder(
     node: ForEachFolderNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -11259,8 +11258,8 @@ def _generate_for_each_folder(
     folder = _render_control_or_todo(node.folder, prefix, lines)
     if node.include_sub_folders == "True":
         entries_expr = (
-            f"sorted((os.path.join(_dp, _dn) for _dp, _dns, _fns in "
-            f"os.walk({folder}) for _dn in _dns), key=os.path.basename)"
+            # 知見523: UiPath は前順の一覧を名前で安定ソートする。os.walk の dirpath(根を除く)が前順
+            f"sorted([_dp for _dp, _dns, _fns in _vb_walk({folder})][1:], key=os.path.basename)"
         )
     else:
         entries_expr = (

@@ -1882,6 +1882,15 @@ def _net_file_info(path: Any):
     return full
 
 
+# 知見523: ForEachFile・ForEachFolderX の再帰(UiPath の RecursiveBuildFileList・RecursiveBuildDirectoryList)。
+# 深さ優先の前順。読めないフォルダー・無いフォルダーは例外(os.walk の既定は黙って飛ばす)、リンク・ジャンクションの先にも潜る
+def _vb_walk(folder: Any):
+    def _raise(error: OSError):
+        raise error
+
+    return os.walk(folder, onerror=_raise, followlinks=True)
+
+
 def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bool):
     # ExtractFiles(CodePage=Default・パスワードなし・SkipUnsupportedFiles=False)。知見521: UiPath.System.Activities 24.2 の
     # ExtractBuilder・ZipExtractor・GZipExtractor と SharpZipLib 1.3.3。先頭 2 バイトが gzip なら 1 ファイルに、ほかは拡張子に
@@ -2313,6 +2322,7 @@ parse_exact = _vb_parse_exact
 net_fi = _net_fi
 net_file_length = _net_file_length
 net_file_info = _net_file_info
+walk = _vb_walk
 extract_files = _vb_extract_files
 extract_check_path = _vb_extract_check_path
 extract_target = _vb_extract_target
