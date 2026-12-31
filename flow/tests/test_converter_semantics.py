@@ -2084,3 +2084,9 @@ def test_pad_is_empty_is_null_or_empty_text(cond, want):
     p, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
     assert p["flows"]["main"]["body"][1]["cond"] == want
     assert r["items"][1]["status"] == "approximated"
+
+
+@pytest.mark.parametrize("cond", ["NotIsEmpty(a)", "NotIsNotEmpty(a)", "IsEmpty(a, a)"])
+def test_pad_is_empty_other_spellings_stay_unsupported(cond):
+    _, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
+    assert r["items"][1]["status"] == "unsupported"
