@@ -1909,6 +1909,14 @@ def test_pad_count_of_a_value_of_unknown_type():
                  "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Count\nEND\n"):
         _, r = pad2flow.convert_text(text, "t.txt")
         assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    # 表の行・セル・数、行の列の .Count は必ず失敗するので unsupported
+    for ref in ("T[0].Count", "T[0]['a'].Count", "T.RowsCount.Count", "R['a'].Count"):
+        _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n"
+                                     f"    SET A TO {ref}\nEND\n", "t.txt")
+        assert any("which has no Count" in i.get("reason", "") for i in r["items"]), (ref, r["items"])
+    # `X.Columns.Count`（% なし）は enum ではなくプロパティ参照（以前は文字列 "Count" になっていた）
+    _, r = pad2flow.convert_text("SET A TO X.Columns.Count\n", "t.txt")
+    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
 @pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",

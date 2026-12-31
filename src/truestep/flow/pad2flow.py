@@ -722,9 +722,14 @@ class PadConverter:
         m = _COUNT_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))
+            if isinstance(base, dict) and (base.get("op") in ("table.row", "table.cell", "list.count", "table.rowCount")
+                                           or base.get("op") == "record.get"
+                                           and self.var_types.get(base["args"][0].get("var")) == "row"):
+                raise Unsupported(f"'{m.group(1)}' is a datatable row, cell or count, which has no {m.group(2)}")
             kind, fn = ("list", "list.count") if m.group(2) == "Count" else ("datatable", "table.rowCount")
             self.ctx.approx(f"'{m.group(1)}' is taken to be a {kind}: '{name}' is read with {fn}, which fails on "
-                            "any other value (TypeMismatch, or NullValue for null)")
+                            "any other value (TypeMismatch, or NullValue for null), also on a custom object "
+                            f"with a property named {m.group(2)}")
             return op(fn, base)
         self.reads.setdefault(self.var_name(name))
         return var(name)
@@ -1136,7 +1141,9 @@ class PadConverter:
         if isinstance(n, WaitActionRecord):
             return self.wait_action(n, path)
         if isinstance(n, SetVariableRecord):
-            st = self.stmt("assign", path, "SET", var=self.write(n.var_name), value=self.value(n.value, path))
+            # the parser reads a bare `X.Y.Z` as an enum; PAD has no enum value in SET, so it is a property access
+            v = VarRef(n.value.value) if isinstance(n.value, EnumRef) else n.value
+            st = self.stmt("assign", path, "SET", var=self.write(n.var_name), value=self.value(v, path))
             self.done(n, path, "assign")
             return [st]
         if isinstance(n, KeywordRecord):
