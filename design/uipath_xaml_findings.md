@@ -19252,6 +19252,6 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見536: 例外の値の ToString・CStr・&（2026-12-31）
 
 - 手元の pwsh（.NET 11）の Microsoft.VisualBasic で確かめた：`Conversions.ToString(CObj(New Exception("m")))`・`Operators.ConcatenateObject("a", ex)` はどちらも InvalidCastException（Exception は IConvertible でない。TimeSpan と同じ）。`ex.ToString()` は `System.Exception: m` で、投げられた例外ではスタックトレースの行が続く（UiPath の実機の行は測っていない）。
-- 生成コードの `_vb_cstr` は例外の値をメッセージだけ（`str(ex)`）にしていた（知見463 などで既存の問題としていたもの）。TimeSpan と同じ部品 `_vb_cstr_not_convertible` に入れ、`CStr`・`&` は TypeError（Catch で捕まえられる InvalidCastException の相当）、`ToString` は `_unresolved_vb_expr` で止める。
+- 生成コードの `_vb_cstr` は例外の値をメッセージだけ（`str(ex)`）にしていた（知見463 などで既存の問題としていたもの）。TimeSpan と同じ部品 `_vb_cstr_not_convertible` に入れ、`CStr`・`&` は TypeError（Catch で捕まえられる InvalidCastException の相当）、`ToString` は `_unresolved_vb_expr` で止める。TypeError が正しいのは Object の変数に入れた例外だけで、Exception 型のままの `"a" & ex`・`CStr(ex)` は VB ではコンパイルエラー（BC30452・BC30311、レビューで dotnet build により確認。TimeSpan 型も同じ前提の既存の問題）。
 - 型の完全な名前（`UiPath.Core.BusinessRuleException` など）とメッセージまでは作れるが、スタックトレースが作れないので作らない。
-- コーパス：`exception.ToString` は 8 か所（spritlesoftware の Data Scrapping・Invoice Automation、PacktPublishing の Chapter 02・05、allenlooplee の GlobalHandler、GSA の 3 ファイル）。どれも Log Message の中。指標は変わらない（done 366・todo 550、実行時に止めるだけ）。
+- コーパス：`exception.ToString` は 8 か所（spritlesoftware の Data Scrapping・Invoice Automation、PacktPublishing の Chapter 02・05、allenlooplee の GlobalHandler、GSA の 3 ファイル）。どれも Log Message の中。指標は変わらない（done 366・todo 550）が、これらは例外を処理する経路で `UnresolvedVbExpression`（Catch に捕まらない）で止まるようになる。前はメッセージだけのログで続いていた。

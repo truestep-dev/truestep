@@ -24994,14 +24994,18 @@ def test_vb_cstr_of_a_collection(value, cstr):
 
 
 @pytest.mark.parametrize(("text", "error"), [
-    ("ex.ToString", "UnresolvedVbExpression"), ('"e: " & ex', "TypeError"), ("CStr(ex)", "TypeError"),
+    # Exception 型のままの & ・CStr は VB ではコンパイルエラーなので、Object にした形
+    ("ex.ToString", "UnresolvedVbExpression"), ('"e: " & o', "TypeError"), ("CStr(o)", "TypeError"),
 ])
 def test_string_of_an_exception_variable_stops(text, error):
     """知見536: .NET の Exception.ToString は型の完全な名前・メッセージ・スタックトレース。CStr・& は InvalidCastException。"""
-    wf = _wrap([TryCatchNode(
-        try_body=[ThrowNode(exception=VbExpr(text='New ApplicationException("bad")'))],
-        catches=[CatchArm(exception_type="s:Exception", var_name="ex", body=[MessageBoxNode(text=VbExpr(text=text))])],
-    )])
+    catch = [AssignNode(target=VbExpr(text="o"), value=VbExpr(text="ex")), MessageBoxNode(text=VbExpr(text=text))]
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(
+        variables=[VariableDecl(name="o", type_arguments="x:Object")],
+        body=[TryCatchNode(
+            try_body=[ThrowNode(exception=VbExpr(text='New ApplicationException("bad")'))],
+            catches=[CatchArm(exception_type="s:Exception", var_name="ex", body=catch)],
+        )]))
     ns: dict[str, object] = {"__name__": "generated"}
     exec(generate_python(wf), ns)  # noqa: S102 - テスト対象は自作のコード
     with pytest.raises(BaseException) as raised:
