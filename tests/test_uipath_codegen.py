@@ -24995,7 +24995,7 @@ def test_vb_cstr_of_a_collection(value, cstr):
 
 @pytest.mark.parametrize(("text", "error"), [
     # Exception 型のままの & ・CStr は VB ではコンパイルエラーなので、Object にした形
-    ("ex.ToString", "UnresolvedVbExpression"), ('"e: " & o', "TypeError"), ("CStr(o)", "TypeError"),
+    ('"e: " & o', "TypeError"), ("CStr(o)", "TypeError"), ("o.ToString", "UnresolvedVbExpression"),
 ])
 def test_string_of_an_exception_variable_stops(text, error):
     """知見536: .NET の Exception.ToString は型の完全な名前・メッセージ・スタックトレース。CStr・& は InvalidCastException。"""
@@ -25011,6 +25011,19 @@ def test_string_of_an_exception_variable_stops(text, error):
     with pytest.raises(BaseException) as raised:
         ns["Test"]()
     assert type(raised.value).__name__ == error
+
+
+@pytest.mark.parametrize(("text", "todo"), [
+    ("ex.ToString", "member of an exception: .ToString"),
+    ('"x" & EX.ToString()', "method of an exception: .ToString(...)"),
+    ('ex.ToString.Substring(0, 3)', "method of an exception: .ToString(...)"),
+])
+def test_to_string_of_an_exception_variable_is_todo(text, todo):
+    """知見537: 例外の変数と分かっている ToString は生成時に TODO にする(スタックトレースが作れない)。"""
+    wf = WorkflowFile(class_name="Test", root=SequenceNode(body=[TryCatchNode(
+        try_body=[], catches=[CatchArm(exception_type="s:Exception", var_name="ex",
+                                       body=[MessageBoxNode(text=VbExpr(text=text))])])]))
+    assert f"# TODO: unresolved VB expression: unsupported {todo}" in generate_python(wf)
 
 
 def test_parallel_for_each_key_value_pair_is_todo():
