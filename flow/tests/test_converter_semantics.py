@@ -1942,3 +1942,12 @@ def test_pad_loop_with_a_compound_bound():
     assert [i["status"] for i in r["items"] if i["action"] == "LOOP"] == ["approximated"]  # TO の含む・含まないが未確定
     assert loop["to"] == {"op": "sub", "args": [{"op": "table.rowCount", "args": [{"var": "T"}]}, {"$int": "1"}]}
     validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("bound", ["FROM 1 TO Trim(N) STEP 1", "FROM Trim(N) TO 3 STEP 1", "FROM 1 TO 3 STEP Trim(N)"])
+def test_pad_loop_bound_that_is_a_function_call_is_not_read_as_a_variable(bound):
+    """1 トークンの `Trim(N)` は VarRef になるが、PAD の変数名ではないので {"var": "Trim(N)"} にしない。"""
+    p, r = pad2flow.convert_text(f"LOOP i {bound}\nEND\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
+    assert "Trim(N)" not in p.get("inputs", {})
+    assert any("'Trim(N)' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
