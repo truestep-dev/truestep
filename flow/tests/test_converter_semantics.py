@@ -2200,10 +2200,27 @@ def test_pad_append_row_with_a_positional_list_to_a_table_of_known_columns():
     for other, reason in [("", "has 1 values but the table has 2 columns"),
                           ("Variables.CreateNewDatatable DataTable=> T\n", "columns are not known"),
                           ("SET T TO 1\n", "columns are not known"),
-                          ("Variables.ClearDataTable DataTable: T\n", "columns are not known")]:
+                          ("Variables.ClearDataTable DataTable: T\n", "columns are not known"),
+                          (("Variables.MergeDataTables FirstDataTable: T SecondDataTable: U "
+                            "MergeMode: Variables.MergeMode.AddExtraColumns\n"), "columns are not known"),
+                          ("LOOP FOREACH T IN Ts\nEND\n", "columns are not known"),
+                          ("CALL F T: 1\n", "columns are not known")]:
         _, r = pad2flow.convert_text(head + other + "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T "
                                      "RowToAdd: [1]\n", "t.txt")
         assert any(reason in i.get("reason", "") for i in r["items"]), (other, r["items"])
     _, r = pad2flow.convert_text(head + "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: L\n",
                                  "t.txt")
     assert any("columns are not known" in i.get("reason", "") for i in r["items"]), r["items"]
+    _, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'a'] } DataTable=> T\n"
+                                 "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [1, 2]\n",
+                                 "t.txt")
+    assert any("columns are not known" in i.get("reason", "") for i in r["items"]), r["items"]
+    p, _ = pad2flow.convert_text(head + "Variables.MergeDataTables FirstDataTable: T SecondDataTable: U "
+                                 "MergeMode: Variables.MergeMode.IgnoreExtraColumns\n"
+                                 "Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: [1, 2]\n",
+                                 "t.txt")
+    assert p["flows"]["main"]["body"][-1]["value"]["op"] == "table.addRow"   # 列を足さない merge は列を変えない
+    # 他のアクションのリストの引数も list になる（Images と同じ）
+    p, _ = pad2flow.convert_text("Excel.FilterCellsFromExcel.FilterSimpleWorksheet Instance: E ColumnNameOrIndex: 1 "
+                                 "SimpleFilterValues: [$'''a''', 2]\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["args"]["SimpleFilterValues"] == {"list": ["a", {"$int": "2"}]}

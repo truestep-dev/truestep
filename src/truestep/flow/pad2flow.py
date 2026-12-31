@@ -168,6 +168,10 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
         if isinstance(r, ActionRecord):
             if r.action_id.startswith(_LIST_INPLACE) and isinstance(r.params.get("List"), VarRef):
                 put(r.params["List"].name, "list")
+            if (r.action_id == "Variables.MergeDataTables" and isinstance(r.params.get("FirstDataTable"), VarRef)
+                    and r.params.get("MergeMode") != EnumRef("Variables.MergeMode.IgnoreExtraColumns")):
+                first = r.params["FirstDataTable"].name   # updated in place, and other modes may add columns
+                table_writes[first] = table_writes.get(first, 0) + 1
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
                 if r.action_id not in _ROWS_ONLY:
@@ -176,7 +180,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
             aid = r.action_id if isinstance(r, ActionRecord) else None
             if aid == "Variables.CreateNewDatatable" and p == "DataTable":
                 t = r.params.get("InputTable")
-                if isinstance(t, DatatableLiteral) or t == []:
+                if t == [] or isinstance(t, DatatableLiteral) and len(set(t.columns)) == len(t.columns):
                     literal_columns[v] = t.columns if t else ()
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
             table_writes[v] = table_writes.get(v, 0) + 1

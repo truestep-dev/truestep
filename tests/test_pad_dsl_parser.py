@@ -2223,6 +2223,8 @@ def test_list_literal_parameter_reads_its_items() -> None:
     row = rec.params["RowToAdd"]
     assert row[:2] == [VarRef("A"), "x"] and isinstance(row[2], RawExpr) and row[2].text == "R['a b']"
     assert row[3:] == [1, "0"] and rec.params["Foo"] == 2
+    (rec,) = parse_dsl("X.Y A: [L[0], M[1]['b']]\n")
+    assert rec.params["A"] == [VarRef("L[0]"), VarRef("M[1]['b']")]
     # 空のリスト・空の要素・閉じない括弧は従来どおり VarRef
     for bad, first in (("[]", "[]"), ("[1, ]", "[1,"), ("[1, 2", "[1,")):
         (rec,) = parse_dsl(f"X.Y A: {bad}\n")
