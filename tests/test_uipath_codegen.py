@@ -26117,3 +26117,19 @@ def test_nested_list_index_renders_both_subscripts():
         for text in ('ld(0)("k")', "l(0)(1)", "other(0)(1)"):
             with pytest.raises(NotImplementedError, match="call of a call result"):
                 render_expr(VbExpr(text))
+
+
+def test_single_list_index_checks_negative_like_vb():
+    from truestep.codegen.uipath.render import ScopeInfo, render_expr, use_scope
+
+    types = {"l": "scg:list(x:string)", "arr": "x:int32[]", "d": "scg:dictionary(x:int32, x:string)"}
+    with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
+                             indexable_vars=frozenset({*types, "u"}), single_declared_types=types)):
+        assert render_expr(VbExpr("l(i)")) == "l[_vb_array_index(i)]"
+        assert render_expr(VbExpr("arr(0)")) == "arr[0]"
+        assert render_expr(VbExpr("arr(-1)")).startswith("arr[_vb_array_index(-")
+        with pytest.raises(NotImplementedError, match="floating-point"):
+            render_expr(VbExpr("l(1.5)"))
+        # Dictionary は負のキーも引ける。宣言型が 1 つに決まらない名前は前のまま
+        assert "_vb_array_index" not in render_expr(VbExpr("d(-1)"))
+        assert render_expr(VbExpr("u(i)")) == "u[i]"
