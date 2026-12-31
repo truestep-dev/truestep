@@ -1902,6 +1902,8 @@ def _vb_walk(folder: Any, recursive: bool = True):
 def _vb_folders(folder: Any, recursive: bool, pattern: Any) -> "list[str]":
     import re
 
+    if not isinstance(pattern, str):  # 式が Nothing のときの UiPath の扱いは未確認
+        _unresolved_vb_expr("ForEachFolder FilterByName that is not a string")
     out = []
     for dirpath, dirnames, _ in _vb_walk(folder, recursive):
         dirnames[:] = [d for d in dirnames if re.search(*_vb_re_args(pattern, d, False))]  # os.walk は残した子にだけ潜る

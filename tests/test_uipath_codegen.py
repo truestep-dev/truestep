@@ -9586,8 +9586,11 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     code = generate_python(_wrap([parse_activity(_et.fromstring(by_name))]))
     assert "_vb_folders('d', False, '^a')" in code and "TODO" not in code
     _compiles(code)
-    for value in ('"[p]"', '"{}{a}"'):  # 式・マークアップ拡張は止める
-        assert "# TODO: ForEachFolder with FilterByName" in generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
+    for value, want in (('"[p]"', "_vb_folders('d', False, p)"), ('"{}{a}"', "_vb_folders('d', False, '{a}')"), ('"%[a]"', "_vb_folders('d', False, '[a]')")):
+        code = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
+        assert want in code and "TODO" not in code  # 式は実行時に確かめる。{}・% は XAML のエスケープ(知見261・306)
+    for value in ('"{x:Static s:String.Empty}"', '"[p(]"'):  # マークアップ拡張は止める。読めない式も止まる
+        assert "TODO" in generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
     for value in ('""', '"{x:Null}"'):
         empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
         assert "_vb_walk" in empty and "TODO" not in empty
@@ -9724,6 +9727,8 @@ def test_for_each_folder_filter_by_name_descends_only_into_matches(tmp_path):
         scope["_vb_folders"](str(tmp_path), False, r"a++")  # .NET は所有格の量指定子で例外(_vb_re_syntax が止める)
     with pytest.raises(scope["UnresolvedVbExpression"]):
         scope["_vb_folders"](str(tmp_path), False, "[[:alpha:]]")
+    with pytest.raises(scope["UnresolvedVbExpression"]):
+        scope["_vb_folders"](str(tmp_path), False, None)  # 式が Nothing のときは未確認
     node = ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="[flag]", filter_by_name="a", body=body)
     assert "# TODO: ForEachFolder with IncludeSubFolders ('[flag]')" in generate_python(_wrap([node]))
 
