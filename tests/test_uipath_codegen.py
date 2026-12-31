@@ -26157,7 +26157,9 @@ def test_nested_list_element_is_a_sequence():
         copy = render_expr(VbExpr("jag(0).ToList"))
         # 要素が Dictionary・String のもの、型の分からない名前は列にしない
         for text in ('String.Join(";", ld(0).ToArray())', 'String.Join(";", l(0).ToArray())',
-                     'String.Join(";", other(0).ToArray())'):
+                     'String.Join(";", other(0).ToArray())',
+                     # List と分かった要素の IndexOf・ToString は文字列の扱いに戻さない(レビュー)
+                     'lol(i).IndexOf("a")', "lol(i).ToString"):
             with pytest.raises(NotImplementedError):
                 render_expr(VbExpr(text))
     ns: dict = {}

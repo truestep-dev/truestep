@@ -2475,7 +2475,7 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
                                                 xaml=True))):
         # 宣言型が List・配列の List・配列だけの変数の要素 x(i)(ListOfList(idx1).ToArray())は List・配列の列
         code = f"{_canonical_name(head.name)}[{_list_index(head.args[0])}]"
-        kind = "seq"
+        kind, special = "seq", True  # List と分かったので、変換できないメンバーは文字列の扱いに戻さず止める
     else:
         code = _render_node(head)
         if isinstance(head, ArrayLiteral):
