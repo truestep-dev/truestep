@@ -231,10 +231,11 @@ def test_render_text_template_doubles_literal_braces_in_fstring() -> None:
 
 
 @pytest.mark.parametrize(("template", "want"), [
-    ("%''%", ""), ("50%'%'%", "50%"), ("a%'{x}'%%V%", "a{x}v"),
+    ("%''%", ""), ("50%'%'%", "50%"), ("a%'{x}'% b", "a{x} b"),
 ])
 def test_render_text_template_reads_quoted_text_literals(template: str, want: str) -> None:
-    assert eval(render_text_template(template), {"V": "v"}) == want
+    assert eval(render_text_template(_unescape(template)), {"V": "v"}) == want
+    assert render_text_template(template) == repr(template)   # plain str: only %Var% markers
 
 
 @pytest.mark.parametrize(("source", "want"), [
