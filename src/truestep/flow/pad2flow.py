@@ -1127,6 +1127,11 @@ class PadConverter:
             st = self.stmt("continue", path, "NEXT LOOP")
         elif name == "EXIT" and args == ["FUNCTION"]:
             st = self.stmt("return", path, "EXIT FUNCTION")
+        elif name == "EXIT" and args == ["Code:", "0"]:
+            # Stop flow, End flow: Successfully (the variants with ErrorMessage or another Code stay unsupported)
+            self.ctx.approx("EXIT Code: 0 read as PAD's Stop flow ending successfully: it ends the whole run, "
+                            "also from inside a subflow (not checked on PAD)")
+            st = self.stmt("stop", path, "EXIT Code: 0", outcome="succeeded")
         elif name == "NEXT" and args == ["ACTION"]:
             raise Unsupported("NEXT ACTION is meaningful only as the last statement of an error handler arm")
         elif name == "THROW" and args == ["ERROR"]:

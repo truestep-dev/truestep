@@ -539,3 +539,27 @@ def test_repeat_options_outside_the_schema_range_are_refused(option, value, tmp_
 def test_repeat_options_at_the_schema_bounds_are_accepted(option, value, tmp_path):
     out, rep = tmp_path / "o.json", tmp_path / "r.json"
     assert pad2flow.main([str(PAD_FIXTURES[0]), "-o", str(out), "--report", str(rep), option, value]) == 0
+
+
+@pytest.mark.parametrize("line,kind", [
+    ("EXIT Code: 0", "stop"),
+    ("EXIT Code: 1", "unsupported"),
+    ("EXIT Code: 0 ErrorMessage: $'''boom'''", "unsupported"),
+    ("EXIT", "unsupported"),
+])
+def test_pad_exit_code_0_stops_the_run_successfully(line, kind):
+    program, report = pad_raw(f"FUNCTION F GLOBAL\n    {line}\n    SET C TO 3\nEND FUNCTION\n")
+    stmt = program["flows"]["F"]["body"][0]
+    assert stmt["kind"] == kind
+    if kind == "stop":
+        assert stmt["outcome"] == "succeeded" and "message" not in stmt
+        (item,) = [i for i in report["items"] if i["emits"] == "stop"]
+        assert item["status"] == "approximated"
+
+
+def test_pad_exit_code_0_inside_a_loop_and_an_error_handler():
+    program, _ = pad_raw("LOOP I FROM 1 TO 3 STEP 1\n    EXIT Code: 0\nEND\n"
+                         "BLOCK\nON BLOCK ERROR\n    EXIT Code: 0\nEND\n    SET A TO 1\nEND\n")
+    loop, handled = program["flows"]["main"]["body"][:2]
+    assert loop["kind"] == "forRange" and '"kind": "stop"' in json.dumps(loop)
+    assert handled["kind"] == "try" and '"kind": "stop"' in json.dumps(handled["catch"])
