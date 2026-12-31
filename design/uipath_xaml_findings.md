@@ -19193,5 +19193,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - 根拠：UiPath.System.Activities 24.10.6 の逆コンパイル（ForEachFileOrderByOptionsExtensions・ForEachFolderOrderByOptionsExtensions）。NameAscFirst は `OrderBy(fileInfo => fileInfo.Name)`（DirectoryInfo も同じ）で、比較子を渡さないので Comparer<string>.Default（CurrentCulture）の安定ソート。
 - 前の生成コードは `sorted(…, key=os.path.basename)`（文字コードの順）で、`B.txt` が `a.txt` より先になっていた（UiPath は `a.txt`・`B.txt`）。
 - 実行時の `_vb_sort_by_name(パス)`：ASCII の英字・数字・`.`・空白では、ICU（.NET 5+）も NLS（.NET Framework）も大文字小文字を無視して比べ（空白 < `.` < 数字 < 英字は文字コードの順と同じ）、同じなら最初に違う位置の小文字が先。名前の小文字で並べ、同じなら大文字の位置で並べる。
-- 隣どうしの名前で最初に違う文字（片方が終わるのは可）がそれ以外（`_`・`-`・非 ASCII など）なら、カルチャの順を写していないので止める。隣どうしが確かめた文字で決まれば、全体の順も決まる（推移律）。
+- 隣どうしの名前で最初に違う文字（片方が終わるのは可）がそれ以外（`_`・`-`・非 ASCII など）なら、カルチャの順を写していないので止める。小文字にして同じ名前は、大文字小文字だけ違う位置が全部 ASCII のときだけ並べる（`ǅ`・`ǆ` や `İ` は止める。Opus レビュー）。隣どうしが確かめた文字で決まれば、全体の順も決まる（推移律）。
 - 残り：NLS の空白と `.` の順、ja-JP の照合が ASCII で root と同じことは実機で確かめていない。`_`・`-`（NLS は語の並べ替えで `-` をほぼ無視する）などを含む名前で止まりうる。

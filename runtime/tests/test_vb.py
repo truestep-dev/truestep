@@ -77,8 +77,11 @@ def test_sort_by_name_follows_culture_order():
         "d/a 2.txt", "d/a.b", "d/a.txt", "x/a.txt", "d/A.txt", "e/a1.txt", "d/aB", "d/Ab", "d/b.txt", "d/B.txt",
     ]
     assert vb.sort_by_name(["a_x2", "A_x", "a_x"]) == ["a_x", "A_x", "a_x2"]  # 最初に違う文字が確かめた文字なら止めない
-    with pytest.raises(BaseException, match="culture order of 'a_x' and 'ab' not modeled"):
-        vb.sort_by_name(["a_x", "ab"])
+    with pytest.raises(BaseException, match="culture order of 'a_x' and 'aB' not modeled"):
+        vb.sort_by_name(["a_x", "aB"])
+    for tie in (["ǅ", "ǆ"], ["I\u0307a", "\u0130a"]):  # 小文字で同じでも、大文字小文字の順を写していない
+        with pytest.raises(BaseException, match="culture order"):
+            vb.sort_by_name(tie)
     with pytest.raises(BaseException, match="culture order"):
         vb.sort_by_name(["a-b", "a.b"])
     assert vb.sort_by_name([]) == []
