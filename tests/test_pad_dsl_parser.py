@@ -2371,7 +2371,7 @@ def test_index_with_a_quoted_column_name_keeps_its_spaces() -> None:
 def test_quoted_index_only_after_a_name_or_bracket_and_in_call_arguments() -> None:
     # `'['`・`']'`の引数やリストの`['a b']`は 1 トークンにまとめない(レビューの指摘)。
     action = parse_dsl("Text.Replace Text: s TextToFind: '[' IsRegEx: False ReplaceWith: ']'")[0]
-    assert action.params["IsRegEx"] is False and action.params["ReplaceWith"] == VarRef("']'")
+    assert action.params["IsRegEx"] is False and action.params["ReplaceWith"] == "]"
     assert isinstance(parse_dsl("SET L TO ['a b']")[0].value, RawExpr)
     assert parse_dsl("CALL Sub In: r['a b']")[0].params == {"In": VarRef("r['a b']")}
     assert parse_dsl("LOOP FOREACH x IN o['a b']")[0].collection == VarRef("o['a b']")
@@ -2422,3 +2422,12 @@ def test_escaped_quote_at_the_end_of_a_triple_quoted_string() -> None:
     assert rec.params["ReplaceWith"] == "'"
     assert rec.params["ActivateEscapeSequences"] is False
     assert rec.output_vars == {"Result": "M"}
+
+
+def test_single_quoted_text_is_a_literal() -> None:
+    # `SET banco TO '341'`・`Url: 'https://…'`(古い・手書きのエクスポート)。`%`を含むものは補間か分からないので VarRef のまま。
+    assert parse_dsl("SET banco TO '341'")[0].value == "341"
+    assert parse_dsl(r"SET x TO 'a\'b\\'")[0].value == "a'b\\"
+    assert parse_dsl("SET x TO ''")[0].value == ""
+    assert parse_dsl("SET x TO '50%'")[0].value == VarRef("'50%'")
+    assert parse_dsl("WebAutomation.LaunchEdge Url: 'https://a.b/' BrowserInstance=> B")[0].params["Url"] == "https://a.b/"

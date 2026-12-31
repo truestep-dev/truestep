@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .tokens import _unescape, _unescape_comment
+from .tokens import _unescape, _unescape_comment, _unescape_ui_element_segment
 from .types import (
     ActionRecord,
     BlockRecord,
@@ -64,6 +64,9 @@ _ENUM_REF_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){2,
 # `P'<base64>'`という専用構文で直列化される。Base64内部に空白/`'`は現れないため
 # 単一トークンのまま、かつ既存のVarRefフォールバックより先に判定すれば十分。
 _DPAPI_SENSITIVE_RE = re.compile(r"^P'([^']*)'$")
+# a single-quoted text `'341'` (older or hand-written exports; the designer writes `$'''341'''`). One token only, so a
+# text with a space is not read; one with a `%` stays a VarRef (whether `'...'` interpolates is not known).
+_SINGLE_QUOTED_RE = re.compile(r"'((?:\\.|[^'\\%])*)'")
 _INT_RE = re.compile(r"-?\d+")
 _FLOAT_RE = re.compile(r"-?\d+\.\d+")
 _FUNC_COND_RE = re.compile(r"^(IF|ELSE IF) ([A-Za-z_][A-Za-z0-9_]*)\((.*)\) THEN$")
@@ -190,6 +193,9 @@ def _resolve_value(token: str, placeholders: dict[str, str | tuple[str, ...]]) -
         return int(token)
     if _ENUM_REF_RE.fullmatch(token):
         return EnumRef(token)
+    single = _SINGLE_QUOTED_RE.fullmatch(token)
+    if single:
+        return _unescape_ui_element_segment(single.group(1))
     dpapi_match = _DPAPI_SENSITIVE_RE.fullmatch(token)
     if dpapi_match:
         return DpapiSensitiveLiteral(dpapi_match.group(1))
