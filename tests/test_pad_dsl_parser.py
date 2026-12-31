@@ -2332,3 +2332,13 @@ def test_block_and_label_names_quoted_with_spaces() -> None:
     assert parse_dsl("BLOCK x")[0] == BlockRecord(name="x", indent=0)
     assert not isinstance(parse_dsl("BLOCK x y")[0], BlockRecord)
     assert parse_dsl("\tBLOCK 'a b'")[0].name == "a b"
+
+
+def test_index_with_a_quoted_column_name_keeps_its_spaces() -> None:
+    # コーパス(automatizacoes-seplag…registrar-liquidacao)の`linha['Valor NF']`: 列名の空白でトークンを切らない。
+    action = parse_dsl("Text.FromNumber Number: linha['Valor NF'] DecimalPlaces: 2 FormattedNumber=> v")[0]
+    assert action.params == {"Number": VarRef("linha['Valor NF']"), "DecimalPlaces": 2}
+    assert action.output_vars == {"FormattedNumber": "v"}
+    wait = parse_dsl("WAIT (UIAutomation.WaitForWindow.ToOpen Window: w['a b'] FocusWindow: False)")[0]
+    assert wait.params["Window"] == VarRef("w['a b']")
+    assert parse_dsl("SET x TO o['a b']['c d']")[0].value == VarRef("o['a b']['c d']")

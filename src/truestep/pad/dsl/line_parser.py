@@ -118,6 +118,14 @@ _ACTION_ID_RE = _DOTTED_RE
 # "ERROR"は「Get last error」の`ERROR => LastError Reset: True`(コーパスにある形、実機未確認)。
 _KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LABEL", "GOTO", "ERROR"}
 
+# A `['...']` index keeps its spaces (`row['Valor NF']`): PAD writes a bare column name this way.
+_TOKEN_RE = re.compile(r"(?:\['[^'\n]*'\]|\S)+")
+
+
+def _split_tokens(line: str) -> list[str]:
+    return _TOKEN_RE.findall(line)
+
+
 def _strip_parens(token: str) -> str:
     """`LOOP WHILE`のオペランド(`(LoopIndex)`等)を囲む丸括弧を取り除く。"""
     if token.startswith("(") and token.endswith(")"):
@@ -303,7 +311,7 @@ def _parse_action_call_body(
     `ActionRecord`のパラメータ解析と同じ考え方で、`<Name>:`の形をしたトークンだけを
     パラメータ名として扱い、その直後のトークンを値として読む。
     """
-    inner_tokens = inner.split()
+    inner_tokens = _split_tokens(inner)
     action_id = inner_tokens[0]
     params: dict[str, Any] = {}
     i = 1
@@ -485,7 +493,7 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             return IfActionRecord(action_id=action_id, params=params, indent=indent)
         return ElseIfActionRecord(action_id=action_id, params=params, indent=indent)
 
-    tokens = _merge_not_in(line.split())
+    tokens = _merge_not_in(_split_tokens(line))
     first = tokens[0]
 
     if first == "SET" and len(tokens) >= 4 and tokens[2] == "TO":

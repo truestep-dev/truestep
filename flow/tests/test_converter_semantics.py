@@ -2019,3 +2019,14 @@ def test_get_last_error_is_unsupported_with_its_own_reason(line):
     _, r = pad2flow.convert_text(line + "\n", "t.txt")
     [item] = r["items"]
     assert item["status"] == "unsupported" and "Get last error" in item["reason"]
+
+
+def test_pad_row_column_name_with_spaces():
+    """`linha['Valor NF']` の列名の空白で切らずに record.get にする（コーパスの registrar-liquidacao）。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH linha IN T\n"
+                                 "    Text.FromNumber Number: linha['Valor NF'] DecimalPlaces: 2 FormattedNumber=> v\nEND\n",
+                                 "t.txt")
+    assert p["flows"]["main"]["body"][1]["body"][0]["args"]["Number"] == {
+        "op": "record.get", "args": [{"var": "linha"}, "Valor NF"]}
+    validator("program.schema.json").validate(p)
+    assert [i["status"] for i in r["items"] if i["action"] == "Text.FromNumber"] == ["approximated"]
