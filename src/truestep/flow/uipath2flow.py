@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from .convert_common import (
-    CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, loop_max_arg, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
+    CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, loop_max_arg, slug_secret_id, MAYBE_AFTER_EFFECT_NOTE, Report, Unsupported, dumps, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, cred_taint, own_fields, CREDENTIAL_OUTPUT_DETAIL, lit_int, lit_number, loop_bound, lower_camel,
     lst, op, safe_name, valid_name, var,
 )
 from truestep.uipath.dsl import parse_workflow_file
@@ -1626,7 +1626,8 @@ class UiPathConverter:
         marked = "".join(VAR_MARK if p is None else p for p in self.credential_parts(v, path))
         status = conn_credential(marked)
         if status == "inline" or (bearing and (OTHER_MARK in marked or status != "variable")):
-            raise Unsupported(INLINE_CREDENTIAL_REASON, source_strings(v))
+            texts = source_strings(v)
+            raise Unsupported(INLINE_CREDENTIAL_REASON, texts if _CONN_FIELD.search(name) else cred_taint(texts, v))
         if status == "variable":
             self.approx(SECRET_EXPR_NOTE.format(field=name))
 

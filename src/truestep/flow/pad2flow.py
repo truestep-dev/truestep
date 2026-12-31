@@ -22,7 +22,7 @@ from .convert_common import (
     CONVERTER_VERSION, DEFAULT_LOOP_MAX, MAX_RETRY_DELAY_MS, MAX_RETRY_MAX, int_range_arg, loop_max_arg, redact, redact_source_text, finish_redaction, PLAINTEXT_SECRET_DETAIL, SECRET_EXPR_NOTE, INLINE_CREDENTIAL_REASON, VAR_MARK, OTHER_MARK, conn_credential, has_cred_key, source_strings, own_fields, CRED_WORDS, Report, Unsupported, capability_name, dumps, literal_concat,
     lit_int, lit_number, loop_bound, lst, op, record, safe_name, slug_secret_id, valid_name, var,
 )
-from .convert_common import MAYBE_AFTER_EFFECT_NOTE
+from .convert_common import MAYBE_AFTER_EFFECT_NOTE, cred_taint
 from truestep.pad.control_repository import _split_control_repository
 from truestep.pad.dsl import (
     ActionRecord, BlockNode, BlockRecord, CallRecord, CaseDefaultRecord, CaseRecord, CommentRecord, ConditionalNode,
@@ -295,12 +295,6 @@ class _Ctx:
     def approx(self, text: str) -> None:
         if text not in self.notes:
             self.notes.append(text)
-
-
-def _cred_taint(texts: list[str], v: Any) -> list[str]:
-    """Outside a credential position only the texts naming a credential key (and the whole value) are tainted: a
-    sibling argument like 'path' or 'True' would scrub the output's own keys and values."""
-    return [*(t for t in texts if has_cred_key(t)), str(v)]
 
 
 class PadConverter:
@@ -1351,7 +1345,7 @@ class PadConverter:
             texts = source_strings(v)
             if not any(has_cred_key(t) for t in texts):
                 continue
-            taint = _cred_taint(texts, v)
+            taint = cred_taint(texts, v)
             if not isinstance(v, str):
                 raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
             marked = self.mark_credential(str(getattr(v, "raw", v)))
@@ -1387,7 +1381,7 @@ class PadConverter:
                 else:
                     raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
             elif any(has_cred_key(t) for t in texts):
-                taint = _cred_taint(texts, v)
+                taint = cred_taint(texts, v)
                 if not isinstance(v, str):
                     raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
                 marked = self.mark_credential(str(getattr(v, "raw", v)))

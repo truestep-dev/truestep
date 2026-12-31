@@ -366,6 +366,18 @@ def test_uipath_connection_string_inline_password_is_unsupported(tmp_path, expr)
     _no_leak(p, r, "hunter2")
 
 
+def test_uipath_inline_credential_outside_a_connection_field_taints_only_its_texts(tmp_path):
+    """接続文字列の欄でない引数の資格情報は、その文字列だけを taint する。辞書のキー 'path' まで taint すると、
+    出力の JSON のキー "path" や "uipath" が <redacted> になって schema が壊れていた。"""
+    p, r = _ui(tmp_path, '<ui:InvokeWorkflowFile WorkflowFileName="w.xaml" DisplayName="I"><ui:InvokeWorkflowFile.Arguments>'
+               '<InArgument x:TypeArguments="x:String" x:Key="path">[&quot;Server=s;Password=hunter2&quot;]</InArgument>'
+               '<InArgument x:TypeArguments="x:Boolean" x:Key="flag">True</InArgument>'
+               '</ui:InvokeWorkflowFile.Arguments></ui:InvokeWorkflowFile>')
+    assert [i["reason"] for i in r["items"] if i["status"] == "unsupported"] == [_INLINE]
+    _no_leak(p, r, "hunter2", "redacted")
+    validator("program.schema.json").validate(p)
+
+
 def test_uipath_connection_string_variable_password_is_kept_with_note(tmp_path):
     p, r = _ui(tmp_path, '<ui:DatabaseConnect ConnectionString="[&quot;Server=s;Password=&quot; + pw]" ProviderName="[&quot;x&quot;]" DisplayName="C" />')
     its = [i for i in r["items"] if i["status"] != "unsupported" and i["kind"] == "DatabaseConnectNode"]

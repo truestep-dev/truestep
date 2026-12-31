@@ -85,6 +85,12 @@ def has_cred_key(text: str) -> bool:
     return bool(cred_pairs(text))
 
 
+def cred_taint(texts: list[str], v: Any) -> list[str]:
+    """Outside a credential position only the texts naming a credential key (and the whole value) are tainted: a
+    sibling argument like 'path' or 'True' would scrub the output's own keys and values."""
+    return [*(t for t in texts if has_cred_key(t)), str(v)]
+
+
 def source_strings(v: Any) -> list[str]:
     """Every source string reachable inside an argument value (text, expressions, nested records/lists, numbers)."""
     out: list[str] = []
