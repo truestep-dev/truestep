@@ -3185,6 +3185,20 @@ def test_add_data_column_properties():
     assert node.unique == "False"
     assert node.column is None
     assert node.default_value is None
+    assert node.type_argument == "x:Object"
+    assert node.max_length == "100"
+
+
+def test_add_data_column_reads_string_type_and_null_max_length():
+    """知見514: String の列で MaxLength が {x:Null} なら None(codegen は TODO にする)。"""
+    xml = (
+        f"<ui:AddDataColumn {_UI_XMLNS} x:TypeArguments=\"x:String\" "
+        'MaxLength="{x:Null}" ColumnName="C" DataTable="[dt]" />'
+    )
+    node = parse_activity(etree.fromstring(xml))
+    assert isinstance(node, AddDataColumnNode)
+    assert node.type_argument == "x:String"
+    assert node.max_length is None
 
 
 def test_remove_data_column_properties():

@@ -2023,9 +2023,10 @@ class AddDataColumnNode:
     生成コードに`# WARNING`コメントで明記する。`AutoIncrement="True"`
     (自動連番割り当て、未確認)・`Unique="True"`(一意性制約の実施、
     未確認)・`AllowDBNull="False"`(既存行へのNOT NULL制約の実施、
-    未確認)は常に`# TODO`へ倒す——`MaxLength`は列の追加操作自体には
-    影響しない(値の代入時のみ関係する制約で、本トランスパイラは
-    どの代入にも文字数制限を課していないため)ためTODO化せず無視する。"""
+    未確認)は常に`# TODO`へ倒す。`MaxLength`は String の列だけに効き
+    (知見514)、後の代入で長すぎる値を例外にするが、本トランスパイラは
+    文字数制限を課さないので、String の列(型が読めないときも)で`-1`以外
+    (省略・`{x:Null}`はプロジェクトの設定か 100)ならTODOへ倒す。"""
 
     display_name: str | None = None
     data_table: Expr = None
@@ -2035,6 +2036,8 @@ class AddDataColumnNode:
     allow_db_null: str | None = None
     auto_increment: str | None = None
     unique: str | None = None
+    type_argument: str | None = None
+    max_length: str | None = None
 
 
 @dataclass

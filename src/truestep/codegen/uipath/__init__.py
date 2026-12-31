@@ -7295,6 +7295,12 @@ def _generate_add_data_column_body(node: AddDataColumnNode, indent: int) -> list
             "NULL constraint enforcement on existing rows not confirmed, "
             "refusing to guess"
         ]
+    # 知見514: String の列の MaxLength(省略・{x:Null} はプロジェクトの設定か 100)は後の代入で長すぎる値を例外にする
+    if (node.type_argument is None or node.type_argument.split(":")[-1] == "String") and node.max_length != "-1":
+        return [
+            f"{prefix}# TODO: AddDataColumn of String with MaxLength={node.max_length or 'default (project setting or 100)'} — "
+            "length limit on later writes not enforced, refusing to guess"
+        ]
     todo: list[str] = []
     data_table = _render_value_or_todo(node.data_table, prefix, todo)
     column_name = _render_value_or_todo(node.column_name, prefix, todo)
