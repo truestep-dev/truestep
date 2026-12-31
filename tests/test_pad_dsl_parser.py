@@ -2240,12 +2240,14 @@ def test_list_literal_parameter_reads_its_items() -> None:
 
 
 def test_set_variable_to_a_list_literal_reads_its_items() -> None:
-    from truestep.pad.dsl import RawExpr
+    from truestep.pad.dsl import RawExpr, VarRef
 
     (rec,) = parse_dsl("SET L TO ['a', $'''b''', 1]\n")
     assert rec.value == ["a", "b", 1]
-    (rec,) = parse_dsl("SET L TO [1] + D\n")   # 後ろに続く式は従来どおり RawExpr
-    assert isinstance(rec.value, RawExpr)
+    # 後ろに続く式・閉じ括弧に続くもの・入れ子・'%..%' の文字列はリストにしない(従来どおり、レビューの指摘)
+    for text in ("[1] + D", "[a][0]", "[[1,2],[3]]", "[[1, 2], [3]]", "['%a%']"):
+        (rec,) = parse_dsl(f"SET L TO {text}\n")
+        assert isinstance(rec.value, (RawExpr, VarRef)), text
 
 
 def test_get_last_error_parsed_as_keyword_record() -> None:
