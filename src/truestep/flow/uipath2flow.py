@@ -1624,8 +1624,15 @@ class UiPathConverter:
         raise Unsupported(INLINE_CREDENTIAL_REASON, self.literal_taint(v))
 
     def credentials_bearing(self, v: Any) -> bool:
-        """Any source string inside the argument holds a ``key=`` naming pass/password/pwd."""
-        return any(has_cred_key(t) for t in source_strings(v))
+        """Any source string inside the argument holds a ``key=`` naming pass/password/pwd, also once its string
+        literals are folded (a key split as ``("Server=s;Pass") + "word=x"``)."""
+        if any(has_cred_key(t) for t in source_strings(v)):
+            return True
+        try:
+            parts = self.literal_parts(self.field_value(v, ""))
+        except Unsupported:
+            return False
+        return has_cred_key("".join(VAR_MARK if p is None else p for p in parts))
 
     def check_connection_string(self, name: str, v: Any, path: str) -> None:
         """Only a password key carrying exactly one variable read passes; a hidden or any other password is inline."""

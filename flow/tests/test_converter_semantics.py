@@ -609,7 +609,7 @@ _UI_NODES = [   # reviewer's shapes: statements that never went through the old 
     f'<ui:FooBarBaz Bogus="{_CS}" />',
     '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; + &quot;word=hunter2&quot;]" Level="Info" />',  # split key
     '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; &amp; &quot;word=hunter2&quot;]" Level="Info" />',
-    '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; _\n + &quot;word=hunter2&quot;]" Level="Info" />',
+    '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; _\n + &quot;word=hunter2&quot;]" Level="Info" />',    '<ui:LogMessage Message="[(&quot;Server=s;Pass&quot;) + &quot;word=hunter2&quot;]" Level="Info" />',  # folded
 ]
 
 
