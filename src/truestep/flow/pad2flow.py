@@ -47,8 +47,8 @@ INPLACE_UNSUPPORTED = {
     "Variables.ClearDataTable", "Variables.DeleteColumnFromDataTable.DeleteColumnWithName",
     "Variables.DeleteDuplicateRowsFromDataTable", "Variables.DeleteEmptyRowsFromDataTable",
     "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem", "Variables.SortDataTable.SortWithColumnName",
-    "Variables.SortList.SortList", "Variables.ReverseList", "Variables.ShuffleList",
-    "Variables.RemoveDuplicateItemsFromList", "Variables.AddColumnToDataTable.InsertColumnToDataTable",
+    "Variables.SortList.SortList", "Variables.SortList.SortListByProperty", "Variables.ReverseList",
+    "Variables.ShuffleList", "Variables.RemoveDuplicateItemsFromList", "Variables.AddColumnToDataTable.InsertColumnToDataTable",
     "Variables.DeleteColumnFromDataTable.DeleteColumnWithIndex", "Variables.SortDataTable.SortWithColumnIndex",
     "Variables.AddRowToDataTable.InsertItemToDataTable",
 }
