@@ -2032,6 +2032,20 @@ def test_pad_table_from_an_in_place_update_only_and_column_index_of_its_row():
     assert any("'R[i]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
+@pytest.mark.parametrize("aid", ["WebAutomation.ExtractData.ExtractHtmlTable", "WebAutomation.DataExtraction.ExtractTable",
+                                 "WebAutomation.ExtractData.ExtractTableUsingPagingFromAllPages"])
+def test_pad_web_table_extraction_is_a_table(aid):
+    """Web の表の抽出の出力は Datatable（PAD のアクションの説明）。その行の R[n] は列の位置で読める。"""
+    p, r = pad2flow.convert_text(f"{aid} BrowserInstance: B ExtractedData=> T\nLOOP FOREACH R IN T\n"
+                                 "    SET A TO R[1]\nEND\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["body"][0]["value"]["args"][1] == {"op": "list.item", "args": [
+        {"op": "table.columns", "args": [{"var": "T"}]}, {"$int": "1"}]}
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated"]
+    _, r = pad2flow.convert_text("WebAutomation.ExtractData.ExtractList BrowserInstance: B ExtractedData=> T\n"
+                                 "LOOP FOREACH R IN T\n    SET A TO R[1]\nEND\n", "t.txt")
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["unsupported"]   # list mode: rows unknown
+
+
 @pytest.mark.parametrize("other", ["LOOP FOREACH R IN U\nEND", "SET R TO U[0]",
                                    "Variables.CreateNewDatatable DataTable=> T",
                                    "Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''"])

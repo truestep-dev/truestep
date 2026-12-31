@@ -115,6 +115,10 @@ _TABLE_OUTPUT = {
     "File.ReadFromCSVFile.ReadCSV": "CSVTable", "Excel.ReadFromExcel.ReadAllCells": "RangeValue",
     "Excel.ReadFromExcel.ReadCells": "RangeValue", "Database.ExecuteSqlStatement.Execute": "Result",
     "Database.ExecuteSqlStatement.ConnectAndExecute": "Result",
+    # Extract data from web page: "Datatable" (PAD actions reference); only the table modes, whose rows are records
+    **{f"WebAutomation.{ns}.Extract{kind}{paging}": "ExtractedData" for ns in ("ExtractData", "DataExtraction")
+       for kind in ("Table", "HtmlTable")
+       for paging in ("", "UsingPagingFromAllPages", "UsingPagingFromNumberOfPages")},
 }
 # Actions that update their List argument in place (the variable stays a list).
 _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.RemoveItemFromList",
