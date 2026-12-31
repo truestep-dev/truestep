@@ -222,3 +222,25 @@ def test_old_queue_db(tmp_path, monkeypatch):
     ns = {}
     exec(code + "\n    return rows\n", ns)
     assert ns["Main"]()[0].Progress == "Tested"
+
+
+def test_get_type_of_a_queue_item(tmp_path):
+    # REFramework の SetTransactionStatus。Nothing の .GetType は NullReferenceException(AttributeError)
+    code = _generate(tmp_path, '''
+        <WriteLine Text="[CStr(in_T isNot Nothing AndAlso (in_T.GetType is GetType(Uipath.Core.QueueItem)))]"/>
+        <WriteLine Text="[CStr(in_T.GetType() IsNot GetType(QueueItem))]"/>''',
+        '<x:Members><x:Property Name="in_T" Type="InArgument(ui:QueueItem)"/></x:Members>')
+    assert "# TODO" not in code
+    ns = {}
+    exec(code.replace("print(", "_out.append("), ns)
+    ns["_out"] = out = []
+    ns["Main"](object())
+    assert out == ["True", "False"]
+    with pytest.raises(AttributeError):
+        ns["Main"](None)
+    assert out[2:] == ["False"]
+    for expr in ("o.GetType Is GetType(QueueItem)", "in_T.GetType Is GetType(String)"):
+        code = _generate(tmp_path, f'<WriteLine Text="[CStr({expr})]"/>',
+                         '<x:Members><x:Property Name="in_T" Type="InArgument(ui:QueueItem)"/>'
+                         '<x:Property Name="o" Type="InArgument(x:Object)"/></x:Members>')
+        assert "# TODO" in code and ".GetType" in code
