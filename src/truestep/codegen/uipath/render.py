@@ -566,6 +566,10 @@ def _render_node_uncached(node: ExprNode) -> str:
             if re.fullmatch(r"(?:list\((?:list\(.*\)|.*\[\])\)|.*\[\]\[\])", declared):
                 outer, inner = _list_index(node.target.args[0]), _list_index(node.args[0])
                 return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
+            # 知見531: DataTable の dt(i)("列") は ElementAtOrDefault の行の列。範囲の外の Nothing は _vb_dt_cell が止める
+            if node.target.name.lower() in scope.confirmed_data_tables and not isinstance(node.args[0], NumberLiteral):
+                row = f"_vb_dt_element_at({_canonical_name(node.target.name)}, {_render_node(node.target.args[0])})"
+                return f"_vb_dt_cell({row}, {_render_node(node.args[0])})"
         # 既存の DataRow 列挙の First/Last だけは LINQ 側で行型を確認できる。
         if kind is None and len(node.args) == 1:
             _, steps = _chain_of(node.target)
