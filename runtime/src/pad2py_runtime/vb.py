@@ -1930,6 +1930,66 @@ def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bo
                     shutil.copyfileobj(src, dst)
 
 
+def _vb_compress_files(archive: Any, contents: Any):
+    # CompressFiles(CodePage=Default・Normal・パスワードなし・重複を許さない)。知見525: UiPath.System.Activities 22.4.5・24.2・
+    # 24.10.6 の ZipNamesService・ZipNamesForDirectoryService・CompressBuilder。フォルダーが 1 つだけでファイルが無いときだけ
+    # フォルダー名を付けない。空のフォルダーは「名前/」で入れ、同じ名前の項目は例外
+    import os
+    import zipfile
+    from collections import Counter
+
+    if archive is None:  # UiPath は null + ".zip" で cwd に .zip を作る。止める
+        raise TypeError("CompressFiles: CompressedFileName is Nothing")
+    if any(item is None for item in contents):
+        raise TypeError("CompressFiles: a ContentToArchive item is Nothing (NullReferenceException in .NET)")
+    # EnsureFileHasExtension: .zip(序数)以外は .zip を足す。大文字小文字だけ違う .zip はフォルダーを捨てる(UiPath のまま)
+    ext = _vb_path_ext(archive)
+    archive = archive if ext == ".zip" else _vb_path_stem(archive) + ".zip" if ext.lower() == ".zip" else archive + ".zip"
+    # GetFileName が末尾の区切りを 1 つ取り、AddContent が | で分けて Trim、そのあと Distinct(大文字小文字を区別)
+    stripped = (i[:-1] if i.endswith(("\\", "/")) else i for i in contents)
+    items = list(dict.fromkeys(part.strip() for i in stripped for part in i.split("|")))
+    if os.path.isfile(archive):  # Build は項目を調べる前に消す
+        os.remove(archive)
+    entries, folders = [], []
+    for item in items:
+        os.stat(item)  # File.GetAttributes: 無ければ例外
+        if os.path.isdir(item):
+            folders.append(item)
+        else:
+            entries.append((_vb_path_filename(item), item))
+    include_self = bool(entries) or len(folders) != 1
+    for folder in folders:
+        entries += _vb_compress_folder(_vb_full_path(folder), include_self)
+    duplicate = next((name for name, count in Counter(n for n, _ in entries).items() if count > 1), None)
+    if duplicate is not None:
+        raise ValueError(f"CompressFiles: duplicate entry '{duplicate}' (CompressionException in UiPath)")
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=5) as zf:
+        for name, path in entries:
+            zf.write(path, name)
+
+
+def _vb_compress_folder(root: str, include_self: bool) -> "list[tuple[str, str]]":
+    # ZipNamesForDirectoryService.GetContent: EnumerateFiles と EnumerateDirectories(AllDirectories)。Queue で幅優先に潜る
+    import os
+    from collections import deque
+
+    prefix = _vb_path_filename(root) + "/" if include_self else ""
+    files, empty = [], []
+    pending = deque([root])
+    while pending:
+        current = pending.popleft()
+        with os.scandir(current) as scan:
+            children = list(scan)
+        if not children and current != root:
+            empty.append(current)
+        for child in children:
+            (pending.append if child.is_dir() else files.append)(child.path)
+    skip = len(root.rstrip(os.sep)) + 1
+    entries = [(prefix + p[skip:].replace(os.sep, "/"), p) for p in files]
+    entries += [(prefix + p[skip:].replace(os.sep, "/") + "/", p) for p in empty]
+    return entries or ([(prefix, root)] if prefix else [])
+
+
 def _vb_extract_check_path(path: Any):
     # ExtractBuilder.EnsureValidPath: \ で区切った 2 つ目からに Path.GetInvalidFileNameChars(Windows)があれば例外
     bad = set('"<>|:*?\\/') | {chr(i) for i in range(32)}
@@ -2328,6 +2388,8 @@ net_file_length = _net_file_length
 net_file_info = _net_file_info
 walk = _vb_walk
 extract_files = _vb_extract_files
+compress_files = _vb_compress_files
+compress_folder = _vb_compress_folder
 extract_check_path = _vb_extract_check_path
 extract_target = _vb_extract_target
 gunzip = _vb_gunzip
