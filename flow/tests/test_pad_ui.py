@@ -291,6 +291,19 @@ def test_branch_is_not_crossed_but_loop_screen_is():
     assert ctx(p) == [{"$ui": "Gauntlet"}]
 
 
+def test_screen_after_error_handling_when_it_names_one_screen():
+    # spec/ui.md section 4.4: ON ERROR becomes a try; its one screen carries out of it, an element does not
+    p, r = conv(CLICK, "    ON ERROR", "", "    END", send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    p, _ = conv(FOCUS, "    ON ERROR", "", "    END", send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    # a branch is still not crossed, nor an error handler that names no screen
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    p, _ = conv("WAIT 1", "    ON ERROR", "", "    END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+
+
 def test_unknown_key_name_is_unsupported():
     p, r = conv(FOCUS, send("{Foo}"))
     assert sends(p)[0]["kind"] == "unsupported"

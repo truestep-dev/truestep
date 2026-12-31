@@ -438,6 +438,10 @@ class PadConverter:
                     self.ui_block(arm["body"], None)
                 if st.get("finally"):
                     self.ui_block(st["finally"], None)
+                if screen is None and not self._has_callflow(st):
+                    after = self._try_screen(st)
+                    if after is not None:
+                        screen, launched = after, None
             elif k == "callFlow":
                 focus = screen = launched = None
 
@@ -526,6 +530,34 @@ class PadConverter:
 
         visit(st)
         return out
+
+    @staticmethod
+    def _try_screen(st: dict[str, Any]) -> str | None:
+        """The one screen every UI reference inside an error-handling statement names (spec/ui.md section 4.4),
+        when its body names it and nothing inside launches an application; else None."""
+        screens: set[str] = set()
+
+        def visit(block: list[dict[str, Any]]) -> bool:
+            for s in block:
+                if s.get("kind") == "call":
+                    if s["capability"] == UI_RUN_APPLICATION:
+                        return False
+                    screens.update(r.split("/")[0] for r in PadConverter._ui_refs(s))
+                for key in ("then", "else", "body", "finally"):
+                    if isinstance(s.get(key), list) and not visit(s[key]):
+                        return False
+                if not all(visit(arm.get("body", [])) for arm in s.get("catch", []) or []):
+                    return False
+            return True
+
+        if not visit(st["body"]) or len(screens) != 1:
+            return None
+        body_only = set(screens)
+        screens.clear()
+        handlers = [st.get("finally") or []] + [arm.get("body", []) for arm in st.get("catch", []) or []]
+        if not all(visit(b) for b in handlers) or not screens <= body_only:
+            return None
+        return body_only.pop()
 
     @staticmethod
     def _has_callflow(st: dict[str, Any]) -> bool:
