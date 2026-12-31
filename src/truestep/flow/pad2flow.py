@@ -48,13 +48,16 @@ INPLACE_UNSUPPORTED = {
     "Variables.DeleteDuplicateRowsFromDataTable", "Variables.DeleteEmptyRowsFromDataTable",
     "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem", "Variables.SortDataTable.SortWithColumnName",
     "Variables.SortList.SortList", "Variables.ReverseList", "Variables.ShuffleList",
-    "Variables.RemoveDuplicateItemsFromList",
+    "Variables.RemoveDuplicateItemsFromList", "Variables.AddColumnToDataTable.InsertColumnToDataTable",
+    "Variables.DeleteColumnFromDataTable.DeleteColumnWithIndex", "Variables.SortDataTable.SortWithColumnIndex",
+    "Variables.AddRowToDataTable.InsertItemToDataTable",
 }
 # In-place table actions that change rows only: a row's column names, read from the table, stay the same.
 _ROWS_ONLY = {
     "Variables.AddRowToDataTable.AppendRowToDataTable", "Variables.DeleteDuplicateRowsFromDataTable",
     "Variables.DeleteEmptyRowsFromDataTable", "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem",
-    "Variables.SortDataTable.SortWithColumnName",
+    "Variables.SortDataTable.SortWithColumnName", "Variables.SortDataTable.SortWithColumnIndex",
+    "Variables.AddRowToDataTable.InsertItemToDataTable",
 }
 
 # UI actions (spec/ui.md section 4): the source catalog flags generated from these (source_catalog.py).
@@ -181,7 +184,7 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
         types = new
     sources: dict[str, set[str | None]] = {}
     for item, coll in foreach:
-        if types.get(item) == "row" and table_writes.get(coll) == 1:
+        if types.get(item) == "row" and table_writes.get(coll, 0) <= 1:   # 0: only updated in place (an input table)
             sources.setdefault(item, set()).add(coll)
     return types, {n: next(iter(t)) for n, t in sources.items() if len(t) == 1}
 
