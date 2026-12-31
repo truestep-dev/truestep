@@ -19167,3 +19167,5 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - UiPath.System.Activities 24.10.6 の逆コンパイル（UiPath.Core.Activities/Helpers.cs の GetFullPathFromRelative）：根でないパスは `Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), フォルダー))`、根のあるパスはそのまま。どちらでも `CurrentFile`・`CurrentFolder` は FileInfo・DirectoryInfo なので、`FullName` は正規化した絶対パス。
 - 前の生成コードは `os.scandir(フォルダー)`・`os.walk(フォルダー)` で、相対のフォルダーなら相対パスを回していた（`CurrentFile.FullName` が UiPath と違う）。コーパスに `Folder="Data\Input\LRE ROBOT "`（相対、末尾の空白は GetFullPath が消す）がある。
 - `_vb_walk(フォルダー, recursive)` が既存の `_vb_full_path`（知見368、Windows は .NET と同じ GetFullPathNameW）で絶対パスにしてから列挙する。再帰しないとき（`recursive=False`、os.walk の最初の 1 組）も同じ helper にした。Nothing・空白だけなら 0 回、無いフォルダーは例外も、再帰しないときに揃った。
+- `CurrentFile.DirectoryName` も止めずに `_vb_path_dirname` で変換する（前は相対パスのため止めていた）。
+- 残り：再帰しないときも、壊れた・読めないリンクと特殊ファイル（FIFO など）をファイルとして回す（前の `_e.is_file()` は外していた。Windows の壊れたファイルのリンクは .NET の EnumerateFiles も返すが、壊れたフォルダーのリンク・ジャンクションは返さない）。

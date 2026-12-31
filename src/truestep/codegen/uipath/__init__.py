@@ -1499,8 +1499,8 @@ def _collect_imports(body: list[str]) -> list[str]:
         (("lxml.etree.fromstring(", ".xpath("), "import lxml.etree"),
         # `os`: `os.getcwd()`(`Environment.CurrentDirectory`変換先、
         # 知見140)・`os.remove(`/`os.rmdir(`(`DeleteFile`/`DeleteFolder`
-        # (Recursive=False)変換先、知見189)・`os.scandir(`/`os.walk(`
-        # (`ForEachFile`/`ForEachFolder`変換先、知見190)・
+        # (Recursive=False)変換先、知見189)・`_vb_walk(`
+        # (`ForEachFile`/`ForEachFolder`変換先、知見523)・
         # `os.environ.get(`(`GetEnvironmentVariable`変換先、知見215)・
         # `os.environ[`(`SetEnvironmentVariable`変換先、知見223)・
         # `os.listdir(`(`GetLastDownloadedFile`のダウンロードフォルダ

@@ -9363,7 +9363,7 @@ def test_delete_file_x_reads_the_project_version(tmp_path, version):
         assert ("# TODO: DeleteFolder with UiPath.System.Activities None" in code) is todo
 
 
-def test_for_each_file_non_recursive_uses_scandir():
+def test_for_each_file_non_recursive_walks_only_the_root():
     """知見190: `ui:ForEachFileX`(GitHub code searchで738件ヒット)。
     `IncludeSubDirectories="False"`(既定)は`_vb_walk(..., False)`(根だけ、知見524)。"""
     wf = _wrap(
@@ -9437,8 +9437,8 @@ def test_for_each_file_current_file_is_file_info_not_path_string():
     assert "_vb_path_ext(_net_fi(CurrentFile), info=True)" in log_of("CurrentFile.Extension")
     assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("CurrentFile.Name")
     assert "FileInfo CurrentFile used as a value" in log_of("CurrentFile")  # 列挙した FileInfo の ToString は未確認
-    # 項目は Folder とファイル名をつないだだけ(相対のこともある)なので、DirectoryName は止める
-    assert "FileInfo.DirectoryName of a ForEachFile item" in log_of("CurrentFile.DirectoryName")
+    # 知見524: 項目は正規化した絶対パスなので、DirectoryName もその親
+    assert "_vb_path_dirname(_net_fi(CurrentFile))" in log_of("CurrentFile.DirectoryName")
     # 大文字小文字の違う参照もループの変数の名前で描く
     assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("Currentfile.Name")
 
@@ -9573,7 +9573,7 @@ def test_for_each_file_filter_matches_like_net_on_windows_projects():
             _target_framework.reset(token)
 
 
-def test_for_each_folder_non_recursive_uses_scandir():
+def test_for_each_folder_non_recursive_walks_only_the_root():
     """知見190: `ui:ForEachFolderX`(GitHub code searchで40件ヒット)。"""
     wf = _wrap(
         [
@@ -9625,6 +9625,8 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
     cases = (
         (ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="True", body=body), same),
         (ForEachFileNode(folder=VbExpr(text="root"), include_sub_directories="True", body=body), ["f.txt", "a/f.txt"]),
+        (ForEachFolderNode(folder=VbExpr(text="root"), body=body), sorted(["a", "b", "same"])),
+        (ForEachFileNode(folder=VbExpr(text="root"), body=body), ["f.txt"]),
     )
     for node, want in cases:
         line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
