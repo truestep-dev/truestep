@@ -2206,3 +2206,17 @@ def test_build_block_tree_reads_the_block_body_after_the_handler_end() -> None:
     [(_, handler_body)] = guarded.on_error.arms
     assert [n.var_name for n in handler_body] == ["A"]
     assert tree[1].var_name == "C"
+
+
+def test_build_block_tree_reads_handler_first_block_with_arms_two_levels_shallower() -> None:
+    # 2段ネストしたBLOCKの一括コピーではアームがBLOCKより2段浅い(コーパスの実例)。
+    dsl = (
+        "LOOP FOREACH F IN Fs\n    IF A = 1 THEN\n        BLOCK \nON BLOCK ERROR\n    SET A TO 1\nEND\n"
+        "            SET B TO 2\n        END\n    END\nEND\nSET C TO 3"
+    )
+    tree = build_block_tree(parse_dsl(dsl))
+    assert len(tree) == 2 and tree[1].var_name == "C"
+    [arm] = tree[0].body[0].arms
+    [guarded] = arm[1]
+    assert isinstance(guarded, GuardedNode)
+    assert [n.var_name for n in guarded.node.body] == ["B"]

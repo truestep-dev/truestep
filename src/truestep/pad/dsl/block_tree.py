@@ -144,10 +144,16 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                 # arm_level + 1、アーム継続・共有ENDはarm_level)。`arm_level`が`level`
                 # (BLOCK自身)と異なる場合、アーム群を閉じるENDとは別にBLOCK自身を閉じる
                 # ENDがもう1行存在する(知見61の実例で確認)。
+                # 実データ(コーパスの全例)は`ON BLOCK ERROR`がBLOCKの直後に来る「ハンドラ先」の形で、
+                # 本体はアーム群のENDの後にある(下のhandler_first)。その形ではアームがBLOCKより
+                # 2段以上浅いこともある(BLOCKが2段以上ネストした一括コピー)。本体が先の形は合成データだけ。
                 block_body = parse_level(level + 1)
                 block_node: Node = BlockNode(header=rec, body=block_body)
                 handler_rec = records[pos] if pos < len(records) else None
-                if isinstance(handler_rec, (OnBlockErrorRecord, OnErrorRepeatRecord)) and handler_rec.indent in (level, level - 1):
+                arm_levels_ok = handler_rec is not None and (
+                    handler_rec.indent <= level if not block_body else handler_rec.indent in (level, level - 1)
+                )
+                if isinstance(handler_rec, (OnBlockErrorRecord, OnErrorRepeatRecord)) and arm_levels_ok:
                     arm_level = handler_rec.indent
                     on_block_error_arms: list[tuple[OnErrorArmHeader, list[Node]]] = []
                     while pos < len(records):
@@ -160,8 +166,7 @@ def build_block_tree(records: list[Record]) -> list[Node]:
                         pos += 1
                     handler_first = not block_body
                     if handler_first:
-                        # 実データ(コーパスの全例・知見61の一括コピー)では`ON BLOCK ERROR`はBLOCKの
-                        # 直後に来て、本体はアーム群を閉じるENDの**後**、BLOCK自身のENDの前にある。
+                        # ハンドラ先: 本体はアーム群を閉じるENDの**後**、BLOCK自身のENDの前にある。
                         block_body = parse_level(level + 1)
                         block_node = BlockNode(header=rec, body=block_body)
                     if (arm_level != level or handler_first) and pos < len(records) and is_end(records[pos], level):
