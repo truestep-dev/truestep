@@ -1541,7 +1541,7 @@ def _collect_imports(body: list[str]) -> list[str]:
         (("glob.glob(",), "import glob"),
         # `re`(`Regex.Replace`→`re.sub(...)`変換先、知見144。`IsMatch`→
         # `re.search(...)`変換先、知見213。`_vb_regex_matches` は知見416)。
-        (("re.sub(", "re.search(", "_vb_regex_matches("), "import re"),
+        (("re.sub(", "re.search(", "re.fullmatch(", "_vb_regex_matches("), "import re"),
         # `logging`(`LogMessage`→`logging.debug(...)`〜`.critical(...)`変換先、
         # 知見119・341)。
         (("logging.debug(", "logging.info(", "logging.warning(", "logging.error(", "logging.critical("),
@@ -8266,6 +8266,8 @@ _system_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar
 )
 # 知見428: project.json の Microsoft.Activities.Extensions の依存の書き方そのまま。無ければ None。
 _activities_extensions_dependency: ContextVar[str | None] = ContextVar("_activities_extensions_dependency", default=None)
+# 知見519: project.json の targetFramework(`Windows`・`Portable`。無い・読めないと Legacy か不明で None)。
+_target_framework: ContextVar[str | None] = ContextVar("_target_framework", default=None)
 # 知見412: プロジェクトの UiPath.Testing.Activities の版。分からなければ None。
 _testing_activities_version: ContextVar[tuple[int, int, int] | None] = ContextVar(
     "_testing_activities_version", default=None
@@ -8289,6 +8291,14 @@ def _dependency_of(project_dir: Path, package: str) -> str | None:
     except (OSError, ValueError, AttributeError):
         return None
     return None if value is None else str(value)
+
+
+def _target_framework_of(project_dir: Path) -> str | None:
+    try:
+        value = json.loads((project_dir / "project.json").read_text(encoding="utf-8-sig")).get("targetFramework")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) else None
 
 
 def _old_mail_activities() -> bool:
@@ -11141,7 +11151,24 @@ def _generate_delete_body(node: DeleteNode, indent: int) -> list[str]:
 # (非再帰)/`os.walk()`(再帰)はいずれもPython標準の確認済みAPI。
 # `OrderBy`は実機確認済みの`"NameAscFirst"`(名前昇順)のみ対応し、
 # `SkipFolderWithoutPermission="True"`(権限エラーを握り潰す動作、
-# 未モデル化)・`Filter`(知見512)は`# TODO`へ倒す。
+# 未モデル化)は`# TODO`へ倒す。`Filter`は知見519の`_file_filter_regex`。
+def _file_filter_regex(text: str) -> str | None:
+    """知見519: Windows のプロジェクト(.NET 6 以降)の Directory.EnumerateFiles(フォルダー, Filter) と同じ照合の正規表現。
+    .NET は(OS が絞ることがあっても)長い名前を MatchesWin32Expression(大文字小文字を
+    ToUpperInvariant で無視)で確かめ直す。確かめた形(`*` と ASCII の文字だけ)でなければ None。"""
+    if _target_framework.get() != "Windows":  # Legacy(.NET Framework)は確かめ直さない、Portable は Linux で大文字小文字を区別
+        return None
+    if text in ("", "*", ".", "*.*"):  # .NET は全部のファイル
+        return ".*"
+    # `?`・`<>"` は DOS のワイルドカード、`.` の後の `*`・末尾の `.` は書き換えられる。`s` は ToUpperInvariant で ſ にも当たる
+    if (
+        not text.isascii() or text[0] in "[{" or text.endswith(".") or ".*" in text
+        or any(c in '?<>"\\/:|sS' or not c.isprintable() for c in text)
+    ):
+        return None
+    return "".join(".*" if c == "*" else re.escape(c) for c in text)
+
+
 def _generate_for_each_file(
     node: ForEachFileNode, indent: int, invoke_resolver: dict[str, str] | None = None,
     out_arg_resolver: dict[str, dict[str, str]] | None = None,
@@ -11159,22 +11186,28 @@ def _generate_for_each_file(
             "set — permission-error suppression not modeled, refusing to "
             "guess"
         ]
-    if node.filter is not None:  # 知見512: .NET のワイルドカードの規則は未確認
+    pattern = None if node.filter is None else _file_filter_regex(node.filter)
+    if node.filter is not None and pattern is None:  # 知見512・519
         return [
             f"{prefix}# TODO: ForEachFile with Filter ({node.filter!r}) — "
             ".NET wildcard matching not modeled, refusing to guess"
         ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
+    if pattern is None or pattern == ".*":
+        walk_if = scan_if = ""
+    else:
+        match = f"re.fullmatch({pattern!r}, {{}}, re.ASCII | re.IGNORECASE | re.DOTALL)"
+        walk_if, scan_if = f" if {match.format('_fn')}", f" and {match.format('_e.name')}"
     if node.include_sub_directories == "True":
         entries_expr = (
             f"sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in "
-            f"os.walk({folder}) for _fn in _fns), key=os.path.basename)"
+            f"os.walk({folder}) for _fn in _fns{walk_if}), key=os.path.basename)"
         )
     else:
         entries_expr = (
             f"sorted((_e.path for _e in os.scandir({folder}) if "
-            "_e.is_file()), key=os.path.basename)"
+            f"_e.is_file(){scan_if}), key=os.path.basename)"
         )
     item_var = node.item_var or "CurrentFile"
     index_var = node.index_var or "CurrentIndex"
@@ -15066,6 +15099,7 @@ def _render_project(
     testing_version = _package_version_of(root, "UiPath.Testing.Activities", exact=True)
     system_version = _package_version_of(root, "UiPath.System.Activities", exact=True)
     extensions_dependency = _dependency_of(root, "Microsoft.Activities.Extensions")
+    target_framework = _target_framework_of(root)
 
     def render_file(p: Path, web_functions: frozenset[str]) -> tuple[list[str], list[str]]:
         token = _retry_settings.set(retry_settings)
@@ -15075,6 +15109,7 @@ def _render_project(
         testing_token = _testing_activities_version.set(testing_version)
         system_token = _system_activities_version.set(system_version)
         extensions_token = _activities_extensions_dependency.set(extensions_dependency)
+        framework_token = _target_framework.set(target_framework)
         try:
             return _workflow_parts(
                 cache[p],
@@ -15085,6 +15120,7 @@ def _render_project(
                 typed=typed,
             )
         finally:
+            _target_framework.reset(framework_token)
             _activities_extensions_dependency.reset(extensions_token)
             _system_activities_version.reset(system_token)
             _testing_activities_version.reset(testing_token)
