@@ -304,6 +304,40 @@ def test_screen_after_error_handling_when_it_names_one_screen():
     assert sends(p)[0]["kind"] == "unsupported"
 
 
+def test_screen_after_a_branch_or_loop():
+    # spec/ui.md section 4.5: an if or a loop that touches another window leaves the screen unknown
+    run = "System.RunApplication.RunApplication ApplicationPath: $'''nosuchapp.exe''' ProcessId=> P0"
+    p, _ = conv(CLICK, "IF 1 = 1 THEN", "    " + run, "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    p, _ = conv(CLICK, "LOOP LoopIndex FROM 1 TO 3 STEP 1", "    " + run, "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    # inside the loop, a later run starts where the last one left the screen
+    p, _ = conv(CLICK, "LOOP LoopIndex FROM 1 TO 3 STEP 1", "    " + send("a"), "    " + run, "END")
+    assert sends(p)[0]["kind"] == "unsupported"
+    p, _ = conv(CLICK, "LOOP LoopIndex FROM 1 TO 3 STEP 1", "    " + send("a"), "    " + CLICK, "END")
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    # the same screen whichever path runs: kept
+    p, _ = conv(CLICK, "IF 1 = 1 THEN", "    " + CLICK, "END", send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE", "    " + CLICK, "END", send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    # ELSE IF is an if inside the else: every path must name the screen
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE IF 2 = 2 THEN", "    " + CLICK, "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE IF 2 = 2 THEN", "    " + CLICK, "ELSE", "    " + CLICK, "END",
+                send("a"))
+    assert ctx(p) == [{"$ui": "Gauntlet"}]
+    p, _ = conv("IF 1 = 1 THEN", "    " + CLICK, "ELSE", "    WAIT 1", "END", send("a"))
+    assert sends(p)[0]["kind"] == "unsupported"
+    # keys or a focus call inside: only the screen is kept
+    p, _ = conv(FOCUS, "    " + send("x{Tab}"), "    ON ERROR", "", "    END", send("b"))
+    assert ctx(p)[-1] == {"$ui": "Gauntlet"}
+    p, _ = conv(FOCUS, "IF 1 = 1 THEN", "    " + send("x{Tab}"), "END", send("b"))
+    assert ctx(p)[-1] == {"$ui": "Gauntlet"}
+    p, _ = conv(FOCUS, "IF 1 = 1 THEN", "    WAIT 1", "END", send("b"))
+    assert ctx(p) == [{"$ui": "Gauntlet/Name field"}]
+
+
 def _ui(screen: str) -> dict:
     return {"kind": "call", "capability": "pad.uiAutomation.click.click", "args": {"Element": {"$ui": f"{screen}/b"}}}
 
@@ -323,6 +357,24 @@ def _ui(screen: str) -> dict:
 ])
 def test_try_screen(st, want):
     assert pad2flow.PadConverter._try_screen(st) == want
+
+
+@pytest.mark.parametrize(("st", "before", "want"), [
+    ({"kind": "if", "then": [{"kind": "assign"}]}, "T", (False, None, False)),
+    ({"kind": "if", "then": [_ui("S")]}, "S", (True, "S", False)),
+    ({"kind": "if", "then": [_ui("S")]}, "T", (True, None, False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [_ui("S")]}, None, (True, "S", False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [_ui("T")]}, "S", (True, None, False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [{"kind": "if", "then": [_ui("S")]}]}, None, (True, None, False)),
+    ({"kind": "if", "then": [_ui("S")], "else": [{"kind": "forEach", "body": [_ui("S")]}]}, None, (True, None, False)),
+    ({"kind": "forEach", "body": [_ui("S")]}, "S", (True, "S", False)),
+    ({"kind": "forEach", "body": [_ui("S")]}, None, (True, None, False)),
+    ({"kind": "while", "body": [_ui("S"), {"kind": "callFlow"}]}, "S", (True, None, False)),
+    ({"kind": "forRange", "body": [{"kind": "call", "capability": next(iter(pad2flow.UI_IMPLICIT_TARGET)), "args": {}}]},
+     "S", (False, None, True)),
+])
+def test_branch_screen(st, before, want):
+    assert pad2flow.PadConverter._branch_screen(st, before) == want
 
 
 def test_unknown_key_name_is_unsupported():

@@ -218,7 +218,7 @@ immediately before sending.
 | Strength | `uiContext` | Determined when | The tool checks before it sends |
 |---|---|---|---|
 | element | `{"$ui": "S/C"}` | the nearest preceding call in the same block that has an element target and `setsFocus: true`, with no focus-moving key sent in between (`{Tab}`, `{Enter}`, any combination with `Alt`, `{F6}`; the list is the `movesFocus` flag of [`data/pad-keys.json`](data/pad-keys.json) plus every `Alt` combination) | the element that has the focus matches the target, and its process is the target window's process |
-| screen | `{"$ui": "S"}` | no element is determined, but the preceding screen is. The search goes back in the same block, and from inside a loop may continue in the block before the loop; it never crosses a branch, a sub-flow call or a `try` boundary (except §4.4) | the foreground window matches the window selector of the screen, and is of the same process |
+| screen | `{"$ui": "S"}` | no element is determined, but the preceding screen is. The search goes back in the same block, and from inside a loop may continue in the block before the loop; it never crosses a branch, a sub-flow call or a `try` boundary (except §4.4, §4.5) | the foreground window matches the window selector of the screen, and is of the same process |
 
 - `setsFocus` is a source-catalog flag on calls that move the **text** focus (focus a text
   field). It is not set on `Click`: clicking a button does not move the text focus.
@@ -319,6 +319,22 @@ sub-flow. A statement that touches nothing changes nothing. After one that touch
 
 An element is never carried out of the statement. The tool's screen-strength check remains
 the last gate: when S is not in the foreground it sends nothing (`FocusLost`).
+
+### 4.5 The screen after a branch or a loop
+
+The search does not look into an `if` or a loop either, but passes over it only as far as
+it is sure of the screen. An `if` or a loop that **touches** windows (as in §4.4) is passed
+over only when every UI reference inside names one screen S, nothing else of the §4.4 list
+happens inside, and the screen is S whichever path runs: S was already the screen before
+it, or the `if` has an `else` and every path through each arm names S (a call in the arm
+names it, or an `if` in the arm whose every arm does; a loop may run zero times). The screen after it is then S;
+otherwise nothing is determined after it. A loop body sees the screen before the loop
+(§4) only when the loop passes the same test with that screen, since a later run starts
+where the last run left the screen.
+
+An element is carried over an `if`, a loop or an error-handling statement only when
+nothing inside sends keys or moves the focus (a call with `implicitTarget` or `setsFocus`)
+and nothing inside touches windows.
 
 ## 5. The generic UI tools
 
