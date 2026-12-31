@@ -111,6 +111,7 @@ _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.Re
 _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\.(Count))$")
 _TABLE_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]"
                            r"(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\['([^'%]+)'\])?|\.(RowsCount))$")
+_ROW_OF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[(?:[0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")
 _COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 
 
@@ -118,8 +119,8 @@ def _var_types(records: list[Any]) -> dict[str, str]:
     """``list``, ``table`` or ``row`` for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
-    table variable. Any other write (SET, loop counters, CALL arguments, other outputs, a FOREACH over anything
-    else) or a mention in an unparsed line rules the variable out."""
+    table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
+    arguments, other outputs, a FOREACH over anything else) or a mention in an unparsed line rules the variable out."""
     kinds: dict[str, set[str]] = {}
     foreach: list[tuple[str, str | None]] = []
 
@@ -131,7 +132,11 @@ def _var_types(records: list[Any]) -> dict[str, str]:
             for n in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text):
                 put(n, "other")
         elif isinstance(r, SetVariableRecord):
-            put(r.var_name, "other")   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
+            m = _ROW_OF.match(r.value.name) if isinstance(r.value, VarRef) else None
+            if m:
+                foreach.append((r.var_name, m.group(1)))   # a row once m.group(1) settles as a table
+            else:
+                put(r.var_name, "other")   # also `SET X TO [..]`: the parser keeps it a RawExpr, and `{ }` is a datatable
         elif isinstance(r, LoopRecord):
             put(r.loop_var, "other")
         elif isinstance(r, LoopForeachRecord):
