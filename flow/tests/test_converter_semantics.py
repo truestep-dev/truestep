@@ -1907,6 +1907,20 @@ def test_pad_column_index_of_a_row_from_two_tables_or_a_table_written_twice_stay
     assert any("'R[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
 
 
+@pytest.mark.parametrize("update, converts", [
+    ("Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T RowToAdd: ['x']", True),
+    ("Variables.DeleteRowFromDataTable DataTable: T RowIndex: 0", True),
+    ("Variables.ModifyDataTableItem DataTable: T ColumnNameOrIndex: $'''a''' RowIndex: 0 Value: 1", True),
+    ("Variables.AddColumnToDataTable.AppendColumnToDataTable DataTable: T ColumnName: $'''b'''", False),
+])
+def test_pad_column_index_of_a_row_after_in_place_row_updates(update, converts):
+    """行だけを変える操作は T の列を変えないので、R[n] の列名を T から取れる。列を足す操作があれば変換しない。"""
+    _, r = pad2flow.convert_text(f"Variables.CreateNewDatatable DataTable=> T\n{update}\nLOOP FOREACH R IN T\n"
+                                 "    SET B TO R[0]\nEND\n", "t.txt")
+    status = next(i for i in r["items"] if i["action"] == "SET")["status"]
+    assert status == ("approximated" if converts else "unsupported"), r["items"]
+
+
 def test_pad_rows_count_row_and_cell_of_a_table_variable():
     """表の変数の X.RowsCount・X[i]・X[i][j]・X[i]['列'] は table.rowCount・table.row・table.cell（セルは approximated）。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\n"

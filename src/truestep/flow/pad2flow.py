@@ -50,6 +50,12 @@ INPLACE_UNSUPPORTED = {
     "Variables.SortList.SortList", "Variables.ReverseList", "Variables.ShuffleList",
     "Variables.RemoveDuplicateItemsFromList",
 }
+# In-place table actions that change rows only: a row's column names, read from the table, stay the same.
+_ROWS_ONLY = {
+    "Variables.AddRowToDataTable.AppendRowToDataTable", "Variables.DeleteDuplicateRowsFromDataTable",
+    "Variables.DeleteEmptyRowsFromDataTable", "Variables.DeleteRowFromDataTable", "Variables.ModifyDataTableItem",
+    "Variables.SortDataTable.SortWithColumnName",
+}
 
 # UI actions (spec/ui.md section 4): the source catalog flags generated from these (source_catalog.py).
 # SETS_FOCUS: the call moves the text focus to its target element (Click does not). IMPLICIT_TARGET: the call
@@ -153,7 +159,8 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str]]:
                 put(r.params["List"].name, "list")
             if r.action_id in INPLACE_UNSUPPORTED and isinstance(r.params.get("DataTable"), VarRef):
                 put(r.params["DataTable"].name, "table")
-                table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
+                if r.action_id not in _ROWS_ONLY:
+                    table_writes[r.params["DataTable"].name] = table_writes.get(r.params["DataTable"].name, 0) + 1
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
