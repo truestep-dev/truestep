@@ -348,10 +348,11 @@ Elements are compared with `eq` (§4.2). Indexes are 0-based; an index outside t
 | `table.rows` | table → list<record> | one record per row |
 | `table.filter` | table, string column, string cmp, T value → table | the rows whose cell satisfies `cmp(cell, value)` (as for `list.filter`), same columns, same order; missing column: `KeyNotFound` |
 | `table.removeRow` | table, int index → table | `0 ≤ index < rowCount`; new table without that row, same columns |
+| `table.setCell` | table, int row, string column, any → table | `0 ≤ row < rowCount`; new table with that cell replaced; missing column: `KeyNotFound` |
 | `table.addRow` | table, record → table | new table; a field that is not a column: `InvalidArgument`; a column without a field gets `null` |
 
 Not in v0 (a converter reports the source action as `unsupported`): sorting, `distinct`,
-slicing, set operations on lists, `setCell`, removal of rows by content, column selection, joins and
+slicing, set operations on lists, removal of rows by content, column selection, joins and
 merges of tables. They are listed in open-questions.md.
 
 ### 4.8 Bytes
