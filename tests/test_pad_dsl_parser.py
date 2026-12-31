@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from truestep.pad.control_repository import parse_control_repository
 from truestep.pad.dsl import (
     ActionRecord,
@@ -322,6 +324,19 @@ def test_loop_record_parsed_with_bounds_and_step() -> None:
     assert loop_record.indent == 0
     assert isinstance(end_record, KeywordRecord)
     assert end_record.name == "END"
+
+
+def test_loop_record_keeps_a_compound_bound_as_raw_expr() -> None:
+    loop_record = parse_dsl("LOOP i FROM 0 TO T.RowsCount - 1 STEP 1\nEND")[0]
+    assert isinstance(loop_record, LoopRecord)
+    assert (loop_record.start, loop_record.step) == (0, 1)
+    assert isinstance(loop_record.end, RawExpr) and loop_record.end.text == "T.RowsCount - 1"
+    assert loop_record.end.tree is not None
+
+
+@pytest.mark.parametrize("line", ["LOOP i FROM 1 TO STEP 1", "LOOP i FROM 1 TO N STEP", "LOOP i FROM 0 TO N - 1 STEP"])
+def test_loop_with_an_empty_bound_stays_raw(line: str) -> None:
+    assert isinstance(parse_dsl(line)[0], RawRecord)
 
 
 # 実機で「For each」(Value to iterate=%TestVar%, Store into=CurrentItem)を

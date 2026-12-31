@@ -480,20 +480,17 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
             indent=indent,
         )
 
-    if (
-        first == "LOOP"
-        and len(tokens) >= 8
-        and tokens[2] == "FROM"
-        and tokens[4] == "TO"
-        and tokens[6] == "STEP"
-    ):
-        return LoopRecord(
-            loop_var=tokens[1],
-            start=_resolve_value(tokens[3], placeholders),
-            end=_resolve_value(tokens[5], placeholders),
-            step=_resolve_value(tokens[7], placeholders),
-            indent=indent,
-        )
+    if first == "LOOP" and len(tokens) >= 8 and tokens[2] == "FROM" and "TO" in tokens[4:] and "STEP" in tokens[6:]:
+        # 境界は`X.RowsCount - 1`のような複数トークンの式にもなる(SETの右辺と同じくRawExprで保持する)。
+        to = tokens.index("TO", 4)
+        step = tokens.index("STEP", to + 2) if "STEP" in tokens[to + 2 :] else -1
+        parts = (tokens[3:to], tokens[to + 1 : step], tokens[step + 1 :]) if step > 0 else ()
+        if parts and all(parts):
+            start, end, step_value = (
+                _resolve_value(p[0], placeholders) if len(p) == 1 else _render_raw_expr(p, placeholders)
+                for p in parts
+            )
+            return LoopRecord(loop_var=tokens[1], start=start, end=end, step=step_value, indent=indent)
 
     if first == "SWITCH" and len(tokens) == 2:
         return SwitchRecord(expression=_resolve_value(tokens[1], placeholders), indent=indent)

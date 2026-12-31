@@ -1915,3 +1915,13 @@ def test_pad_table_access_in_a_condition():
 def test_pad_table_access_of_a_variable_not_known_to_be_a_table_stays_unsupported(ref):
     _, r = pad2flow.convert_text(f"Variables.CreateNewDatatable DataTable=> T\nSET T TO 1\nSET A TO {ref}\n", "t.txt")
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_loop_with_a_compound_bound():
+    """`LOOP i FROM 0 TO T.RowsCount - 1 STEP 1` は行ごと未認識にならず、境界の式を変換する。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP i FROM 0 TO T.RowsCount - 1 STEP 1\nEND\n",
+                                 "t.txt")
+    loop = p["flows"]["main"]["body"][1]
+    assert loop["kind"] == "forRange"
+    assert loop["to"] == {"op": "sub", "args": [{"op": "table.rowCount", "args": [{"var": "T"}]}, {"$int": "1"}]}
+    validator("program.schema.json").validate(p)

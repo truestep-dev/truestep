@@ -379,9 +379,17 @@ def _generate_loop_block(node: BlockNode, indent: int, ctx: CodegenContext) -> l
         # 追加のインデント無しでそのまま展開するだけでよい。
         return _ensure_nonempty_suite(_generate_block_body(node.body, indent, ctx), indent)
     if isinstance(header, LoopRecord):
-        start = render_value(header.start)
-        end = render_value(header.end)
-        step = render_value(header.step)
+        bounds = [_render_bound(v) for v in (header.start, header.end, header.step)]
+        if None in bounds:
+            # SETのRawExprと同じく、Pythonにできない式から変換式をでっち上げない。
+            texts = ", ".join(v.text if isinstance(v, RawExpr) else render_value(v)
+                              for v in (header.start, header.end, header.step))
+            todo = f"TODO: map PAD compound expression in LOOP bounds: {texts}"
+            lines = [f"{prefix}# {todo}", f"{prefix}raise NotImplementedError({todo!r})",
+                     f"{prefix}for {header.loop_var} in ():"]
+            lines.extend(_ensure_nonempty_suite(_generate_block_body(node.body, indent + 1, ctx), indent + 1))
+            return lines
+        start, end, step = bounds
         # design/dsl_format_findings.md 知見51(実機検証済み): PADのLOOPはendを含まない
         # (Pythonのrange()と同じセマンティクス)。`LOOP X FROM 1 TO 3 STEP 1`を実機で
         # 実行し、ループ本体が2回(X=1,2)しか実行されないことを実測で確認した。
@@ -395,6 +403,14 @@ def _generate_loop_block(node: BlockNode, indent: int, ctx: CodegenContext) -> l
     lines = [header_line]
     lines.extend(_ensure_nonempty_suite(_generate_block_body(node.body, indent + 1, ctx), indent + 1))
     return lines
+
+
+def _render_bound(value: object) -> str | None:
+    if isinstance(value, RawExpr):
+        py = render_expr_as_python(value.tree) if value.tree is not None else None
+        # `/`・`mod`(math.fmod)は float を返し、range() に渡せない。
+        return None if py is None or " / " in py or "math.fmod(" in py else py
+    return render_value(value)
 
 
 def _generate_keyword(node: KeywordRecord, indent: int) -> list[str]:
