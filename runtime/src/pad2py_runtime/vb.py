@@ -1938,12 +1938,16 @@ def _vb_compress_files(archive: Any, contents: Any):
     import zipfile
     from collections import Counter
 
-    if archive is None:
-        raise TypeError("CompressFiles: CompressedFileName is Nothing (ArgumentNullException in .NET)")
+    if archive is None:  # UiPath は null + ".zip" で cwd に .zip を作る。止める
+        raise TypeError("CompressFiles: CompressedFileName is Nothing")
     if any(item is None for item in contents):
         raise TypeError("CompressFiles: a ContentToArchive item is Nothing (NullReferenceException in .NET)")
-    # GetFileName は末尾の区切りを 1 つだけ取る。そのあと Distinct(大文字小文字を区別)
-    items = list(dict.fromkeys(i[:-1] if i.endswith(("\\", "/")) else i for i in contents))
+    # EnsureFileHasExtension: .zip(序数)以外は .zip を足す。大文字小文字だけ違う .zip はフォルダーを捨てる(UiPath のまま)
+    ext = _vb_path_ext(archive)
+    archive = archive if ext == ".zip" else _vb_path_stem(archive) + ".zip" if ext.lower() == ".zip" else archive + ".zip"
+    # GetFileName が末尾の区切りを 1 つ取り、AddContent が | で分けて Trim、そのあと Distinct(大文字小文字を区別)
+    stripped = (i[:-1] if i.endswith(("\\", "/")) else i for i in contents)
+    items = list(dict.fromkeys(part.strip() for i in stripped for part in i.split("|")))
     if os.path.isfile(archive):  # Build は項目を調べる前に消す
         os.remove(archive)
     entries, folders = [], []

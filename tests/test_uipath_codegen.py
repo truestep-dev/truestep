@@ -6763,14 +6763,12 @@ def test_extract_files_with_missing_properties_is_todo():
     _compiles(code)
 
 
-def _compress(tmp_path, *contents):
-    out_zip = tmp_path / "out.zip"
-    out_zip.write_bytes(b"old")  # 既存のファイルは消して作り直す
+def _compress(tmp_path, *contents, name="out.zip", result="out.zip"):
     wf = _wrap(
         [
             CompressFilesNode(
                 content_to_archive=[Literal(value=str(c)) for c in contents],
-                compressed_file_name=Literal(value=str(out_zip)),
+                compressed_file_name=Literal(value=str(tmp_path / name)),
                 code_page="Default",
                 compression_level="Normal",
                 override_existing_file="True",
@@ -6784,13 +6782,14 @@ def _compress(tmp_path, *contents):
     namespace: dict[str, object] = {}
     exec(code, namespace)  # noqa: S102 - テスト対象は信頼できる自作コード
     namespace["Test"]()
-    with zipfile.ZipFile(out_zip) as zf:
-        return sorted(zf.namelist()), {n: zf.read(n) for n in zf.namelist()}
+    with zipfile.ZipFile(tmp_path / result) as zf:
+        return zf.namelist(), {n: zf.read(n) for n in zf.namelist()}
 
 
 def test_compress_files_names_like_uipath(tmp_path):
     """知見218・525: UiPath の ZipNamesService。フォルダーが 1 つだけでファイルが無いときは中身を
-    トップレベルに入れ、ほかはフォルダー名を付ける。空のフォルダーは「名前/」で入る。末尾の区切りと同じ項目は除く。"""
+    トップレベルに入れ、ほかはフォルダー名を付ける。ファイルが先、フォルダーの中は幅優先、空のフォルダーは最後に「名前/」。
+    末尾の区切りは取り、| で分けて Trim し、同じ項目はまとめる。"""
     src = tmp_path / "src"
     (src / "sub").mkdir(parents=True)
     (src / "empty").mkdir()
@@ -6798,24 +6797,47 @@ def test_compress_files_names_like_uipath(tmp_path):
     (src / "sub" / "b.txt").write_text("B")
     standalone = tmp_path / "c.txt"
     standalone.write_text("C")
-    assert _compress(tmp_path, f"{src}/", src)[0] == ["a.txt", "empty/", "sub/b.txt"]
-    names, data = _compress(tmp_path, src, standalone)
-    assert names == ["c.txt", "src/a.txt", "src/empty/", "src/sub/b.txt"]
+    assert _compress(tmp_path, f"{src}/", src)[0] == ["a.txt", "sub/b.txt", "empty/"]
+    names, data = _compress(tmp_path, f"{src}| {standalone} ")
+    assert names == ["c.txt", "src/a.txt", "src/sub/b.txt", "src/empty/"]
     assert data["c.txt"] == b"C" and data["src/sub/b.txt"] == b"B"
     (tmp_path / "e").mkdir()
-    assert _compress(tmp_path, src / "empty", tmp_path / "e")[0] == ["e/", "empty/"]
+    assert _compress(tmp_path, src / "empty", tmp_path / "e")[0] == ["empty/", "e/"]
     assert _compress(tmp_path, tmp_path / "e")[0] == []
+    (tmp_path / "n" / "empty" / "inner").mkdir(parents=True)
+    assert _compress(tmp_path, tmp_path / "n")[0] == ["empty/inner/"]
+
+
+def test_compress_files_adds_zip_extension_like_uipath(tmp_path, monkeypatch):
+    """知見525: EnsureFileHasExtension。.zip(序数)以外は .zip を足し、.ZIP はフォルダーを捨てて cwd に書く。"""
+    (tmp_path / "c.txt").write_text("C")
+    assert _compress(tmp_path, tmp_path / "c.txt", name="out")[0] == ["c.txt"]
+    assert _compress(tmp_path, tmp_path / "c.txt", name="out.7z", result="out.7z.zip")[0] == ["c.txt"]
+    work = tmp_path / "cwd"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    assert _compress(work, tmp_path / "c.txt", name="../R.ZIP", result="R.zip")[0] == ["c.txt"]
+    assert not (tmp_path / "R.ZIP").exists()
 
 
 def test_compress_files_refuses_duplicate_names(tmp_path):
-    """知見525: AllowDuplicateContentNames=False(既定)は同じ名前の項目で CompressionException。"""
+    """知見525: AllowDuplicateContentNames=False(既定)は同じ名前の項目で CompressionException。
+    既存の zip は項目を調べる前に消える。"""
     (tmp_path / "x").mkdir()
     (tmp_path / "x" / "c.txt").write_text("1")
     (tmp_path / "c.txt").write_text("2")
+    (tmp_path / "out.zip").write_bytes(b"old")
     with pytest.raises(ValueError, match="duplicate entry 'c.txt'"):
         _compress(tmp_path, tmp_path / "c.txt", tmp_path / "x" / "c.txt")
+    assert not (tmp_path / "out.zip").exists()
+    (tmp_path / "y" / "x").mkdir(parents=True)
+    (tmp_path / "y" / "x" / "c.txt").write_text("3")
+    with pytest.raises(ValueError, match="duplicate entry 'x/c.txt'"):
+        _compress(tmp_path, tmp_path / "x", tmp_path / "y" / "x")
+    (tmp_path / "out.zip").write_bytes(b"old")
     with pytest.raises(FileNotFoundError):
         _compress(tmp_path, tmp_path / "missing")
+    assert not (tmp_path / "out.zip").exists()
 
 
 def test_compress_files_declines_password_and_unconfirmed_options():

@@ -19173,9 +19173,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 ## 知見525: CompressFiles はフォルダーが 1 つだけでファイルが無いときだけフォルダー名を付けない（2026-12-31）
 
 - 根拠：UiPath.System.Activities 22.4.5・24.2・24.10.6 の逆コンパイル（CompressFiles・CompressBuilder・ZipNamesService・ZipNamesForDirectoryService・ZipCreator）。名前の付け方はどの版も同じ（22.4.5 は AllowDuplicateContentNames が無く、重複は常に例外）。
-- 項目ごとに末尾の `\`・`/` を 1 つ取り、Distinct（大文字小文字を区別）。`File.GetAttributes` で無いパスは例外。ファイルは `Path.GetFileName` の名前で入る。
+- 項目ごとに末尾の `\`・`/` を 1 つ取り（CompressFiles.GetFileName）、CompressBuilder.AddContent が `|` で分けて Trim し、Distinct（大文字小文字を区別）。`File.GetAttributes` で無いパスは例外。ファイルは `Path.GetFileName` の名前で入る。
 - `includeSelf = ファイルがある || フォルダーの数 != 1`。フォルダー名を付けないのはフォルダーが 1 つだけでファイルが無いときだけ（知見218 のフォーラムの話はこの場合）。前の生成コードは常に付けず、フォルダー＋ファイル・フォルダー 2 つで UiPath と違う名前になり、同じ名前は黙って 2 つ書いていた。
 - フォルダーの中は `Directory.EnumerateFiles(…, AllDirectories)`（Queue で幅優先）のあとに、ファイルもフォルダーも無いフォルダーを `名前/` で入れる。中が空でフォルダー名を付けるときは `フォルダー名/` を 1 つ入れる。
+- CompressedFileName は EnsureFileHasExtension で、拡張子が `.zip`（序数）でなければ `.zip` を足す（`a.7z` → `a.7z.zip`）。大文字小文字だけ違う `.ZIP` は GetFileNameWithoutExtension + `.zip` でフォルダーを捨て、cwd に書く（UiPath のまま写した）。Nothing は `.zip` になるが、こちらは止める。
 - 同じ名前（ZipEntry.CleanName の前の名前を序数で比べる）があれば CompressionException。既存の CompressedFileName は項目を調べる前に消す。圧縮は SharpZipLib の SetLevel(5)（Normal）。
 - 実行時の `_vb_compress_files`・`_vb_compress_folder` に写した。重複は ValueError。
-- 残り：zip の中の名前の文字コード（SharpZipLib は Encoding.Default の印なし、Python の zipfile は UTF-8 の印つき。Legacy の ANSI と違う）。リンクの循環で止まらない。フォルダー内の順は OS の列挙順（Windows は同じ FindFirstFile）。
+- 残り：zip の中の名前の文字コード（SharpZipLib は Encoding.Default の印なし、Python の zipfile は UTF-8 の印つき。Legacy は ANSI）。Legacy（.NET Framework）の EnumerateFiles は深さ優先なので項目の順と、重複が複数あるとき報告する名前が違いうる。リンクの循環で止まらない。フォルダー内の順は OS の列挙順（Windows は同じ FindFirstFile）。末尾に区切りが 2 つある項目は UiPath では名前の先頭 1 文字が欠ける（Substring）が、こちらは崩さない。Trim は Python の strip（\x1c〜\x1f も空白とみなす）。
