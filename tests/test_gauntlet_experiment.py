@@ -1145,6 +1145,13 @@ def test_generated_gauntlet_validates_runtime_key_delay(tmp_path, monkeypatch, d
     )
 
 
+def test_parse_send_keys_accepts_recorder_modifier_names():
+    from truestep.pad.action_rules import parse_send_keys
+
+    assert parse_send_keys("{LControlKey}({C}){LMenu}({F}){RMenu}({x}){LShiftKey}({Tab}){LWin}({Up})", hardware_keys=False) == [
+        (("ctrlleft", "c"), 1), (("altleft", "f"), 1), (("altright", "x"), 1), (("shiftleft", "tab"), 1), (("winleft", "up"), 1)]
+
+
 @pytest.mark.parametrize(("suffix", "error"), [
     ("{Tab:3}{Enter}", None),
     ("{Control}({B})", None),
