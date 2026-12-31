@@ -236,10 +236,14 @@ def test_pad_action_condition_and_switch_lowering():
     assert body[2]["kind"] == "if" and body[2]["else"][0]["value"] == {"$int": "2"}
 
 
-def test_pad_labels_and_inplace_actions_are_unsupported():
-    body, report, _ = pad("LABEL L\nGOTO L\nVariables.SortList.SortList List: l")
-    assert [b["kind"] for b in body] == ["unsupported"] * 3
-    assert report["summary"]["unsupported"] == 3
+def test_pad_inplace_actions_and_unstructured_goto_are_unsupported():
+    # a GOTO across a loop, a GOTO into a block, EXIT LOOP inside a LABEL/GOTO region, NEXT LOOP outside a loop
+    body, report, _ = pad("LABEL L\nLOOP FOREACH x IN xs\n    GOTO L\nEND\nGOTO M\nIF a = 1 THEN\n    LABEL M\nEND\n"
+                          "LOOP FOREACH y IN ys\n    LABEL N\n    EXIT LOOP\n    GOTO N\nEND\n"
+                          "NEXT LOOP\nVariables.SortList.SortList List: l")
+    assert [b["kind"] for b in body] == ["forEach", "unsupported", "if", "forEach", "unsupported", "unsupported"]
+    assert body[0]["body"][0]["kind"] == "unsupported" and body[3]["body"][0]["body"][0]["kind"] == "unsupported"
+    assert report["summary"]["unsupported"] == 5
 
 
 def pad_raw(text: str):

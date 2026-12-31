@@ -24,7 +24,7 @@
                   "kind": "unsupported",
                   "tool": "pad",
                   "action": "GOTO MyLabel",
-                  "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)",
+                  "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)",
                   "origin": {
                     "tool": "pad",
                     "file": "on_block_error_isolated.txt",

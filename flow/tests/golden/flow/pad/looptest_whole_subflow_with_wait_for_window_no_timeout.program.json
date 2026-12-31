@@ -110,18 +110,6 @@
           }
         },
         {
-          "kind": "unsupported",
-          "tool": "pad",
-          "action": "LABEL MyLabel",
-          "reason": "LABEL: labels and goto are not in flow v0 (program.md section 3)",
-          "origin": {
-            "tool": "pad",
-            "file": "looptest_whole_subflow_with_wait_for_window_no_timeout.txt",
-            "path": "main/2",
-            "action": "LABEL MyLabel"
-          }
-        },
-        {
           "kind": "forRange",
           "var": "LoopIndex2",
           "from": {
@@ -164,7 +152,7 @@
                       "kind": "unsupported",
                       "tool": "pad",
                       "action": "GOTO MyLabel",
-                      "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)",
+                      "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)",
                       "origin": {
                         "tool": "pad",
                         "file": "looptest_whole_subflow_with_wait_for_window_no_timeout.txt",

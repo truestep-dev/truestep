@@ -18,8 +18,8 @@ source construct without an item: **every source construct it visits has exactly
   "items": [
     { "path": "main/3", "action": "Folder.Copy", "kind": "action", "status": "converted", "emits": "call" },
     { "path": "main/4", "action": "GOTO MyLabel", "kind": "keyword", "status": "unsupported", "emits": "unsupported",
-      "reason": "GOTO: labels and goto are not in flow v0" } ],
-  "unsupported": [ { "path": "main/4", "action": "GOTO MyLabel", "reason": "GOTO: labels and goto are not in flow v0" } ],
+      "reason": "GOTO: flow v0 has no goto" } ],
+  "unsupported": [ { "path": "main/4", "action": "GOTO MyLabel", "reason": "GOTO: flow v0 has no goto" } ],
   "assumptions": [ { "code": "loop-max-default", "path": "main/5", "detail": "...", "value": 100000 } ],
   "secrets": [],
   "notes": [ "Convention: ..." ]

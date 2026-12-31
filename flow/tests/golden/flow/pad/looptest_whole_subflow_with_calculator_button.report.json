@@ -8,9 +8,9 @@
   "program": "looptest_whole_subflow_with_calculator_button",
   "summary": {
     "items": 13,
-    "converted": 8,
+    "converted": 9,
     "approximated": 3,
-    "unsupported": 2,
+    "unsupported": 1,
     "ignored": 0,
     "byKind": {
       "action": {
@@ -32,9 +32,9 @@
         "ignored": 0
       },
       "keyword": {
-        "converted": 0,
+        "converted": 1,
         "approximated": 0,
-        "unsupported": 2,
+        "unsupported": 1,
         "ignored": 0
       },
       "loop": {
@@ -108,9 +108,11 @@
       "path": "main/2",
       "action": "LABEL MyLabel",
       "kind": "keyword",
-      "status": "unsupported",
-      "emits": "unsupported",
-      "reason": "LABEL: labels and goto are not in flow v0 (program.md section 3)"
+      "status": "converted",
+      "emits": "none",
+      "notes": [
+        "LABEL without a GOTO that the converter structures: a jump target only"
+      ]
     },
     {
       "path": "main/3/body/0",
@@ -135,7 +137,7 @@
       "kind": "keyword",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)"
+      "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)"
     },
     {
       "path": "main/3/body/1/onError",
@@ -178,14 +180,9 @@
   ],
   "unsupported": [
     {
-      "path": "main/2",
-      "action": "LABEL MyLabel",
-      "reason": "LABEL: labels and goto are not in flow v0 (program.md section 3)"
-    },
-    {
       "path": "main/3/body/1/onError/arm0/0",
       "action": "GOTO MyLabel",
-      "reason": "GOTO: labels and goto are not in flow v0 (program.md section 3)"
+      "reason": "GOTO: flow v0 has no goto; only a GOTO to a LABEL of an enclosing block, with no loop between, is structured (program.md section 3)"
     }
   ],
   "assumptions": [
