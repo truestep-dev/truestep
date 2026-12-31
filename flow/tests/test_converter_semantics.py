@@ -607,6 +607,8 @@ _UI_NODES = [   # reviewer's shapes: statements that never went through the old 
     f'<ui:InterruptibleWhile Condition="[srv = &quot;{_CS}&quot;]"><Sequence /></ui:InterruptibleWhile>',
     f'<ui:MessageBox Text="[&quot;{_CS}&quot;]" />',
     f'<ui:FooBarBaz Bogus="{_CS}" />',
+    '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; + &quot;word=hunter2&quot;]" Level="Info" />',  # split key
+    '<ui:LogMessage Message="[&quot;Server=s;Pass&quot; &amp; &quot;word=hunter2&quot;]" Level="Info" />',
 ]
 
 
