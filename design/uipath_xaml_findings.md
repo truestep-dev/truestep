@@ -19155,3 +19155,10 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - IncludeSubFolders が True のとき、合ったフォルダーにだけ潜る（RecursiveBuildDirectoryList）。合わないフォルダーの下にある、合うフォルダーは回らない。
 - 前のパーサーは無い `Filter` を読み（知見512）、本物の `FilterByName` を読み捨てていた。生成コードは全部のフォルダーを回していた（コーパス 0 件の潜在的な誤り）。
 - `FilterByName` を ForEachFolderNode の `filter_by_name` に読む（属性か要素、要素なら `"<element>"`）。空文字・`{x:Null}`・属性なし（どれも `.*` と同じ）以外は TODO にした。Regex の照合（知見504・505 の `_vb_re_*`）と潜る範囲を写せば変換できるが、コーパス 0 件なので見送った。
+
+## 知見523: ForEachFile・ForEachFolder の再帰は前順で、読めないフォルダーは例外（2026-12-31）
+- UiPath.System.Activities の 3 つの版（22.4.5・24.2・24.10.6 の逆コンパイル、UiPath.Core.Activities/ForEachFileX.cs・ForEachFolderX.cs の RecursiveBuildFileList・RecursiveBuildDirectoryList。どの版も同じ）は、`Directory.EnumerateFiles`・`Directory.GetDirectories` で深さ優先の前順の一覧を作ってから、`OrderBy`（NameAscFirst は LINQ の安定ソート、キーは Name）で並べる。DirectoryNotFoundException などは捕まえず、UnauthorizedAccessException は SkipFolder(s)WithoutPermission が False なら投げ直す。リンク・ジャンクションのフォルダーにも潜る。
+- 前の生成コードは `os.walk(フォルダー)` で、(a) 例外を黙って捨てていた（無いフォルダーで 1 回も回らずに終わる）、(b) ForEachFolder の一覧が「各フォルダーの子をまとめて」の順で、同じ名前のフォルダーの順がソートの後で入れ替わった（例：根/a/same と根/same。UiPath は a/same が先）。ForEachFile のファイルの順は os.walk でも前順なので変わらない。
+- runtime vb.py に `_vb_walk(フォルダー)`（`os.walk(..., onerror=投げる, followlinks=True)`）を足し、どちらも使う。ForEachFolder は dirpath（根を除く）を前順の一覧にする。
+- Folder が Nothing・空白だけのとき UiPath は 1 回も回らない（IsNullOrWhiteSpace）。`_vb_walk` も同じにした（再帰しないときの `os.scandir` は前から例外のまま）。
+- 残り：壊れた・読めないリンクは `DirEntry.is_dir()` が False になり、ForEachFile ではファイルとして回り、ForEachFolder では黙って飛ばす（UiPath は潜って例外）。相対パスは UiPath が絶対パスにする（Helpers.GetFullPathFromRelative）が生成コードは相対のまま。CompressFiles のフォルダーの `os.walk` も例外を捨てる（未調査）。

@@ -9400,7 +9400,7 @@ def test_for_each_file_recursive_uses_os_walk():
         ]
     )
     code = generate_python(wf)
-    assert "os.walk('d')" in code
+    assert "_vb_walk('d')" in code and "def _vb_walk(" in code and "import os" in code
     assert "for CurrentIndex, CurrentFile in enumerate(" in code
     _compiles(code)
 
@@ -9607,8 +9607,34 @@ def test_for_each_folder_recursive_uses_os_walk_dirnames():
         ]
     )
     code = generate_python(wf)
-    assert "for _dp, _dns, _fns in os.walk('d') for _dn in _dns" in code
+    assert "sorted([_dp for _dp, _dns, _fns in _vb_walk('d')][1:], key=os.path.basename)" in code
     _compiles(code)
+
+
+def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
+    """知見523: UiPath は深さ優先の前順の一覧を名前で安定ソートし、無いフォルダーは例外(os.walk の既定は黙って 0 回)。"""
+    for d in ("a/same", "same", "b/c"):
+        (tmp_path / d).mkdir(parents=True)
+    (tmp_path / "a" / "f.txt").write_text("")
+    (tmp_path / "f.txt").write_text("")
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    scope = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    body = [LogMessageNode(message=Literal(value="x"), level="Info")]
+    # 前順は兄弟の列挙順(ファイルシステムしだい)で決まり、同じ名前の a/same と same の前後もそれに従う
+    names = os.listdir(tmp_path)
+    same = ["a", "b", "b/c", *(["a/same", "same"] if names.index("a") < names.index("same") else ["same", "a/same"])]
+    cases = (
+        (ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="True", body=body), same),
+        (ForEachFileNode(folder=VbExpr(text="root"), include_sub_directories="True", body=body), ["f.txt", "a/f.txt"]),
+    )
+    for node, want in cases:
+        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
+        expr = line.split("in enumerate(", 1)[1].removesuffix("):")
+        got = eval(expr, {**scope, "root": str(tmp_path)})
+        assert [os.path.relpath(p, tmp_path).replace(os.sep, "/") for p in got] == want
+        with pytest.raises(FileNotFoundError):
+            eval(expr, {**scope, "root": str(tmp_path / "missing")})
+        assert eval(expr, {**scope, "root": " "}) == []  # UiPath は空白だけのフォルダーなら 1 回も回らない
 
 
 def test_rename_file_calls_os_rename():

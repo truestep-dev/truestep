@@ -2802,7 +2802,7 @@ class ForEachFileNode:
     `CurrentFile.FullName`という使い方だけ、`render.py`に新しい
     `.FullName`(そのまま値を返す、パス文字列自体が既にFullName相当
     のため)という狭いメンバ変換を追加して対応する。`IncludeSub
-    Directories`は`True`/`False`両方に`os.walk()`/`os.scandir()`で
+    Directories`は`True`/`False`両方に`_vb_walk()`(知見523)/`os.scandir()`で
     対応するが、`OrderBy`が`"NameAscFirst"`以外・
     `SkipFolderWithoutPermission`が`"True"`の場合は`# TODO`へ倒す
     (権限エラーを握り潰す動作は未モデル化)。"""
@@ -2825,9 +2825,8 @@ class ForEachFolderNode:
     と同型(`IncludeSubFolders`/`SkipFoldersWithoutPermission`という
     別名の属性のみ、意味論は同じ)。`CurrentFolder`も同じ理由で
     フォルダの絶対パス文字列として表現する。`IncludeSubFolders=True`
-    の場合は`os.walk()`が列挙する**全ての階層の**サブフォルダを対象に
-    する(ルート自身は含まない、`os.walk()`の`dirnames`が各階層で
-    子フォルダのみを返す確認済みの挙動を利用)。"""
+    の場合は**全ての階層の**サブフォルダを対象にする(ルート自身は含まない。
+    知見523: `_vb_walk()` の dirpath で UiPath と同じ深さ優先の前順)。"""
 
     folder: Expr = None
     include_sub_folders: str | None = None
