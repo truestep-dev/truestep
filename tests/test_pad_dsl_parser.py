@@ -2266,6 +2266,40 @@ def test_build_block_tree_column0_on_error_guards_the_deep_statement_before_it()
     assert arm_body[1].var_name == "C"
 
 
+def test_build_block_tree_on_error_one_level_shallower_guards_the_statement_before_it() -> None:
+    # 書き出しがアクションより 1 段浅く置いた ON ERROR(ypyp1015 の Main の実例)。
+    # IF を守って ELSE が迷子になったりしないこと。
+    dsl = (
+        "LOOP FOREACH F IN Fs\n    IF A = 1 THEN\n        SET B TO 2\n    ON ERROR\n        SET E TO 1\n    END\n"
+        "    ELSE\n        SET C TO 3\n        SET G TO 5\n    ON ERROR\n    END\n    END\nEND\nSET D TO 4"
+    )
+    tree = build_block_tree(parse_dsl(dsl))
+    assert len(tree) == 2 and tree[1].var_name == "D"
+    [cond] = tree[0].body
+    (_, then_body), (_, else_body) = cond.arms
+    assert isinstance(then_body[0], GuardedNode) and then_body[0].node.var_name == "B"
+    assert [n.var_name for n in then_body[0].on_error.arms[0][1]] == ["E"]
+    assert else_body[0].var_name == "C"
+    assert isinstance(else_body[1], GuardedNode) and else_body[1].node.var_name == "G"
+
+
+def test_build_block_tree_on_error_repeat_one_level_shallower_in_a_switch_case() -> None:
+    # SWITCH の CASE の本体より 1 段浅い ON ERROR REPEAT(omprakashsingh364 の実例)。
+    # 守られた文の後ろの文と次の CASE が、そのまま同じ SWITCH に残ること。
+    dsl = (
+        "LOOP FOREACH F IN Fs\n    SWITCH X\n        CASE = 1\n            SET A TO 1\n"
+        "        ON ERROR REPEAT 2 TIMES WAIT 2\n        END\n            SET B TO 2\n"
+        "        CASE = 2\n            SET C TO 3\n    END\nEND"
+    )
+    [loop] = build_block_tree(parse_dsl(dsl))
+    [switch] = loop.body
+    assert isinstance(switch, SwitchNode)
+    (_, first), (_, second) = switch.arms
+    assert isinstance(first[0], GuardedNode) and first[0].node.var_name == "A"
+    assert isinstance(first[0].on_error.arms[0][0], OnErrorRepeatRecord)
+    assert first[1].var_name == "B" and [n.var_name for n in second] == ["C"]
+
+
 def test_build_block_tree_column0_on_error_arms_with_bodies_stay_siblings() -> None:
     dsl = (
         "LOOP x FROM 1 TO 2 STEP 1\n    SET A TO 1\nON ERROR ErrX\n    SET E TO 1\nON ERROR\n    SET F TO 1\nEND\n"
