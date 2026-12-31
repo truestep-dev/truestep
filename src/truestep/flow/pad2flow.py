@@ -784,6 +784,8 @@ class PadConverter:
         m = _DOT_INDEX.match(name)
         if m:
             base = self.read(m.group(1))
+            if not (isinstance(base, dict) and base.get("op") == "record.get"):   # e.g. X.length: a PAD property
+                raise Unsupported(f"'{m.group(1)}' is not a custom object property, which has no items")
             self.ctx.approx(f"'{m.group(1)}' is taken to be a list (a JSON array in a custom object): '{name}' is read "
                             "with list.item, which fails on any other value (TypeMismatch, or NullValue for null)")
             return op("list.item", base, self.index(name, m.group(2)))

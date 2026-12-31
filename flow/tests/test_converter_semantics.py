@@ -2013,7 +2013,7 @@ def test_pad_index_of_a_custom_object_property_is_a_list_item():
                for i in r["items"]), r["items"]
     validator("program.schema.json").validate(p)
     for text in ("Variables.CreateNewList List=> X\nSET A TO X.a[0]\n", "SET A TO X.columns[0]\n",
-                 "SET A TO X.a[2147483648]\n"):
+                 "SET A TO X.a[2147483648]\n", "SET A TO X.length[0]\n", "SET A TO X.toLower[i]\n"):
         _, r = pad2flow.convert_text(text, "t.txt")
         assert r["items"][-1]["status"] == "unsupported", (text, r["items"])
 
