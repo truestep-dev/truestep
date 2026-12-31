@@ -4049,8 +4049,9 @@ def _generate_compress_files_body(node: CompressFilesNode, indent: int) -> list[
     )
     if todo:
         return todo
-    # 知見525: UiPath の ZipNamesService と同じ名前の付け方・空のフォルダー・重複の例外
-    return [f"{prefix}_vb_compress_files({compressed_file_name}, [{', '.join(items)}])"]
+    # 知見525: UiPath の ZipNamesService と同じ名前の付け方・空のフォルダー・重複の例外。Legacy は列挙の順と名前の文字コードが違う
+    net_core = _target_framework.get() in ("Windows", "Portable")
+    return [f"{prefix}_vb_compress_files({compressed_file_name}, [{', '.join(items)}], {net_core})"]
 
 
 _REGEX_ALLOWED_OPTIONS = {"IgnoreCase", "Compiled"}

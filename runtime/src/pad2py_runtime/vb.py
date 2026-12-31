@@ -1930,10 +1930,11 @@ def _vb_extract_files(archive: Any, folder: Any, dedicated: bool, utf8_names: bo
                     shutil.copyfileobj(src, dst)
 
 
-def _vb_compress_files(archive: Any, contents: Any):
+def _vb_compress_files(archive: Any, contents: Any, net_core: bool):
     # CompressFiles(CodePage=Default・Normal・パスワードなし・重複を許さない)。知見525: UiPath.System.Activities 22.4.5・24.2・
     # 24.10.6 の ZipNamesService・ZipNamesForDirectoryService・CompressBuilder。フォルダーが 1 つだけでファイルが無いときだけ
-    # フォルダー名を付けない。空のフォルダーは「名前/」で入れ、同じ名前の項目は例外
+    # フォルダー名を付けない。空のフォルダーは「名前/」で入れ、同じ名前の項目は例外。net_core=False(Legacy)は深さ優先で列挙し、
+    # 名前を ANSI・UTF-8 の印なしで書く(.NET 6+ は Encoding.Default が UTF-8 で SharpZipLib が全部に印を付ける。zipfile は非 ASCII だけに付けるが名前は同じ)
     import os
     import zipfile
     from collections import Counter
@@ -1959,7 +1960,9 @@ def _vb_compress_files(archive: Any, contents: Any):
             entries.append((_vb_path_filename(item), item))
     include_self = bool(entries) or len(folders) != 1
     for folder in folders:
-        entries += _vb_compress_folder(_vb_full_path(folder), include_self)
+        entries += _vb_compress_folder(_vb_full_path(folder), include_self, net_core)
+    if not net_core and not all(name.isascii() for name, _ in entries):
+        _unresolved_vb_expr("CompressFiles: non-ASCII entry name in the ANSI code page (Legacy project)")
     duplicate = next((name for name, count in Counter(n for n, _ in entries).items() if count > 1), None)
     if duplicate is not None:
         raise ValueError(f"CompressFiles: duplicate entry '{duplicate}' (CompressionException in UiPath)")
@@ -1968,25 +1971,31 @@ def _vb_compress_files(archive: Any, contents: Any):
             zf.write(path, name)
 
 
-def _vb_compress_folder(root: str, include_self: bool) -> "list[tuple[str, str]]":
-    # ZipNamesForDirectoryService.GetContent: EnumerateFiles と EnumerateDirectories(AllDirectories)。Queue で幅優先に潜る
+def _vb_compress_folder(root: str, include_self: bool, net_core: bool) -> "list[tuple[str, str]]":
+    # ZipNamesForDirectoryService.GetContent: EnumerateFiles と EnumerateDirectories(AllDirectories)。.NET 6+ は Queue で幅優先、
+    # .NET Framework は子のフォルダーを順を保って先頭に積む深さ優先(FileSystemEnumerableIterator)。フォルダーは親を調べた順に返る
     import os
     from collections import deque
 
     prefix = _vb_path_filename(root) + "/" if include_self else ""
-    files, empty = [], []
+    files, dirs, empty = [], [], set()
     pending = deque([root])
     while pending:
         current = pending.popleft()
         with os.scandir(current) as scan:
             children = list(scan)
         if not children and current != root:
-            empty.append(current)
-        for child in children:
-            (pending.append if child.is_dir() else files.append)(child.path)
+            empty.add(current)
+        subdirs = [c.path for c in children if c.is_dir()]
+        files += [c.path for c in children if not c.is_dir()]
+        dirs += subdirs
+        if net_core:
+            pending.extend(subdirs)
+        else:
+            pending.extendleft(reversed(subdirs))
     skip = len(root.rstrip(os.sep)) + 1
     entries = [(prefix + p[skip:].replace(os.sep, "/"), p) for p in files]
-    entries += [(prefix + p[skip:].replace(os.sep, "/") + "/", p) for p in empty]
+    entries += [(prefix + p[skip:].replace(os.sep, "/") + "/", p) for p in dirs if p in empty]
     return entries or ([(prefix, root)] if prefix else [])
 
 
