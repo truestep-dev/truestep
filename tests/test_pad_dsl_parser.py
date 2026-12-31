@@ -2210,7 +2210,12 @@ def test_datatable_literal_reads_header_and_rows() -> None:
     # 形が合わないもの(行の長さ違い・空の行)は従来どおり VarRef('{')
     (rec,) = parse_dsl("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], ['', 'z'] } DataTable=> T\n")
     assert rec.params["InputTable"] == DatatableLiteral(("a", "b"), (("", "z"),))
-    for bad in ("{ ^['a', 'b'], [1] }", "{ ^['a'], [] }", "{ ['a'] }", "{ ^['a'], [1]}", "{ ^['a'], ['it''s'] }"):
+    # 見出しの無い形(`{` の直後に空白が無いことも多い)は列名を Column1, Column2, ... にする
+    for headerless in ("{ ['a', 1], ['b', 2] }", "{['a', 1], ['b', 2] }"):
+        (rec,) = parse_dsl(f"Excel.WriteToExcel.WriteCell Instance: E Value: {headerless} Column: 1 Row: 1\n")
+        assert rec.params["Value"] == DatatableLiteral(("Column1", "Column2"), (("a", 1), ("b", 2))), headerless
+        assert rec.params["Column"] == 1
+    for bad in ("{ ^['a', 'b'], [1] }", "{ ^['a'], [] }", "{ ['a'], [1, 2] }", "{ ^['a'], [1]}", "{ ^['a'], ['it''s'] }"):
         (rec,) = parse_dsl(f"Variables.CreateNewDatatable InputTable: {bad} DataTable=> T\n")
         assert rec.params["InputTable"] == VarRef("{"), bad
 

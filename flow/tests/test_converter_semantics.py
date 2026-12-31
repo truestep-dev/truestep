@@ -2260,11 +2260,12 @@ def test_pad_create_new_datatable_becomes_a_table_literal():
     validator("program.schema.json").validate(p)
 
 
-def test_pad_datatable_literal_outside_create_new_datatable_stays_unsupported():
+def test_pad_datatable_literal_outside_create_new_datatable_is_a_table_argument():
     p, _ = pad2flow.convert_text("Variables.FilterDataTable DataTable: T FilterParameters: { ^['RULE', 'COLUMN', "
                                  "'OPERATOR', 'VALUE'], [$'''Or''', $'''a''', $'''Equal''', 1] } "
                                  "FilteredDataTable=> F\n", "t.txt")
-    assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
+    assert p["flows"]["main"]["body"][0]["args"]["FilterParameters"] == {"$table": {
+        "columns": ["RULE", "COLUMN", "OPERATOR", "VALUE"], "rows": [["Or", "a", "Equal", {"$int": "1"}]]}}
 
 
 @pytest.mark.parametrize("line", ["ERROR => LastError Reset: True", "ERROR => LastError"])
@@ -2381,3 +2382,17 @@ def test_pad_append_row_with_a_positional_list_to_a_table_of_known_columns():
     p, _ = pad2flow.convert_text("Excel.FilterCellsFromExcel.FilterSimpleWorksheet Instance: E ColumnNameOrIndex: 1 "
                                  "SimpleFilterValues: [$'''a''', 2]\n", "t.txt")
     assert p["flows"]["main"]["body"][0]["args"]["SimpleFilterValues"] == {"list": ["a", {"$int": "2"}]}
+
+
+def test_pad_table_literal_as_an_action_argument_is_a_table():
+    """引数の表リテラルも CreateNewDatatable と同じく $table（式のセルを含む行は table.addRow）。見出しの無い
+    `{[...], ...}` の列名は Column1, Column2, ...（実機未確認）。"""
+    p, r = pad2flow.convert_text("Excel.WriteToExcel.WriteCell Instance: E Value: {['a', 1], ['b', 2] } Column: 1 Row: 1\n"
+                                 "Excel.WriteToExcel.WriteCell Instance: E Value: { ^['A'], [X] } Column: 1 Row: 1\n", "t.txt")
+    b0, b1 = p["flows"]["main"]["body"]
+    assert b0["args"]["Value"] == {"$table": {"columns": ["Column1", "Column2"],
+                                              "rows": [["a", {"$int": "1"}], ["b", {"$int": "2"}]]}}
+    assert b1["args"]["Value"] == {"op": "table.addRow", "args": [{"$table": {"columns": ["A"], "rows": []}},
+                                                                   {"record": {"A": {"var": "X"}}}]}
+    assert [i["status"] for i in r["items"]] == ["converted"] * 2, r["items"]
+    validator("program.schema.json").validate(p)

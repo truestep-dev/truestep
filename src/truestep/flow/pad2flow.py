@@ -934,6 +934,16 @@ class PadConverter:
             return {"$secret": {"id": sid}}
         if isinstance(v, list):
             return lst(*[self.value(x, where) for x in v])
+        if isinstance(v, DatatableLiteral):
+            if len(set(v.columns)) != len(v.columns):
+                raise Unsupported("the datatable has two columns of the same name")
+            rows = [[self.value(c, where) for c in row] for row in v.rows]
+            if all(self.lit_kind(c) for row in rows for c in row):
+                return {"$table": {"columns": list(v.columns), "rows": rows}}
+            table: Any = {"$table": {"columns": list(v.columns), "rows": []}}
+            for row in rows:   # $table cells are literals: rows with an expression are added one by one
+                table = op("table.addRow", table, record(**dict(zip(v.columns, row))))
+            return table
         if isinstance(v, RawExpr):
             if v.tree is None:
                 raise Unsupported(f"compound expression could not be parsed: {redact(v.text)[:80]}")
@@ -1553,16 +1563,7 @@ class PadConverter:
                 t = DatatableLiteral((), ())   # `{ }` (findings 66, 74)
             if not isinstance(t, DatatableLiteral):
                 return None
-            if len(set(t.columns)) != len(t.columns):
-                raise Unsupported("the datatable has two columns of the same name")
-            rows = [[self.value(c, path) for c in row] for row in t.rows]
-            if all(self.lit_kind(c) for row in rows for c in row):
-                value: Any = {"$table": {"columns": list(t.columns), "rows": rows}}
-            else:   # $table cells are literals: rows with an expression are added one by one
-                value = {"$table": {"columns": list(t.columns), "rows": []}}
-                for row in rows:
-                    value = op("table.addRow", value, record(**dict(zip(t.columns, row))))
-            st = self.stmt("assign", path, aid, var=self.write(r.output_vars["DataTable"]), value=value)
+            st = self.stmt("assign", path, aid, var=self.write(r.output_vars["DataTable"]), value=self.value(t, path))
             self.done(r, path, "assign")
             return [st]
         if aid == "Variables.AddItemToList":
