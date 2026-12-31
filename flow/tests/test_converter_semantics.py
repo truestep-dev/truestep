@@ -2012,7 +2012,13 @@ def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     assert body[2]["value"]["op"] == "table.addRow"   # ClearDataTable は列を変えないので列が分かったまま
     assert [i["status"] for i in r["items"] if "ClearDataTable" in i["action"]] == ["converted"]
     validator("program.schema.json").validate(p)
+    p, _ = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { } DataTable=> T\n"
+                                 "Variables.ClearDataTable DataTable: T\n", "t.txt")
+    assert p["flows"]["main"]["body"][1]["value"] == {"$table": {"columns": [], "rows": []}}
     for text in ("Variables.ClearDataTable DataTable: T\n",
+                 ("Variables.CreateNewDatatable InputTable: { ^['a'] } DataTable=> T\nVariables.MergeDataTables "
+                  "FirstDataTable: T SecondDataTable: U MergeMode: Variables.MergeMode.AddExtraColumns\n"
+                  "Variables.ClearDataTable DataTable: T\n"),
                  ("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> T\n"
                   "Variables.ClearDataTable DataTable: T\n")):
         _, r = pad2flow.convert_text(text, "t.txt")
