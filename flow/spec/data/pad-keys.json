@@ -3,6 +3,11 @@
  "syntax": {
   "token": "'{' name '}'",
   "group": "modifier-token '(' text ')'",
+  "repeat": {
+   "form": "'{' name ':' count '}'",
+   "meaning": "the key pressed count times ({Tab:3} = {Tab}{Tab}{Tab}); count is 1..100; not on a modifier",
+   "confidence": "medium"
+  },
   "literalBraces": {
    "{": "{{}",
    "}": "{}}"

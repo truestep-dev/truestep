@@ -82,10 +82,12 @@ def _parse(t: str, i: int, tbl: KeyTable, in_group: bool):
         j = t.find("}", i + 1)
         if j < 0:
             raise _bad("a '{' is not closed")
-        name = t[i + 1:j]
+        name, count = _split_count(t[i + 1:j])
         if not name or any(x in name for x in "{}"):
             raise _bad(f"malformed key token at position {i}")
         ent = tbl.keys.get(name.lower())
+        if count is not None and (ent is None or ent[2] == "modifier"):
+            raise _bad(f"a repeat count is only allowed on a key name: {{{name}:{count}}}")
         if ent is None and len(name) == 1 and name.isalnum() and in_group:
             out.append(Char(name)); i = j + 1; continue         # {A} inside a group: that character as a key press
         if ent is None:
@@ -100,10 +102,23 @@ def _parse(t: str, i: int, tbl: KeyTable, in_group: bool):
                 raise _bad("group is not closed")
             out.append(Group(canon, vk, tuple(body)))
         else:
-            out.append(Key(canon, vk, moves))
+            out.extend([Key(canon, vk, moves)] * (count or 1))
     if in_group:
         raise _bad("a '(' group is not closed")
     return out, i
+
+
+MAX_REPEAT = 100
+
+
+def _split_count(token: str) -> tuple[str, int | None]:
+    """``Tab:3`` -> ``("Tab", 3)``; a token without ``:digits`` -> ``(token, None)``. The count is 1..MAX_REPEAT."""
+    name, sep, digits = token.rpartition(":")
+    if not sep or not name or not digits.isdigit():
+        return token, None
+    if not 1 <= int(digits) <= MAX_REPEAT:
+        raise _bad(f"repeat count {digits} is not between 1 and {MAX_REPEAT}")
+    return name, int(digits)
 
 
 def is_plain(tokens: list[Token]) -> bool:
