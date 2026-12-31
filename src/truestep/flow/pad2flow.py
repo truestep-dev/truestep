@@ -171,8 +171,12 @@ def _var_types(records: list[Any]) -> dict[str, str]:
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
 _PCT_ESCAPE = "'%'"          # PAD writes a literal percent sign as %'%'%
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _NUM = re.compile(r"^-?\d+(\.\d+)?$")
+_PAD_VAR = re.compile(r"[^\W\d]\w*")   # a PAD variable name: letters, digits and '_', not starting with a digit
+
+
+def _plain_var(name: str) -> bool:
+    return valid_name(name) and _PAD_VAR.fullmatch(name) is not None
 
 
 _STRING_OPS = {"text", "concat", "toString", "text.upper", "text.lower", "text.trim", "text.replace", "text.substring",
@@ -565,7 +569,7 @@ class PadConverter:
         return d
 
     def var_name(self, name: str) -> str:
-        if not valid_name(name) or "'" in name or '"' in name:
+        if not _plain_var(name):
             raise Unsupported(f"variable reference '{name}' is not a plain variable name (property or index access)")
         return name
 
@@ -669,7 +673,7 @@ class PadConverter:
 
     def interpolation(self, inner: str) -> Any:
         tokens = inner.split()
-        if len(tokens) == 1 and _IDENT.match(tokens[0]):
+        if len(tokens) == 1 and _PAD_VAR.fullmatch(tokens[0]):
             return self.read(tokens[0])
         tree, _ = parse_expr(tokens, {})
         if tree is None:
@@ -997,7 +1001,7 @@ class PadConverter:
         t = text.replace("%%", "\x01")
         def mark(m: re.Match) -> str:
             inner = m.group(1).strip()
-            return VAR_MARK if valid_name(inner) and "'" not in inner and '"' not in inner else OTHER_MARK
+            return VAR_MARK if _plain_var(inner) else OTHER_MARK
         marked = re.sub(r"%([^%]+)%", mark, t)
         return OTHER_MARK if "%" in marked else marked   # an unpaired % is never a plain value
 
@@ -1035,7 +1039,7 @@ class PadConverter:
             if _PLAIN_SECRET_KEY.search(k):
                 if isinstance(v, (bool, int, float)):
                     kinds[k] = "secret"
-                elif isinstance(v, VarRef) and valid_name(v.name) and "'" not in v.name and '"' not in v.name:
+                elif isinstance(v, VarRef) and _plain_var(v.name):
                     kinds[k] = "variable"
                 elif isinstance(v, str):
                     marked = self.mark_credential(str(getattr(v, "raw", v)))
