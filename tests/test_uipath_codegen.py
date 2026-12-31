@@ -26110,6 +26110,9 @@ def test_nested_list_index_renders_both_subscripts():
         assert render_expr(VbExpr('"u/" + lol(i)(j)')) == "_vb_add('u/', lol[_vb_array_index(i)][_vb_array_index(j)])"
         assert render_expr(VbExpr("jag(0)(1)")) == "jag[0][1]"
         assert render_expr(VbExpr("la(i)(2)")) == "la[_vb_array_index(i)][2]"
+        assert render_expr(VbExpr("lol(-1)(0)")).startswith("lol[_vb_array_index(-")  # 負は実行時に例外
+        with pytest.raises(NotImplementedError, match="floating-point"):
+            render_expr(VbExpr("lol(1.5)(0)"))
         # 要素が Dictionary・String(Chars)のもの、型の分からない名前は止める
         for text in ('ld(0)("k")', "l(0)(1)", "other(0)(1)"):
             with pytest.raises(NotImplementedError, match="call of a call result"):

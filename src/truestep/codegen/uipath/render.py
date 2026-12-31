@@ -554,8 +554,14 @@ def _render_node_uncached(node: ExprNode) -> str:
             scope = _ACTIVE_SCOPE.get() or ScopeInfo()
             declared = _normalized_type(scope.single_declared_types.get(node.target.name.lower(), ""), xaml=True)
             if re.fullmatch(r"(?:list\((?:list\(.*\)|.*\[\])\)|.*\[\]\[\])", declared):
-                indexes = [_render_node(node.target.args[0]), _render_node(node.args[0])]
-                outer, inner = (i if i.isdigit() else f"_vb_array_index({i})" for i in indexes)
+                def index(arg: ExprNode) -> str:
+                    literal = arg.operand if isinstance(arg, UnaryOp) else arg
+                    if isinstance(literal, NumberLiteral) and not isinstance(literal.value, int):
+                        raise NotImplementedError("floating-point array index")
+                    if isinstance(arg, NumberLiteral) and arg.value >= 0:
+                        return _render_node(arg)
+                    return f"_vb_array_index({_render_node(arg)})"
+                outer, inner = index(node.target.args[0]), index(node.args[0])
                 return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
         # 既存の DataRow 列挙の First/Last だけは LINQ 側で行型を確認できる。
         if kind is None and len(node.args) == 1:
