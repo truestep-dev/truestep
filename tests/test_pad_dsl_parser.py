@@ -2380,3 +2380,11 @@ def test_parenthesised_conditions_are_not_action_conditions() -> None:
     action = parse_dsl("IF (File.IfFile.Exists File: f) THEN")[0]
     assert isinstance(action, IfActionRecord) and action.action_id == "File.IfFile.Exists"
     assert isinstance(parse_dsl("IF (UIAutomation.IfRemoteDesktopIsAvailable) THEN")[0], IfActionRecord)
+
+
+def test_parenthesised_condition_edge_cases_from_review() -> None:
+    # A dotted variable alone is a condition, not an action; `(a)+(b)` keeps its parentheses; AND is not a comparison.
+    assert isinstance(parse_dsl("IF (x.Count) THEN")[0], IfRecord)
+    assert parse_dsl("IF (a)+(b) = 1 THEN")[0].operand1 == VarRef("(a)+(b)")
+    record = parse_dsl("IF (f(a)) AND (f(b)) THEN")[0]
+    assert record.operator == "" and record.operand1.text == "(f(a)) AND (f(b))"

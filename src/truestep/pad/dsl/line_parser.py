@@ -92,7 +92,10 @@ _WAIT_ACTION_RE = re.compile(r"^WAIT \((.+)\)(?: FOR (.+))?$")
 # `<ActionId> <Param>: <Value>`形式になる。
 # Only an action ID with dots, alone or followed by `Name:` params: `IF (IsEmpty(x)) THEN` or
 # `IF (a = 1) AND (b = 2) THEN` is an ordinary condition.
-_IF_ACTION_RE = re.compile(r"^(IF|ELSE IF) \(([A-Za-z]+(?:\.[A-Za-z]+)+(?: \w+:.*)?)\) THEN$")
+# Without params the ID needs an `If...` part (`UIAutomation.IfRemoteDesktopIsAvailable`), so `(x.Count)` is a condition.
+_IF_ACTION_RE = re.compile(
+    r"^(IF|ELSE IF) \(([A-Za-z]+(?:\.[A-Za-z]+)+ \w+:.*|[A-Za-z]+(?:\.[A-Za-z]+)*\.If[A-Za-z]*(?:\.[A-Za-z]+)*)\) THEN$"
+)
 # `ON ERROR REPEAT <n> TIMES WAIT <m>` (or `ON BLOCK ERROR REPEAT ...`): integer literals
 # only (that is the only observed shape); anything else falls through to `RawRecord` as before.
 _ON_ERROR_REPEAT_RE = re.compile(r"^ON (BLOCK )?ERROR REPEAT (\d+) TIMES WAIT (\d+)$")
@@ -132,6 +135,11 @@ def _split_tokens(line: str) -> list[str]:
 def _strip_parens(token: str) -> str:
     """`LOOP WHILE`のオペランド(`(LoopIndex)`等)を囲む丸括弧を取り除く。"""
     if token.startswith("(") and token.endswith(")"):
+        depth = 0
+        for ch in token[1:-1]:   # only when the outer pair encloses all of it: not `(a)+(b)`
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth < 0:
+                return token
         return token[1:-1]
     return token
 
@@ -520,7 +528,8 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
     # A longer condition (`a = 1 AND b = 2`) is not cut to its first comparison: the whole condition is kept
     # as a RawExpr in operand1, with operator "" (no single comparison) and operand2 None.
     # So is any other count, or a token whose parentheses do not balance (`(NumLen = 8)`, `(f(a) AND f(b))`).
-    unbalanced = any(t.count("(") != t.count(")") for t in tokens)
+    # Or a logical operator where the comparison operator would be (`(f(a)) AND (f(b))`).
+    unbalanced = any(t.count("(") != t.count(")") for t in tokens) or (len(tokens) > 3 and tokens[-3] in ("AND", "OR", "XOR"))
     if first == "ELSE" and (len(tokens) != 6 or unbalanced) and tokens[1:2] == ["IF"] and tokens[-1] == "THEN" and len(tokens) > 3:
         return ElseIfRecord(_render_raw_expr(tokens[2:-1], placeholders), "", None, indent=indent)
     if first == "IF" and (len(tokens) != 5 or unbalanced) and tokens[-1] == "THEN" and len(tokens) > 2:
