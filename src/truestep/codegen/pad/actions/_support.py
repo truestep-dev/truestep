@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 from truestep.pad.action_rules import validate_wait_timeout
-from truestep.pad.dsl import DatatableLiteral, EnumRef, VarRef
+from truestep.pad.dsl import DatatableLiteral, EnumRef, RawExpr, VarRef
 from ..render import render_simple_var_ref, render_value
 
 
@@ -28,9 +28,22 @@ def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない`VarRef`には`None`を返す。"""
     if isinstance(value, VarRef) and not value.name.isidentifier():
         return None
-    if isinstance(value, DatatableLiteral):   # shortcut: codegen 未対応(以前は VarRef('{') で同じく None)
-        return None
+    if isinstance(value, DatatableLiteral):
+        return _render_datatable_literal(value)
     return render_value(value)
+
+
+def _render_datatable_literal(table: DatatableLiteral) -> str | None:
+    """各行を列名→セルの dict にした`variables_actions.DataTable`の式。式のセル(`RawExpr`)を含めば`None`。"""
+    rows = []
+    for row in table.rows:
+        if len(row) != len(table.columns):
+            return None
+        cells = [None if isinstance(cell, RawExpr) else safe_render(cell) for cell in row]
+        if None in cells:
+            return None
+        rows.append("{" + ", ".join(f"{name!r}: {cell}" for name, cell in zip(table.columns, cells)) + "}")
+    return f"variables_actions.DataTable([{', '.join(rows)}], {list(table.columns)!r})"
 
 
 def render_ui_wait_timeout(timeout: object) -> str | None:
