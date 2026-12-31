@@ -2082,6 +2082,17 @@ def test_pad_modify_data_table_item_assigns_table_set_cell_for_a_literal_column_
         validator("program.schema.json").validate(p)
 
 
+def test_pad_remove_duplicate_items_assigns_list_distinct():
+    """RemoveDuplicateItemsFromList はその場の更新なので list.distinct の結果を代入する。残す要素と比較は PAD に記載がないので approximated。"""
+    p, r = pad2flow.convert_text("Variables.RemoveDuplicateItemsFromList List: L IgnoreCase: True\n"
+                                 "Variables.RemoveDuplicateItemsFromList List: L\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["var"] == "L" and body[0]["value"] == {"op": "list.distinct", "args": [{"var": "L"}, True]}
+    assert body[1]["value"]["args"][1] is False
+    assert [i["status"] for i in r["items"]] == ["approximated", "approximated"]
+    validator("program.schema.json").validate(p)
+
+
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"
