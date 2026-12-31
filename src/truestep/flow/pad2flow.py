@@ -171,7 +171,6 @@ def _var_types(records: list[Any]) -> dict[str, str]:
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
 _PCT_ESCAPE = "'%'"          # PAD writes a literal percent sign as %'%'%
-_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _NUM = re.compile(r"^-?\d+(\.\d+)?$")
 _PAD_VAR = re.compile(r"[^\W\d]\w*")   # a PAD variable name: letters, digits and '_', not starting with a digit
 
@@ -674,7 +673,7 @@ class PadConverter:
 
     def interpolation(self, inner: str) -> Any:
         tokens = inner.split()
-        if len(tokens) == 1 and _IDENT.match(tokens[0]):
+        if len(tokens) == 1 and _PAD_VAR.fullmatch(tokens[0]):
             return self.read(tokens[0])
         tree, _ = parse_expr(tokens, {})
         if tree is None:
