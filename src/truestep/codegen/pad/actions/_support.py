@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 from truestep.pad.action_rules import validate_wait_timeout
-from truestep.pad.dsl import DatatableLiteral, EnumRef, VarRef
+from truestep.pad.dsl import DatatableLiteral, EnumRef, RawExpr, VarRef
 from ..render import render_simple_var_ref, render_value
 
 
@@ -28,9 +28,33 @@ def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない`VarRef`には`None`を返す。"""
     if isinstance(value, VarRef) and not value.name.isidentifier():
         return None
-    if isinstance(value, DatatableLiteral):   # shortcut: codegen 未対応(以前は VarRef('{') で同じく None)
+    if isinstance(value, DatatableLiteral):  # 表を受け取る引数だけが render_table() で描画する
         return None
     return render_value(value)
+
+
+def render_table(value: object) -> str | None:
+    """表を受け取る引数用の`safe_render()`。表リテラルは各行を列名→セルの dict にした
+    `variables_actions.DataTable`の式にする。式のセル(`RawExpr`)・同名の列・描画できないセルを含めば`None`。
+    """
+    if not isinstance(value, DatatableLiteral):
+        return safe_render(value)
+    if len(set(value.columns)) != len(value.columns):
+        return None
+    rows = []
+    for row in value.rows:
+        # shortcut: パーサーが単引用符のセルも $'''...''' と同じ str にするので %X% を展開してよいか
+        # 区別できない。% を含む文字列セルは TODO に倒す。区別が要るならパーサーで型を分ける。
+        if any(isinstance(cell, RawExpr) or (isinstance(cell, str) and "%" in cell) for cell in row):
+            return None
+        try:
+            cells = [safe_render(cell) for cell in row]
+        except TypeError:  # UiElementRef など render_value が描画しない型
+            return None
+        if None in cells:
+            return None
+        rows.append("{" + ", ".join(f"{name!r}: {cell}" for name, cell in zip(value.columns, cells)) + "}")
+    return f"variables_actions.DataTable([{', '.join(rows)}], {list(value.columns)!r})"
 
 
 def render_ui_wait_timeout(timeout: object) -> str | None:

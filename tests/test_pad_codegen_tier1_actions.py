@@ -314,3 +314,30 @@ def test_merge_datatable_into_itself_stays_todo() -> None:
     code = generate_python(build_block_tree(parse_dsl(dsl)))
     assert _todo("Variables.MergeDataTables") in code
     assert "merge_datatables" not in code
+
+
+def test_datatable_literal_runs_through_create_and_filter() -> None:
+    dsl = """Variables.CreateNewDatatable InputTable: { ^['Name', 'Age'], [$'''Ann''', 30], [$'''Bob''', 40] } DataTable=> T
+Variables.FilterDataTable DataTable: T FilterParameters: { ^['RULE', 'COLUMN', 'OPERATOR', 'VALUE'], [$'''Or''', $'''Age''', $'''Equal''', 40] } MatchCase: False FilteredDataTable=> F
+"""
+    code = generate_python(build_block_tree(parse_dsl(dsl)))
+    namespace: dict[str, object] = {}
+    exec(code, namespace)  # noqa: S102
+    assert namespace["T"] == [{"Name": "Ann", "Age": 30}, {"Name": "Bob", "Age": 40}]
+    assert namespace["T"].columns == ["Name", "Age"]  # type: ignore[attr-defined]
+    assert namespace["F"] == [{"Name": "Bob", "Age": 40}]
+
+
+def test_datatable_literal_with_expression_cell_stays_todo() -> None:
+    dsl = "Variables.CreateNewDatatable InputTable: { ^['A'], [X + 1] } DataTable=> T\n"
+    code = generate_python(build_block_tree(parse_dsl(dsl)))
+    assert _todo("Variables.CreateNewDatatable") in code
+
+
+def test_datatable_literal_unsafe_shapes_stay_todo() -> None:
+    for table in ("{ ^['A', 'A'], [1, 2] }", "{ ^['A'], [$'''x%X%'''] }"):
+        code = generate_python(build_block_tree(parse_dsl(f"Variables.CreateNewDatatable InputTable: {table} DataTable=> T\n")))
+        assert _todo("Variables.CreateNewDatatable") in code
+    # 表を受け取らない引数では表リテラルを描画しない。
+    code = generate_python(build_block_tree(parse_dsl("Variables.AddItemToList List: L Item: { ^['A'], [1] }\n")))
+    assert "DataTable(" not in code
