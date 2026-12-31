@@ -7306,3 +7306,12 @@ def test_wait_window_text_preserves_polarity_and_timeout(mode, present):
     dsl = f"{wait}\n\n# [ControlRepository]{repository}"
     code = generate_python(build_block_tree(parse_dsl(dsl)), repository=parse_control_repository(dsl))
     assert f"wait_for_window_text({_NOTEPAD_SELECTOR}, Needle, present={present}, timeout=5)" in code
+
+
+def test_generate_python_renders_exit_code_zero_as_sys_exit() -> None:
+    # PADの「Stop flow」(EXIT Code: 0)は正常終了。失敗の形は実機未確認なのでTODOのまま。
+    code = generate_python(build_block_tree(parse_dsl("EXIT Code: 0\nEXIT Code: 1")))
+    compile(code, "<generated>", "exec")
+    assert "import sys" in code
+    assert "sys.exit(0)" in code
+    assert "# TODO: unmapped keyword: EXIT Code: 1" in code
