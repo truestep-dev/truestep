@@ -11250,6 +11250,11 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with Filter ({node.filter!r}) — "
             ".NET wildcard matching not modeled, refusing to guess"
         ]
+    if node.filter_by_name not in (None, ""):  # 知見522: 空文字は .* と同じ(全部)
+        return [
+            f"{prefix}# TODO: ForEachFolder with FilterByName ({node.filter_by_name!r}) — "
+            ".NET regex filter (only matching folders are descended into) not modeled, refusing to guess"
+        ]
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
     if node.include_sub_folders == "True":

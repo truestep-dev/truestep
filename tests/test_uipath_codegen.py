@@ -9517,6 +9517,12 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     assert "# TODO: ForEachFolder with Filter ('<element>')" in code
     assert "os.scandir" not in code
     _compiles(code)
+    # 知見522: ForEachFolderX の本物の絞り込みは FilterByName(.NET の Regex)。空文字は全部
+    by_name = f'<ui:ForEachFolderX {ns} Folder="d" FilterByName="^a"><ui:ForEachFolderX.Body><ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFolderX.Body></ui:ForEachFolderX>'
+    code = generate_python(_wrap([parse_activity(_et.fromstring(by_name))]))
+    assert "# TODO: ForEachFolder with FilterByName ('^a')" in code and "os.scandir" not in code
+    empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', '""')))]))
+    assert "os.scandir" in empty and "TODO" not in empty
 
 
 def test_for_each_file_filter_matches_like_net_on_windows_projects():

@@ -3278,11 +3278,11 @@ def _parse_two_arg_delegate_vars(action: etree._Element | None) -> tuple[str, st
     return item_var, index_var
 
 
-def _filter_attr(elem: etree._Element) -> str | None:
+def _filter_attr(elem: etree._Element, name: str = "Filter") -> str | None:
     """知見512: `Filter`(属性か`<X.Filter>`要素)。読み捨てると全ファイルを回す黙った誤りになる。"""
-    if _find_property_element(elem, "Filter") is not None:
+    if _find_property_element(elem, name) is not None:
         return "<element>"
-    return _attr_or_none(elem, "Filter")
+    return _attr_or_none(elem, name)
 
 
 def _parse_for_each_file(elem: etree._Element) -> ForEachFileNode:
@@ -3314,6 +3314,7 @@ def _parse_for_each_folder(elem: etree._Element) -> ForEachFolderNode:
         order_by=_attr_or_none(elem, "OrderBy"),
         skip_without_permission=_attr_or_none(elem, "SkipFoldersWithoutPermission"),
         filter=_filter_attr(elem),
+        filter_by_name=_filter_attr(elem, "FilterByName"),
         item_var=item_var,
         index_var=index_var,
         body=body,
