@@ -549,6 +549,14 @@ def _render_node_uncached(node: ExprNode) -> str:
             if scope and table.lower() in scope.confirmed_data_tables and not isinstance(col, NumberLiteral):
                 row = f"_vb_dt_row({_canonical_name(table)}, {_render_node(node.target.args[0])})"
                 return f"_vb_dt_cell({row}, {_render_node(col)})"
+        # 宣言型が List・配列の List・配列だけの変数の `x(i)(j)`(cristinegulescu の ListOfYou(idx1)(idx))
+        if kind is None and len(node.args) == 1 and isinstance(node.target, FuncCall) and len(node.target.args) == 1:
+            scope = _ACTIVE_SCOPE.get() or ScopeInfo()
+            declared = _normalized_type(scope.single_declared_types.get(node.target.name.lower(), ""), xaml=True)
+            if re.fullmatch(r"(?:list\((?:list\(.*\)|.*\[\])\)|.*\[\]\[\])", declared):
+                indexes = [_render_node(node.target.args[0]), _render_node(node.args[0])]
+                outer, inner = (i if i.isdigit() else f"_vb_array_index({i})" for i in indexes)
+                return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
         # 既存の DataRow 列挙の First/Last だけは LINQ 側で行型を確認できる。
         if kind is None and len(node.args) == 1:
             _, steps = _chain_of(node.target)
