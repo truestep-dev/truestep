@@ -2191,8 +2191,30 @@ def _is_nothing(value: str) -> str:
     return f"_vb_is_nothing({value})" if _var_annotations.get() is not None else f"({value} is None)"
 
 
+def _queue_item_type_test(left: ExprNode, right: ExprNode) -> str | None:
+    """`x.GetType Is GetType(UiPath.Core.QueueItem)`(REFramework の SetTransactionStatus)の x を描く。違えば None。"""
+    scope = _ACTIVE_SCOPE.get()
+    if scope is None or not (isinstance(right, FuncCall) and right.name.lower() == "gettype"
+                             and len(right.args) == 1 and isinstance(right.args[0], Ident)
+                             and right.args[0].name.lower() in ("queueitem", "uipath.core.queueitem")):
+        return None
+    if isinstance(left, FuncCall) and left.args:
+        return None
+    name = left.name if isinstance(left, (Ident, FuncCall)) else ""
+    receiver, _, member = name.rpartition(".")
+    if member.lower() != "gettype" or receiver.lower() not in scope.queue_item_vars:
+        return None
+    return _canonical_name(receiver)
+
+
 def _render_bin_op(node: BinOp) -> str:
     op = node.op.lower()
+    queue_item = _queue_item_type_test(node.left, node.right) if op in ("is", "isnot") else None
+    if queue_item is not None:
+        # QueueItem だけで宣言された変数の値は QueueItem か Nothing。Nothing の .GetType は NullReferenceException
+        # (生成コードでは None のメンバーの AttributeError)、それ以外は真。QueueItem は sealed でないが、
+        # UiPath.System.Activities に派生クラスは無い(知見538)
+        return f"({'not ' if op == 'isnot' else ''}(True if {queue_item} is not None else {queue_item}.GetType))"
     left = _render_node(node.left)
     right = _render_node(node.right)
     if op in _COMPARISON_OPS:

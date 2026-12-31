@@ -19262,3 +19262,11 @@ ArgumentNullException、空文字なら ArgumentException、new が Nothing な�
 - Object の変数に入れた例外の `.ToString` は型が分からないので、これまでどおり実行時に止める。括弧で包んだ `(ex).ToString` も生成時には止めず、実行時に止まる（`_vb_cstr` の経路）。
 - `exception_vars` はワークフロー全体の名前の集合なので、同じ名前の String の変数の `.ToString` も TODO になる（止めすぎで安全側。`.Message` も同じ前提）。
 - コーパス：TODO になる単位は 3 つ（Consolidate table・Sum A・Excel_Merge_Sheets_Approach_2 を含む単位）。どれも別の TODO を持つ単位で、指標は変わらない（done 366・todo 550）。
+
+## 知見538: QueueItem の変数の .GetType Is GetType(QueueItem)（2026-12-31）
+
+- REFramework の SetTransactionStatus は `in_TransactionItem isNot Nothing AndAlso (in_TransactionItem.GetType is GetType(Uipath.Core.QueueItem))` で、トランザクションが QueueItem かを見る。コーパスでは 8 プロジェクト 24 件、どれも引数の型は `ui:QueueItem`。
+- QueueItem だけで宣言された変数（`queue_item_vars`）の値は QueueItem か Nothing なので、Nothing でなければ真として描く。Nothing の `.GetType` は .NET では NullReferenceException で、生成コードでは None のメンバーの AttributeError（ほかのメンバーと同じ）。`GetType()` の括弧あり・`IsNot` も同じ。型名は `QueueItem`・`UiPath.Core.QueueItem`（大文字小文字は問わない）だけ。
+- UiPath.Core.QueueItem は sealed でない（`public class QueueItem`）が、UiPath.System.Activities 22.4.5・24.2.0-preview の逆コンパイル結果に派生クラスは無い。Get Transaction Item などが返すのは QueueItem そのもの。
+- Object など型の分からない変数や、QueueItem 以外の型との比較は、これまでどおり TODO（`Is` の片側が Nothing でない）。
+- 指標は変わらない（done 366・todo 550）。この 24 件の単位はほかの TODO（Invoke など）を持つ。
