@@ -2215,6 +2215,20 @@ def test_datatable_literal_reads_header_and_rows() -> None:
         assert rec.params["InputTable"] == VarRef("{"), bad
 
 
+def test_list_literal_parameter_reads_its_items() -> None:
+    from truestep.pad.dsl import RawExpr, VarRef
+
+    (rec,) = parse_dsl("Variables.AddRowToDataTable.AppendRowToDataTable DataTable: T "
+                       "RowToAdd: [A, $'''x''', R['a b'], 1, '0'] Foo: 2\n")
+    row = rec.params["RowToAdd"]
+    assert row[:2] == [VarRef("A"), "x"] and isinstance(row[2], RawExpr) and row[2].text == "R['a b']"
+    assert row[3:] == [1, "0"] and rec.params["Foo"] == 2
+    # 空のリスト・空の要素・閉じない括弧は従来どおり VarRef
+    for bad, first in (("[]", "[]"), ("[1, ]", "[1,"), ("[1, 2", "[1,")):
+        (rec,) = parse_dsl(f"X.Y A: {bad}\n")
+        assert rec.params["A"] == VarRef(first), bad
+
+
 def test_get_last_error_parsed_as_keyword_record() -> None:
     # 「Get last error」はコーパスに`ERROR => LastError Reset: True`の形で現れる(実機未確認)。
     assert parse_dsl("ERROR => LastError Reset: True") == [

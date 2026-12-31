@@ -111,7 +111,7 @@
       "kind": "action",
       "status": "unsupported",
       "emits": "unsupported",
-      "reason": "RowToAdd is a positional list; table.addRow takes a record keyed by column name, and the table's columns are not known when converting"
+      "reason": "parameter DataTable is not a variable; the action updates it in place"
     },
     {
       "path": "main/12",
@@ -261,7 +261,7 @@
     {
       "path": "main/11",
       "action": "Variables.AddRowToDataTable.AppendRowToDataTable",
-      "reason": "RowToAdd is a positional list; table.addRow takes a record keyed by column name, and the table's columns are not known when converting"
+      "reason": "parameter DataTable is not a variable; the action updates it in place"
     },
     {
       "path": "main/12",
