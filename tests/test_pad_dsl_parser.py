@@ -2328,3 +2328,7 @@ def test_block_and_label_names_quoted_with_spaces() -> None:
     assert records[2] == KeywordRecord(name="LABEL", args=["'create account'"], indent=0)
     assert records[3] == KeywordRecord(name="GOTO", args=["'create account'"], indent=0)
     assert not isinstance(records[4], BlockRecord)
+    # 1語の名前は変わらず、引用符の無い2語はBLOCKにしない。行頭のタブも許す。
+    assert parse_dsl("BLOCK x")[0] == BlockRecord(name="x", indent=0)
+    assert not isinstance(parse_dsl("BLOCK x y")[0], BlockRecord)
+    assert parse_dsl("\tBLOCK 'a b'")[0].name == "a b"
