@@ -2802,7 +2802,7 @@ class ForEachFileNode:
     `CurrentFile.FullName`という使い方だけ、`render.py`に新しい
     `.FullName`(そのまま値を返す、パス文字列自体が既にFullName相当
     のため)という狭いメンバ変換を追加して対応する。`IncludeSub
-    Directories`は`True`/`False`両方に`_vb_walk()`(知見523)/`os.scandir()`で
+    Directories`は`True`/`False`両方に`_vb_walk()`(知見523・524)で
     対応するが、`OrderBy`が`"NameAscFirst"`以外・
     `SkipFolderWithoutPermission`が`"True"`の場合は`# TODO`へ倒す
     (権限エラーを握り潰す動作は未モデル化)。"""

@@ -9363,10 +9363,9 @@ def test_delete_file_x_reads_the_project_version(tmp_path, version):
         assert ("# TODO: DeleteFolder with UiPath.System.Activities None" in code) is todo
 
 
-def test_for_each_file_non_recursive_uses_scandir():
+def test_for_each_file_non_recursive_walks_only_the_root():
     """知見190: `ui:ForEachFileX`(GitHub code searchで738件ヒット)。
-    `IncludeSubDirectories="False"`(既定)は`os.scandir()`が直接
-    対応する。"""
+    `IncludeSubDirectories="False"`(既定)は`_vb_walk(..., False)`(根だけ、知見524)。"""
     wf = _wrap(
         [
             ForEachFileNode(
@@ -9380,7 +9379,7 @@ def test_for_each_file_non_recursive_uses_scandir():
         ]
     )
     code = generate_python(wf)
-    assert "for CurrentIndex, CurrentFile in enumerate(sorted((_e.path for _e in os.scandir('d') if _e.is_file()), key=os.path.basename)):" in code
+    assert "for CurrentIndex, CurrentFile in enumerate(sorted((os.path.join(_dp, _fn) for _dp, _dns, _fns in _vb_walk('d', False) for _fn in _fns), key=os.path.basename)):" in code
     assert "import os" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -9438,8 +9437,8 @@ def test_for_each_file_current_file_is_file_info_not_path_string():
     assert "_vb_path_ext(_net_fi(CurrentFile), info=True)" in log_of("CurrentFile.Extension")
     assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("CurrentFile.Name")
     assert "FileInfo CurrentFile used as a value" in log_of("CurrentFile")  # 列挙した FileInfo の ToString は未確認
-    # 項目は Folder とファイル名をつないだだけ(相対のこともある)なので、DirectoryName は止める
-    assert "FileInfo.DirectoryName of a ForEachFile item" in log_of("CurrentFile.DirectoryName")
+    # 知見524: 項目は正規化した絶対パスなので、DirectoryName もその親
+    assert "_vb_path_dirname(_net_fi(CurrentFile))" in log_of("CurrentFile.DirectoryName")
     # 大文字小文字の違う参照もループの変数の名前で描く
     assert "_vb_path_filename(_net_fi(CurrentFile))" in log_of("Currentfile.Name")
 
@@ -9515,15 +9514,15 @@ def test_for_each_file_and_folder_with_filter_is_todo_not_all_files():
     code = generate_python(_wrap([parse_activity(_et.fromstring(x)) for x in (file_xml, folder_xml)]))
     assert "# TODO: ForEachFile with Filter ('*.pdf')" in code  # 知見519: targetFramework が Windows のときだけ
     assert "# TODO: ForEachFolder with Filter ('<element>')" in code
-    assert "os.scandir" not in code
+    assert "_vb_walk" not in code
     _compiles(code)
     # 知見522: ForEachFolderX の本物の絞り込みは FilterByName(.NET の Regex)。空文字は全部
     by_name = f'<ui:ForEachFolderX {ns} Folder="d" FilterByName="^a"><ui:ForEachFolderX.Body><ActivityAction x:TypeArguments="x:Object"><Sequence /></ActivityAction></ui:ForEachFolderX.Body></ui:ForEachFolderX>'
     code = generate_python(_wrap([parse_activity(_et.fromstring(by_name))]))
-    assert "# TODO: ForEachFolder with FilterByName ('^a')" in code and "os.scandir" not in code
+    assert "# TODO: ForEachFolder with FilterByName ('^a')" in code and "_vb_walk" not in code
     for value in ('""', '"{x:Null}"'):
         empty = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', value)))]))
-        assert "os.scandir" in empty and "TODO" not in empty
+        assert "_vb_walk" in empty and "TODO" not in empty
     space = generate_python(_wrap([parse_activity(_et.fromstring(by_name.replace('"^a"', '" "')))]))
     assert "# TODO: ForEachFolder with FilterByName (' ')" in space  # Regex(" ") は空白を含む名前だけ
     element = by_name.replace(' FilterByName="^a">', '><ui:ForEachFolderX.FilterByName><InArgument x:TypeArguments="x:String">[p]</InArgument></ui:ForEachFolderX.FilterByName>')
@@ -9545,7 +9544,7 @@ def test_for_each_file_filter_matches_like_net_on_windows_projects():
     token = _target_framework.set("Windows")
     try:
         code = generate_python(wf("*LRE*.pdf"))
-        assert ("os.scandir('d') if _e.is_file() and re.fullmatch('.*LRE.*\\\\.pdf', _e.name, "
+        assert ("_vb_walk('d', False) for _fn in _fns if re.fullmatch('.*LRE.*\\\\.pdf', _fn, "
                 "re.ASCII | re.IGNORECASE | re.DOTALL)") in code
         assert "import re" in code and "# TODO" not in code
         _compiles(code)
@@ -9574,7 +9573,7 @@ def test_for_each_file_filter_matches_like_net_on_windows_projects():
             _target_framework.reset(token)
 
 
-def test_for_each_folder_non_recursive_uses_scandir():
+def test_for_each_folder_non_recursive_walks_only_the_root():
     """知見190: `ui:ForEachFolderX`(GitHub code searchで40件ヒット)。"""
     wf = _wrap(
         [
@@ -9589,7 +9588,7 @@ def test_for_each_folder_non_recursive_uses_scandir():
         ]
     )
     code = generate_python(wf)
-    assert "_e.is_dir()" in code
+    assert "_vb_walk('d', False) for _dn in _dns" in code
     assert "for CurrentIndex, CurrentFolder in enumerate(" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -9626,6 +9625,8 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
     cases = (
         (ForEachFolderNode(folder=VbExpr(text="root"), include_sub_folders="True", body=body), same),
         (ForEachFileNode(folder=VbExpr(text="root"), include_sub_directories="True", body=body), ["f.txt", "a/f.txt"]),
+        (ForEachFolderNode(folder=VbExpr(text="root"), body=body), sorted(["a", "b", "same"])),
+        (ForEachFileNode(folder=VbExpr(text="root"), body=body), ["f.txt"]),
     )
     for node, want in cases:
         line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
@@ -9635,6 +9636,22 @@ def test_for_each_recursive_order_and_errors_match_uipath(tmp_path):
         with pytest.raises(FileNotFoundError):
             eval(expr, {**scope, "root": str(tmp_path / "missing")})
         assert eval(expr, {**scope, "root": " "}) == []  # UiPath は空白だけのフォルダーなら 1 回も回らない
+
+
+def test_for_each_relative_folder_lists_full_paths(tmp_path, monkeypatch):
+    """知見524: UiPath は相対のフォルダーを今のフォルダーからの絶対パスにしてから列挙する(CurrentFile.FullName も絶対パス)。"""
+    (tmp_path / "a" / "sub").mkdir(parents=True)
+    (tmp_path / "a" / "f.txt").write_text("")
+    monkeypatch.chdir(tmp_path)
+    from truestep.codegen.uipath.runtime_source import RUNTIME_DIR
+    scope = runpy.run_path(str(RUNTIME_DIR / "vb.py"))
+    body = [LogMessageNode(message=Literal(value="x"), level="Info")]
+    for node, want in (
+        (ForEachFileNode(folder=Literal(value="a"), body=body), tmp_path / "a" / "f.txt"),
+        (ForEachFolderNode(folder=Literal(value="a"), body=body), tmp_path / "a" / "sub"),
+    ):
+        line = next(x for x in generate_python(_wrap([node])).splitlines() if "in enumerate(" in x)
+        assert eval(line.split("in enumerate(", 1)[1].removesuffix("):"), scope) == [str(want)]
 
 
 def test_rename_file_calls_os_rename():
@@ -13636,7 +13653,7 @@ def test_for_each_file_filter_reads_target_framework_from_project_json(tmp_path,
         encoding="utf-8",
     )
     code = generate_project_from_json(tmp_path)
-    assert ("re.fullmatch('.*\\\\.pdf', _e.name" in code) == converted
+    assert ("re.fullmatch('.*\\\\.pdf', _fn" in code) == converted
     assert ("# TODO: ForEachFile with Filter" in code) != converted
 
 

@@ -2646,10 +2646,7 @@ def _file_info_member(code: str, member: str, args, kind: str) -> str:
         return code
     if m == "name":
         return f"_vb_path_filename({code})"
-    if m == "directoryname" and kind == "fileinfo_loop":
-        # ForEachFile の項目は Folder とファイル名をつないだだけで、相対のフォルダーなら .NET の FullName と違う
-        raise _SpecialFormError("FileInfo.DirectoryName of a ForEachFile item (the path is not made absolute)")
-    if m == "directoryname":
+    if m == "directoryname":  # ForEachFile の項目も正規化した絶対パス(知見524)
         return f"_vb_path_dirname({code})"
     if m == "extension":
         return f"_vb_path_ext({code}, info=True)"
