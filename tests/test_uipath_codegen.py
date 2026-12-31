@@ -26139,6 +26139,37 @@ def test_nested_list_index_renders_both_subscripts():
                 render_expr(VbExpr(text))
 
 
+def test_nested_list_element_is_a_sequence():
+    """cristinegulescu の `String.Join(";", ListOfList(idx1).ToArray())`: List・配列の List・配列の要素は列。"""
+    from truestep.codegen.uipath.render import (
+        VB_CSTR_HELPER_SOURCE,
+        VB_NET_HELPERS,
+        ScopeInfo,
+        render_expr,
+        use_scope,
+    )
+
+    types = {"lol": "scg:list(scg:list(x:string))", "jag": "x:string[][]",
+             "ld": "scg:list(scg:dictionary(x:string, x:string))", "l": "scg:list(x:string)"}
+    with use_scope(ScopeInfo(canonical_names={k: k for k in types}, variable_names=frozenset(types),
+                             indexable_vars=frozenset(types), single_declared_types=types)):
+        join = render_expr(VbExpr('String.Join(";", lol(i).ToArray())'))
+        copy = render_expr(VbExpr("jag(0).ToList"))
+        # 要素が Dictionary・String のもの、型の分からない名前は列にしない
+        for text in ('String.Join(";", ld(0).ToArray())', 'String.Join(";", l(0).ToArray())',
+                     'String.Join(";", other(0).ToArray())',
+                     # List と分かった要素の IndexOf・ToString は文字列の扱いに戻さない(レビュー)
+                     'lol(i).IndexOf("a")', "lol(i).ToString"):
+            with pytest.raises(NotImplementedError):
+                render_expr(VbExpr(text))
+    ns: dict = {}
+    exec(VB_CSTR_HELPER_SOURCE + VB_NET_HELPERS["_vb_scalar"] + VB_NET_HELPERS["_vb_array_index"], ns)  # noqa: S102
+    ns.update(lol=[["a"], ["b", None, "c"]], i=1, jag=[["x", "y"]])
+    assert eval(join, ns) == "b;;c"  # Nothing は空文字列(String.Join)
+    result = eval(copy, ns)
+    assert result == ["x", "y"] and result is not ns["jag"][0]  # ToList は新しいリスト
+
+
 def test_single_list_index_checks_negative_like_vb():
     from truestep.codegen.uipath.render import ScopeInfo, render_expr, use_scope
 

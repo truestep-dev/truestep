@@ -139,9 +139,13 @@ comp_op: EQ | NE | LE | GE | LT | GT | IS | ISNOT
      | _NEW IDENT "(" ")" "{" arglist "}" -> new_array_lit
      | _NEW IDENT "(" expr ("," expr)* ")" -> new_object
      | _NEW IDENT "(" ")"                  -> new_object
-     | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" -> new_generic
+     | _NEW IDENT "(" _OF type_arg ("," type_arg)* ")" -> new_generic
      | IDENT "(" _OF IDENT ("," IDENT)* ")" -> generic_type
-     | _NEW IDENT "(" _OF IDENT ("," IDENT)* ")" _FROM "{" arglist "}" -> new_generic_from
+     | _NEW IDENT "(" _OF type_arg ("," type_arg)* ")" _FROM "{" arglist "}" -> new_generic_from
+
+// New の型引数は入れ子の総称型も読む(`New List(Of List(Of String))`)。型引数は "List(Of String)" の文字列で持つ
+?type_arg: IDENT
+         | IDENT "(" _OF type_arg ("," type_arg)* ")" -> nested_type_arg
 
 arglist: [expr ("," expr)*]
 
@@ -477,6 +481,10 @@ class _ExprTransformer(Transformer):
         class_name_tok, *type_toks, items = children
         return NewObject(class_name=str(class_name_tok), args=(), type_args=tuple(map(str, type_toks)),
                          from_items=tuple(items))
+
+    def nested_type_arg(self, children: list) -> str:
+        name_tok, *type_toks = children
+        return f"{name_tok}(Of {', '.join(map(str, type_toks))})"
 
     def generic_type(self, children: list) -> GenericTypeName:
         name_tok, *type_toks = children

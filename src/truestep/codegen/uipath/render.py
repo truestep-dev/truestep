@@ -529,6 +529,7 @@ def _render_node(node: ExprNode) -> str:
 
 
 _LIST_TYPE = r"list\(.*\)|.*\[\]"  # _normalized_type 後の List・配列の宣言型
+_NESTED_LIST_TYPE = rf"list\((?:{_LIST_TYPE})\)|(?:{_LIST_TYPE})\[\]"  # List・配列の List・配列
 
 
 def _list_index(arg: ExprNode) -> str:
@@ -566,7 +567,7 @@ def _render_node_uncached(node: ExprNode) -> str:
         if kind is None and len(node.args) == 1 and isinstance(node.target, FuncCall) and len(node.target.args) == 1:
             scope = _ACTIVE_SCOPE.get() or ScopeInfo()
             declared = _normalized_type(scope.single_declared_types.get(node.target.name.lower(), ""), xaml=True)
-            if re.fullmatch(rf"list\((?:{_LIST_TYPE})\)|(?:{_LIST_TYPE})\[\]", declared):
+            if re.fullmatch(_NESTED_LIST_TYPE, declared):
                 outer, inner = _list_index(node.target.args[0]), _list_index(node.args[0])
                 return f"{_canonical_name(node.target.name)}[{outer}][{inner}]"
             # 知見531: DataTable の dt(i)("列") は ElementAtOrDefault の行の列。範囲の外の Nothing は _vb_dt_cell が止める
@@ -2469,6 +2470,12 @@ def _eval_chain_steps(head: ExprNode, steps: list) -> tuple[str, str, bool] | No
     elif isinstance(head, NewObject) and head.class_name.lower() in ("fileinfo", "system.io.fileinfo"):
         code = _render_node(head)
         kind = "fileinfo_new"
+    elif (isinstance(head, FuncCall) and "." not in head.name and len(head.args) == 1 and re.fullmatch(
+            _NESTED_LIST_TYPE, _normalized_type((scope or ScopeInfo()).single_declared_types.get(head.name.lower(), ""),
+                                                xaml=True))):
+        # 宣言型が List・配列の List・配列だけの変数の要素 x(i)(ListOfList(idx1).ToArray())は List・配列の列
+        code = f"{_canonical_name(head.name)}[{_list_index(head.args[0])}]"
+        kind, special = "seq", True  # List と分かったので、変換できないメンバーは文字列の扱いに戻さず止める
     else:
         code = _render_node(head)
         if isinstance(head, ArrayLiteral):
