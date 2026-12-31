@@ -103,14 +103,13 @@ _TABLE_OUTPUT = {
     "File.ReadFromCSVFile.ReadCSV": "CSVTable", "Excel.ReadFromExcel.ReadAllCells": "RangeValue",
     "Excel.ReadFromExcel.ReadCells": "RangeValue", "Database.ExecuteSqlStatement.Execute": "Result",
     "Database.ExecuteSqlStatement.ConnectAndExecute": "Result",
-    "WebAutomation.ExtractData.ExtractHtmlTable": "ExtractedData", "WebAutomation.ExtractData.ExtractTable": "ExtractedData",
 }
 # Actions that update their List argument in place (the variable stays a list).
 _LIST_INPLACE = ("Variables.AddItemToList", "Variables.ClearList", "Variables.RemoveItemFromList",
                  "Variables.SortList", "Variables.ReverseList", "Variables.ShuffleList",
                  "Variables.RemoveDuplicateItemsFromList")
 _LIST_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)(?:\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]|\.(Count))$")
-_COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")
+_COLUMN_ACCESS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\['([^'%]+)'\]$")   # a '' escape inside stays unsupported
 
 
 def _var_types(records: list[Any]) -> dict[str, str]:
@@ -146,10 +145,21 @@ def _var_types(records: list[Any]) -> dict[str, str]:
         for p, v in (getattr(r, "output_vars", None) or {}).items():
             aid = r.action_id if isinstance(r, ActionRecord) else None
             put(v, "list" if _LIST_OUTPUT.get(aid) == p else "table" if _TABLE_OUTPUT.get(aid) == p else "other")
-    types = {n: next(iter(k)) for n, k in kinds.items() if len(k) == 1 and k != {"other"}}
-    for item, coll in foreach:
-        put(item, "row" if coll is not None and types.get(coll) == "table" else "other")
-    return {n: next(iter(k)) for n, k in kinds.items() if len(k) == 1 and k != {"other"}}
+    def settle(ks: dict[str, set[str]]) -> dict[str, str]:
+        return {n: next(iter(k)) for n, k in ks.items() if len(k) == 1 and k != {"other"}}
+
+    # A FOREACH item variable is written too (it may be a table variable itself): repeat until the rows are
+    # decided from the final table types.
+    types = settle(kinds)
+    for _ in range(len(foreach) + 1):
+        ks = {n: set(k) for n, k in kinds.items()}
+        for item, coll in foreach:
+            ks.setdefault(item, set()).add("row" if coll is not None and types.get(coll) == "table" else "other")
+        new = settle(ks)
+        if new == types:
+            break
+        types = new
+    return types
 
 
 _CMP = {"=": "eq", "<>": "ne", "<": "lt", ">": "gt", "<=": "le", ">=": "ge"}
@@ -565,7 +575,8 @@ class PadConverter:
         m = _COLUMN_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) == "row":
             self.ctx.approx(f"'{m.group(1)}' is a row of a LOOP FOREACH over a datatable: the column is read with "
-                            "record.get, which matches the column name exactly (PAD may also match it ignoring case)")
+                            "record.get, which matches the column name exactly (PAD may also match it ignoring case), and an "
+                            "empty cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", self.read(m.group(1)), m.group(2))
         self.reads.setdefault(self.var_name(name))
         return var(name)

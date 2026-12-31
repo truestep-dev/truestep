@@ -1864,8 +1864,17 @@ def test_pad_column_of_a_foreach_row_over_a_table_variable():
 
 
 @pytest.mark.parametrize("other", ["SET R TO 1", "Variables.CreateNewList List=> T", "LOOP FOREACH R IN Xs\nEND", "",
-                                   "LOOP FOREACH R IN T\nEND\nLOOP FOREACH R IN U\nEND"])
+                                   "LOOP FOREACH R IN T\nEND\nLOOP FOREACH R IN U\nEND",
+                                   "LOOP FOREACH T IN Ls\nEND", "LOOP FOREACH T IN T\nEND", "LOOP FOREACH R IN %T%\nEND"])
 def test_pad_column_of_a_row_not_known_to_come_from_a_table_stays_unsupported(other):
     head = "Variables.CreateNewDatatable DataTable=> T\n" if other else ""
     _, r = pad2flow.convert_text(f"{head}{other}\nLOOP FOREACH R IN T\n    SET A TO R['Amount']\nEND\n", "t.txt")
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
+def test_pad_table_from_an_in_place_update_only_and_column_index_stays_unsupported():
+    p, r = pad2flow.convert_text("Variables.ClearDataTable DataTable: T\nLOOP FOREACH R IN T\n"
+                                 "    IF R['a'] = 1 THEN\n    END\n    SET B TO R[0]\nEND\n", "t.txt")
+    cond = p["flows"]["main"]["body"][1]["body"][0]["cond"]
+    assert cond["args"][0] == {"op": "record.get", "args": [{"var": "R"}, "a"]}
+    assert any("'R[0]' is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
