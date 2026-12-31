@@ -2103,6 +2103,14 @@ def test_pad_sort_list_assigns_list_sort():
     validator("program.schema.json").validate(p)
 
 
+def test_pad_sort_list_by_property_is_unsupported():
+    """SortListByProperty はその場で並べ替える。capability call にすると変更が失われるので unsupported。"""
+    p, r = pad2flow.convert_text("Variables.SortList.SortListByProperty List: L Property1: $'''age''' "
+                                 "SortDirection1: Variables.SortDirection.Descending\n", "t.txt")
+    assert p["flows"]["main"]["body"][0]["kind"] == "unsupported"
+    assert r["items"][0]["status"] == "unsupported"
+
+
 def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     """ClearDataTable は行を消して見出しを残す（PAD のアクションの説明）。列の分かる表なら同じ列の空の表を代入する。"""
     p, r = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { ^['a', 'b'], [1, 2] } DataTable=> T\n"
