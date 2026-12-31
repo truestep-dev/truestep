@@ -170,7 +170,7 @@
           "kind": "unsupported",
           "tool": "pad",
           "action": "SET",
-          "reason": "variable reference 'A.Count' is not a plain variable name (property or index access)",
+          "reason": "variable reference 'A.Length' is not a plain variable name (property or index access)",
           "origin": {
             "tool": "pad",
             "file": "synth_interpolation.txt",

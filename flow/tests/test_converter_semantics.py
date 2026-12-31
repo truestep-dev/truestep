@@ -1896,6 +1896,29 @@ def test_pad_field_access_chains_and_stays_unsupported_on_a_list_or_table():
         {"op": "list.item", "args": [{"var": "L"}, {"$int": "0"}]}, "a"]}
 
 
+def test_pad_count_of_a_value_of_unknown_type():
+    """型の分からない値の X.Count は list.count、X.RowsCount は table.rowCount（approximated）。
+    リストと分かっている変数の .RowsCount、行の .Count は unsupported のまま。"""
+    p, r = pad2flow.convert_text("SET A TO X.Count\nSET B TO X['v'].RowsCount\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[0]["value"] == {"op": "list.count", "args": [{"var": "X"}]}
+    assert body[1]["value"] == {"op": "table.rowCount", "args": [{"op": "record.get", "args": [{"var": "X"}, "v"]}]}
+    assert any("taken to be a list" in n for n in r["items"][0]["notes"]), r["items"][0]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> L\nSET A TO L.RowsCount\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET A TO R.Count\nEND\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+    # 表の行・セル・数、行の列の .Count は必ず失敗するので unsupported
+    for ref in ("T[0].Count", "T[0]['a'].Count", "T.RowsCount.Count", "R['a'].Count"):
+        _, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n"
+                                     f"    SET A TO {ref}\nEND\n", "t.txt")
+        assert any("which has no Count" in i.get("reason", "") for i in r["items"]), (ref, r["items"])
+    # `X.Columns.Count`（% なし）は enum ではなくプロパティ参照（以前は文字列 "Count" になっていた）
+    _, r = pad2flow.convert_text("SET A TO X.Columns.Count\n", "t.txt")
+    assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
+
+
 @pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",
                                   "SET A TO X['it''s']", "SET X['a'] TO 1", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
 def test_pad_field_access_that_stays_unsupported(line):
@@ -1998,7 +2021,7 @@ def test_pad_row_taken_by_index_reads_its_columns():
         assert any("taken to be a record" in n for n in r["items"][-1].get("notes", [])), r["items"][-1]
 
 
-@pytest.mark.parametrize("ref", ["T.RowsCount", "T[0][1]", "T[0]['a']"])
+@pytest.mark.parametrize("ref", ["T[0][1]", "T[0]['a']"])
 def test_pad_table_access_of_a_variable_not_known_to_be_a_table_stays_unsupported(ref):
     _, r = pad2flow.convert_text(f"Variables.CreateNewDatatable DataTable=> T\nSET T TO 1\nSET A TO {ref}\n", "t.txt")
     assert any("is not a plain variable name" in i.get("reason", "") for i in r["items"]), r["items"]
