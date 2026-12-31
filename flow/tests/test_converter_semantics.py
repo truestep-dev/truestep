@@ -76,7 +76,7 @@ def test_failed_container_leaves_one_item_per_construct_and_its_own_notes():
     loop = next(i for i in r["items"] if i["path"] == "main/12")
     assert loop["status"] == "approximated" and any("ordering" in n for n in loop["notes"])
     plain = next(i for i in r["items"] if i["path"] == "main/10")
-    assert not any("pad.add" in n for n in plain["notes"])   # its child's pad.add note is the child's
+    assert len(plain["notes"]) == 1 and "TO bound" in plain["notes"][0]   # its child's pad.add note is the child's
 
 
 def test_uipath_codes_scope_path_and_container_notes():
