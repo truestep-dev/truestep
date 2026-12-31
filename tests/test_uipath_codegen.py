@@ -6763,7 +6763,9 @@ def test_extract_files_with_missing_properties_is_todo():
     _compiles(code)
 
 
-def _compress(tmp_path, *contents, name="out.zip", result="out.zip"):
+def _compress(tmp_path, *contents, name="out.zip", result="out.zip", framework="Windows"):
+    from truestep.codegen.uipath import _target_framework
+
     wf = _wrap(
         [
             CompressFilesNode(
@@ -6775,7 +6777,11 @@ def _compress(tmp_path, *contents, name="out.zip", result="out.zip"):
             )
         ]
     )
-    code = generate_python(wf)
+    token = _target_framework.set(framework)
+    try:
+        code = generate_python(wf)
+    finally:
+        _target_framework.reset(token)
     assert "_vb_compress_files(" in code
     assert "# TODO" not in code
     _compiles(code)
@@ -6806,6 +6812,29 @@ def test_compress_files_names_like_uipath(tmp_path):
     assert _compress(tmp_path, tmp_path / "e")[0] == []
     (tmp_path / "n" / "empty" / "inner").mkdir(parents=True)
     assert _compress(tmp_path, tmp_path / "n")[0] == ["empty/inner/"]
+
+
+def test_compress_files_legacy_enumerates_depth_first(tmp_path):
+    """知見526: .NET Framework の EnumerateFiles・EnumerateDirectories は子のフォルダーを先頭に積む深さ優先。
+    名前は ANSI・UTF-8 の印なしで書くので、Legacy で非 ASCII の名前は止める。"""
+    import os
+
+    src = tmp_path / "src"
+    (src / "a" / "x" / "e").mkdir(parents=True)
+    (src / "b" / "e").mkdir(parents=True)
+    (src / "a" / "x" / "f1").write_text("1")
+    (src / "b" / "f3").write_text("3")
+    first, second = (e.name for e in os.scandir(src))
+    files, empty = {"a": "a/x/f1", "b": "b/f3"}, {"a": "a/x/e/", "b": "b/e/"}
+    legacy = _compress(tmp_path, src, framework="Legacy")[0]
+    assert legacy == [files[first], files[second], empty[first], empty[second]]
+    assert _compress(tmp_path, src, framework=None)[0] == legacy
+    # 幅優先は兄弟の順によらない
+    assert _compress(tmp_path, src)[0] == ["b/f3", "a/x/f1", "b/e/", "a/x/e/"]
+    (tmp_path / "名前.txt").write_text("N")
+    assert _compress(tmp_path, tmp_path / "名前.txt")[0] == ["名前.txt"]
+    with pytest.raises(BaseException, match="non-ASCII entry name"):
+        _compress(tmp_path, tmp_path / "名前.txt", framework="Legacy")
 
 
 def test_compress_files_adds_zip_extension_like_uipath(tmp_path, monkeypatch):
