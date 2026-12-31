@@ -16,6 +16,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from truestep.codegen.pad import generate_python
 from truestep.pad.dsl import build_block_tree, parse_dsl
 
@@ -348,3 +350,14 @@ def test_keyword_variable_stays_todo() -> None:
         code = generate_python(build_block_tree(parse_dsl(f"Variables.AddItemToList List: L Item: {item}\n")))
         compile(code, "<generated>", "exec")
         assert _todo("Variables.AddItemToList") in code
+
+
+def test_percent_wrapped_variable_and_keyword_in_statements() -> None:
+    code = generate_python(build_block_tree(parse_dsl("LOOP FOREACH I IN %L%\nEND\nSET X TO %L%\n")))
+    assert "for I in L:" in code and "X = L" in code
+    for dsl in ("LOOP FOREACH I IN class\nEND\n", "SET X TO $'''a%class%b'''\n", "SET X TO class\n"):
+        code = generate_python(build_block_tree(parse_dsl(dsl)))
+        compile(code, "<generated>", "exec")
+        assert "# TODO:" in code and "class" not in code.replace("'class'", "").replace("%class%", "")
+    with pytest.raises(ValueError):
+        generate_python(build_block_tree(parse_dsl("IF $'''%class%''' = 1 THEN\nEND\n")))

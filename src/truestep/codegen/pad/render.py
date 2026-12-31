@@ -101,7 +101,10 @@ def render_selector_value(value: object) -> str | None:
 def render_value(value: object) -> str:
     """DSLの値(`_resolve_value()`の戻り値)をPython式の文字列に変換する。"""
     if isinstance(value, VarRef):
-        return value.name
+        name = value.name[1:-1] if _VAR_MARKER_RE.fullmatch(value.name) else value.name
+        if iskeyword(name):
+            raise ValueError(f"PAD variable {name!r} is a Python keyword")
+        return name
     if isinstance(value, EnumRef):
         # TODO: PADの列挙値(Namespace.Enum.Value)とPython側の対応表がまだ無いため、
         # ひとまず元の完全修飾名を文字列として埋め込む。
@@ -117,6 +120,8 @@ def render_value(value: object) -> str:
     if isinstance(value, (int, float)):
         return repr(value)
     if isinstance(value, str):
+        if any(iskeyword(name) for name in _VAR_MARKER_RE.findall(value)):
+            raise ValueError(f"text {value!r} references a Python keyword as a variable")
         return render_text_template(value)
     if isinstance(value, list):
         # design/dsl_format_findings.md 知見66・74(実機検証済み、空の場合のみ)——

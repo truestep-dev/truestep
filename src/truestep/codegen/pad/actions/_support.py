@@ -19,24 +19,24 @@
 """
 from __future__ import annotations
 
-from keyword import iskeyword
 
 from truestep.pad.action_rules import validate_wait_timeout
 from truestep.pad.dsl import DatatableLiteral, EnumRef, RawExpr, VarRef
-from ..render import _VAR_MARKER_RE, render_simple_var_ref, render_value
+from ..render import render_simple_var_ref, render_value
 
 
 def safe_render(value: object) -> str | None:
     """`render_value()`のラッパー。識別子として安全でない(予約語を含む)`VarRef`と、
     予約語の`%X%`を含む文字列には`None`を返す。
     """
-    if isinstance(value, VarRef) and (not value.name.isidentifier() or iskeyword(value.name)):
-        return None
-    if isinstance(value, str) and any(iskeyword(name) for name in _VAR_MARKER_RE.findall(value)):
+    if isinstance(value, VarRef) and not value.name.isidentifier():
         return None
     if isinstance(value, DatatableLiteral):  # 表を受け取る引数だけが render_table() で描画する
         return None
-    return render_value(value)
+    try:
+        return render_value(value)
+    except ValueError:  # 予約語の変数
+        return None
 
 
 def render_table(value: object) -> str | None:

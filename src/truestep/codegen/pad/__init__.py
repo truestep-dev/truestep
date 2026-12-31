@@ -205,7 +205,10 @@ def _generate_node(node: Node, indent: int, ctx: CodegenContext) -> list[str]:
                 f"'{node.var_name}': {node.value.text}",
                 f"{prefix}{node.var_name} = None  # unresolved compound expression, see TODO above",
             ]
-        return [f"{prefix}{node.var_name} = {render_value(node.value)}"]
+        try:
+            return [f"{prefix}{node.var_name} = {render_value(node.value)}"]
+        except ValueError as exc:  # 予約語の変数は Python の名前にできない
+            return [f"{prefix}# TODO: {exc}", f"{prefix}{node.var_name} = None  # unresolved value, see TODO above"]
     if isinstance(node, ConditionalNode):
         return _generate_conditional(node, indent, ctx)
     if isinstance(node, SwitchNode):
@@ -395,7 +398,14 @@ def _generate_loop_block(node: BlockNode, indent: int, ctx: CodegenContext) -> l
         # 実行し、ループ本体が2回(X=1,2)しか実行されないことを実測で確認した。
         header_line = f"{prefix}for {header.loop_var} in range({start}, {end}, {step}):"
     elif isinstance(header, LoopForeachRecord):
-        header_line = f"{prefix}for {header.item_var} in {render_value(header.collection)}:"
+        try:
+            header_line = f"{prefix}for {header.item_var} in {render_value(header.collection)}:"
+        except ValueError as exc:  # 予約語の変数
+            todo = f"TODO: map LOOP FOREACH collection: {exc}"
+            lines = [f"{prefix}# {todo}", f"{prefix}raise NotImplementedError({todo!r})",
+                     f"{prefix}for {header.item_var} in ():"]
+            lines.extend(_ensure_nonempty_suite(_generate_block_body(node.body, indent + 1, ctx), indent + 1))
+            return lines
     elif isinstance(header, LoopWhileRecord):
         header_line = f"{prefix}while {render_condition(header.operand1, header.operator, header.operand2)}:"
     else:
