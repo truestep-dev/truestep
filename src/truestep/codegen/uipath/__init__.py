@@ -11227,16 +11227,22 @@ def _generate_for_each_folder(
             f"{prefix}# TODO: ForEachFolder with Filter ({node.filter!r}) — "
             ".NET wildcard matching not modeled, refusing to guess"
         ]
-    by_name = node.filter_by_name or None  # 知見522: 空文字は .* と同じ(全部)
-    if by_name is not None and (by_name == "<element>" or by_name[0] in "[{"):  # 式・要素・マークアップ拡張は未対応
+    raw = node.filter_by_name
+    if raw is not None and (raw == "<element>" or raw.startswith("{") and not raw.startswith("{}")):  # 要素・マークアップ拡張は未対応
         return [
-            f"{prefix}# TODO: ForEachFolder with FilterByName ({by_name!r}) — "
+            f"{prefix}# TODO: ForEachFolder with FilterByName ({raw!r}) — "
             "a non-literal regex filter is not modeled, refusing to guess"
         ]
+    # 知見522: 空文字は .* と同じ(全部)。%[…]・{} は XAML の規則(知見306・261)。{} の後の空白は Regex の一部なので strip しない(レビュー)
+    by_name = Literal(value=raw[2:]) if raw is not None and raw.startswith("{}") else _parse_expr(raw or None)
+    if isinstance(by_name, Literal) and not by_name.value:
+        by_name = None
     lines: list[str] = []
     folder = _render_control_or_todo(node.folder, prefix, lines)
     if by_name is not None:  # 知見522: 名前に合ったフォルダーだけ、再帰でも合ったフォルダーにだけ潜る
-        entries_expr = f"_vb_sort_by_name(_vb_folders({folder}, {node.include_sub_folders == 'True'}, {by_name!r}))"
+        # 式の値は実行時に _vb_folders が Regex の構文ごと確かめる(リテラルと同じ)
+        pattern = repr(by_name.value) if isinstance(by_name, Literal) else _render_control_or_todo(by_name, prefix, lines)
+        entries_expr = f"_vb_sort_by_name(_vb_folders({folder}, {node.include_sub_folders == 'True'}, {pattern}))"
     elif node.include_sub_folders == "True":
         entries_expr = (
             # 知見523: UiPath は前順の一覧を名前で安定ソートする。os.walk の dirpath(根を除く)が前順
