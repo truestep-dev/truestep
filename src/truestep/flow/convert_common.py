@@ -324,8 +324,7 @@ class Report:
 
     def taint(self, texts: list[str]) -> None:
         for t in texts:
-            # a text under 4 characters (a sibling argument like 'a') would scrub the output's own keys and values
-            if len(t) >= 4 and t not in self.tainted:
+            if t and t not in self.tainted:
                 self.tainted.append(t)
 
     def secret(self, secret_id: str) -> None:

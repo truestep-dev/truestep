@@ -2398,3 +2398,11 @@ def test_pad_table_literal_as_an_action_argument_is_a_table():
                                                                    {"record": {"A": {"var": "X"}}}]}
     assert [i["status"] for i in r["items"]] == ["converted"] * 2, r["items"]
     validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("sib", ["'a'", "'path'", "$'''path'''", "True"])
+def test_pad_sibling_of_a_credential_is_not_tainted(sib):
+    # 資格情報の隣の引数を taint すると、出力の "path" などのキーまで伏字になって schema が壊れていた(レビューの指摘)。
+    text = f"IF Contains($'''Server=s;Password=hunter2''', {sib}, False) THEN\nEND\nDisplay.ShowMessage Message: 'pw12'\n"
+    p, r = pad2flow.convert_text(text, "t.txt")   # conftest checks the schema
+    _no_leak(p, r, "hunter2", "<redacted>")

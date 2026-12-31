@@ -294,6 +294,12 @@ class _Ctx:
             self.notes.append(text)
 
 
+def _cred_taint(texts: list[str], v: Any) -> list[str]:
+    """Outside a credential position only the texts naming a credential key (and the whole value) are tainted: a
+    sibling argument like 'path' or 'True' would scrub the output's own keys and values."""
+    return [*(t for t in texts if has_cred_key(t)), str(v)]
+
+
 class PadConverter:
     def __init__(self, file: str, cfg: Config | None = None):
         self.cfg = cfg or Config()
@@ -1333,7 +1339,7 @@ class PadConverter:
             texts = source_strings(v)
             if not any(has_cred_key(t) for t in texts):
                 continue
-            taint = [*texts, str(v)]
+            taint = _cred_taint(texts, v)
             if not isinstance(v, str):
                 raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
             marked = self.mark_credential(str(getattr(v, "raw", v)))
@@ -1369,6 +1375,7 @@ class PadConverter:
                 else:
                     raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
             elif any(has_cred_key(t) for t in texts):
+                taint = _cred_taint(texts, v)
                 if not isinstance(v, str):
                     raise Unsupported(INLINE_CREDENTIAL_REASON, taint)
                 marked = self.mark_credential(str(getattr(v, "raw", v)))
