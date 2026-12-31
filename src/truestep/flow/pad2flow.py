@@ -393,7 +393,8 @@ class PadConverter:
 
     def ui_block(self, stmts: list[dict[str, Any]], screen_in: str | None, launched_in: str | None = None) -> None:
         """One block. ``focus`` (an element) and ``screen`` are the nearest preceding determination in this block;
-        a loop body also sees the screen before the loop; branches, error handling and sub-flow calls are not crossed.
+        a loop body also sees the screen before the loop; branches, error handling and sub-flow calls are not crossed
+        (what is after an ``if``, a loop or an error-handling statement: spec/ui.md sections 4.4 and 4.5).
         ``launched`` is the raw screen name when the current screen came from a RunApplication launch (else None)."""
         focus: str | None = None
         screen: str | None = screen_in
@@ -428,18 +429,30 @@ class PadConverter:
                     screen, launched = refs[0].split("/")[0], None
                     if cap in UI_SETS_FOCUS and "/" in refs[0]:
                         focus = refs[0]
-            elif k in _LOOP_KINDS:
-                self.ui_block(st["body"], screen, launched)
-            elif k == "if":
-                self.ui_block(st["then"], None)
-                self.ui_block(st.get("else", []), None)
+            elif k in _LOOP_KINDS or k == "if":
+                touched, after, keys = self._branch_screen(st, screen)     # before a send inside turns unsupported
+                if k == "if":
+                    self.ui_block(st["then"], None)
+                    self.ui_block(st.get("else", []), None)
+                elif not touched or after == screen:     # a later run starts where the last run left the screen
+                    self.ui_block(st["body"], screen, launched)
+                else:
+                    self.ui_block(st["body"], None)
+                if keys:         # keys or a focus change inside: the element after it is not known
+                    focus = None
+                if touched:      # spec/ui.md section 4.5: the screen is kept only when it is certainly S
+                    focus, launched = None, (launched if after == screen else None)
+                    screen = after
             elif k in ("try", "retry", "scope"):
+                keys = self._touches([st])[2]
                 self.ui_block(st["body"], None)
                 for arm in st.get("catch", []) or []:
                     self.ui_block(arm["body"], None)
                 if st.get("finally"):
                     self.ui_block(st["finally"], None)
                 touched, after = self._try_screen(st)
+                if keys:
+                    focus = None
                 if touched:      # spec/ui.md section 4.4: it names one screen S, or the screen after it is unknown
                     focus, screen, launched = None, after, None
             elif k == "callFlow":
@@ -450,8 +463,8 @@ class PadConverter:
         item = self.ui_items.get(path)
         if focus is None and screen is None:
             reason = ("ImplicitTargetUnresolved: the keys go to whatever has the focus, and no preceding call in the same "
-                      "block names a UI element or screen (a branch or a sub-flow call is not crossed; an error handler only "
-                      "as spec/ui.md section 4.4 says)")
+                      "block names a UI element or screen (a sub-flow call is not crossed; a branch, a loop or an error handler "
+                      "only as spec/ui.md sections 4.4 and 4.5 say)")
             action = st["origin"]["action"]
             note = st.get("note")
             st.clear()
@@ -533,18 +546,20 @@ class PadConverter:
         return out
 
     @staticmethod
-    def _try_screen(st: dict[str, Any]) -> tuple[bool, str | None]:
-        """spec/ui.md section 4.4. ``(touched, S)``: touched when anything inside the error-handling statement names a
-        screen, launches an application, acts on a window by title/class or instance, or calls a sub-flow; S is the one
-        screen all of its references name when the body names it and nothing else of those happens inside (else None)."""
+    def _touches(block: list[dict[str, Any]]) -> tuple[set[str], bool, bool]:
+        """What the statements (nested blocks included) do to windows (spec/ui.md section 4.4): the screens they name,
+        whether they launch an application, act on a window by title/class or instance, or call a sub-flow, and whether
+        they send keys or move the focus."""
         screens: set[str] = set()
-        other = False
+        other = keys = False
 
         def visit(block: list[dict[str, Any]]) -> None:
-            nonlocal other
+            nonlocal other, keys
             for s in block:
                 if s.get("kind") == "callFlow" or s.get("capability") in _UI_OTHER_WINDOW:
                     other = True
+                if s.get("capability") in UI_IMPLICIT_TARGET | UI_SETS_FOCUS:
+                    keys = True
                 if s.get("kind") == "call":
                     screens.update(r.split("/")[0] for r in PadConverter._ui_refs(s))
                 for key in ("then", "else", "body", "finally"):
@@ -553,13 +568,32 @@ class PadConverter:
                 for arm in s.get("catch", []) or []:
                     visit(arm.get("body", []))
 
-        visit(st["body"])
-        body = set(screens)
-        visit(st.get("finally") or [])
-        for arm in st.get("catch", []) or []:
-            visit(arm.get("body", []))
+        visit(block)
+        return screens, other, keys
+
+    @staticmethod
+    def _try_screen(st: dict[str, Any]) -> tuple[bool, str | None]:
+        """spec/ui.md section 4.4. ``(touched, S)``: touched when anything inside the error-handling statement names a
+        screen, launches an application, acts on a window by title/class or instance, or calls a sub-flow; S is the one
+        screen all of its references name when the body names it and nothing else of those happens inside (else None)."""
+        body = PadConverter._touches(st["body"])[0]
+        screens, other, _ = PadConverter._touches([st])
         touched = other or bool(screens)
-        return touched, (body.pop() if touched and not other and len(body) == 1 and screens == body else None)
+        return touched, (next(iter(body)) if touched and not other and len(body) == 1 and screens == body else None)
+
+    @staticmethod
+    def _branch_screen(st: dict[str, Any], before: str | None) -> tuple[bool, str | None, bool]:
+        """spec/ui.md section 4.5. ``(touched, S, keys)`` for an ``if`` or a loop, touched as in section 4.4. S is the one
+        screen all of its references name, when nothing else touches windows inside and the screen is S whichever path
+        runs: S was the screen before it, or every arm of the ``if`` names S (else None)."""
+        screens, other, keys = PadConverter._touches([st])
+        touched = other or bool(screens)
+        if not touched or other or len(screens) != 1:
+            return touched, None, keys
+        s = next(iter(screens))
+        arms = [st["then"], st.get("else") or []] if st["kind"] == "if" else []
+        certain = s == before or (arms and all(PadConverter._touches(a)[0] for a in arms))
+        return True, (s if certain else None), keys
 
     @staticmethod
     def _has_callflow(st: dict[str, Any]) -> bool:
