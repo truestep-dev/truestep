@@ -486,7 +486,6 @@ _DBC = "Database.Connect ConnectionString: {v} Connection=> C\n"
 
 
 @pytest.mark.parametrize("text", [
-    "Ftp.OpenFTPConnection Host: 'h' Password: 'hunter2' Connection=> C\n",
     _DBC.format(v=_q("%'Server=s;Password=hunter2'%")),
     _DBC.format(v=_q("%CS + ';Password=hunter2'%")),
     _DBC.format(v=_q("%If(c, 'Server=s;Password=hunter2', CS)%")),
@@ -503,6 +502,9 @@ def test_pad_round7_credential_bearing_is_template_only(text):
 
 
 def test_pad_number_and_variable_in_credential_position():
+    p, r = pad2flow.convert_text("Ftp.OpenFTPConnection Host: 'h' Password: 'hunter2' Connection=> C\n", "t.txt")
+    assert p["secrets"]   # a single-quoted text is a literal, like $'''hunter2'''
+    _no_leak(p, r, "hunter2")
     p, r = pad2flow.convert_text(_FTP.format(q=_q("h"), v="739215"), "t.txt")
     assert p["secrets"]
     _no_leak(p, r, "739215")
@@ -2396,3 +2398,11 @@ def test_pad_table_literal_as_an_action_argument_is_a_table():
                                                                    {"record": {"A": {"var": "X"}}}]}
     assert [i["status"] for i in r["items"]] == ["converted"] * 2, r["items"]
     validator("program.schema.json").validate(p)
+
+
+@pytest.mark.parametrize("sib", ["'a'", "'path'", "$'''path'''", "True"])
+def test_pad_sibling_of_a_credential_is_not_tainted(sib):
+    # 資格情報の隣の引数を taint すると、出力の "path" などのキーまで伏字になって schema が壊れていた(レビューの指摘)。
+    text = f"IF Contains($'''Server=s;Password=hunter2''', {sib}, False) THEN\nEND\nDisplay.ShowMessage Message: 'pw12'\n"
+    p, r = pad2flow.convert_text(text, "t.txt")   # conftest checks the schema
+    _no_leak(p, r, "hunter2", "<redacted>")
