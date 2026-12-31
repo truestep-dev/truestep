@@ -3950,7 +3950,7 @@ def _generate_extract_files_body(node: ExtractFilesNode, indent: int) -> list[st
     if node.extract_to_a_dedicated_folder != "False":
         return [
             f"{prefix}# TODO: ExtractFiles with ExtractToADedicatedFolder "
-            f"{node.extract_to_a_dedicated_folder!r} — only 'False' "
+            f"{node.extract_to_a_dedicated_folder or 'omitted (default True)'!r} — only 'False' "
             "confirmed in real samples, refusing to guess"
         ]
     if node.skip_unsupported_files not in (None, "False"):

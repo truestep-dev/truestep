@@ -6734,7 +6734,7 @@ def test_extract_files_declines_unconfirmed_options_and_password():
     _compiles(code2)
     # 知見520: 省略は既定の True(UiPath.System.Activities の ExtractFiles の初期値)
     omitted = generate_python(_wrap([ExtractFilesNode(**{**base_kwargs, "extract_to_a_dedicated_folder": None})]))
-    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder None" in omitted
+    assert "# TODO: ExtractFiles with ExtractToADedicatedFolder 'omitted (default True)'" in omitted
     assert "unpack_archive" not in omitted
 
     wf3 = _wrap([ExtractFilesNode(**{**base_kwargs, "code_page": "UTF8"})])
