@@ -131,11 +131,14 @@ _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value 
 _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
 # shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
 # documentation (text, datetime, file, folder, list, datatable, error, mail); add any found in a flow.
-_BUILTIN_PROPS = frozenset("""length isempty tolower toupper trimmed isnumber tonumber todatetime count rowscount
-    columns columnheadersrow year month day dayofweek dayofyear hour minute second millisecond fullname name
-    namewithoutextension extension directory rootpath parent size creationtime lastaccessed lastmodified ishidden
-    issystem isreadonly isarchive exists filescount folderscount message location details errordetails actionname
-    subject bodytext from to cc date attachments mailfolder uid""".split())
+_BUILTIN_PROPS = frozenset({
+    "length", "isempty", "tolower", "toupper", "trimmed", "isnumber", "tonumber", "todatetime", "count", "rowscount",
+    "columns", "columnheadersrow", "year", "month", "day", "dayofweek", "dayofyear", "hour", "minute", "second",
+    "millisecond", "fullname", "name", "namewithoutextension", "extension", "directory", "rootpath", "parent",
+    "size", "creationtime", "lastaccessed", "lastmodified", "ishidden", "issystem", "isreadonly", "isarchive",
+    "exists", "filescount", "folderscount", "message", "location", "details", "errordetails", "actionname",
+    "subject", "bodytext", "from", "to", "cc", "date", "attachments", "mailfolder", "uid",
+})
 _PATH_ACCESS = re.compile(r"^(.+)\.(FullName|Name|NameWithoutExtension|Extension|Directory)$")   # a file or folder
 _PATH_OPS = {"Name": "path.fileName", "NameWithoutExtension": "path.withoutExtension",
              "Extension": "path.extension", "Directory": "path.directory"}
