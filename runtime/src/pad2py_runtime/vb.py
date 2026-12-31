@@ -990,6 +990,8 @@ def _vb_re_syntax(uses: set, bare: str):
     outside = re.sub(r"\[\^?\]?[^\]]*\]", "", bare)
     if re.search(r"\[[^\]]*-\[", bare) or re.search(r"[*+?}]\+", outside) or any(u == "_" or u.isalnum() and not u.isascii() for u in uses):
         _unresolved_vb_expr("a regex with a .NET-only class subtraction, a possessive quantifier or \\_")
+    if re.search(r"\[[^\]]*\[:", bare):  # [[:alpha:]] は Python が [[:alph] と ] に読む。.NET の読み方は未確認(レビュー)
+        _unresolved_vb_expr("a regex with a POSIX-style [:name:] in a character class")
     if "Z" in uses or "{," in bare:  # Python の \Z は .NET の \z、a{,3} は Python だけ量指定子(.NET は文字どおり、pwsh で確認)
         _unresolved_vb_expr("a regex with \\Z or {,n}, which .NET reads differently")
 
@@ -1895,6 +1897,18 @@ def _vb_walk(folder: Any, recursive: bool = True):
     return walk if recursive else iter([next(walk)])
 
 
+# 知見522: ForEachFolderX の FilterByName。UiPath は Regex(パターン).IsMatch(フォルダーの名前)(部分一致・オプションなし)で
+# 合ったフォルダーだけを返し、再帰でも合ったフォルダーにだけ潜る(RecursiveBuildDirectoryList)。順は _vb_walk と同じ前順
+def _vb_folders(folder: Any, recursive: bool, pattern: Any) -> "list[str]":
+    import re
+
+    out = []
+    for dirpath, dirnames, _ in _vb_walk(folder, recursive):
+        dirnames[:] = [d for d in dirnames if re.search(*_vb_re_args(pattern, d, False))]  # os.walk は残した子にだけ潜る
+        out.extend([dirpath] if recursive else (os.path.join(dirpath, d) for d in dirnames))
+    return out[1:] if recursive else out
+
+
 def _vb_sort_by_name(paths: Any) -> "list[str]":
     # 知見527・528: OrderBy(Name) は CurrentCulture の比較。ASCII の英字・数字・「.」・「_」・空白では大文字小文字を無視して比べ、
     # 同じなら最初に違う位置の小文字が先(ICU・NLS とも)。隣どうしで最初に違う文字がそれ以外なら順が分からないので止める
@@ -2419,6 +2433,7 @@ net_fi = _net_fi
 net_file_length = _net_file_length
 net_file_info = _net_file_info
 walk = _vb_walk
+folders = _vb_folders
 sort_by_name = _vb_sort_by_name
 extract_files = _vb_extract_files
 compress_files = _vb_compress_files

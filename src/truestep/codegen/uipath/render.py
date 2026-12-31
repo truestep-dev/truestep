@@ -2321,6 +2321,7 @@ VB_NET_HELPERS: dict[str, str] = {
     "_vb_dt_filter": runtime_block("vb", "_vb_dt_filter"),
     "_vb_fmt_item": runtime_block("vb", "_vb_fmt_item"),
     "_vb_parse_exact": runtime_block("vb", "_vb_parse_exact"),
+    "_vb_folders": runtime_block("vb", "_vb_folders"),  # 知見522: ForEachFolder の FilterByName
     "_vb_walk": runtime_block("vb", "_vb_walk"),  # 知見523: ForEachFile・ForEachFolder の再帰
     "_vb_sort_by_name": runtime_block("vb", "_vb_sort_by_name"),  # 知見527: OrderBy(Name) の CurrentCulture の順
     # 知見521: ExtractFiles(逆コンパイルと SharpZipLib のソースから)。使う部品(_vb_path_stem など)は後ろに置く
