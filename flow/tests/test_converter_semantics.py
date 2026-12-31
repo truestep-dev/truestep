@@ -436,6 +436,13 @@ def test_uipath_credential_bare_name_is_unsupported_without_scrubbing_the_output
     assert "<redacted>" not in json.dumps(p) + json.dumps(r)
 
 
+@pytest.mark.parametrize("expr", ["[&lt;p&gt;hunterzz&lt;/p&gt;.Value]", "[&amp;HDEADBEEF.ToString()]"])
+def test_uipath_credential_other_literal_shapes_stay_tainted(tmp_path, expr):
+    # neither quote nor digit, but a literal: the same text in another activity's unparsed reason must not leak
+    p, r = _ui(tmp_path, _UI_FIELD.format(e=expr) + f'<ui:LogMessage Message="{expr}" DisplayName="L" />')
+    _no_leak(p, r, "hunterzz", "DEADBEEF")
+
+
 def test_uipath_credential_number_is_a_secret(tmp_path):
     p, r = _ui(tmp_path, _UI_FIELD.format(e="[1234]"))
     assert p["secrets"] and p["truestepFlow"] == "0.1"

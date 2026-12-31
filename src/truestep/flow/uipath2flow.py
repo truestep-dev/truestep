@@ -1598,10 +1598,10 @@ class UiPathConverter:
 
     @classmethod
     def literal_taint(cls, v: Any) -> list[str]:
-        """The value text, when it can hold a literal (a quote or a digit): a bare name like 's' or 'pw.Trim' hides
-        nothing, and tainting it would scrub the output's own keys and values."""
+        """The value text, unless it is only a name like 's' or 'pw.Trim()': a name hides no literal, and tainting it
+        would scrub the output's own keys and values. Every other shape (XML, hex, date, curly quotes) is tainted."""
         t = cls.source_text(v)
-        return [t] if re.search(r'["\d]', t) else []
+        return [] if re.fullmatch(r"\[?\s*[A-Za-z_]\w*(\.[A-Za-z_]\w*(\(\))?)*\s*\]?", t.strip()) else [t]
 
     def credential_parts(self, v: Any, path: str) -> list[str | None]:
         try:
@@ -1613,7 +1613,7 @@ class UiPathConverter:
         """A password-like value. False: a pure literal (also a concatenation of literals): the caller makes a secret
         reference. True: exactly one variable read, kept with a note. Anything else is unsupported, and the whole
         value text is replaced by ``<redacted>`` everywhere."""
-        if not self.is_computed(v) or re.fullmatch(r"\[?\s*\d+(\.\d+)?\s*\]?", self.source_text(v).strip()):
+        if not self.is_computed(v) or re.fullmatch(r"\[\s*[0-9]+(\.[0-9]+)?\s*\]|[0-9]+(\.[0-9]+)?", self.source_text(v).strip()):
             return False   # a number is a literal too (a PIN): a secret reference, as in PAD
         parts = self.credential_parts(v, path)
         if all(isinstance(p, str) and OTHER_MARK not in p for p in parts):
