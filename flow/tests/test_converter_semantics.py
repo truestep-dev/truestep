@@ -1896,6 +1896,29 @@ def test_pad_field_access_chains_and_stays_unsupported_on_a_list_or_table():
         {"op": "list.item", "args": [{"var": "L"}, {"$int": "0"}]}, "a"]}
 
 
+def test_pad_set_of_a_custom_object_property_or_a_table_cell_updates_the_variable():
+    """SET X['a']['b'] TO v は X = record.with(X, 'a', record.with(record.get(X, 'a'), 'b', v))、表と分かっている
+    T の SET T[i]['列'] TO v は T = table.setCell(T, i, '列', v)（どちらも approximated）。リスト・表・行の
+    X['a']、型の分からない U[0]['列']、L[0] への SET は unsupported のまま。"""
+    p, r = pad2flow.convert_text("SET O['a']['b'] TO 1\nSET O['c'] TO 2\n"
+                                 "Variables.CreateNewDatatable InputTable: { ^['A'], [1] } DataTable=> T\n"
+                                 "SET T[i]['A'] TO 3\n", "t.txt")
+    body = p["flows"]["main"]["body"]
+    o = {"var": "O"}
+    assert [(b["var"], b["value"]) for b in body if b["origin"]["action"] == "SET"] == [
+        ("O", {"op": "record.with", "args": [o, "a", {"op": "record.with", "args": [
+            {"op": "record.get", "args": [o, "a"]}, "b", {"$int": "1"}]}]}),
+        ("O", {"op": "record.with", "args": [o, "c", {"$int": "2"}]}),
+        ("T", {"op": "table.setCell", "args": [{"var": "T"}, {"var": "i"}, "A", {"$int": "3"}]})]
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated"] * 3, r["items"]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> L\nSET L['a'] TO 1\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nSET T['a'] TO 1\n", "SET U[0]['A'] TO 1\n", "Variables.CreateNewList List=> L\nSET L[0] TO 1\n",
+                 "Variables.CreateNewDatatable DataTable=> T\nLOOP FOREACH R IN T\n    SET R['a'] TO 1\nEND\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any(i["status"] == "unsupported" for i in r["items"] if i["action"] == "SET"), (text, r["items"])
+
+
 def test_pad_dot_property_of_a_custom_object_is_a_record_get():
     """X.name（小文字で始まる名前）は custom object のプロパティとして record.get（approximated）。PAD の組み込みの
     プロパティ名（大文字小文字を問わない）や、リスト・表・行と分かっている変数のものは unsupported のまま。"""
@@ -1983,9 +2006,9 @@ def test_pad_file_properties():
 
 
 @pytest.mark.parametrize("line", ["SET A TO X[0]['a']", "SET A TO X.Y['a']", "SET A TO X['a'][0]",
-                                  "SET A TO X['it''s']", "SET X['a'] TO 1", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
+                                  "SET A TO X['it''s']", "Variables.IncreaseVariable Value: X['a'] IncrementValue: 1"])
 def test_pad_field_access_that_stays_unsupported(line):
-    """prefix が読めない参照と、X['名前'] への書き込みは unsupported のまま。"""
+    """prefix が読めない参照と、アクションの出力先の X['名前'] は unsupported のまま。"""
     _, r = pad2flow.convert_text(f"{line}\n", "t.txt")
     assert [i["status"] for i in r["items"]] == ["unsupported"], r["items"]
 
