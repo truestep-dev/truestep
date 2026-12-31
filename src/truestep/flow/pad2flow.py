@@ -133,7 +133,7 @@ _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object pro
 # documentation (text, datetime, file, folder, list, datatable, error, mail); add any found in a flow.
 _BUILTIN_PROPS = frozenset({
     "length", "isempty", "tolower", "toupper", "trimmed", "isnumber", "tonumber", "todatetime", "count", "rowscount",
-    "columns", "columnheadersrow", "year", "month", "day", "dayofweek", "dayofyear", "hour", "minute", "second",
+    "columns", "columnheadersrow", "year", "month", "day", "dayofweek", "dayofyear", "hour", "minute", "second", "timeofday",
     "millisecond", "fullname", "name", "namewithoutextension", "extension", "directory", "rootpath", "parent",
     "size", "creationtime", "lastaccessed", "lastmodified", "ishidden", "issystem", "isreadonly", "isarchive",
     "exists", "filescount", "folderscount", "message", "location", "details", "errordetails", "actionname",
@@ -1657,7 +1657,7 @@ class PadConverter:
         raise Unsupported(f"condition {type(h).__name__}")
 
     def func_cond(self, h: Any, path: str) -> Any:
-        return self.text_test(h.function_name, [self.value(x, path) for x in h.args], "condition function")
+        return self.text_test(h.function_name, [self.expr_value(x, path) for x in h.args], "condition function")
 
     def text_test(self, name: str, a: list[Any], what: str, where: str = "") -> Any:
         """`Contains`/`StartsWith`/`EndsWith` and their `Not` forms (PAD's 'does not contain' operators), `IsEmpty`/`IsNotEmpty`."""
