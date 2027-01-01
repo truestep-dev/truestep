@@ -1583,7 +1583,8 @@ class PadConverter:
         if columns is None:
             self.ctx.approx("ClearDataTable with the columns not known when converting: the rows are dropped with two "
                             "table.filter on the first column (eq \"\", then ne \"\"), which fails on a table with no "
-                            "columns (IndexOutOfRange) or a first column holding a list, record or table (TypeMismatch)")
+                            "columns (IndexOutOfRange) or a first column holding a list, record or table (TypeMismatch); as in PAD, "
+                            "null or a value that is not a table fails too (NullValue, TypeMismatch)")
             t = self.read(name)
             first = op("list.item", op("table.columns", t), lit_int(0))
             value = op("table.filter", op("table.filter", t, first, "eq", ""), first, "ne", "")
