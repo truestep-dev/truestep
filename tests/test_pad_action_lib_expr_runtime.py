@@ -117,3 +117,5 @@ def test_decimal_counts_as_number() -> None:
     assert [er.pad_equal(x, Decimal(10)) for x in ("10", "10.0", "010", " 10", "A")] == [True, True, True, True, False]
     assert er.pad_equal(0.1, Decimal("0.1")) is True
     assert er.pad_add(Decimal(1), "2.5") == Decimal("3.5")
+    assert er.pad_equal(Decimal("0.12345678901234567891"), "0.12345678901234567891") is True
+    assert er.pad_add(Decimal(1), "1,000.12345678901234567891") == Decimal("1001.12345678901234567891")

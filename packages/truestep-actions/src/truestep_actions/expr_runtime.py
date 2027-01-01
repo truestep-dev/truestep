@@ -70,7 +70,11 @@ def _numbers(a: object, b: object) -> tuple[int | float | Decimal, int | float |
         return None
     # 知見220: ToNumber等はDecimalを返す。floatと混ぜると`+`はTypeError・`0.1`が一致しないのでDecimalにそろえる
     if {type(na), type(nb)} == {Decimal, float}:
-        return Decimal(str(na)), Decimal(str(nb))
+        # 文字列はfloatを経由せず直接読む(17桁を超える桁を落とさない)
+        def dec(v: object, n: object) -> Decimal:
+            return Decimal(v.replace(",", "") if isinstance(v, str) else str(n))
+
+        return dec(a, na), dec(b, nb)
     return na, nb
 
 
