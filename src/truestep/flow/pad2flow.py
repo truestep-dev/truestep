@@ -145,6 +145,7 @@ _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of un
 _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
 _SET_CELL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]\['([^'%]+)'\]$")
 _SET_FIELDS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)((?:\['[^'%]+'\])+)$")
+_SET_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([A-Za-z_].*)\]$")   # X[k]: k a variable or an expression on one
 _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
 _DOT_INDEX = re.compile(r"^(.+\.[a-z][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")   # an item of such a property
 # shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
@@ -176,6 +177,16 @@ def _date_add_input(r: ActionRecord) -> str | None:
             and isinstance(p.get("TimeToAdd"), (int, str)) and not isinstance(p["TimeToAdd"], bool)):
         return p["DateTime"].name
     return None
+
+
+def _brackets_balanced(s: str) -> bool:
+    """No ']' in s closes a '[' that s does not open (so X[a][b] is not read as X with the key 'a][b')."""
+    depth = 0
+    for c in s:
+        depth += (c == "[") - (c == "]")
+        if depth < 0:
+            return False
+    return depth == 0
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
@@ -882,6 +893,15 @@ class PadConverter:
                 return op("record.with", base, ks[0], inner)
 
             return self.write(x), put(self.read(x), keys)
+        m = _SET_KEY.match(name)
+        if m and self.var_types.get(m.group(1)) is None and _brackets_balanced(m.group(2)):
+            x = m.group(1)
+            key = self.read(m.group(2))
+            self.ctx.approx(f"'{x}' is taken to be a custom object: '{name}' is set with record.with, which makes a new "
+                            "object (another variable, list item or property that holds the same PAD object keeps its "
+                            "old values), uses the key's value as it is (PAD takes it as text), matches the name exactly "
+                            "(PAD may match it ignoring case), and fails on any other value (TypeMismatch)")
+            return self.write(x), op("record.with", self.read(x), key, v)
         return self.write(name), v
 
     def write(self, name: str) -> str:

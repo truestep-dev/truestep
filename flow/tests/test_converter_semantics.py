@@ -1910,6 +1910,22 @@ def test_pad_set_to_an_empty_custom_object():
     validator("program.schema.json").validate(p)
 
 
+def test_pad_set_of_a_custom_object_with_a_key_expression():
+    """SET X[k] TO v・SET X[R['Name']] TO v（キーが変数・式）は X = record.with(X, キー, v)（approximated、
+    dusankuburic・perachu）。リストと分かっている L[i]、X[a][b] は unsupported のまま。"""
+    p, r = pad2flow.convert_text("SET C TO {{ }}\nSET C[K] TO 1\nSET C[R['Name']] TO R['Value']\n", "t.txt")
+    c = {"var": "C"}
+    get = {"op": "record.get", "args": [{"var": "R"}, "Value"]}
+    assert [b["value"] for b in p["flows"]["main"]["body"][1:]] == [
+        {"op": "record.with", "args": [c, {"var": "K"}, {"$int": "1"}]},
+        {"op": "record.with", "args": [c, {"op": "record.get", "args": [{"var": "R"}, "Name"]}, get]}]
+    assert [i["status"] for i in r["items"]] == ["converted", "approximated", "approximated"], r["items"]
+    validator("program.schema.json").validate(p)
+    for text in ("Variables.CreateNewList List=> L\nSET L[i] TO 1\n", "SET C[a][b] TO 1\n"):
+        _, r = pad2flow.convert_text(text, "t.txt")
+        assert any(i["status"] == "unsupported" for i in r["items"] if i["action"] == "SET"), (text, r["items"])
+
+
 @pytest.mark.parametrize("action", ["Text.ParseText.RegexParse", "Text.ParseText.Parse", "Text.RegexParse"])
 def test_pad_parse_all_matches_outputs_are_lists(action):
     """知見139・142: 全件の Parse の Matches・OccurrencePositions はリスト（Text.RegexParse は旧い id）。"""
