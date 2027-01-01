@@ -120,6 +120,10 @@ def test_sort_list_orders_strings_like_pad() -> None:
     numbers = [10, 9, 100, 2.5]
     va.sort_list(numbers)
     assert numbers == [2.5, 9, 10, 100]
+    # 知見217(実機): `-`と`'`は無視、同じなら無いほうが先、`'`が`-`より先。
+    items = ["b", "a-c", "ab", "a b", "a'c", "aa", "a_c", "-b", "ac", "a.c", "co-op", "coop", "cop"]
+    va.sort_list(items)
+    assert items == ["a b", "a.c", "a_c", "aa", "ab", "ac", "a'c", "a-c", "b", "-b", "coop", "co-op", "cop"]
 
 
 def test_sort_list_by_properties() -> None:
@@ -372,6 +376,10 @@ def test_sort_datatable_orders_strings_like_pad() -> None:
     assert [r["k"] for r in table] == ["_", "10", "9", "a", "A", "b", "B"]
     va.sort_datatable(table, "k", descending=True)
     assert [r["k"] for r in table] == ["B", "b", "A", "a", "9", "10", "_"]
+    # 知見217(実機): 降順でも同じキーの行は元の順のまま。
+    table = [{"k": k, "n": n} for k, n in zip("abababca", "12345678")]
+    va.sort_datatable(table, "k", descending=True)
+    assert [r["k"] + r["n"] for r in table] == ["c7", "b2", "b4", "b6", "a1", "a3", "a5", "a8"]
 
 
 def test_subtract_lists_compares_two_strings_as_text() -> None:

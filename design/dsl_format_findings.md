@@ -3515,3 +3515,20 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 
 `sort_datatable`にも`_pad_sort_key`を使うようにした(これまではPythonの並び順)。
 
+
+## 217. SortListは`-`と`'`を無視して並べる・SortDataTableの降順は安定・表の`.IsEmpty`は行が0なら真(2027-01-01、実機)
+
+新規フロー、保存せず破棄。
+
+| 試したこと | PADの結果 |
+| --- | --- |
+| `SortList.SortList` `b,a-c,ab,a b,a'c,aa,a_c,-b,ac,a.c,co-op,coop,cop` | `a b,a.c,a_c,aa,ab,ac,a'c,a-c,b,-b,coop,co-op,cop` |
+| `SortDataTable` 降順、列k: `a1,b2,a3,b4,a5,c6,a7`(数字は別の列) | `c6,b2,b4,a1,a3,a5,a7`(同じキーは元の順のまま) |
+| 同 昇順 | `a1,a3,a5,a7,b2,b4,c6` |
+| `{^['k'], ['a']}.IsEmpty`・`{^['k']}.IsEmpty`・`{^['k']}.RowsCount` | `False`・`True`・`0` |
+
+- `-`と`'`は無視して並べ(.NETの文化依存の比較)、それ以外が同じなら無いほうが先、`'`が`-`より先。
+  空白・`.`・`_`は無視されない(英数字より前)。`_pad_sort_key`をこれに合わせた。
+- 降順はPythonの`reverse=True`と同じく同じキーの順を保つ。今の`sort_datatable`のままで一致。
+- 表の`.IsEmpty`(プロパティ形)は行が0かどうか。型が表と分かっている変数だけ`table.rowCount = 0`に変換する。
+- DSLの文字列の`'`は`\'`と書く(`''`だと貼り付け全体が入らない)。SortListの選択子は`Variables.SortList.SortList`。

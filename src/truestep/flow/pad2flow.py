@@ -825,6 +825,9 @@ class PadConverter:
             if m.group(3):
                 return op("list.count", base)
             return op("list.item", base, self.index(name, m.group(2)))
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\.(?i:IsEmpty)$", name)
+        if m and self.var_types.get(m.group(1)) == "table":   # 知見217(実機): 列だけの表で真、行があれば偽
+            return op("eq", op("table.rowCount", self.read(m.group(1))), lit_int(0))
         m = _TABLE_ACCESS.match(name)
         if m and self.var_types.get(m.group(1)) == "table":
             base = self.read(m.group(1))
