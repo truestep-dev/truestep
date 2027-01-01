@@ -364,6 +364,21 @@ def test_sort_datatable() -> None:
     assert [r["a"] for r in table] == [1, 2]
 
 
+def test_sort_datatable_orders_strings_like_pad() -> None:
+    # 知見216(実機): 昇順 `_,10,9,a,A,b,B`、降順はその逆。
+    values = ["b", "A", "a", "10", "9", "_", "B"]
+    table = [{"k": v} for v in values]
+    va.sort_datatable(table, "k")
+    assert [r["k"] for r in table] == ["_", "10", "9", "a", "A", "b", "B"]
+    va.sort_datatable(table, "k", descending=True)
+    assert [r["k"] for r in table] == ["B", "b", "A", "a", "9", "10", "_"]
+
+
+def test_subtract_lists_compares_two_strings_as_text() -> None:
+    # 知見216(実機): ['10','9','a','A'] - ['10.0','9'] は ['10','a','A']。
+    assert va.subtract_lists(["10", "9", "a", "A"], ["10.0", "9"]) == ["10", "a", "A"]
+
+
 def test_sort_datatable_by_column_index() -> None:
     # design/dsl_format_findings.md 知見133: `SortDataTable`の兄弟セレクタ
     # `SortWithColumnIndex`向け、列インデックスは0始まり。

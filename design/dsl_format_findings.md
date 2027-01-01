@@ -3502,3 +3502,16 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
   知見88でこれらは同じ比較と見ているが、リストの比較で`'10'`と`'10.0'`は直接は試していない)。
 - 実行用のタスクは`C:\flowir-spike\venv\Scripts\python.exe`で登録する(`python.exe`だけだと
   pywinautoの無いPython312が動く)。
+
+## 216. SubtractListsも文字列どうしを文字列として比べる・SortDataTableの文字列の順はSortListと同じ(2027-01-01、実機)
+
+知見215のレビューで推測のまま残った点を確かめた(新規フロー、保存せず破棄)。
+
+| 試したこと | PADの結果 |
+| --- | --- |
+| `SubtractLists` `['10','9','a','A']` − `['10.0','9']` | `10,a,A`(`'10'`と`'10.0'`は別。知見215の`pad_equal`の修正と一致) |
+| `SortDataTable.SortWithColumnName` 昇順(列k: `b,A,a,10,9,_,B`) | `_,10,9,a,A,b,B`(SortListと同じ順) |
+| 同 降順 | `B,b,A,a,9,10,_`(昇順のちょうど逆。同じ文字なら大文字が先) |
+
+`sort_datatable`にも`_pad_sort_key`を使うようにした(これまではPythonの並び順)。
+
