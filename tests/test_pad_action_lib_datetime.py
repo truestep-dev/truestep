@@ -123,3 +123,13 @@ def test_subtract_dates_keeps_fractions_and_writes_whole_numbers_without_a_point
     assert [str(da.subtract_dates(c, b, "Days")), str(da.subtract_dates(f, b, "Hours")),
             str(da.subtract_dates(b, f, "Days")), str(da.subtract_dates(c, b, "Days") * 3)] == [
         "0.333333333333333", "0.333333333333333", "-0.0138888888888889", "0.999999999999999"]
+
+
+def test_add_to_datetime_time_to_add_must_be_integer() -> None:
+    # 知見219: 整数の文字列は通り、小数・空白つき・小数の数値は止まる
+    base = datetime(2024, 1, 3)
+    assert da.add_to_datetime(base, "-2", "Days") == datetime(2024, 1, 1)
+    assert da.add_to_datetime(base, Decimal(2), "Days") == datetime(2024, 1, 5)
+    for bad in ("1.5", " 2 ", Decimal("-1.25"), -1.25):
+        with pytest.raises(ValueError, match="integer"):
+            da.add_to_datetime(base, bad, "Days")

@@ -19,6 +19,7 @@ TimeZoneInfo(windows_id)`がそのまま`tzinfo`として使えることをVM上
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -244,7 +245,20 @@ def get_current_datetime(
     return value
 
 
-def add_to_datetime(value: datetime, time_to_add: int, time_unit: str = "Seconds") -> datetime:
+def _time_to_add_int(time_to_add: str | Decimal | float) -> int:
+    # 知見219(実機): '1.5'・' 2 '・-1.25は「must be an integer value」で止まり、'-2'は通る
+    # [Throws]タグは未確認なのでValueError(errors.py の約束)
+    # shortcut: '+3'と32ビット範囲外は未確認、実機で確かめたら合わせる
+    if isinstance(time_to_add, str):
+        if re.fullmatch(r"-?[0-9]+", time_to_add):
+            return int(time_to_add)
+    elif time_to_add == int(time_to_add):
+        return int(time_to_add)
+    raise ValueError(f"TimeToAdd must be an integer value: {time_to_add!r}")
+
+
+def add_to_datetime(value: datetime, time_to_add: str | Decimal | float, time_unit: str = "Seconds") -> datetime:
+    time_to_add = _time_to_add_int(time_to_add)
     if time_unit in _SIMPLE_UNITS:
         return value + timedelta(**{_SIMPLE_UNITS[time_unit]: time_to_add})
     if time_unit == "Months":
