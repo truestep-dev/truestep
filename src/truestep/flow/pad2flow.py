@@ -984,6 +984,8 @@ class PadConverter:
             return {"$secret": {"id": sid}}
         if isinstance(v, list):
             return lst(*[self.value(x, where) for x in v])
+        if v == {}:
+            return record()   # `{{ }}`
         if isinstance(v, DatatableLiteral):
             if len(set(v.columns)) != len(v.columns):
                 raise Unsupported("the datatable has two columns of the same name")
