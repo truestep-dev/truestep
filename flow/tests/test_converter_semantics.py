@@ -2585,6 +2585,19 @@ def test_pad_is_empty_is_null_or_empty_text(cond, want):
     assert r["items"][1]["status"] == "approximated"
 
 
+@pytest.mark.parametrize("head, fn, count", [
+    ("Variables.CreateNewDatatable DataTable=> a\n", "IsEmpty", "table.rowCount"),
+    ("Variables.CreateNewList List=> a\n", "IsNotEmpty", "list.count"),
+])
+def test_pad_is_empty_function_on_a_table_or_list(head, fn, count):
+    """知見218(実機): 条件の IsEmpty(T)・IsEmpty(L) は行・要素が 0 なら真。"""
+    p, r = pad2flow.convert_text(f"{head}IF {fn}(a) THEN\nEND\n", "t.txt")
+    e = {"op": "eq", "args": [{"op": count, "args": [{"var": "a"}]}, {"$int": "0"}]}
+    assert p["flows"]["main"]["body"][1]["cond"] == (e if fn == "IsEmpty" else {"op": "not", "args": [e]})
+    assert r["items"][1]["status"] == "converted", r["items"]
+    validator("program.schema.json").validate(p)
+
+
 @pytest.mark.parametrize("cond", ["NotIsEmpty(a)", "NotIsNotEmpty(a)", "IsEmpty(a, a)"])
 def test_pad_is_empty_other_spellings_stay_unsupported(cond):
     _, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")

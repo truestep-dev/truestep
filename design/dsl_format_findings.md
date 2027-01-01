@@ -3532,3 +3532,19 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 - 降順はPythonの`reverse=True`と同じく同じキーの順を保つ。今の`sort_datatable`のままで一致。
 - 表の`.IsEmpty`(プロパティ形)は行が0かどうか。型が表と分かっている変数だけ`table.rowCount = 0`に変換する。
 - DSLの文字列の`'`は`\'`と書く(`''`だと貼り付け全体が入らない)。SortListの選択子は`Variables.SortList.SortList`。
+
+
+## 218. SortListの記号の位置と大文字小文字の順・条件の`IsEmpty(T)`/`IsEmpty(L)`は件数0で真(2027-01-01、実機)
+
+新規フロー、保存せず破棄。
+
+| 試したこと | PADの結果 |
+| --- | --- |
+| `SortList.SortList` `ab-c,a-bc,abc,Ac,a-c,ac,A-c,a'bc,ab'c` とその逆順 | どちらも `abc,ab'c,ab-c,a'bc,a-bc,ac,a-c,Ac,A-c` |
+| `IF IsEmpty(T)`(行1の表)・`IsEmpty(H)`(列だけの表)・`IsEmpty(L)`(CreateNewList)・`IsEmpty(M)`(`['x']`)・`IsNotEmpty(H)` | 偽・真・真・偽・偽(エラーなし) |
+
+- 大文字小文字の差は`-`・`'`の有無より先に効く(`a-c`が`Ac`より先)。今の`_pad_sort_key`で一致。
+- 記号を除くと同じ文字列どうしは、記号の位置が後ろのほうが先、同じ位置なら`'`が`-`より先。入力順によらない。
+  `_pad_sort_key`の第3キーを(位置の降順, `'`<`-`)にした。記号が2つ以上ある場合は未確認。
+- 条件の関数形`IsEmpty`は表・リストにも使え、行・要素が0なら真。型が表・リストと分かっている変数は
+  `table.rowCount`/`list.count` = 0 に変換する(これまではTypeMismatchになる近似)。
