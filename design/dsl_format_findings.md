@@ -3559,9 +3559,13 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 | `DateTime.Add` TimeToAdd `'1.5'`(Hours)・`' 2 '`(Days)・数値`-1.25`(Days) | どれも実行時に「Argument 'TimeToAdd' must be an integer value.」で止まる |
 | 同 `'-2'`(Days) | `2019-12-30 10:00:00` |
 | `DateTime.Subtract` E−D Days・D−E Hours・E−D Minutes | `1.5|-36|2160` |
+| 同 18:00−10:00 Days・10:20−10:00 Hours・10:00−10:20 Days・最初の差×3 | `0.333333333333333|0.333333333333333|-0.0138888888888889|0.999999999999999` |
 | `SET C TO {{ }}`・`SET C['a'] TO 1`・`SET C['B'] TO 'x'` を`%C%|%C['a']%` | `{ 'a': 1, 'B': x }|1` |
 | 同じCで`%C['b']%`・`%C.Keys.Count%` | デザイナーのエラー「Variable 'C' doesn't have a property 'b'/'Keys'」(Run無効) |
 
 - TimeToAddの文字列は符号と数字だけが通る。変換の`parseInt`(`^[+-]?[0-9]+$`)と同じで、近似メモの「PADは小数と空白も受け付ける」は誤りだったので直した。`+`と32ビットの範囲は未確認。
-- Subtractは.NETのTimeSpanの割り算のとおり小数のまま。Pythonの`subtract_dates`はfloatを経て`Decimal('36.0')`を返し`-36.0`と書かれていたので、整数のマイクロ秒からDecimalで割るようにした。フロー変換は`pad.dateTime.subtract`のcallのまま。
+- Subtractの差は小数のまま。割り切れない差は、8時間をDaysで`0.333333333333333`、20分をHoursで`0.333333333333333`、
+  D−FをDaysで`-0.0138888888888889`、`X1 * 3`が`0.999999999999999`。.NETのTotalDays等(double)を有効15桁の
+  decimalにした値(`Convert.ToDecimal(double)`と同じ)。Pythonの`subtract_dates`は`Decimal(str(float))`で
+  `-36.0`・17桁になっていたので、`format(x, ".15g")`からDecimalにした。フロー変換は`pad.dateTime.subtract`のcallのまま。
 - `{{ }}`に入れたキーはデザイナーが静的に覚えていて、大文字小文字が違うキーや無いキーはデザイナーのエラーになる。

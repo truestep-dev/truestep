@@ -118,3 +118,8 @@ def test_subtract_dates_keeps_fractions_and_writes_whole_numbers_without_a_point
     a, b = datetime(2020, 1, 2, 22), datetime(2020, 1, 1, 10)
     assert [str(da.subtract_dates(a, b, "Days")), str(da.subtract_dates(b, a, "Hours")),
             str(da.subtract_dates(a, b, "Minutes"))] == ["1.5", "-36", "2160"]
+    # .NET の double を有効 15 桁の decimal にした値になる。
+    c, f = datetime(2020, 1, 1, 18), datetime(2020, 1, 1, 10, 20)
+    assert [str(da.subtract_dates(c, b, "Days")), str(da.subtract_dates(f, b, "Hours")),
+            str(da.subtract_dates(b, f, "Days")), str(da.subtract_dates(c, b, "Days") * 3)] == [
+        "0.333333333333333", "0.333333333333333", "-0.0138888888888889", "0.999999999999999"]
