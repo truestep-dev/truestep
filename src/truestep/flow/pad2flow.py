@@ -234,7 +234,7 @@ def _brackets_balanced(s: str) -> bool:
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
-    """``list``, ``table``, ``row`` or ``datetime`` (GetCurrentDateTime, or DateTime.Add of a datetime) for the variables that hold that kind of value wherever they are read:
+    """``list``, ``table``, ``row``, ``datetime`` (GetCurrentDateTime, or DateTime.Add of a datetime) or ``text`` (a SET of text) for the variables that hold that kind of value wherever they are read:
     every write in the file (PAD variables are globals shared by all subflows) gives the same kind. A list or
     table comes from a known output or an in-place update; a row is the variable of a LOOP FOREACH over a
     table variable or of `SET G TO T[i]` with T a table variable. Any other write (SET, loop counters, CALL
@@ -260,7 +260,8 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
             if m:
                 foreach.append((r.var_name, m.group(1)))   # a row once m.group(1) settles as a table
             else:
-                put(r.var_name, "list" if isinstance(r.value, list) else "other")   # `{ }` is a datatable
+                put(r.var_name, "list" if isinstance(r.value, list) else "text" if isinstance(r.value, str)
+                    else "other")   # `{ }` is a datatable; a text value (with or without %..%) converts to a string
         elif isinstance(r, LoopRecord):
             put(r.loop_var, "other")
         elif isinstance(r, LoopForeachRecord):
@@ -404,6 +405,7 @@ class PadConverter:
         self.table_columns: dict[str, tuple[str, ...]] = {}   # table variable -> its columns, when known
         self.form_inputs: dict[str, set[str]] = {}       # CustomFormData variable -> the input ids of its card
         self.objects: set[str] = set()                   # variables set to {{ }} (SET X[k] TO v)
+        self.text_vars: set[str] = set()                 # variables only ever SET to text
         self.loops = 0                                   # PAD loops around the statement being converted
         self.gotos: dict[str, str] | None = None         # innermost loop is a LABEL/GOTO loop: label -> break/continue
 
@@ -418,6 +420,9 @@ class PadConverter:
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
         self.var_types, self.row_tables, self.table_columns = _var_types(records)
+        # variables every write of which is a SET of text: kept apart, since var_types None means "type unknown"
+        self.text_vars = {n for n, k in self.var_types.items() if k == "text"}
+        self.var_types = {n: k for n, k in self.var_types.items() if k != "text"}
         self.form_inputs = _form_inputs(records)
         # variables set to an empty custom object somewhere (a list of unknown type written as L[i] is not one)
         self.objects = {r.var_name for r in records if isinstance(r, SetVariableRecord) and r.value == {}}
@@ -1007,8 +1012,8 @@ class PadConverter:
         out: list[Any] = []
         for p in parts:
             if isinstance(p, tuple):
-                if _is_string_valued(p[0]):
-                    out.append(p[0])   # known to be a string already: nothing converts implicitly, nothing to convert
+                if _is_string_valued(p[0]) or isinstance(p[0], dict) and p[0].keys() == {"var"} and p[0]["var"] in self.text_vars:
+                    out.append(p[0])   # known to be a string already (also a variable only ever SET to text): nothing to convert
                     continue
                 self.ctx.approx("interpolated values converted with text(); PAD's own formatting of dates, "
                                 "numbers and lists is not reproduced")
