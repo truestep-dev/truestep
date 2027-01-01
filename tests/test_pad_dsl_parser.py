@@ -2442,7 +2442,19 @@ def test_parenthesised_conditions_are_not_action_conditions() -> None:
 def test_parenthesised_condition_edge_cases_from_review() -> None:
     # A dotted variable alone is a condition, not an action; `(a)+(b)` keeps its parentheses; AND is not a comparison.
     assert isinstance(parse_dsl("IF (x.Count) THEN")[0], IfRecord)
-    assert parse_dsl("IF (a)+(b) = 1 THEN")[0].operand1 == VarRef("(a)+(b)")
+    assert parse_dsl("IF (a)+(b) = 1 THEN")[0].operand1.text == "(a) + (b) = 1"
+
+
+def test_a_call_operand_makes_the_condition_an_expression() -> None:
+    # `(IsEmpty(x)) = True` used to read `IsEmpty(x)` as a variable name.
+    for line, cls in (("IF (IsEmpty(r['a b'])) = True THEN", IfRecord), ("ELSE IF IsEmpty(x) = True THEN", ElseIfRecord),
+                      ("LOOP WHILE (IsEmpty(x)) = False", LoopWhileRecord)):
+        record = parse_dsl(line)[0]
+        assert isinstance(record, cls) and record.operator == "" and record.operand1.tree is not None, line
+    # a parenthesis inside quotes is not a call
+    assert parse_dsl("IF a = '(x)' THEN")[0].operator == "="
+    assert parse_dsl("IF (row['Col (1)']) = 1 THEN")[0] == IfRecord(VarRef("row['Col (1)']"), "=", 1)
+    assert parse_dsl("LOOP WHILE (row['Col (1)']) < 3")[0].operator == "<"
     record = parse_dsl("IF (f(a)) AND (f(b)) THEN")[0]
     assert record.operator == "" and record.operand1.text == "(f(a)) AND (f(b))"
 

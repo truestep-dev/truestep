@@ -2577,6 +2577,7 @@ _EMPTY = {"op": "or", "args": [{"op": "isNull", "args": [{"var": "a"}]}, {"op": 
     ("IsEmpty(a)", _EMPTY),
     ("IsNotEmpty(a)", {"op": "not", "args": [_EMPTY]}),
     ("a = 1 OR IsEmpty(a)", {"op": "or", "args": [{"op": "pad.eq", "args": [{"var": "a"}, {"$int": "1"}]}, _EMPTY]}),
+    ("(IsEmpty(a)) = True", {"op": "pad.eq", "args": [_EMPTY, True]}),
 ])
 def test_pad_is_empty_is_null_or_empty_text(cond, want):
     p, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
