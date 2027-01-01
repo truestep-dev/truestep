@@ -108,3 +108,12 @@ def test_pad_equal_boolean_vs_int_uses_python_native_equality() -> None:
     # Pythonのbool/int比較の言語機能的な副作用で、a == b早期判定に捕まる。
     assert er.pad_equal(True, 1) is True
     assert er.pad_equal(False, 0) is True
+
+
+def test_decimal_counts_as_number() -> None:
+    # 知見220: ToNumber等が返すDecimalも数値。floatと混ざってもTypeErrorにせず0.1を一致させる
+    from decimal import Decimal
+
+    assert [er.pad_equal(x, Decimal(10)) for x in ("10", "10.0", "010", " 10", "A")] == [True, True, True, True, False]
+    assert er.pad_equal(0.1, Decimal("0.1")) is True
+    assert er.pad_add(Decimal(1), "2.5") == Decimal("3.5")

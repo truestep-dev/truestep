@@ -609,15 +609,20 @@ def filter_datatable(table: DataTable, conditions: DataTable, match_case: bool =
     return DataTable((dict(row) for row in table if row_matches(row)), columns_of(table))
 
 
+def _join_equal(a: object, b: object) -> bool:
+    # 知見220(実機): pad_equalと違い文字列と数値は一致しない('10'と10、'10.0'と10)。文字列は大文字小文字を区別
+    return isinstance(a, str) == isinstance(b, str) and a == b
+
+
 def _join_condition_matches(row1: Row, row2: Row, condition: Row) -> bool:
     column1 = str(condition.get("COLUMN 1"))
     column2 = str(condition.get("COLUMN 2"))
     operator = str(condition.get("OPERATOR"))
     a, b = row1.get(column1), row2.get(column2)
     if operator == "Equal":
-        return _pad_compare_equal(a, b)
+        return _join_equal(a, b)
     if operator == "NotEqual":
-        return not _pad_compare_equal(a, b)
+        return not _join_equal(a, b)
     # design/dsl_format_findings.md 知見97(実機確認済み): 順序比較演算子(GreaterThan等)は
     # `Equal`/`NotEqual`と違いクロス型の数値文字列同値判定をしない——`"9" GreaterThan "10"`
     # が真になる(文字列としての辞書順比較、数値なら偽になるはず)ことを実機で確認した。
@@ -641,11 +646,9 @@ def join_datatable(
     `join_parameters`(`JoinParameters`)は`"COLUMN 1"`/`OPERATOR`/`"COLUMN 2"`列を持つ
     DataTable(decompileした`JoinDataTableExtensions`/`JoinDataTableAction`から判明、
     `Equal`での`Inner`/`Left`/`Full`を実機のRun実行+ファイル書き出しで検証済み)。
-    全条件行はAND結合(`FilterParameters`の`RULE`に相当する列は無い)。`OPERATOR`は
-    `Equal`/`NotEqual`のみ知見85/88の`pad_equal()`(クロス型の数値文字列同値判定)を
-    使い、順序比較系は数値変換できる場合のみ数値として比較する(decompile済みソースが
-    `ComparisonCalculator.Compare`に委譲している箇所を`expr_runtime`の既存ヘルパーで
-    再現、個別の実機検証はしていない)。両テーブルで列名が重複する場合、2番目の
+    全条件行はAND結合(`FilterParameters`の`RULE`に相当する列は無い)。`OPERATOR`の
+    `Equal`/`NotEqual`は型をまたがない比較(知見220の実機確認で`pad_equal()`から直した)、
+    順序比較系は値をそのまま比べる(知見97、数値変換しない)。両テーブルで列名が重複する場合、2番目の
     テーブル側の列名に`" (2)"`を付けて区別する(実機確認済み)。`Left`/`Full`の
     不一致側は`None`で埋める(CSV変換時は空文字列として書き出される、実機確認済み)。
     """

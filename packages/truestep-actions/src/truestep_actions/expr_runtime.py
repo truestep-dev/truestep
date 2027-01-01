@@ -41,14 +41,15 @@ design/dsl_format_findings.md 知見105(実機確認済み): `+`演算子は`Tru
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 _NUMERIC_STRING_RE = re.compile(r"^\s*[+-]?([\d,]+\.?\d*|\.\d+)\s*$")
 
 
-def _as_number(value: object) -> int | float | None:
+def _as_number(value: object) -> int | float | Decimal | None:
     if isinstance(value, bool):
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float, Decimal)):
         return value
     if isinstance(value, str) and _NUMERIC_STRING_RE.match(value):
         cleaned = value.replace(",", "")
@@ -63,10 +64,19 @@ def _as_number(value: object) -> int | float | None:
     return None
 
 
-def pad_add(a: object, b: object) -> object:
+def _numbers(a: object, b: object) -> tuple[int | float | Decimal, int | float | Decimal] | None:
     na, nb = _as_number(a), _as_number(b)
-    if na is not None and nb is not None:
-        return na + nb
+    if na is None or nb is None:
+        return None
+    # 知見220: ToNumber等はDecimalを返す。floatと混ぜると`+`はTypeError・`0.1`が一致しないのでDecimalにそろえる
+    if {type(na), type(nb)} == {Decimal, float}:
+        return Decimal(str(na)), Decimal(str(nb))
+    return na, nb
+
+
+def pad_add(a: object, b: object) -> object:
+    if (nums := _numbers(a, b)) is not None:
+        return nums[0] + nums[1]
     return str(a) + str(b)
 
 
@@ -84,7 +94,5 @@ def pad_equal(a: object, b: object) -> bool:
     if isinstance(a, str) and isinstance(b, str):
         # 知見215(実機): 文字列どうしは数値にしない(`'10' = '10.0'`・`'10' = '010'`は偽)。
         return False
-    na, nb = _as_number(a), _as_number(b)
-    if na is not None and nb is not None:
-        return na == nb
-    return False
+    nums = _numbers(a, b)
+    return nums is not None and nums[0] == nums[1]
