@@ -1576,14 +1576,21 @@ class PadConverter:
 
     def clear_table(self, r: ActionRecord, path: str) -> list[dict[str, Any]]:
         """ClearDataTable keeps the columns and drops every row: with the columns known (as for append_row),
-        it assigns an empty table literal with those columns."""
+        it assigns an empty table literal with those columns. Otherwise the rows whose first cell is "" and then
+        those whose first cell is not "" are kept (table.filter eq, then ne), which leaves none and keeps the columns."""
         name = self.target_var(r, "DataTable")
         columns = self.table_columns.get(name)
         if columns is None:
-            raise Unsupported("ClearDataTable keeps the table's columns, which are not known when converting; "
-                              "v0 has no table function that drops the rows (open-questions 24)")
-        st = self.stmt("assign", path, r.action_id, var=self.write(name),
-                       value={"$table": {"columns": list(columns), "rows": []}})
+            self.ctx.approx("ClearDataTable with the columns not known when converting: the rows are dropped with two "
+                            "table.filter on the first column (eq \"\", then ne \"\"), which fails on a table with no "
+                            "columns (IndexOutOfRange) or a first column holding a list, record or table (TypeMismatch); as in PAD, "
+                            "null or a value that is not a table fails too (NullValue, TypeMismatch)")
+            t = self.read(name)
+            first = op("list.item", op("table.columns", t), lit_int(0))
+            value = op("table.filter", op("table.filter", t, first, "eq", ""), first, "ne", "")
+        else:
+            value = {"$table": {"columns": list(columns), "rows": []}}
+        st = self.stmt("assign", path, r.action_id, var=self.write(name), value=value)
         self.done(r, path, "assign")
         return [st]
 
