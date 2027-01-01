@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -126,10 +126,14 @@ def test_subtract_dates_keeps_fractions_and_writes_whole_numbers_without_a_point
 
 
 def test_add_to_datetime_time_to_add_must_be_integer() -> None:
-    # 知見219: 整数の文字列は通り、小数・空白つき・小数の数値は止まる
+    # 知見219・220: 32ビット整数の形だけ通り、小数・空白・'+'・桁つきの数値(3.0)・範囲外は止まる
     base = datetime(2024, 1, 3)
     assert da.add_to_datetime(base, "-2", "Days") == datetime(2024, 1, 1)
+    assert da.add_to_datetime(base, "03", "Days") == datetime(2024, 1, 6)
     assert da.add_to_datetime(base, Decimal(2), "Days") == datetime(2024, 1, 5)
-    for bad in ("1.5", " 2 ", Decimal("-1.25"), -1.25):
+    assert da.add_to_datetime(base, Decimal(6) / 2, "Days") == datetime(2024, 1, 6)
+    assert da.add_to_datetime(base, 6 / 2, "Days") == datetime(2024, 1, 6)  # 生成コードの float は整数値なら通す
+    assert da.add_to_datetime(base, "2147483647", "Seconds") == base + timedelta(seconds=2**31 - 1)
+    for bad in ("1.5", " 2 ", "+3", "2147483648", Decimal("1.5") * 2, Decimal("-1.25"), -1.25, 2.0**31, True):
         with pytest.raises(ValueError, match="integer"):
             da.add_to_datetime(base, bad, "Days")

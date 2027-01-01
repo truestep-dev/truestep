@@ -246,14 +246,16 @@ def get_current_datetime(
 
 
 def _time_to_add_int(time_to_add: str | Decimal | float) -> int:
-    # 知見219(実機): '1.5'・' 2 '・-1.25は「must be an integer value」で止まり、'-2'は通る
+    # 知見219・220(実機): 書いたときの形が `-?[0-9]+` の32ビット整数だけ通る。'+3'・' 2 '・'1.5'・
+    # 数値の3.0(1.5 * 2)・2147483648 は「must be an integer value」で止まり、'03'・6 / 2 は通る
     # [Throws]タグは未確認なのでValueError(errors.py の約束)
-    # shortcut: '+3'と32ビット範囲外は未確認、実機で確かめたら合わせる
-    if isinstance(time_to_add, str):
-        if re.fullmatch(r"-?[0-9]+", time_to_add):
-            return int(time_to_add)
-    elif time_to_add == int(time_to_add):
-        return int(time_to_add)
+    # shortcut: 生成コードの数は float で 6 / 2 も 1.5 * 2 も 3.0 になるので整数値なら通す(PADは後者で止まる)、
+    # 数を Decimal で生成するようになったらこの行を消す
+    if isinstance(time_to_add, float) and time_to_add.is_integer():
+        time_to_add = int(time_to_add)
+    text = str(time_to_add)  # Decimalは.NETと同じく桁(3.0)を残す。bool は 'True' で弾かれる(PADは未確認)
+    if re.fullmatch(r"-?[0-9]+", text) and -(2**31) <= int(text) < 2**31:
+        return int(text)
     raise ValueError(f"TimeToAdd must be an integer value: {time_to_add!r}")
 
 

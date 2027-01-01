@@ -3563,9 +3563,29 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 | `SET C TO {{ }}`・`SET C['a'] TO 1`・`SET C['B'] TO 'x'` を`%C%|%C['a']%` | `{ 'a': 1, 'B': x }|1` |
 | 同じCで`%C['b']%`・`%C.Keys.Count%` | デザイナーのエラー「Variable 'C' doesn't have a property 'b'/'Keys'」(Run無効) |
 
-- TimeToAddの文字列は符号と数字だけが通る。変換の`parseInt`(`^[+-]?[0-9]+$`)と同じで、近似メモの「PADは小数と空白も受け付ける」は誤りだったので直した。`+`と32ビットの範囲は未確認。
+- TimeToAddの文字列は符号と数字だけが通る。変換の`parseInt`(`^[+-]?[0-9]+$`)と同じで、近似メモの「PADは小数と空白も受け付ける」は誤りだったので直した。`+`と32ビットの範囲は知見220。
 - Subtractの差は小数のまま。割り切れない差は、8時間をDaysで`0.333333333333333`、20分をHoursで`0.333333333333333`、
   D−FをDaysで`-0.0138888888888889`、`X1 * 3`が`0.999999999999999`。.NETのTotalDays等(double)を有効15桁の
   decimalにした値(`Convert.ToDecimal(double)`と同じ)。Pythonの`subtract_dates`は`Decimal(str(float))`で
   `-36.0`・17桁になっていたので、`format(x, ".15g")`からDecimalにした。フロー変換は`pad.dateTime.subtract`のcallのまま。
 - `{{ }}`に入れたキーはデザイナーが静的に覚えていて、大文字小文字が違うキーや無いキーはデザイナーのエラーになる。
+
+## 220. DateTime.AddのTimeToAddは書いたときの形が32ビット整数のものだけ通る・エラー処理は付けられない(2027-01-01、実機)
+
+新規フロー、保存せず破棄。Dは`2020-01-01 10:00:00`。1回の実行で1つずつ足して書き出し、止まった所を見た。
+
+| 試したこと | PADの結果 |
+| --- | --- |
+| TimeToAdd `'+3'`(Days) | 実行時「Argument 'TimeToAdd' must be an integer value.」で止まる |
+| `'2147483647'`・`'-2147483648'`(Seconds)・`'03'`(Days)・数値`2147483647`(Seconds) | `2088-01-19 13:14:07`・`1951-12-14 06:45:52`・`2020-01-04 10:00:00`・`2088-01-19 13:14:07` |
+| `'2147483648'`・数値`2147483648`(Seconds、2088年なので日付の範囲内) | どちらも止まる(エラー一覧に1件) |
+| 数値`3.0`・`SET N TO 1.5 * 2`(Days) | どちらも「must be an integer value」で止まる |
+| `SET N TO 6 / 2`・`SET N TO 3`(Days) | どちらも`2020-01-04 10:00:00` |
+| DateTime.Addに`ON ERROR ... END` | デザイナーのエラー「Exception handling isn't supported for this statement.」(Run無効) |
+| `BLOCK`+`ON BLOCK ERROR`の中のDateTime.Addの上のエラー | 捕まらずにフローが止まる |
+
+- TimeToAddは文字列も数値も、書いたときの形(数値はdecimalの桁を残した形で`3.0`は小数)が`-?[0-9]+`の
+  32ビット整数(int)のときだけ通る。`-2147483649`は未確認だが`-2147483648`は通るのでintの範囲と見た。
+- Pythonの`_time_to_add_int`を文字列の形と32ビットの範囲で判定するようにした。生成コードの数はfloatで
+  `6 / 2`も`1.5 * 2`も`3.0`になり区別できないので、floatは整数値なら通す(shortcutコメント)。boolは
+  `'True'`の形なので止める(PADは未確認)。フロー変換の近似メモを「`+`と32ビット超えもPADだけ止まる」に直した。

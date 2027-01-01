@@ -1776,9 +1776,9 @@ class PadConverter:
         if aid == "DateTime.Add" and self.var_types.get(_date_add_input(r) or "") == "datetime":
             amount = self.value(p["TimeToAdd"], path)
             if isinstance(p["TimeToAdd"], str):
-                # 知見219(実機): PAD も '1.5'・' 2 ' は「must be an integer value」で止まり、'-2' は通る
+                # 知見219・220(実機): PAD も '1.5'・' 2 ' で止まり '-2' は通る。'+3' と 32 ビット超えは PAD だけ止まる
                 self.ctx.approx("DateTime.Add: a text TimeToAdd is read with parseInt (digits and a sign only); PAD stops on "
-                                "a fraction or spaces too, and its '+' sign and 32-bit range are not VM-verified")
+                                "a fraction or spaces too, but also on a '+' sign and outside the 32-bit range")
                 amount = op("parseInt", amount)
             st = self.stmt("assign", path, aid, var=self.write(next(iter(r.output_vars.values()))),
                            value=op("date.add", self.read(p["DateTime"].name), amount, self.value(p["TimeUnit"], path)))
