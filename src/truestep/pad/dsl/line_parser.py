@@ -65,8 +65,9 @@ _ENUM_REF_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*){2,
 # 単一トークンのまま、かつ既存のVarRefフォールバックより先に判定すれば十分。
 _DPAPI_SENSITIVE_RE = re.compile(r"^P'([^']*)'$")
 # a single-quoted text `'341'` (older or hand-written exports; the designer writes `$'''341'''`). One token only, so a
-# text with a space is not read; one with a `%` stays a VarRef (whether `'...'` interpolates is not known).
-_SINGLE_QUOTED_RE = re.compile(r"'((?:\\.|[^'\\%])*)'")
+# text with a space is not read. A `%` in it is plain text: PAD does not interpolate `'...'` (checked on a real PAD,
+# design/dsl_format_findings.md 214).
+_SINGLE_QUOTED_RE = re.compile(r"'((?:\\.|[^'\\])*)'")
 _INT_RE = re.compile(r"-?\d+")
 _FLOAT_RE = re.compile(r"-?\d+\.\d+")
 _FUNC_COND_RE = re.compile(r"^(IF|ELSE IF) ([A-Za-z_][A-Za-z0-9_]*)\((.*)\) THEN$")
@@ -129,8 +130,8 @@ _KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LA
 
 # A `['...']` index after a name or `]` keeps its spaces (`row['Valor NF']`): PAD writes a bare column name
 # this way. A `['...']` elsewhere (a list literal, a `'['` argument) is still split on spaces.
-# A `'...'` text that is a whole token (`= 'SELF PAY')`) keeps its spaces too; no `%` or `\` in it, as _SINGLE_QUOTED_RE.
-_TOKEN_RE = re.compile(r"(?:(?<=[\w\]])\['[^'\n]*'\]|(?<![^\s(,])'[^'\n%\\]*'(?=[\s),]|$)|\S)+")
+# A `'...'` text that is a whole token (`= 'SELF PAY')`) keeps its spaces too; no `\` in it, and not one starting `'%` (the closing quote of `%A + ' '%`).
+_TOKEN_RE = re.compile(r"(?:(?<=[\w\]])\['[^'\n]*'\]|(?<![^\s(,])'(?!%)[^'\n\\]*'(?=[\s),]|$)|\S)+")
 
 
 def _split_tokens(line: str) -> list[str]:
@@ -266,7 +267,7 @@ def _datatable_literal(body: str, placeholders: dict[str, str | tuple[str, ...]]
     rows: list[tuple[Any, ...]] = []
     if header:
         columns = tuple(_quoted_name(c) for c in _split_top_level(groups[0][2:-1]))
-    else:   # `{[...], [...]}` without `^`: PAD names the columns Column1, Column2, ... (not checked on a real PAD)
+    else:   # `{[...], [...]}` without `^`: PAD names the columns Column1, Column2, ... (checked on a real PAD, 知見214)
         columns = tuple(f"Column{k + 1}" for k in range(len(_split_top_level(groups[0][1:-1]))))
     for g in groups[header:]:
         cells = _cells(g[1:-1], placeholders)
@@ -304,7 +305,7 @@ def _quoted_name(cell: str) -> str | None:
     shortcut: 行は空白で分けたトークンを1個の空白でつなぎ直すので、列名の中の連続した空白は1個になる。
     実在のフローに出たら元の行から切り出すこと。"""
     cell = cell.strip()
-    if len(cell) >= 2 and cell[0] == cell[-1] == "'" and "'" not in cell[1:-1] and "%" not in cell:   # `'%a%'` is not interpolated (unchecked)
+    if len(cell) >= 2 and cell[0] == cell[-1] == "'" and "'" not in cell[1:-1]:   # `'%a%'` is not interpolated (知見214)
         return cell[1:-1]
     return None
 

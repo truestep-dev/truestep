@@ -2244,10 +2244,12 @@ def test_set_variable_to_a_list_literal_reads_its_items() -> None:
 
     (rec,) = parse_dsl("SET L TO ['a', $'''b''', 1]\n")
     assert rec.value == ["a", "b", 1]
-    # 後ろに続く式・閉じ括弧に続くもの・入れ子・'%..%' の文字列はリストにしない(従来どおり、レビューの指摘)
-    for text in ("[1] + D", "[a][0]", "[[1,2],[3]]", "[[1, 2], [3]]", "['%a%']"):
+    # 後ろに続く式・閉じ括弧に続くもの・入れ子はリストにしない(従来どおり、レビューの指摘)
+    for text in ("[1] + D", "[a][0]", "[[1,2],[3]]", "[[1, 2], [3]]"):
         (rec,) = parse_dsl(f"SET L TO {text}\n")
         assert isinstance(rec.value, (RawExpr, VarRef)), text
+    # '...' は補間しない(実機確認、知見214)ので '%a%' はそのままの文字列
+    assert parse_dsl("SET L TO ['%a%']\n")[0].value == ["%a%"]
 
 
 def test_set_variable_to_an_empty_custom_object() -> None:
@@ -2470,9 +2472,14 @@ def test_escaped_quote_at_the_end_of_a_triple_quoted_string() -> None:
 
 
 def test_single_quoted_text_is_a_literal() -> None:
-    # `SET banco TO '341'`・`Url: 'https://…'`(古い・手書きのエクスポート)。`%`を含むものは補間か分からないので VarRef のまま。
+    # `SET banco TO '341'`・`Url: 'https://…'`(古い・手書きのエクスポート)。`%`を含んでも補間しない(実機: B が x%A%y、知見214)。
     assert parse_dsl("SET banco TO '341'")[0].value == "341"
     assert parse_dsl(r"SET x TO 'a\'b\\'")[0].value == "a'b\\"
     assert parse_dsl("SET x TO ''")[0].value == ""
-    assert parse_dsl("SET x TO '50%'")[0].value == VarRef("'50%'")
+    assert parse_dsl("SET x TO '50%'")[0].value == "50%"
+    assert parse_dsl("SET B TO 'x%A%y'")[0].value == "x%A%y"
+    # `%A + ' - '%` の閉じ引用符を開きと取り違えて次の引数を飲み込まない(レビューの指摘)
+    line = ("Text.Replace Text: %A + ' - '% TextToFind: ' ' IsRegEx: False IgnoreCase: False ReplaceWith: 'x' "
+            "ActivateEscapeSequences: False Result=> R")
+    assert parse_dsl(line)[0].params["TextToFind"] == " "
     assert parse_dsl("WebAutomation.LaunchEdge Url: 'https://a.b/' BrowserInstance=> B")[0].params["Url"] == "https://a.b/"
