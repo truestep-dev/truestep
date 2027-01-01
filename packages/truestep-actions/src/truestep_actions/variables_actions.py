@@ -164,11 +164,24 @@ def sort_list(
     `ORDER BY`相当の多キーソート実装)。
     """
     if not keys:
-        items.sort(reverse=descending)
+        items.sort(key=_pad_sort_key, reverse=descending)
         return
     directions = key_descending if key_descending is not None else [descending] * len(keys)
     for key, desc in reversed(list(zip(keys, directions))):
-        items.sort(key=lambda item, k=key: item[k], reverse=desc)
+        items.sort(key=lambda item, k=key: _pad_sort_key(item[k]), reverse=desc)
+
+
+def _pad_sort_key(value: object) -> object:
+    """知見215(実機): 文字列は記号<数字<英字、大文字小文字を区別せず、同じなら小文字が先
+    (`_|10|9|a|A|b|B|e|Z`)。数はそのまま。数と文字列が混ざるとPADもエラーになる。
+
+    shortcut: 英数字と記号の順だけを合わせた。英字以外の文字(ä・かな等)や`-`・`'`の扱いは
+    未確認、そういう値を並べるフローが出たら実機で確かめる。
+    """
+    if not isinstance(value, str):
+        return value
+    rank = [(0 if not c.isalnum() else 1 if c.isdigit() else 2, c.lower()) for c in value]
+    return (rank, value.swapcase())
 
 
 # --- DataTable系 -------------------------------------------------------------

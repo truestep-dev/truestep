@@ -112,6 +112,16 @@ def test_remove_duplicate_items_ignore_case_only_for_all_string_lists() -> None:
     assert mixed == ["a", "A", 1]
 
 
+def test_sort_list_orders_strings_like_pad() -> None:
+    # 知見215(実機): 記号<数字<英字、大文字小文字を区別せず、同じなら小文字が先。
+    items = ["b", "A", "a", "B", "10", "9", "Z", "_", "e"]
+    va.sort_list(items)
+    assert items == ["_", "10", "9", "a", "A", "b", "B", "e", "Z"]
+    numbers = [10, 9, 100, 2.5]
+    va.sort_list(numbers)
+    assert numbers == [2.5, 9, 10, 100]
+
+
 def test_sort_list_by_properties() -> None:
     items = [{"age": 30, "name": "b"}, {"age": 20, "name": "a"}]
     va.sort_list(items, keys=["age"])

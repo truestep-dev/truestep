@@ -81,6 +81,9 @@ def pad_equal(a: object, b: object) -> bool:
     """
     if a == b:
         return True
+    if isinstance(a, str) and isinstance(b, str):
+        # 知見215(実機): 文字列どうしは数値にしない(`'10' = '10.0'`・`'10' = '010'`は偽)。
+        return False
     na, nb = _as_number(a), _as_number(b)
     if na is not None and nb is not None:
         return na == nb

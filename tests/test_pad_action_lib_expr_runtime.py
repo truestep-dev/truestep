@@ -43,6 +43,12 @@ def test_pad_equal_is_case_sensitive_for_strings() -> None:
     assert er.pad_equal("Apple", "apple") is False
 
 
+def test_pad_equal_compares_two_strings_as_text() -> None:
+    # 知見215(実機): `'10' = '10.0'`・`'10' = '010'`は偽。
+    assert er.pad_equal("10", "10.0") is False
+    assert er.pad_equal("10", "010") is False
+
+
 def test_pad_equal_matches_identical_strings() -> None:
     assert er.pad_equal("abc", "abc") is True
 

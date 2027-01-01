@@ -3478,4 +3478,27 @@ VM(`pad2py-pad-host`)のPAD Designerで、新規フローにDSLを貼り付け(�
 パーサ(`line_parser.py`)は`'...'`の中の`%`を文字として読むようにした(これまでは補間か不明として`VarRef`)。
 見出し無し表の`Column1`の仮定は実機と一致した。数の`.Length`はデザイナーが止めるので、
 知見を踏まえた変換の変更は無い(PR #296のレビューの低い指摘は、PADでも保存・実行できない入力に当たる)。
-DBNullのセルの`.Length`、RemoveDuplicateItemsFromList・SortListの比較、Extract dataの出力の形は未確認のまま。
+DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(SortList等は知見215)。
+
+## 215. SortListの文字列の順、RemoveDuplicateItemsFromListの比較、文字列どうしの`=`(2027-01-01、実機)
+
+新規フローに貼って実行した(保存せず破棄)。
+
+| 試したこと | PADの結果 | 変換(修正前) |
+| --- | --- | --- |
+| `SortList` `['b','A','a','B','10','9','Z','_','e']` , `_|10|9|a|A|b|B|e|Z` , Pythonの`sort()`で`10,9,A,B,Z,_,a,b,e`(違う) |
+| `SortList` `[10, 9, 100, 2.5]` , `2.5|9|10|100` | 同じ |
+| `SortList` `[10, '9', 2]` , 実行時エラー , `TypeError`(同じ) |
+| `RemoveDuplicateItemsFromList` IgnoreCase `['a','A','b','a','B']` , `a|b`(最初のものを残す) | 同じ |
+| 同 IgnoreCase `[1, '1', 1, 'a', 'A']` , `1|1|a|A`(数の1と文字の'1'は別、文字列以外が混ざるとIgnoreCaseは効かない) | 同じ |
+| `'10' = '10.0'`、`'10' = '010'`(どちらも文字列) , 偽、偽 , `pad_equal`が数として比べて真(違う) |
+| `'10' < '9'`(文字列) , 真 , Pythonの`<`で真(同じ) |
+
+- 文字列の並びは大文字小文字を区別しない辞書順(記号<数字<英字)で、同じ文字なら小文字が先。
+  `sort_list`に`_pad_sort_key`を入れた(SortListByPropertyのキーにも使う)。英字以外の文字
+  (ä・かな)と`-`・`'`は未確認(貼り付けでäなどが化けて確かめられなかった)。
+- 文字列どうしの`=`は文字列として比べる。知見88の「数値文字列と数は型をまたいで等しい」は
+  片方が数のときだけ。`pad_equal`を直した(SubtractLists・FindCommonListItemsも同じ関数を使う。
+  知見88でこれらは同じ比較と見ているが、リストの比較で`'10'`と`'10.0'`は直接は試していない)。
+- 実行用のタスクは`C:\flowir-spike\venv\Scripts\python.exe`で登録する(`python.exe`だけだと
+  pywinautoの無いPython312が動く)。
