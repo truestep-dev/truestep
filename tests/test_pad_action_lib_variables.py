@@ -1,6 +1,8 @@
 """`pad_action_lib.variables_actions`の単体テスト。"""
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from truestep_actions import variables_actions as va
@@ -425,10 +427,11 @@ def test_join_datatable_equal_does_not_cross_types() -> None:
 
 
 @pytest.mark.parametrize(
-    ("k", "j", "rows"), [(10, 10.0, 1), (True, 1, 0), (True, True, 1), (True, "True", 0)]
+    ("k", "j", "rows"),
+    [(10, 10.0, 1), (True, 1, 0), (True, True, 1), (True, "True", 0), (Decimal("0.1"), 0.1, 1)],
 )
 def test_join_datatable_equal_bool_and_float(k: object, j: object, rows: int) -> None:
-    # 知見222(実機): 一行ずつの表のInner Equalの行数
+    # 知見222(実機): 一行ずつの表のInner Equalの行数。Decimalとfloatの0.1はPython側の表し方の差(PADはdecimalだけ)
     joined = va.join_datatable(
         va.DataTable([{"k": k}], ["k"]),
         va.DataTable([{"j": j}], ["j"]),
