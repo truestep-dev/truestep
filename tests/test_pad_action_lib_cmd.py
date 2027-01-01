@@ -17,6 +17,18 @@ def _open_sh_session(**kwargs) -> cmd.CmdSession:
     return cmd.open_cmd_session(shell_command=["sh"], **kwargs)
 
 
+def _read_until(session: cmd.CmdSession, *needles: str, split: bool = False, timeout: float = 10.0):
+    # read()は読んだ分を消費するので、遅いランナー(WindowsのCI)でも全部届くまで期限つきで読み足す。
+    got = ("", "") if split else ""
+    deadline = time.monotonic() + timeout
+    while True:
+        part = session.read(split_output_and_error=split)
+        got = tuple(a + b for a, b in zip(got, part)) if split else got + part
+        if all(n in "".join(got) for n in needles) or time.monotonic() > deadline:
+            return got
+        time.sleep(0.05)
+
+
 def test_open_cmd_session_missing_directory_raises(tmp_path) -> None:
     with pytest.raises(cmd.WorkingDirectoryDoesNotExist):
         cmd.open_cmd_session(directory=str(tmp_path / "missing"), shell_command=["sh"])
@@ -74,8 +86,7 @@ def test_write_then_read_returns_combined_output_by_default() -> None:
     try:
         session.write("echo out-line")
         session.write("echo err-line 1>&2")
-        time.sleep(0.3)
-        combined = session.read()
+        combined = _read_until(session, "out-line", "err-line")
         assert "out-line" in combined
         assert "err-line" in combined
     finally:
@@ -87,8 +98,7 @@ def test_read_can_split_stdout_and_stderr() -> None:
     try:
         session.write("echo out-line")
         session.write("echo err-line 1>&2")
-        time.sleep(0.3)
-        stdout_text, stderr_text = session.read(split_output_and_error=True)
+        stdout_text, stderr_text = _read_until(session, "out-line", "err-line", split=True)
         assert "out-line" in stdout_text
         assert "err-line" in stderr_text
         assert "err-line" not in stdout_text
@@ -101,8 +111,7 @@ def test_persistent_session_keeps_state_across_writes() -> None:
     try:
         session.write("X=hello")
         session.write("echo $X")
-        time.sleep(0.3)
-        assert "hello" in session.read()
+        assert "hello" in _read_until(session, "hello")
     finally:
         session.close()
 
@@ -111,7 +120,7 @@ def test_wait_for_text_blocks_until_marker_appears() -> None:
     session = _open_sh_session()
     try:
         session.write("sleep 0.2; echo marker-found")
-        result = session.wait_for_text("marker-found", timeout=2)
+        result = session.wait_for_text("marker-found", timeout=10)
         assert "marker-found" in result
     finally:
         session.close()
@@ -121,7 +130,7 @@ def test_wait_for_text_regex() -> None:
     session = _open_sh_session()
     try:
         session.write("echo code=42")
-        result = session.wait_for_text(r"code=\d+", timeout=2, is_regex=True)
+        result = session.wait_for_text(r"code=\d+", timeout=10, is_regex=True)
         assert "code=42" in result
     finally:
         session.close()
