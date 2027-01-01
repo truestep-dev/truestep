@@ -150,6 +150,17 @@ def test_interpolation_of_a_variable_only_ever_set_to_text_needs_no_text_call():
     p, _ = pad2flow.convert_text(inc, "t.txt")   # IncreaseVariable leaves a number in K
     assert p["flows"]["main"]["body"][2]["value"]["args"][1] == {"op": "text", "args": [{"var": "K"}]}
 
+
+def test_text_variable_compared_with_a_literal_without_digits_is_a_plain_eq():
+    src = ("SET N TO $'''a'''\nIF N = $'''abc''' THEN\nEND\nIF N <> $'''''' THEN\nEND\n"
+           "IF N = $'''1''' THEN\nEND\n")
+    p, r = pad2flow.convert_text(src, "t.txt")
+    body = p["flows"]["main"]["body"]
+    assert body[1]["cond"] == {"op": "eq", "args": [{"var": "N"}, "abc"]}
+    assert body[2]["cond"] == {"op": "ne", "args": [{"var": "N"}, ""]}
+    assert body[3]["cond"]["op"] == "pad.eq"   # '1' may be read as a number
+    assert [i["status"] for i in r["items"]] == ["converted"] * 3 + ["approximated"]
+
 _SECRET_MARKERS = ("AQAAANCMnd8SYNTHETICCIPHERTEXT", "hunter2-synthetic")
 
 
