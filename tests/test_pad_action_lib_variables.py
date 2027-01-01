@@ -566,7 +566,7 @@ def test_filter_list_equal_matches_pad() -> None:
     from decimal import Decimal
 
     items = ["10", "10.0", "010", "A", "a", " 10", 10]
-    eq = lambda v, ic=False: va.filter_list(items, [{"OPERATOR": "Equal", "VALUE": v, "RULE": "And"}], ic)  # noqa: E731
+    eq = lambda v, ic=False: va.filter_list(items, [{"OPERATOR": "Equal", "VALUE": v, "RULE": "And"}], ic)
     assert eq("10") == ["10", 10]
     assert eq("10", True) == ["10", 10]
     assert eq("a") == ["a"]
