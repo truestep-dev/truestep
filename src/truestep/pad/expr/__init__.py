@@ -95,7 +95,8 @@ _NOT.1: /NOT\b/
 _MOD.1: /mod\b/
 IN.1: /IN\b/
 // A `['...']` index after a name or `]` keeps its spaces and commas (`row['Valor NF']`, as in line_parser).
-VALUE.0: /(?:(?<=[\w\]])\['[^'\n]*'\]|[^\s(),])+/
+// A `'...'` text is one value with its spaces and parentheses (`'M(2016)'`), as line_parser's _TOKEN_RE.
+VALUE.0: /'[^'\n%\\]*'|(?:(?<=[\w\]])\['[^'\n]*'\]|[^\s(),])+/
 
 %import common.WS
 %ignore WS

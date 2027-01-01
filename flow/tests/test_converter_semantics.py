@@ -2512,6 +2512,16 @@ def test_pad_case_with_a_text_function_tests_the_switch_subject():
     assert "operands assumed to be text" in r["items"][-1]["notes"]
 
 
+def test_pad_single_quoted_text_keeps_its_spaces_and_parentheses():
+    """`'M(2016)'` is one value in a compound condition; `'SELF  PAY'` keeps both of its spaces."""
+    p, r = pad2flow.convert_text("SET O TO {{ }}\nIF (O['a'] = 'M(2016)' AND O['d'] = 'SELF  PAY') = True THEN\nEND\n", "t.txt")
+    text = json.dumps(p["flows"]["main"]["body"][1]["cond"])
+    assert '"M(2016)"' in text and '"SELF  PAY"' in text
+    assert r["items"][1]["status"] == "approximated"
+    from truestep.pad.dsl.line_parser import _split_tokens
+    assert _split_tokens("X.Y Title: 'abc Message: 'c'") == ["X.Y", "Title:", "'abc", "Message:", "'c'"]   # unclosed `'`
+
+
 def test_pad_unknown_function_in_an_expression_stays_unsupported():
     _, r = pad2flow.convert_text("SET a TO 1\nIF a = 1 OR Blurgle(a) THEN\nEND\n", "t.txt")
     assert r["items"][1]["status"] == "unsupported" and "Blurgle()" in r["items"][1]["reason"]
