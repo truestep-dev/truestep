@@ -111,3 +111,10 @@ def test_subtract_dates_hours() -> None:
     later = datetime(2024, 1, 1, 3)
     earlier = datetime(2024, 1, 1, 0)
     assert da.subtract_dates(later, earlier, "Hours") == Decimal("3")
+
+
+def test_subtract_dates_keeps_fractions_and_writes_whole_numbers_without_a_point() -> None:
+    """知見219(実機): 2020-01-02 22:00 − 2020-01-01 10:00 は 1.5 日・逆向きは -36 時間・2160 分。"""
+    a, b = datetime(2020, 1, 2, 22), datetime(2020, 1, 1, 10)
+    assert [str(da.subtract_dates(a, b, "Days")), str(da.subtract_dates(b, a, "Hours")),
+            str(da.subtract_dates(a, b, "Minutes"))] == ["1.5", "-36", "2160"]
