@@ -270,6 +270,9 @@ def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict
             for n in r.params:
                 put(n, "other")
         if isinstance(r, ActionRecord):
+            if r.action_id in ("Variables.IncreaseVariable", "Variables.DecreaseVariable") and isinstance(
+                    r.params.get("Value"), VarRef):
+                put(r.params["Value"].name, "other")   # updated in place to a number
             if r.action_id.startswith(_LIST_INPLACE) and isinstance(r.params.get("List"), VarRef):
                 put(r.params["List"].name, "list")
             if (r.action_id == "Variables.MergeDataTables" and isinstance(r.params.get("FirstDataTable"), VarRef)

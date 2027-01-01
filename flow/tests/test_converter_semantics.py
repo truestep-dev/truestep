@@ -146,6 +146,9 @@ def test_interpolation_of_a_variable_only_ever_set_to_text_needs_no_text_call():
     assert body[2]["value"] == {"op": "concat", "args": ["<", {"var": "N"}, ">"]}
     assert body[5]["value"]["args"][1] == {"op": "text", "args": [{"var": "M"}]}   # M is also SET to a number
     assert [i["status"] for i in r["items"]] == ["converted"] * 5 + ["approximated"]
+    inc = "SET K TO $'''5'''\nVariables.IncreaseVariable Value: K IncrementValue: 1\nSET Z TO $'''v=%K%'''\n"
+    p, _ = pad2flow.convert_text(inc, "t.txt")   # IncreaseVariable leaves a number in K
+    assert p["flows"]["main"]["body"][2]["value"]["args"][1] == {"op": "text", "args": [{"var": "K"}]}
 
 _SECRET_MARKERS = ("AQAAANCMnd8SYNTHETICCIPHERTEXT", "hunter2-synthetic")
 
