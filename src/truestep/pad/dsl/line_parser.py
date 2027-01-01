@@ -574,8 +574,9 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
     # as a RawExpr in operand1, with operator "" (no single comparison) and operand2 None.
     # So is any other count, or a token whose parentheses do not balance (`(NumLen = 8)`, `(f(a) AND f(b))`).
     # Or a logical operator where the comparison operator would be (`(f(a)) AND (f(b))`).
-    # Or an operand that is a call (`(IsEmpty(x)) = True`): not a variable reference.
-    unbalanced = any(t.count("(") != t.count(")") or "(" in _strip_parens(t) for t in tokens) or (
+    # Or an operand that is a call (`(IsEmpty(x)) = True`): not a variable reference ('(x)' and r['c (1)'] are).
+    unbalanced = any(t.count("(") != t.count(")") or "(" in re.sub(r"'[^']*'", "", _strip_parens(t))
+                     for t in tokens) or (
         len(tokens) > 3 and tokens[-3] in ("AND", "OR", "XOR"))
     if first == "ELSE" and (len(tokens) != 6 or unbalanced) and tokens[1:2] == ["IF"] and tokens[-1] == "THEN" and len(tokens) > 3:
         return ElseIfRecord(_render_raw_expr(tokens[2:-1], placeholders), "", None, indent=indent)
