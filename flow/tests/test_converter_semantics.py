@@ -2254,6 +2254,9 @@ def test_pad_datetime_add_of_a_datetime_is_date_add():
     p, r = pad2flow.convert_text(get + add.format(d="D", n="$'''-%D.Day%'''"), "t.txt")
     assert p["flows"]["main"]["body"][1]["value"]["args"][1]["op"] == "parseInt"
     assert r["items"][1]["status"] == "approximated"
+    for n, status in (("2147483647", "converted"), ("2147483648", "approximated"), ("-2147483649", "approximated")):
+        _, r = pad2flow.convert_text(get + add.format(d="D", n=n), "t.txt")
+        assert r["items"][1]["status"] == status, (n, r["items"])
     for d, n in (("D", "N"), ("X", "1")):
         p, r = pad2flow.convert_text(get + add.format(d=d, n=n), "t.txt")
         assert p["flows"]["main"]["body"][1]["kind"] == "call"
