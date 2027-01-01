@@ -3609,3 +3609,17 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 - JoinDataTableのEqualは`pad_equal`だと5行になるが2行。文字列と数値は一致しない(FilterDataTableの知見98と同じ向き)。
   `join_datatable`のEqual/NotEqualを`_join_equal`(文字列かどうかがそろい、かつ`==`)にした。表のリテラルの列は値の型を保つと見た
   (列が文字列に寄せられるなら4行になるはず)。
+
+## 222. JoinDataTableのEqualは真偽値も型をまたがない・10と10.0は一致(2027-01-01、実機)
+
+新規フロー、保存せず破棄。一行ずつの表`{ ^['k'], [x] }`と`{ ^['j'], [y] }`のInner、`k Equal j`の`RowsCount`。
+
+| x | y | 行数 |
+| --- | --- | --- |
+| `10` | `10.0` | 1 |
+| `True` | `1` | 0 |
+| `True` | `True` | 1 |
+| `True` | `'True'` | 0 |
+
+- 数どうしは値で比べる(Pythonの`==`と同じ)。真偽値は数とも文字列とも一致しない。
+  `_join_equal`はPythonで`True == 1`が真になるため一致させていた(知見221のレビューの指摘)。真偽値かどうかもそろえる条件を足した。

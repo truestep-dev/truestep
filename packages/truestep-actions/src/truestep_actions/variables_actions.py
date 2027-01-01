@@ -610,8 +610,13 @@ def filter_datatable(table: DataTable, conditions: DataTable, match_case: bool =
 
 
 def _join_equal(a: object, b: object) -> bool:
-    # 知見220(実機): pad_equalと違い文字列と数値は一致しない('10'と10、'10.0'と10)。文字列は大文字小文字を区別
-    return isinstance(a, str) == isinstance(b, str) and a == b
+    # 知見221(実機): pad_equalと違い文字列と数値は一致しない('10'と10、'10.0'と10)。文字列は大文字小文字を区別
+    # 知見222(実機): 真偽値も数・文字列と一致しない(Trueと1、Trueと'True')。10と10.0は一致
+    return (
+        isinstance(a, str) == isinstance(b, str)
+        and isinstance(a, bool) == isinstance(b, bool)
+        and a == b
+    )
 
 
 def _join_condition_matches(row1: Row, row2: Row, condition: Row) -> bool:
@@ -647,7 +652,7 @@ def join_datatable(
     DataTable(decompileした`JoinDataTableExtensions`/`JoinDataTableAction`から判明、
     `Equal`での`Inner`/`Left`/`Full`を実機のRun実行+ファイル書き出しで検証済み)。
     全条件行はAND結合(`FilterParameters`の`RULE`に相当する列は無い)。`OPERATOR`の
-    `Equal`/`NotEqual`は型をまたがない比較(知見220の実機確認で`pad_equal()`から直した)、
+    `Equal`/`NotEqual`は型をまたがない比較(知見221・222の実機確認で`pad_equal()`から直した)、
     順序比較系は値をそのまま比べる(知見97、数値変換しない)。両テーブルで列名が重複する場合、2番目の
     テーブル側の列名に`" (2)"`を付けて区別する(実機確認済み)。`Left`/`Full`の
     不一致側は`None`で埋める(CSV変換時は空文字列として書き出される、実機確認済み)。
