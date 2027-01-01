@@ -651,6 +651,7 @@ _PAD_NODES = [
     f"LOOP WHILE CS = {_q('Password=hunter2')}\nEND\n",
     f"LOOP FOREACH x IN [{_q('Password=hunter2')}]\nEND\n",
     f"SWITCH CS\n    CASE = {_q('Password=hunter2')}\n    DEFAULT\nEND\n",
+    f"SWITCH CS\n    CASE Contains({_q('Password=hunter2')}, False)\n    DEFAULT\nEND\n",
     f"Display.ShowMessage Message: {_q('Password=hunter2')}\n",
     f"@@@ Foo.Bar Password: {_q('hunter2')}\n",
     f"IF Contains({_q('Password=hunter2')}, 'a', False) THEN\nEND\n",
@@ -2499,6 +2500,16 @@ def test_pad_text_test_functions_in_conditions(cond, want):
     p, r = pad2flow.convert_text(f"SET a TO $'''q'''\nIF {cond} THEN\nEND\n", "t.txt")
     assert p["flows"]["main"]["body"][1]["cond"] == want
     assert r["items"][1]["status"] == "approximated"
+
+
+def test_pad_case_with_a_text_function_tests_the_switch_subject():
+    """`CASE StartsWith(v, False)` tests the SWITCH subject; the parser no longer splits it at the space."""
+    p, r = pad2flow.convert_text("SET a TO $'''q'''\nSWITCH a\n    CASE StartsWith($'''x''', False)\n"
+                                 "        SET a TO 1\n    CASE = $'''y'''\nEND\n", "t.txt")
+    st = p["flows"]["main"]["body"][1]
+    assert st["cond"] == {"op": "text.startsWith", "args": [{"var": "a"}, "x"]}
+    assert st["else"][0]["cond"]["args"][1] == "y"
+    assert "operands assumed to be text" in r["items"][-1]["notes"]
 
 
 def test_pad_unknown_function_in_an_expression_stays_unsupported():
