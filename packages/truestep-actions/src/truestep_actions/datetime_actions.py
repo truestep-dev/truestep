@@ -254,17 +254,15 @@ def add_to_datetime(value: datetime, time_to_add: int, time_unit: str = "Seconds
     raise ValueError(f"Unknown TimeUnit: {time_unit!r}")
 
 
-_SUBTRACT_UNITS = {
-    "Seconds": lambda delta: Decimal(str(delta.total_seconds())),
-    "Minutes": lambda delta: Decimal(str(delta.total_seconds() / 60)),
-    "Hours": lambda delta: Decimal(str(delta.total_seconds() / 3600)),
-    "Days": lambda delta: Decimal(str(delta.total_seconds() / 86400)),
-}
+# 知見219(実機): 差は小数のまま・負にもなり、割り切れれば整数で書かれる(`1.5|-36|2160`)。
+# .NETのTotalDays等(double)を有効15桁のdecimalにしたもの(8時間は0.333333333333333日、その3倍は0.999999999999999)。
+_SUBTRACT_UNITS = {"Seconds": 1, "Minutes": 60, "Hours": 3600, "Days": 86400}
 
 
 def subtract_dates(from_date: datetime, subtract_date: datetime, time_unit: str = "Days") -> Decimal:
     try:
-        convert = _SUBTRACT_UNITS[time_unit]
+        seconds = _SUBTRACT_UNITS[time_unit]
     except KeyError as exc:
         raise ValueError(f"Unknown TimeUnit: {time_unit!r}") from exc
-    return convert(from_date - subtract_date)
+    # shortcut: 1e-5未満の差は.NETなら小数で書くがここは指数表記になる、そういう値を書くフローが出たら直す
+    return Decimal(format((from_date - subtract_date) / timedelta(seconds=seconds), ".15g"))
