@@ -182,7 +182,8 @@ def _date_add_input(r: ActionRecord) -> str | None:
 
 def _form_inputs(records: list[Any]) -> dict[str, set[str]]:
     """The ids of the inputs (Input.* elements) of the card of each Display.ShowCustomDialog, by the variable
-    its CustomFormData goes to: PAD's form data is a custom object with one property per input."""
+    its CustomFormData goes to (when nothing else writes it): PAD's form data is a custom object with one
+    property per input."""
     out: dict[str, set[str]] = {}
 
     def walk(node: Any, ids: set[str]) -> None:
@@ -195,16 +196,30 @@ def _form_inputs(records: list[Any]) -> dict[str, set[str]]:
             for x in node:
                 walk(x, ids)
 
+    other: set[str] = set()   # written some other way too: X.Count may then be a list's count
     for r in records:
+        outs = dict(getattr(r, "output_vars", None) or {})
         if isinstance(r, ActionRecord) and r.action_id == "Display.ShowCustomDialog":
-            v = (r.output_vars or {}).get("CustomFormData")
+            v = outs.pop("CustomFormData", None)
             try:
                 card = json.loads(str(r.params.get("CardTemplateJson")))
             except ValueError:
-                continue
-            if v:
+                card = None
+                other.add(v)
+            if v and card is not None:
                 walk(card, out.setdefault(v, set()))
-    return out
+        other.update(outs.values())
+        if isinstance(r, SetVariableRecord):
+            other.add(r.var_name)
+        elif isinstance(r, LoopRecord):
+            other.add(r.loop_var)
+        elif isinstance(r, LoopForeachRecord):
+            other.add(r.item_var)
+        elif isinstance(r, CallRecord):
+            other.update(r.params)
+        elif isinstance(r, RawRecord):
+            other.update(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", r.text))
+    return {v: ids for v, ids in out.items() if v not in other}
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
