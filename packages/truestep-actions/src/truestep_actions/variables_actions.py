@@ -610,8 +610,13 @@ def filter_datatable(table: DataTable, conditions: DataTable, match_case: bool =
 
 
 def _join_equal(a: object, b: object) -> bool:
-    # 知見220(実機): pad_equalと違い文字列と数値は一致しない('10'と10、'10.0'と10)。文字列は大文字小文字を区別
-    return isinstance(a, str) == isinstance(b, str) and a == b
+    # 知見221(実機): pad_equalと違い文字列と数値は一致しない('10'と10、'10.0'と10)。文字列は大文字小文字を区別
+    # 知見222(実機): 真偽値も数・文字列と一致しない(Trueと1、Trueと'True')。10と10.0は一致
+    return (
+        isinstance(a, str) == isinstance(b, str)
+        and isinstance(a, bool) == isinstance(b, bool)
+        and a == b
+    )
 
 
 def _join_condition_matches(row1: Row, row2: Row, condition: Row) -> bool:

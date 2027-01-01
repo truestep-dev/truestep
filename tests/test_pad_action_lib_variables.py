@@ -417,11 +417,24 @@ def test_join_datatable_inner_equal_matches() -> None:
 
 
 def test_join_datatable_equal_does_not_cross_types() -> None:
-    # 知見220(実機): k=['10','A',10]・j=['10.0','a','10',10]のInner EqualはPADで2行
+    # 知見221(実機): k=['10','A',10]・j=['10.0','a','10',10]のInner EqualはPADで2行
     t1 = va.DataTable([{"k": "10"}, {"k": "A"}, {"k": 10}], ["k"])
     t2 = va.DataTable([{"j": "10.0"}, {"j": "a"}, {"j": "10"}, {"j": 10}], ["j"])
     joined = va.join_datatable(t1, t2, [{"COLUMN 1": "k", "OPERATOR": "Equal", "COLUMN 2": "j"}])
     assert [(r["k"], r["j"]) for r in joined] == [("10", "10"), (10, 10)]
+
+
+@pytest.mark.parametrize(
+    ("k", "j", "rows"), [(10, 10.0, 1), (True, 1, 0), (True, True, 1), (True, "True", 0)]
+)
+def test_join_datatable_equal_bool_and_float(k: object, j: object, rows: int) -> None:
+    # 知見222(実機): 一行ずつの表のInner Equalの行数
+    joined = va.join_datatable(
+        va.DataTable([{"k": k}], ["k"]),
+        va.DataTable([{"j": j}], ["j"]),
+        [{"COLUMN 1": "k", "OPERATOR": "Equal", "COLUMN 2": "j"}],
+    )
+    assert len(joined) == rows
 
 
 def test_join_datatable_left_pads_unmatched_first_rows_with_none() -> None:
