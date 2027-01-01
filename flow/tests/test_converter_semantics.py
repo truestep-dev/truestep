@@ -2341,14 +2341,22 @@ def test_pad_clear_data_table_with_known_columns_assigns_an_empty_table():
     p, _ = pad2flow.convert_text("Variables.CreateNewDatatable InputTable: { } DataTable=> T\n"
                                  "Variables.ClearDataTable DataTable: T\n", "t.txt")
     assert p["flows"]["main"]["body"][1]["value"] == {"$table": {"columns": [], "rows": []}}
+
+
+def test_pad_clear_data_table_with_unknown_columns_filters_out_every_row():
+    """列の分からない表の ClearDataTable は、先頭の列で eq "" と ne "" の table.filter を重ねて行を 0 にする（approximated）。"""
     for text in ("Variables.ClearDataTable DataTable: T\n",
                  ("Variables.CreateNewDatatable InputTable: { ^['a'] } DataTable=> T\nVariables.MergeDataTables "
                   "FirstDataTable: T SecondDataTable: U MergeMode: Variables.MergeMode.AddExtraColumns\n"
                   "Variables.ClearDataTable DataTable: T\n"),
                  ("Variables.CreateNewDatatable DataTable=> T\nVariables.CreateNewDatatable DataTable=> T\n"
                   "Variables.ClearDataTable DataTable: T\n")):
-        _, r = pad2flow.convert_text(text, "t.txt")
-        assert any("ClearDataTable keeps the table's columns" in i.get("reason", "") for i in r["items"]), r["items"]
+        p, r = pad2flow.convert_text(text, "t.txt")
+        t, first = {"var": "T"}, {"op": "list.item", "args": [{"op": "table.columns", "args": [{"var": "T"}]}, {"$int": "0"}]}
+        assert p["flows"]["main"]["body"][-1] == {**p["flows"]["main"]["body"][-1], "var": "T", "value": {
+            "op": "table.filter", "args": [{"op": "table.filter", "args": [t, first, "eq", ""]}, first, "ne", ""]}}
+        assert [i["status"] for i in r["items"] if "ClearDataTable" in i["action"]] == ["approximated"], r["items"]
+        validator("program.schema.json").validate(p)
 
 
 def test_pad_rows_count_row_and_cell_of_a_table_variable():
