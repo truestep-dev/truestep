@@ -177,15 +177,18 @@ def _pad_sort_key(value: object) -> object:
 
     知見217(実機): `-`と`'`は無視して並べ、それ以外が同じなら無いほうが先、`'`が`-`より先
     (`ac|a'c|a-c|b|-b|coop|co-op`)。空白・`.`・`_`は無視されない記号。
+    知見218(実機): 大文字小文字の差は`-`・`'`の有無より先(`ac|a-c|Ac|A-c`)。記号の位置が後ろのほうが先
+    (`abc|ab'c|ab-c|a'bc|a-bc`、入力順によらない)。
 
     shortcut: 英数字と記号の順だけを合わせた。英字以外の文字(ä・かな等)は未確認、
     そういう値を並べるフローが出たら実機で確かめる。
     """
     if not isinstance(value, str):
         return value
+    # shortcut: `-`・`'`が2つ以上ある文字列どうしの順は未確認、出てきたら実機で確かめる
     kept = value.replace("-", "").replace("'", "")
     rank = [(0 if not c.isalnum() else 1 if c.isdigit() else 2, c.lower()) for c in kept]
-    return (rank, kept.swapcase(), [c for c in value if c in "-'"])
+    return (rank, kept.swapcase(), [(-i, c != "'") for i, c in enumerate(value) if c in "-'"])
 
 
 # --- DataTable系 -------------------------------------------------------------

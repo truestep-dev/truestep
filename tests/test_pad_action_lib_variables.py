@@ -376,6 +376,11 @@ def test_sort_datatable_orders_strings_like_pad() -> None:
     assert [r["k"] for r in table] == ["_", "10", "9", "a", "A", "b", "B"]
     va.sort_datatable(table, "k", descending=True)
     assert [r["k"] for r in table] == ["B", "b", "A", "a", "9", "10", "_"]
+    # 知見218(実機): 大文字小文字が記号より先、記号は位置が後ろのほうが先。
+    for items in (["ab-c", "a-bc", "abc", "Ac", "a-c", "ac", "A-c", "a'bc", "ab'c"],
+                  ["ab'c", "a'bc", "A-c", "ac", "a-c", "Ac", "abc", "a-bc", "ab-c"]):
+        va.sort_list(items)
+        assert items == ["abc", "ab'c", "ab-c", "a'bc", "a-bc", "ac", "a-c", "Ac", "A-c"]
     # 知見217(実機): 降順でも同じキーの行は元の順のまま。
     table = [{"k": k, "n": n} for k, n in zip("abababca", "12345678")]
     va.sort_datatable(table, "k", descending=True)

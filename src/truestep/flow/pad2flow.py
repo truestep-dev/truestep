@@ -1888,9 +1888,12 @@ class PadConverter:
     def text_test(self, name: str, a: list[Any], what: str, where: str = "") -> Any:
         """`Contains`/`StartsWith`/`EndsWith` and their `Not` forms (PAD's 'does not contain' operators), `IsEmpty`/`IsNotEmpty`."""
         if name in ("IsEmpty", "IsNotEmpty") and len(a) == 1:
-            # shortcut: PAD's 'is empty' on lists and tables is not VM-verified; eq raises TypeMismatch on them
-            self.ctx.approx("IsEmpty modelled as null or empty text (a list or table raises TypeMismatch)")
-            e = op("or", op("isNull", a[0]), op("eq", a[0], ""))
+            kind = isinstance(a[0], dict) and set(a[0]) == {"var"} and self.var_types.get(a[0]["var"])
+            if kind in ("table", "list"):   # 知見218(実機): 行・要素が 0 なら真
+                e = op("eq", op("table.rowCount" if kind == "table" else "list.count", a[0]), lit_int(0))
+            else:
+                self.ctx.approx("IsEmpty modelled as null or empty text (a list or table of unknown type raises TypeMismatch)")
+                e = op("or", op("isNull", a[0]), op("eq", a[0], ""))
             return e if name == "IsEmpty" else op("not", e)
         base = name.removeprefix("Not")
         if base in ("Contains", "StartsWith", "EndsWith") and len(a) == 3 and isinstance(a[2], bool):
