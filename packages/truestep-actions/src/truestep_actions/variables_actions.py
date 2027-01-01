@@ -175,13 +175,17 @@ def _pad_sort_key(value: object) -> object:
     """知見215(実機): 文字列は記号<数字<英字、大文字小文字を区別せず、同じなら小文字が先
     (`_|10|9|a|A|b|B|e|Z`)。数はそのまま。数と文字列が混ざるとPADもエラーになる。
 
-    shortcut: 英数字と記号の順だけを合わせた。英字以外の文字(ä・かな等)や`-`・`'`の扱いは
-    未確認、そういう値を並べるフローが出たら実機で確かめる。
+    知見217(実機): `-`と`'`は無視して並べ、それ以外が同じなら無いほうが先、`'`が`-`より先
+    (`ac|a'c|a-c|b|-b|coop|co-op`)。空白・`.`・`_`は無視されない記号。
+
+    shortcut: 英数字と記号の順だけを合わせた。英字以外の文字(ä・かな等)は未確認、
+    そういう値を並べるフローが出たら実機で確かめる。
     """
     if not isinstance(value, str):
         return value
-    rank = [(0 if not c.isalnum() else 1 if c.isdigit() else 2, c.lower()) for c in value]
-    return (rank, value.swapcase())
+    kept = value.replace("-", "").replace("'", "")
+    rank = [(0 if not c.isalnum() else 1 if c.isdigit() else 2, c.lower()) for c in kept]
+    return (rank, kept.swapcase(), [c for c in value if c in "-'"])
 
 
 # --- DataTable系 -------------------------------------------------------------

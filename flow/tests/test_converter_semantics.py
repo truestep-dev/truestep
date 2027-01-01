@@ -2655,3 +2655,11 @@ def test_uipath_credential_probe_records_no_assumption(tmp_path):
     """The folded-key probe converts every field once more: it must not leave its own assumptions behind."""
     _p, r = _ui(tmp_path, '<Delay Duration="[TimeSpan.FromSeconds(1.5)]" />')
     assert not [a for a in r["assumptions"] if a["code"] == "double-as-decimal"], r["assumptions"]
+
+
+def test_pad_is_empty_property_of_a_table_variable():
+    """知見217(実機): 表の .IsEmpty は行が 0 なら真（列だけの表で真、行があれば偽）。"""
+    p, r = pad2flow.convert_text("Variables.CreateNewDatatable DataTable=> T\nSET A TO T.IsEmpty\n", "t.txt")
+    assert p["flows"]["main"]["body"][-1]["value"] == {
+        "op": "eq", "args": [{"op": "table.rowCount", "args": [{"var": "T"}]}, {"$int": "0"}]}, r["items"]
+    validator("program.schema.json").validate(p)
