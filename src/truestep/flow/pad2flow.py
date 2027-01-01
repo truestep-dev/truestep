@@ -358,6 +358,7 @@ class PadConverter:
         self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
         self.row_tables: dict[str, str] = {}             # row variable -> the table variable it comes from
         self.table_columns: dict[str, tuple[str, ...]] = {}   # table variable -> its columns, when known
+        self.objects: set[str] = set()                   # variables set to {{ }} (SET X[k] TO v)
         self.loops = 0                                   # PAD loops around the statement being converted
         self.gotos: dict[str, str] | None = None         # innermost loop is a LABEL/GOTO loop: label -> break/continue
 
@@ -372,6 +373,8 @@ class PadConverter:
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
         self.var_types, self.row_tables, self.table_columns = _var_types(records)
+        # variables set to an empty custom object somewhere (a list of unknown type written as L[i] is not one)
+        self.objects = {r.var_name for r in records if isinstance(r, SetVariableRecord) and r.value == {}}
         tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
@@ -894,13 +897,14 @@ class PadConverter:
 
             return self.write(x), put(self.read(x), keys)
         m = _SET_KEY.match(name)
-        if m and self.var_types.get(m.group(1)) is None and _brackets_balanced(m.group(2)):
+        if m and m.group(1) in self.objects and self.var_types.get(m.group(1)) is None and _brackets_balanced(m.group(2)):
             x = m.group(1)
             key = self.read(m.group(2))
-            self.ctx.approx(f"'{x}' is taken to be a custom object: '{name}' is set with record.with, which makes a new "
-                            "object (another variable, list item or property that holds the same PAD object keeps its "
-                            "old values), uses the key's value as it is (PAD takes it as text), matches the name exactly "
-                            "(PAD may match it ignoring case), and fails on any other value (TypeMismatch)")
+            self.ctx.approx(f"'{x}' is taken to be a custom object (it is set to {{{{ }}}}): '{name}' is set with "
+                            "record.with, which makes a new object (another variable, list item or property that holds "
+                            "the same PAD object keeps its old values), uses the key's value as it is (a key that is not "
+                            "text may differ from PAD), matches the name exactly (PAD may match it ignoring case), adds a "
+                            "missing property, and fails on any other value (TypeMismatch)")
             return self.write(x), op("record.with", self.read(x), key, v)
         return self.write(name), v
 
