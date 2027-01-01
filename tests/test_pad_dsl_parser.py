@@ -2478,4 +2478,8 @@ def test_single_quoted_text_is_a_literal() -> None:
     assert parse_dsl("SET x TO ''")[0].value == ""
     assert parse_dsl("SET x TO '50%'")[0].value == "50%"
     assert parse_dsl("SET B TO 'x%A%y'")[0].value == "x%A%y"
+    # `%A + ' - '%` の閉じ引用符を開きと取り違えて次の引数を飲み込まない(レビューの指摘)
+    line = ("Text.Replace Text: %A + ' - '% TextToFind: ' ' IsRegEx: False IgnoreCase: False ReplaceWith: 'x' "
+            "ActivateEscapeSequences: False Result=> R")
+    assert parse_dsl(line)[0].params["TextToFind"] == " "
     assert parse_dsl("WebAutomation.LaunchEdge Url: 'https://a.b/' BrowserInstance=> B")[0].params["Url"] == "https://a.b/"
