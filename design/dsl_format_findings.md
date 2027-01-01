@@ -3459,3 +3459,23 @@ Excelの空の範囲と空の固定幅CSVは、列名の付け方が実機未確
 通常の`list`では従来どおり先頭行から列順を推測し、行の辞書への直接代入は追跡しない。
 今回の検証はPython側のみで、実機未確認の空表のCSV出力は変更していない
 (`include_column_names=True`では従来どおり改行だけを出力する)。
+
+## 214. `'...'`は補間しない・見出し無し表リテラルの列名は`Column1`・数の`.Length`はデザイナーのエラー(2027-01-01、実機)
+
+VM(`pad2py-pad-host`)のPAD Designerで、新規フローにDSLを貼り付け(知見209)、`Run`を`.invoke()`して
+(知見81)`File.WriteText`の出力を読んだ。session 1で動かすため、Interactiveの予定タスクでスクリプトを起動した。
+
+| DSL | 結果 |
+| --- | --- |
+| `SET A TO 5` / `SET B TO 'x%A%y'` | `B`は`x%A%y`(補間しない。変数一覧の表示も同じ) |
+| `SET T TO {[1, 2], [3, 4]}`の`%T.ColumnHeadersRow%` | `Column1, Column2`(CSVの見出し無しの`Column#1`(知見84)とは違う) |
+| 同じ`T`の`%T[1][0]%` | `3` |
+| `SET C TO 'Column2'`の後の`%T[0][C]%` | `2`(実行時は列名で引ける) |
+| `%T[0]['Column1']%`(列名を文字列で直接書く) | デザイナーのエラー「Column or property 'Column1' not found.」でRunできない |
+| `SET H TO {^['a', 'b'], [1, 2]}`の`%H[0]['b']%` | `2` |
+| `SET N TO 123`の`%N.Length%` | デザイナーのエラー「Variable 'N' doesn't have a property 'Length'.」でRunできない |
+
+パーサ(`line_parser.py`)は`'...'`の中の`%`を文字として読むようにした(これまでは補間か不明として`VarRef`)。
+見出し無し表の`Column1`の仮定は実機と一致した。数の`.Length`はデザイナーが止めるので、
+知見を踏まえた変換の変更は無い(PR #296のレビューの低い指摘は、PADでも保存・実行できない入力に当たる)。
+DBNullのセルの`.Length`、RemoveDuplicateItemsFromList・SortListの比較、Extract dataの出力の形は未確認のまま。
