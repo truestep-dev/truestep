@@ -2518,6 +2518,8 @@ def test_pad_single_quoted_text_keeps_its_spaces_and_parentheses():
     text = json.dumps(p["flows"]["main"]["body"][1]["cond"])
     assert '"M(2016)"' in text and '"SELF  PAY"' in text
     assert r["items"][1]["status"] == "approximated"
+    from truestep.pad.dsl.line_parser import _split_tokens
+    assert _split_tokens("X.Y Title: 'abc Message: 'c'") == ["X.Y", "Title:", "'abc", "Message:", "'c'"]   # unclosed `'`
 
 
 def test_pad_unknown_function_in_an_expression_stays_unsupported():

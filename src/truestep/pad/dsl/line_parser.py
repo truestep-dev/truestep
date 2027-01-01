@@ -129,8 +129,8 @@ _KNOWN_KEYWORDS = {"WAIT", "END", "ELSE", "EXIT", "NEXT", "REPEAT", "THROW", "LA
 
 # A `['...']` index after a name or `]` keeps its spaces (`row['Valor NF']`): PAD writes a bare column name
 # this way. A `['...']` elsewhere (a list literal, a `'['` argument) is still split on spaces.
-# A `'...'` text at the start of a token (`= 'SELF PAY')`) keeps its spaces too; no `%` or `\` in it, as _SINGLE_QUOTED_RE.
-_TOKEN_RE = re.compile(r"(?:(?<=[\w\]])\['[^'\n]*'\]|(?<![^\s(,])'[^'\n%\\]*'|\S)+")
+# A `'...'` text that is a whole token (`= 'SELF PAY')`) keeps its spaces too; no `%` or `\` in it, as _SINGLE_QUOTED_RE.
+_TOKEN_RE = re.compile(r"(?:(?<=[\w\]])\['[^'\n]*'\]|(?<![^\s(,])'[^'\n%\\]*'(?=[\s),]|$)|\S)+")
 
 
 def _split_tokens(line: str) -> list[str]:
