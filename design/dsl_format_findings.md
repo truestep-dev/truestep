@@ -3589,3 +3589,23 @@ DBNullのセルの`.Length`、Extract dataの出力の形は未確認のまま(S
 - Pythonの`_time_to_add_int`を文字列の形と32ビットの範囲で判定するようにした。生成コードの数はfloatで
   `6 / 2`も`1.5 * 2`も`3.0`になり区別できないので、floatは整数値なら通す(shortcutコメント)。boolは
   `'True'`の形なので止める(PADは未確認)。フロー変換の近似メモを「`+`と32ビット超えもPADだけ止まる」に直した。
+
+## 221. FilterListのEqualはpad_equalと同じ・JoinDataTableのEqualは型をまたがない・pad_equalがDecimalを数値と見ていなかった(2027-01-01、実機)
+
+新規フロー、保存せず破棄。`L = ['10', '10.0', '010', 'A', 'a', ' 10', 10]`。
+
+| 試したこと | PADの結果 |
+| --- | --- |
+| FilterList Equal VALUE `'10'`・IgnoreCase False / True | `10;10` / `10;10` |
+| 同 VALUE `'a'`・IgnoreCase False | `a` |
+| 同 VALUE 数値`10`・IgnoreCase False | `10;10.0;010; 10;10` |
+| JoinDataTable Inner、`k=['10','A',10]`・`j=['10.0','a','10',10]`、`k Equal j` | 2行(`'10'`と`'10'`、`10`と`10`と見られる) |
+
+- FilterListのEqual(IgnoreCase False)は`pad_equal`(知見85/88/215)と同じ: 文字列どうしは文字列として、
+  数値と文字列は文字列を数値として読んで比べる(空白つき`' 10'`も)。IgnoreCase Trueは文字列として比べる(知見165のとおり)。
+  Pythonの`filter_list`はintの数なら元から一致していたが、`pad_equal`の`_as_number`がDecimal
+  (ToNumber・XML・Subtractの結果)を数値と見ず、`'10'`とDecimal(10)が不一致になっていた。Decimalを数値にし、
+  floatと混ざるときはDecimalにそろえた(`+`のTypeErrorと`0.1`の不一致を避ける)。`pad_add(Decimal(1), '2')`も`'12'`から`3`になった。
+- JoinDataTableのEqualは`pad_equal`だと5行になるが2行。文字列と数値は一致しない(FilterDataTableの知見98と同じ向き)。
+  `join_datatable`のEqual/NotEqualを`_join_equal`(文字列かどうかがそろい、かつ`==`)にした。表のリテラルの列は値の型を保つと見た
+  (列が文字列に寄せられるなら4行になるはず)。

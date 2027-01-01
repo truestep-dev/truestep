@@ -416,6 +416,14 @@ def test_join_datatable_inner_equal_matches() -> None:
     ]
 
 
+def test_join_datatable_equal_does_not_cross_types() -> None:
+    # 知見220(実機): k=['10','A',10]・j=['10.0','a','10',10]のInner EqualはPADで2行
+    t1 = va.DataTable([{"k": "10"}, {"k": "A"}, {"k": 10}], ["k"])
+    t2 = va.DataTable([{"j": "10.0"}, {"j": "a"}, {"j": "10"}, {"j": 10}], ["j"])
+    joined = va.join_datatable(t1, t2, [{"COLUMN 1": "k", "OPERATOR": "Equal", "COLUMN 2": "j"}])
+    assert [(r["k"], r["j"]) for r in joined] == [("10", "10"), (10, 10)]
+
+
 def test_join_datatable_left_pads_unmatched_first_rows_with_none() -> None:
     t1 = [{"Name": "Alice", "Age": "30"}, {"Name": "Bob", "Age": "25"}]
     t2 = [{"Name": "Alice", "City": "NYC"}, {"Name": "Carol", "City": "LA"}]
@@ -551,6 +559,18 @@ def test_filter_list_equal_cross_type_when_not_ignore_case() -> None:
     items = ["30", "25"]
     conditions = [{"OPERATOR": "Equal", "VALUE": 30, "RULE": "And"}]
     assert va.filter_list(items, conditions, ignore_case=False) == ["30"]
+
+
+def test_filter_list_equal_matches_pad() -> None:
+    # 知見220(実機): VALUE '10'は'10'と10だけ、数値10は数値として読める文字列も、IgnoreCaseは文字列として比べる
+    from decimal import Decimal
+
+    items = ["10", "10.0", "010", "A", "a", " 10", 10]
+    eq = lambda v, ic=False: va.filter_list(items, [{"OPERATOR": "Equal", "VALUE": v, "RULE": "And"}], ic)  # noqa: E731
+    assert eq("10") == ["10", 10]
+    assert eq("10", True) == ["10", 10]
+    assert eq("a") == ["a"]
+    assert eq(10) == eq(Decimal(10)) == ["10", "10.0", "010", " 10", 10]
 
 
 def test_filter_list_equal_pure_string_when_ignore_case() -> None:
