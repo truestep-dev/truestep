@@ -487,7 +487,8 @@ def sort_datatable(table: DataTable, column: str | int, descending: bool = False
     対応する。`column`が`int`の場合は列インデックス(0始まり、知見133参照)として解決する。
     """
     resolved = _resolve_column_name(table, str(column)) if isinstance(column, int) else column
-    table.sort(key=lambda row: row.get(resolved), reverse=descending)
+    # 知見216(実機): 文字列の順はSortListと同じ、降順はその逆。
+    table.sort(key=lambda row: _pad_sort_key(row.get(resolved)), reverse=descending)
 
 
 def merge_datatables(target: DataTable, other: DataTable) -> None:
