@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -145,6 +146,7 @@ _FIELD_ACCESS = re.compile(r"^(.+)\['([^'%]+)'\]$")   # any readable value of un
 _COUNT_ACCESS = re.compile(r"^(.+)\.(Count|RowsCount)$")   # any readable value of unknown type
 _SET_CELL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]\['([^'%]+)'\]$")
 _SET_FIELDS = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)((?:\['[^'%]+'\])+)$")
+_DOT_NAME = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)$")
 _DOT_FIELD = re.compile(r"^(.+)\.([a-z][A-Za-z0-9_]*)$")   # a custom object property; PAD's own are PascalCase
 _DOT_INDEX = re.compile(r"^(.+\.[a-z][A-Za-z0-9_]*)\[([0-9]+|[A-Za-z_][A-Za-z0-9_]*)\]$")   # an item of such a property
 # shortcut: PAD's own properties written in lower case are guessed from the property lists of the PAD
@@ -176,6 +178,33 @@ def _date_add_input(r: ActionRecord) -> str | None:
             and isinstance(p.get("TimeToAdd"), (int, str)) and not isinstance(p["TimeToAdd"], bool)):
         return p["DateTime"].name
     return None
+
+
+def _form_inputs(records: list[Any]) -> dict[str, set[str]]:
+    """The ids of the inputs (Input.* elements) of the card of each Display.ShowCustomDialog, by the variable
+    its CustomFormData goes to: PAD's form data is a custom object with one property per input."""
+    out: dict[str, set[str]] = {}
+
+    def walk(node: Any, ids: set[str]) -> None:
+        if isinstance(node, dict):
+            if str(node.get("type", "")).startswith("Input.") and isinstance(node.get("id"), str):
+                ids.add(node["id"])
+            for x in node.values():
+                walk(x, ids)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x, ids)
+
+    for r in records:
+        if isinstance(r, ActionRecord) and r.action_id == "Display.ShowCustomDialog":
+            v = (r.output_vars or {}).get("CustomFormData")
+            try:
+                card = json.loads(str(r.params.get("CardTemplateJson")))
+            except ValueError:
+                continue
+            if v:
+                walk(card, out.setdefault(v, set()))
+    return out
 
 
 def _var_types(records: list[Any]) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
@@ -347,6 +376,7 @@ class PadConverter:
         self.var_types: dict[str, str] = {}              # list / table / row variables (_var_types)
         self.row_tables: dict[str, str] = {}             # row variable -> the table variable it comes from
         self.table_columns: dict[str, tuple[str, ...]] = {}   # table variable -> its columns, when known
+        self.form_inputs: dict[str, set[str]] = {}       # CustomFormData variable -> the input ids of its card
         self.loops = 0                                   # PAD loops around the statement being converted
         self.gotos: dict[str, str] | None = None         # innermost loop is a LABEL/GOTO loop: label -> break/continue
 
@@ -361,6 +391,7 @@ class PadConverter:
                              "screenshots and images are not converted.")
         records = parse_dsl(text)
         self.var_types, self.row_tables, self.table_columns = _var_types(records)
+        self.form_inputs = _form_inputs(records)
         tree = build_block_tree(records)
         main_nodes = [n for n in tree if not isinstance(n, FunctionNode)]
         func_nodes = [n for n in tree if isinstance(n, FunctionNode)]
@@ -794,6 +825,12 @@ class PadConverter:
                             "column name ignoring case) and fails on any other value (TypeMismatch, or NullValue for null); an empty "
                             "cell is null (PAD's DBNull may compare equal to empty text)")
             return op("record.get", base, m.group(2))
+        m = _DOT_NAME.match(name)
+        if m and m.group(2) in self.form_inputs.get(m.group(1), ()):
+            self.ctx.approx(f"'{m.group(1)}' is taken to be the form data of a custom form: '{name}' (an input of the "
+                            "form's card) is read with record.get, which matches the name exactly (PAD may match it "
+                            "ignoring case) and fails on any other value (TypeMismatch, or KeyNotFound for a missing input)")
+            return op("record.get", self.read(m.group(1)), m.group(2))
         m = _DOT_FIELD.match(name)
         if m and m.group(2).lower() not in _BUILTIN_PROPS and self.var_types.get(m.group(1)) is None:
             base = self.read(m.group(1))

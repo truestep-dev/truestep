@@ -1910,6 +1910,19 @@ def test_pad_set_to_an_empty_custom_object():
     validator("program.schema.json").validate(p)
 
 
+def test_pad_dot_property_of_a_custom_form_input_is_a_record_get():
+    """Display.ShowCustomDialog の CustomFormData の X.Input（カードの Input.* の id、大文字で始まってもよい）は
+    record.get（approximated、ZoeDekraker）。カードに無い名前の X.Other は unsupported のまま。"""
+    card = '{ \\"body\\": [ { \\"type\\": \\"Input.Toggle\\", \\"id\\": \\"BehInput\\" } ] }'
+    text = ("Display.ShowCustomDialog CardTemplateJson: '''" + card + "''' CustomFormData=> F ButtonPressed=> B\n"
+            "SET A TO F.BehInput\nSET C TO F.Other\n")
+    p, r = pad2flow.convert_text(text, "t.txt")
+    sets = [b for b in p["flows"]["main"]["body"] if b["origin"]["action"] == "SET"]
+    assert sets[0]["value"] == {"op": "record.get", "args": [{"var": "F"}, "BehInput"]}
+    assert [i["status"] for i in r["items"] if i["action"] == "SET"] == ["approximated", "unsupported"], r["items"]
+    validator("program.schema.json").validate(p)
+
+
 @pytest.mark.parametrize("action", ["Text.ParseText.RegexParse", "Text.ParseText.Parse", "Text.RegexParse"])
 def test_pad_parse_all_matches_outputs_are_lists(action):
     """知見139・142: 全件の Parse の Matches・OccurrencePositions はリスト（Text.RegexParse は旧い id）。"""
