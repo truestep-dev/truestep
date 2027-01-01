@@ -1015,7 +1015,7 @@ class PadConverter:
         out: list[Any] = []
         for p in parts:
             if isinstance(p, tuple):
-                if _is_string_valued(p[0]) or isinstance(p[0], dict) and p[0].keys() == {"var"} and p[0]["var"] in self.text_vars:
+                if self.is_text(p[0]):
                     out.append(p[0])   # known to be a string already (also a variable only ever SET to text): nothing to convert
                     continue
                 self.ctx.approx("interpolated values converted with text(); PAD's own formatting of dates, "
@@ -1086,6 +1086,10 @@ class PadConverter:
             return self.tree(v.tree)
         raise Unsupported(f"value of type {type(v).__name__}")
 
+    def is_text(self, e: Any) -> bool:
+        """Known to be a string: a string literal or operator, or a variable only ever SET to text."""
+        return _is_string_valued(e) or isinstance(e, dict) and e.keys() == {"var"} and e["var"] in self.text_vars
+
     @staticmethod
     def lit_kind(e: Any) -> str | None:
         if isinstance(e, bool):
@@ -1111,7 +1115,9 @@ class PadConverter:
             raise Unsupported(f"comparison operator '{operator}'")
         known = self.lit_kind(a) is not None and self.lit_kind(a) == self.lit_kind(b)
         if name in ("eq", "ne"):
-            if known:
+            # two strings, one a literal with no digit: PAD compares them as text (no numeric coercion is possible)
+            if known or self.is_text(a) and self.is_text(b) and any(
+                    isinstance(x, str) and not any(c.isdigit() for c in x) for x in (a, b)):
                 return op(name, a, b)
             self.ctx.approx("operand types unknown: PAD '=' coercion modelled by pad.eq")
             e = op("pad.eq", a, b)
