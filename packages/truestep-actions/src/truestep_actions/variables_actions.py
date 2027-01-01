@@ -615,7 +615,8 @@ def _join_equal(a: object, b: object) -> bool:
     return (
         isinstance(a, str) == isinstance(b, str)
         and isinstance(a, bool) == isinstance(b, bool)
-        and a == b
+        # PADの数はdecimalだけ。Decimal(ToNumber等)とfloat(小数リテラル)の0.1もpad_equalでそろえて一致させる
+        and _pad_compare_equal(a, b)
     )
 
 
