@@ -1780,6 +1780,8 @@ class PadConverter:
                 self.ctx.approx("DateTime.Add: a text TimeToAdd is read with parseInt (digits and a sign only); PAD stops on "
                                 "a fraction or spaces too, but also on a '+' sign and outside the 32-bit range")
                 amount = op("parseInt", amount)
+            elif not -2**31 <= p["TimeToAdd"] < 2**31:  # 知見220: 2147483648 は実機で止まる(負側は推定)
+                self.ctx.approx("DateTime.Add: PAD stops on a TimeToAdd outside the 32-bit range; flow adds it")
             st = self.stmt("assign", path, aid, var=self.write(next(iter(r.output_vars.values()))),
                            value=op("date.add", self.read(p["DateTime"].name), amount, self.value(p["TimeUnit"], path)))
             self.done(r, path, "assign")
