@@ -1908,7 +1908,10 @@ class PadConverter:
             ap = f"{path}/case{k}"
             if isinstance(h, CaseDefaultRecord):
                 return self.block(body, ap)
-            cond = self.compare(h.operator or "=", subject, self.expr_value(h.value, ap))
+            if h.args is not None:
+                cond = self.text_test(h.operator, [subject, *(self.expr_value(x, ap) for x in h.args)], "CASE function")
+            else:
+                cond = self.compare(h.operator or "=", subject, self.expr_value(h.value, ap))
             st = self.stmt("if", path, "CASE", cond=cond, then=self.block(body, ap))
             rest = build(k + 1)
             if rest:

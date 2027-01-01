@@ -70,6 +70,7 @@ _SINGLE_QUOTED_RE = re.compile(r"'((?:\\.|[^'\\%])*)'")
 _INT_RE = re.compile(r"-?\d+")
 _FLOAT_RE = re.compile(r"-?\d+\.\d+")
 _FUNC_COND_RE = re.compile(r"^(IF|ELSE IF) ([A-Za-z_][A-Za-z0-9_]*)\((.*)\) THEN$")
+_CASE_FUNC_RE = re.compile(r"^CASE ([A-Za-z_][A-Za-z0-9_]*)\((.*)\)$")
 # design/dsl_format_findings.md 知見50(実機検証済み)——`[WaitAction]`カテゴリ(`Wait for window`等)は
 # 単純な`WAIT <seconds>`キーワードとは全く別の構文で、`WAIT (<ActionId> <Param>: <Value> ...) FOR <秒数>`
 # という、丸括弧で囲んだアクション呼び出し風の式を伴う。例:
@@ -625,6 +626,12 @@ def _parse_line(line: str, placeholders: dict[str, str | tuple[str, ...]], inden
 
     if first == "SWITCH" and len(tokens) == 2:
         return SwitchRecord(expression=_resolve_value(tokens[1], placeholders), indent=indent)
+
+    case_func = _CASE_FUNC_RE.match(line) if first == "CASE" else None
+    if case_func:
+        func_name, args_str = case_func.groups()
+        args = [_resolve_value(a.strip(), placeholders) for a in args_str.split(",")] if args_str.strip() else []
+        return CaseRecord(operator=func_name, value=None, indent=indent, args=args)
 
     if first == "CASE" and len(tokens) == 3:
         # 実機検証済み(design/dsl_format_findings.md 知見33): `CASE = $'''a'''`のように

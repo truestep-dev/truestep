@@ -2501,6 +2501,16 @@ def test_pad_text_test_functions_in_conditions(cond, want):
     assert r["items"][1]["status"] == "approximated"
 
 
+def test_pad_case_with_a_text_function_tests_the_switch_subject():
+    """`CASE StartsWith(v, False)` tests the SWITCH subject; the parser no longer splits it at the space."""
+    p, r = pad2flow.convert_text("SET a TO $'''q'''\nSWITCH a\n    CASE StartsWith($'''x''', False)\n"
+                                 "        SET a TO 1\n    CASE = $'''y'''\nEND\n", "t.txt")
+    st = p["flows"]["main"]["body"][1]
+    assert st["cond"] == {"op": "text.startsWith", "args": [{"var": "a"}, "x"]}
+    assert st["else"][0]["cond"]["args"][1] == "y"
+    assert "operands assumed to be text" in r["items"][-1]["notes"]
+
+
 def test_pad_unknown_function_in_an_expression_stays_unsupported():
     _, r = pad2flow.convert_text("SET a TO 1\nIF a = 1 OR Blurgle(a) THEN\nEND\n", "t.txt")
     assert r["items"][1]["status"] == "unsupported" and "Blurgle()" in r["items"][1]["reason"]

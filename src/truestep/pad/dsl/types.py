@@ -238,6 +238,8 @@ class CaseRecord:
     operator: str | None
     value: Any
     indent: int = 0
+    # `CASE StartsWith($'''a''', False)`: operator is the function name, args its arguments (the subject is implicit)
+    args: list[Any] | None = None
 
 
 @dataclass
