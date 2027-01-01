@@ -651,6 +651,7 @@ _PAD_NODES = [
     f"LOOP WHILE CS = {_q('Password=hunter2')}\nEND\n",
     f"LOOP FOREACH x IN [{_q('Password=hunter2')}]\nEND\n",
     f"SWITCH CS\n    CASE = {_q('Password=hunter2')}\n    DEFAULT\nEND\n",
+    f"SWITCH CS\n    CASE Contains({_q('Password=hunter2')}, False)\n    DEFAULT\nEND\n",
     f"Display.ShowMessage Message: {_q('Password=hunter2')}\n",
     f"@@@ Foo.Bar Password: {_q('hunter2')}\n",
     f"IF Contains({_q('Password=hunter2')}, 'a', False) THEN\nEND\n",
